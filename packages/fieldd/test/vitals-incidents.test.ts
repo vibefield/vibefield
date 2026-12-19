@@ -255,11 +255,14 @@ describe("VT-4b — the incident folder", () => {
     ]);
     writeFileSync(join(dir, "mwtxk4b4-deadbeef.json.1795478530000.broken"), "{ not json");
     writeFileSync(join(dir, `.${whole}.0011223344556677.tmp`), "{");
+    // not the keeper's: left where it is, and not counted
+    writeFileSync(join(dir, "notes.txt"), "a person's own file");
+    writeFileSync(join(dir, "other.json"), "{}");
     const said = recorder.said;
     const done = await incidents.clear();
     expect(done.kept).toBe(1);
     expect(done.freed).toBeGreaterThan(0);
-    expect(readdirSync(dir)).toEqual([`${waiting}.json`]);
+    expect(readdirSync(dir).sort()).toEqual([`${waiting}.json`, "notes.txt", "other.json"].sort());
     expect(incidents.summaries().map((s) => s.id)).toEqual([waiting]);
     expect(recorder.said).toBe(said + 1);
     expect(incidents.get(whole)).toBeNull();
@@ -271,7 +274,7 @@ describe("VT-4b — the incident folder", () => {
     }
     expect(incidents.summaries()[0]).toMatchObject({ id: waiting, complete: true });
     expect(await incidents.clear()).toMatchObject({ kept: 0 });
-    expect(readdirSync(dir)).toEqual([]);
+    expect(readdirSync(dir)).toEqual(["notes.txt", "other.json"]);
     // a folder that was never made is nothing to clear
     expect(await keeper(join(dir, "never")).clear()).toEqual({ freed: 0, kept: 0 });
   });

@@ -136,6 +136,14 @@ interface LoopRun {
   id: string | null;
 }
 
+/** Whether a name is one the keeper gives its files: an incident's own, one it set aside, or a write's temporary. */
+function ownFile(name: string): boolean {
+  const id =
+    /^(.+)\.json(?:\.\d+\.broken)?$/.exec(name)?.[1] ??
+    /^\.(.+)\.[0-9a-f]{16}\.tmp$/.exec(name)?.[1];
+  return id !== undefined && VITALS_INCIDENT_ID.test(id);
+}
+
 export class VitalsIncidents implements VitalsIncidentsPort {
   private readonly now: () => number;
   private readonly hex8: () => string;
@@ -261,7 +269,8 @@ export class VitalsIncidents implements VitalsIncidentsPort {
 
   /** Settings → Storage's clear (2026-12-19): every kept incident that is whole goes, with the files set aside and
    * what a killed write left. An incident still waiting for its half minute after is being written: it stays, listed,
-   * and is counted as kept. The list is cut first, so a window never lists an incident whose file is going. */
+   * and is counted as kept. The list is cut first, so a window never lists an incident whose file is going. A file
+   * that is none of the keeper's own is left where it is, as the keeper leaves it at every boot. */
   async clear(): Promise<Cleared> {
     const done = nothingCleared();
     let names: string[];
@@ -276,6 +285,7 @@ export class VitalsIncidents implements VitalsIncidentsPort {
     this.list = this.list.filter((summary) => this.pending.has(summary.id));
     this.say();
     for (const name of names) {
+      if (!ownFile(name)) continue;
       if (waiting(name)) done.kept++;
       else addCleared(done, await removeTree(join(this.options.dir, name)));
     }
