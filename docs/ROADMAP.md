@@ -2817,6 +2817,9 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - When a crash leaves a grant of the vault unsettled, History and app records take no writes until `reconcile-capacity` is run
   by hand, and nothing in the app says so (`recoveryRequired` has no reader) — LANDED M642.
 - A picture on a board is not carried between a person's desktops — LANDED M642.
+- A deleted Agent Profile's link stays in OpenCode's skills folder, pointing at nothing — LANDED M649.
+- field-native's `custody_bootstrap.rs` row "the door holds the line" (a 5 s wait) was red two times in three alone on a loaded Mac with
+  its target on an external drive (2026-12-19), and green on a test Mac all week; its cause not found — LANDED M649.
 - No smoke reads the conversation's foot in History, and nobody has pressed it in the app — LANDED M643.
 - `smoke:chat-night`'s hand-off comes and goes on a test Mac: red on 2026-12-16 at main and on 2026-12-17 at `9fb80a070` (about 3,160 pixels
   moved, over a bar of 1,186), green between them; its cause not found — LANDED M638, M642, M643.

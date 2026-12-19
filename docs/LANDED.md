@@ -74118,3 +74118,25 @@ M641's exit 0 at `9bbbfe58a` there and on an M1 Max, M645's exit 0 at `5ddf28b00
 - M641's seventeen at `4c3cbfb00`: its entry says them. The other sixteen were not run again at this tip.
 - **Not run:** `smoke:phone`, `smoke:profile`, `smoke:pages`, `pnpm still` at this tip (41 of 41 at each lane's own). Nobody has pressed the
   menus, made a map's card, or watched a card leave, in the running app.
+
+## AR-S4d — a skill every profile reads outlives any one profile (M649)
+
+**One commit and this entry's, 2026-12-19 (UTC).** James, 2026-12-17, of the loss an audit of how skills are kept had named: "pull latest
+puppetear code, and fix properly".
+
+- **What was wrong.** A profile's skills folder is deleted with the profile, and three roads put another profile's skill in it:
+  turning an OpenCode skill on for another agent, taking one away from OpenCode, and linking another profile's agents into a
+  profile's own copy. Deleting that profile then left the others with no skill to read. Shown before the mend through puppeteer's
+  real act runner on a temporary home.
+- **The rule now,** in fieldd alone: no other profile depends on a profile's folder. A skill in a folder every profile reads stays
+  there and is linked to there; taking it away is not offered while it is that folder itself; a copy another profile keeps is
+  copied into this profile's own before an agent here is given it.
+- **What a person sees.** The question before a profile is deleted names the skills that go with it, and an agent that loses one in
+  every profile (DESIGN.md §8, amended first; the words are the lane's, not yet James's). The confirm of a move to Codex's folder
+  says the link is left where the skill was.
+- No wire shape, no Rust and no pin moved; puppeteer needs no change.
+- **Proof.** The whole `pnpm verify` at the commit on a test Mac: exit 0, with the plain `smoke` after it. On the Mac it was written
+  on, every stage was green but one row of field-native's (`custody_bootstrap.rs`, "the door holds the line", red two times in
+  three alone on a loaded machine and an external drive, where this change moves no Rust).
+- **Not run:** a real agent; no smoke covers Extensions.
+- **Left:** a deleted profile's link stays in OpenCode's folder, pointing at nothing, which OpenCode skips.
