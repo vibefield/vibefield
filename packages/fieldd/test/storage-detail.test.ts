@@ -136,6 +136,7 @@ it("answers the vault's part as not measured with no vault, and never measures a
     part: "vault",
     apps: null,
     boards: null,
+    pictures: null,
     unshownPictures: null,
     sparks: null,
     appData: null,
@@ -261,15 +262,15 @@ it("lists published apps and pages by the publishing service's own word, and not
     const read = storageDetail(profile, {
       homes: storage,
       apps: async () => [
-        { artifactId: notes, versions: 3, bytes: 4096 },
-        { artifactId: sales, versions: 20, bytes: 8192 },
-        { artifactId: "not-an-artifact", versions: 1, bytes: 1 },
+        { artifactId: notes, versions: 3, bytes: 4096, oldVersions: 0 },
+        { artifactId: sales, versions: 20, bytes: 8192, oldVersions: 12 },
+        { artifactId: "not-an-artifact", versions: 1, bytes: 1, oldVersions: 0 },
       ],
     });
     expect(await read("vault")).toMatchObject({
       apps: [
-        { artifactId: sales, versions: 20, bytes: 8192 },
-        { artifactId: notes, versions: 3, bytes: 4096 },
+        { artifactId: sales, versions: 20, bytes: 8192, oldVersions: 12 },
+        { artifactId: notes, versions: 3, bytes: 4096, oldVersions: 0 },
       ],
     });
     expect(await storageDetail(profile, { homes: storage })("vault")).toMatchObject({ apps: null });
@@ -280,6 +281,65 @@ it("lists published apps and pages by the publishing service's own word, and not
       },
     });
     expect(await failing("vault")).toMatchObject({ apps: null });
+  } finally {
+    vault.close();
+  }
+});
+
+it("lists each board the list door names by its own document, and the boards' pictures as one total", async () => {
+  const { profile, vault, storage, put } = await bound();
+  try {
+    const { docs, pictures, library, arriving } = storage.boards;
+    const kyoto = "0b6f7a52-3c1d-4e8f-9a2b-5d6c7e8f9a01";
+    const wall = "1c7a8b63-4d2e-4f90-8b3c-6e7d8f9a0b12";
+    const fresh = "2d8b9c74-5e3f-4a01-9c4d-7f8e9a0b1c23";
+    const deleted = "3e9cad85-6f40-4b12-8d5e-809fab1c2d34";
+    const kyotoBytes =
+      put(join(docs, kyoto, "current.json"), 1) +
+      put(join(docs, kyoto, "revisions", "0001.ice1"), 6) +
+      put(join(docs, kyoto, "revisions", "0002.update"), 1);
+    const wallBytes =
+      put(join(docs, wall, "current.json"), 1) + put(join(docs, wall, "revisions", "0001.ice1"), 2);
+    // kept on the drive and named by no list: in the tile's total, in no row
+    put(join(docs, deleted, "revisions", "0001.ice1"), 9);
+    put(join(library, "account.loro"), 1);
+    // the boards' pictures, each kept once, whatever shows it
+    const kept =
+      put(join(pictures, "ab", "ab".padEnd(64, "0")), 5) +
+      put(join(pictures, "ab", "ab".padEnd(64, "1")), 3) +
+      put(join(pictures, "cd", "cd".padEnd(64, "2")), 2);
+    // a picture still arriving is no board's yet
+    put(join(arriving, "half-arrived"), 7);
+    const read = storageDetail(profile, {
+      homes: storage,
+      // a board made and never saved has no folder yet; a name that is no single folder's is no board
+      boards: () => [wall, kyoto, fresh, kyoto, "../pictures", "."],
+    });
+    const detail = await read("vault");
+    if (detail.part !== "vault") throw new Error("expected the vault's part");
+    expect(detail.boards).toEqual([
+      { boardId: kyoto, bytes: kyotoBytes, pictures: null },
+      { boardId: wall, bytes: wallBytes, pictures: null },
+      { boardId: fresh, bytes: 0, pictures: null },
+    ]);
+    expect(detail.pictures).toEqual({ count: 3, bytes: kept });
+    expect(detail.unshownPictures).toBeNull();
+    expect(JSON.stringify(detail)).not.toContain(vault.root);
+    // with no list to ask, no board is listed; the pictures are still counted
+    expect(await storageDetail(profile, { homes: storage })("vault")).toMatchObject({
+      boards: null,
+      pictures: { count: 3, bytes: kept },
+    });
+    // a list that cannot answer is not an empty list
+    const failing = storageDetail(profile, {
+      homes: storage,
+      boards: () => {
+        throw new Error("the boards' list is not read yet");
+      },
+    });
+    expect(await failing("vault")).toMatchObject({ boards: null });
+    vault.close();
+    expect(await read("vault")).toMatchObject({ boards: null, pictures: null });
   } finally {
     vault.close();
   }

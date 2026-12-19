@@ -8748,6 +8748,12 @@ export async function bootstrap(
     const readStorageDetail = storageDetail(config.dataDir, {
       agents: () => agents.profiles.folders(),
       ...(config.storage ? { homes: config.storage } : {}),
+      // The boards a window may open here, as `doc.list` answers them.
+      boards: () =>
+        docs
+          .list()
+          .filter((board) => board.system !== true)
+          .map((board) => board.docId),
       // An app's saved data is listed for the apps this desktop publishes; a page keeps none.
       appData: async () => {
         const apps = publishRef?.list({ by: "person", profiles: [] });

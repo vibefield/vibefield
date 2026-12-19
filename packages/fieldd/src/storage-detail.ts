@@ -1,5 +1,5 @@
 import { lstat, opendir, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   ArtifactId,
   isWellFormedPluginId,
@@ -25,18 +25,29 @@ export type AgentFolders = () => Promise<{
 export interface StorageDetailSources {
   agents?: AgentFolders;
   /** A bound vault's homes. With no vault the vault's part is not measured. */
-  homes?: Pick<StoreHomes, "sparks"> & { plugins: PluginDataHome & { readonly root: string } };
-  /** What each published app and page keeps, with its versions, by the publishing service's own word. Without it
-   * the list is not measured. */
-  apps?: () => Promise<{ artifactId: string; versions: number; bytes: number }[] | null>;
+  homes?: Pick<StoreHomes, "sparks" | "boards"> & {
+    plugins: PluginDataHome & { readonly root: string };
+  };
+  /** What each published app and page keeps, with its versions and how many of them are old, by the publishing
+   * service's own word. Without it the list is not measured. */
+  apps?: () => Promise<
+    { artifactId: string; versions: number; bytes: number; oldVersions: number }[] | null
+  >;
+  /** The boards a window may open here, as the list door answers them. Without it no board is listed. */
+  boards?: () => readonly string[];
   /** What each app this desktop publishes saved, by the data store's own word. Null: no account's data is mounted. */
   appData?: () => Promise<{ appKey: string; bytes: number }[] | null>;
 }
 
-/** What a file or a folder takes on its drive: blocks allocated, or bytes where the platform counts no blocks, with a
- * file of several names counted once per `seen`. A link, a folder of another drive and anything that is neither a
- * file nor a folder are left out, as the report leaves them out. Nothing there is zero. */
-export async function sizeOf(path: string, seen = new Set<string>()): Promise<number> {
+/** What a file or a folder takes on its drive, and how many files it holds: blocks allocated, or bytes where the
+ * platform counts no blocks, with a file of several names counted once per `seen`. A link, a folder of another drive
+ * and anything that is neither a file nor a folder are left out, as the report leaves them out. Nothing there is
+ * zero. */
+async function tally(
+  path: string,
+  seen = new Set<string>(),
+): Promise<{ count: number; bytes: number }> {
+  let count = 0;
   let bytes = 0;
   async function visit(at: string, device: bigint | undefined, depth: number): Promise<void> {
     const found = await lstat(at, { bigint: true }).catch(() => undefined);
@@ -47,6 +58,7 @@ export async function sizeOf(path: string, seen = new Set<string>()): Promise<nu
         if (seen.has(key)) return;
         seen.add(key);
       }
+      count++;
       bytes += Number(
         process.platform === "win32" || found.blocks < 0n ? found.size : found.blocks * 512n,
       );
@@ -57,7 +69,11 @@ export async function sizeOf(path: string, seen = new Set<string>()): Promise<nu
     }
   }
   await visit(path, undefined, 0);
-  return bytes;
+  return { count, bytes };
+}
+/** What a file or a folder takes on its drive (`tally`'s bytes). */
+export async function sizeOf(path: string, seen = new Set<string>()): Promise<number> {
+  return (await tally(path, seen)).bytes;
 }
 
 /** The names directly in a folder: its folders, or everything else. None when it is not there. */
@@ -183,21 +199,51 @@ async function appsOf(read: NonNullable<StorageDetailSources["apps"]>) {
   return (
     rows
       ?.filter((row) => ArtifactId.safeParse(row.artifactId).success)
-      .map(({ artifactId, versions, bytes }) => ({ artifactId, versions, bytes }))
+      .map(({ artifactId, versions, bytes, oldVersions }) => ({
+        artifactId,
+        versions,
+        bytes,
+        oldVersions,
+      }))
       .sort(largestFirst)
       .slice(0, 4096) ?? null
   );
 }
 
-/** The vault's part. `apps` is the publishing service's to answer, through `sources.apps`. `boards` needs what only a
- * board's own reader knows (which pictures it shows), so it is not measured here. */
+/** Each board a window may open here, as its own document: its pointer and its revisions. How many pictures a board
+ * shows is not known here (nothing in fieldd reads what is inside a board), so a row says null for it. A board whose
+ * files are kept and that no list names (a deleted one) is in the tile's total and in no row. */
+async function boardsOf(home: StoreHomes["boards"], listed: readonly string[]) {
+  home.check();
+  const seen = new Set<string>();
+  const rows: { boardId: string; bytes: number; pictures: null }[] = [];
+  // an id names a folder here only when it is one name and not a way out of the boards' folder
+  for (const boardId of new Set(listed))
+    if (basename(boardId) === boardId && boardId !== "." && boardId !== "..")
+      rows.push({ boardId, bytes: await sizeOf(join(home.docs, boardId), seen), pictures: null });
+  home.check();
+  return rows.sort(largestFirst);
+}
+
+/** Every picture the boards keep, each kept once whatever shows it. */
+async function picturesOf(home: StoreHomes["boards"]) {
+  home.check();
+  const total = await tally(home.pictures);
+  home.check();
+  return total;
+}
+
+/** The vault's part. `apps` is the publishing service's to answer, through `sources.apps`. */
 async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
-  const { homes, appData, apps } = sources;
+  const { homes, appData, apps, boards } = sources;
+  /** Null when its home is away or cannot be read. */
+  const measured = async <T>(what: () => Promise<T>): Promise<T | null> => what().catch(() => null);
   return {
     part: "vault",
     measuredAt: Date.now(),
     apps: homes && apps ? await appsOf(apps) : null,
-    boards: null,
+    boards: homes && boards ? await listed(() => boardsOf(homes.boards, boards()), 4096) : null,
+    pictures: homes ? await measured(() => picturesOf(homes.boards)) : null,
     unshownPictures: null,
     sparks: homes ? await listed(() => sparksOf(homes.sparks), 1024) : null,
     appData: homes && appData ? await appDataOf(appData) : null,
