@@ -55,6 +55,8 @@ interface Script {
   discoveries: unknown[];
   /** `GET /api/stores`' body, or the status it fails with */
   stores: Record<string, unknown> | number;
+  /** what happens in the daemon as it answers the roll call (a store finishing its read, say) */
+  onRollCall?: (() => void) | undefined;
 }
 
 const service = () => {
@@ -73,8 +75,11 @@ const service = () => {
     );
     asked.push(url.pathname);
     const headers = { "x-rosetta-protocol-version": String(PROTOCOL) };
-    if (url.pathname === "/api/discoveries")
-      return new Response(JSON.stringify({ discoveries: script.discoveries }), { headers });
+    if (url.pathname === "/api/discoveries") {
+      const body = JSON.stringify({ discoveries: script.discoveries });
+      script.onRollCall?.();
+      return new Response(body, { headers });
+    }
     if (url.pathname === "/api/stores")
       return typeof script.stores === "number"
         ? new Response("", { status: script.stores, headers })
@@ -306,5 +311,28 @@ describe("index.discoveries' answer — a row's held stands only beside the tota
       ["opencode", null, null],
       ["codex", undefined, undefined],
     ]);
+  });
+
+  it("reads the total first, then the rows: a store that finishes reading between the two reads leaves the total out beside them, never a held counted while it read beside a total counted after", async () => {
+    const { index, script, asked } = service();
+    // the store is still reading, and finishes the moment the roll call is read
+    script.discoveries = [row("claude-code", { conversations: 353, held: 200 })];
+    script.stores = {
+      format: 2,
+      stores: [store("out-claude-code", 200, { state: "building", canonical_ready: false })],
+    };
+    script.onRollCall = () => {
+      script.stores = { format: 2, stores: [store("out-claude-code", 312)] };
+    };
+    const answer = await index.discoveriesAnswer();
+    expect(asked).toEqual(["/api/stores", "/api/discoveries"]);
+    expect(answer).not.toHaveProperty("vault");
+    expect(answer.discoveries[0]?.held).toBeNull();
+    // asked again with the store read whole: the total, and the rows' count beside it
+    script.onRollCall = undefined;
+    script.discoveries = [row("claude-code", { conversations: 353, held: 312 })];
+    const again = await index.discoveriesAnswer();
+    expect(again.vault).toEqual({ conversations: 312 });
+    expect(again.discoveries[0]?.held).toBe(312);
   });
 });

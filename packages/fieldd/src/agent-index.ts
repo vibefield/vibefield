@@ -1347,10 +1347,8 @@ export class IndexService implements StoreClientPort {
   async discoveriesAnswer(): Promise<IndexDiscoveriesResult> {
     // the total first, then the rows: a store that finishes reading between the two reads then gives a total left
     // out beside its rows, never a `held` counted while it read beside a total counted after
-    const [answer, conversations] = await Promise.all([
-      this.discoveries(),
-      this.vaultConversations(),
-    ]);
+    const conversations = await this.vaultConversations();
+    const answer = await this.discoveries();
     if (conversations !== undefined) return { ...answer, vault: { conversations } };
     return {
       ...answer,
