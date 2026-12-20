@@ -57,8 +57,8 @@ export const CATALOG = {
   window: { width: 1600, height: 900 },
   /** the design build's page (vite.config.ts's design mode) */
   page: "design-system.html",
-  /** the Setup Assistant's frames in the catalog: 01–08 and A1–A6 */
-  frames: 13,
+  /** the Setup Assistant's frames in the catalog: 01–08 and A1–A6 (the Storage step's frame, 2026-12-20) */
+  frames: 14,
   /** the catalog standing, its frames and its Text ramp */
   readyMs: 30_000,
   /** a face standing whole after its choice: the pane swapped, nothing moving but what loops */
