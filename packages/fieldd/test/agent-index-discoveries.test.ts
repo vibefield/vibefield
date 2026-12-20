@@ -12,8 +12,10 @@ import { testRecord } from "./index-record-fixture";
 // test is the projection of rosetta's two counts of 0.1.16, `conversations` and `held`: a count stays a count, "cannot
 // say" stays `null`, a daemon before the counts leaves them out, and nothing unreadable ever becomes a number. Beside
 // the rows the door answers `vault.conversations`, from `IndexService.vaultConversations`: what History holds in all,
-// summed off rosetta's `GET /api/stores`, and `undefined` whenever that sum would not be the whole truth. The daemon
-// is a scripted `fetchFn`, like the neighbouring suites.
+// summed off rosetta's `GET /api/stores`, and `undefined` whenever that sum would not be the whole truth. The door's
+// answer is `IndexService.discoveriesAnswer`: a row's `held` stands only beside that total, and is `null` while it
+// cannot be said (a store still being read or rebuilt). The daemon is a scripted `fetchFn`, like the neighbouring
+// suites.
 
 const PROTOCOL = 30;
 const ORIGIN = "http://127.0.0.1:65000";
@@ -233,5 +235,76 @@ describe("what History holds in all — the total `index.discoveries` answers be
     const { index, script } = service();
     script.stores = stores;
     expect(await index.vaultConversations()).toBeUndefined();
+  });
+});
+
+describe("index.discoveries' answer — a row's held stands only beside the total (2026-12-19)", () => {
+  const rows = () => [
+    row("claude-code", { conversations: 353, held: 312 }),
+    row("opencode", { conversations: null, held: null }),
+    // a daemon before the counts sent neither, and a row of it keeps neither
+    row("codex"),
+  ];
+
+  it("beside a total, every row's counts are as rosetta counted them", async () => {
+    const { index, script, asked } = service();
+    script.discoveries = rows();
+    script.stores = { format: 2, stores: [store("out-claude-code", 312), store("sparks", 4)] };
+    const answer = await index.discoveriesAnswer();
+    expect(answer.vault).toEqual({ conversations: 316 });
+    expect(answer.discoveries.map((d) => [d.kind, d.conversations, d.held])).toEqual([
+      ["claude-code", 353, 312],
+      ["opencode", null, null],
+      ["codex", undefined, undefined],
+    ]);
+    expect(answer.discoveries[2]).not.toHaveProperty("held");
+    expect([...asked].sort()).toEqual(["/api/discoveries", "/api/stores"]);
+    expect(IndexDiscoveriesResult.parse(answer)).toMatchObject({ vault: { conversations: 316 } });
+  });
+
+  it.each([
+    [
+      "a store is still being read",
+      { stores: [store("out-claude-code", 200, { state: "building", canonical_ready: false })] },
+    ],
+    [
+      "a store is being rebuilt",
+      { stores: [store("out-claude-code", 312, { state: "rebuilding", canonical_ready: false })] },
+    ],
+    [
+      "an older index is still being split into stores",
+      { stores: [store("out-claude-code", 312)], split: { state: "running" } },
+    ],
+    ["a store has failed", { stores: [store("out-claude-code", 312, { state: "failed" })] }],
+  ])(
+    "while %s: no total, every row's held is null, its conversations stand, and a row with no held keeps none",
+    async (_name, stores) => {
+      const { index, script } = service();
+      script.discoveries = rows();
+      script.stores = { format: 2, ...stores };
+      const answer = await index.discoveriesAnswer();
+      expect(answer).not.toHaveProperty("vault");
+      expect(answer.discoveries.map((d) => [d.kind, d.conversations, d.held])).toEqual([
+        ["claude-code", 353, null],
+        ["opencode", null, null],
+        ["codex", undefined, undefined],
+      ]);
+      expect(answer.discoveries[2]).not.toHaveProperty("held");
+      // the door's own contract reads it
+      expect(IndexDiscoveriesResult.parse(answer).discoveries[0]).toMatchObject({ held: null });
+    },
+  );
+
+  it("when the stores cannot be read: no total and no held, and the roll call is still answered", async () => {
+    const { index, script } = service();
+    script.discoveries = rows();
+    script.stores = 500;
+    const answer = await index.discoveriesAnswer();
+    expect(answer).not.toHaveProperty("vault");
+    expect(answer.discoveries.map((d) => [d.kind, d.conversations, d.held])).toEqual([
+      ["claude-code", 353, null],
+      ["opencode", null, null],
+      ["codex", undefined, undefined],
+    ]);
   });
 });

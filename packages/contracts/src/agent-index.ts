@@ -204,7 +204,9 @@ export const IndexDiscovery = z
     conversations: z.number().int().nonnegative().nullable().optional(),
     /** How many of those conversations History holds already, by session id,
      * when fieldd answered: bringing the agent in would add `conversations -
-     * held`. `null` and absent as `conversations`. */
+     * held`. `null` and absent as `conversations`; and `null` wherever the
+     * answer leaves `vault` out (2026-12-19): while History is still taking
+     * conversations in, what it holds is not yet a count. */
     held: z.number().int().nonnegative().nullable().optional(),
   })
   .passthrough();

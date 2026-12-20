@@ -1321,6 +1321,26 @@ export class IndexService implements StoreClientPort {
     };
   }
 
+  /** `index.discoveries`' answer (2026-12-19): the roll call's rows and, beside them, what History holds in all
+   * (`vault`). A row's `held` stands only beside that total. While the total cannot be said (a store still being
+   * read or rebuilt, an older index still being split, a store that failed, stores that cannot be read), what
+   * History holds of an agent's conversations is still moving or unknown, so every row's `held` is `null` ("cannot
+   * say") and a step never says "41 new" of conversations History is still taking in. `conversations` stands either
+   * way: it counts the agent's own folder, not History. */
+  async discoveriesAnswer(): Promise<IndexDiscoveriesResult> {
+    const [answer, conversations] = await Promise.all([
+      this.discoveries(),
+      this.vaultConversations(),
+    ]);
+    if (conversations !== undefined) return { ...answer, vault: { conversations } };
+    return {
+      ...answer,
+      discoveries: answer.discoveries.map((row) =>
+        row.held === undefined ? row : { ...row, held: null },
+      ),
+    };
+  }
+
   /** What History holds in all, for `index.discoveries`' answer (2026-12-19): the top-level sessions rosetta's stores
    * own, summed off `GET /api/stores`. Every session is owned by one store, so none is counted twice. `undefined` is
    * "cannot say", and the door then leaves the total out: while an older index is being split into stores or its
