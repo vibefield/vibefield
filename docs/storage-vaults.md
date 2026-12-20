@@ -113,12 +113,14 @@ given. It does not hold against a program that swaps a name for a link between i
 has no call that removes relative to an open folder.
 
 **The logs.** A person's number is theirs within one data root, and the platform's log folder is shared by every data
-root this account runs VibeField on. So a pair's logs are removed where the data root is the platform's own, or where
-the log root lies inside the data root (a smoke's `<data root>/logs`) and is not the platform's folder. Otherwise, with
-a data root set by the environment (`FIELDD_DATA_DIR`), they are left and counted as left: main's box names their
-folder, and the deletion waits on them as on anything else that stays (below). A copy on a data root of its own that
-logs to the platform's folder, and a packaged smoke, fall there; so does `pnpm dev`, whose log root
-(`<dev root>/logs`) lies beside its data root (`<dev root>/data`), not inside it.
+root this account runs VibeField on. So a pair's logs are left, and counted as left, only when the data root was set by
+the environment (`FIELDD_DATA_DIR`) and the log root is the platform's shared folder: a copy on a data root of its own,
+and a packaged smoke (its platform folder under its own HOME). Main's box then names their folder, and the deletion
+waits on them as on anything else that stays (below). Everywhere else they are removed, only that person's own folder
+under the log root and never the root itself: the installed app, a smoke (`<data root>/logs`), and `pnpm dev`, whose
+`FIELD_LOG_DIR` (`<dev root>/logs`, beside its data root) was chosen for that run. The one exposure: a `FIELD_LOG_DIR`
+pointed by hand at the same folder for two data roots (it is honoured only in a development run) lets a deletion in
+one remove the other's person of the same number.
 
 **The installed apps.** The installed-apps door holds the record of the person VibeField started as. When that is the
 person deleted, every app the record names is closed and goes to the Trash by the writer's own rules (a bundle that

@@ -536,63 +536,77 @@ describe("the apps the person installed from VibeField", () => {
 });
 
 describe("the pair's logs", () => {
-  it("are this data root's own where the data root is the platform's, or where they lie inside the data root", () => {
+  it("are left only where the data root was set by the environment and the log root is the platform's shared folder", () => {
     const w = world();
     // the platform's own log folder, shared by every data root of this account
     const platformLogRoot = join(w.home, "Library", "Logs", "VibeField");
     mkdirSync(platformLogRoot, { recursive: true });
     const given = { FIELDD_DATA_DIR: w.rootReal };
-    const ours = (logRoot: string, env: NodeJS.ProcessEnv = given, dataRoot = w.rootReal) =>
-      logsAreOurs({ logRoot, dataRoot, env, platformLogRoot });
+    const ours = (logRoot: string, env: NodeJS.ProcessEnv = given, platform = platformLogRoot) =>
+      logsAreOurs({ logRoot, env, platformLogRoot: platform });
     // the installed app: its data root is the platform's own
     expect(ours(platformLogRoot, {})).toBe(true);
     expect(ours(platformLogRoot, { FIELDD_DATA_DIR: "" })).toBe(true);
-    // a copy on a data root of its own, logging to the platform's folder: another root's person 1 logs there too
+    // a smoke: `<data root>/logs`
+    const smoke = join(w.rootReal, "logs");
+    mkdirSync(smoke);
+    expect(ours(smoke)).toBe(true);
+    // `pnpm dev`: FIELD_LOG_DIR `<dev root>/logs`, beside FIELDD_DATA_DIR `<dev root>/data`, chosen for that run
+    expect(ours(w.logRoot)).toBe(true);
+    // a test copy on a data root of its own, logging to the platform's folder: another root's person 1 logs there too
     expect(ours(platformLogRoot)).toBe(false);
-    // a smoke: its logs lie inside its data root, `<data root>/logs`
-    const inside = join(w.rootReal, "logs");
-    mkdirSync(inside);
-    expect(ours(inside)).toBe(true);
-    // and through a link that leads there
-    symlinkSync(inside, join(w.home, "logs-link"));
-    expect(ours(join(w.home, "logs-link"))).toBe(true);
-    // the development runner's: `<dev root>/logs` beside `<dev root>/data`, not inside it
-    expect(ours(w.logRoot)).toBe(false);
-    // a data root that holds the platform's folder never makes that folder its own
-    expect(ours(platformLogRoot, given, w.home)).toBe(false);
-    // the data root itself is no log root of its own, and one that cannot be read is no one's
-    expect(ours(w.rootReal)).toBe(false);
-    expect(ours(join(w.rootReal, "no-such-logs"))).toBe(false);
+    // and through a link that leads to it
+    symlinkSync(platformLogRoot, join(w.home, "platform-link"));
+    expect(ours(join(w.home, "platform-link"))).toBe(false);
+    // a packaged smoke: FIELD_LOG_DIR stripped, so the platform's folder under the smoke's own HOME
+    const smokeHome = join(w.home, "smoke-home");
+    const smokePlatform = join(smokeHome, "Library", "Logs", "VibeField");
+    mkdirSync(smokePlatform, { recursive: true });
+    expect(ours(smokePlatform, { FIELDD_DATA_DIR: join(smokeHome, "fieldd") }, smokePlatform)).toBe(
+      false,
+    );
+    // a log root that cannot be read is left
+    expect(ours(join(w.home, "no-such-logs"))).toBe(false);
   });
 
-  it("go with the root when they lie inside the data root being deleted: nothing is said of them", async () => {
-    const w = world();
-    const logRoot = join(w.rootReal, "logs");
-    mkdirSync(join(logRoot, "users", "1"), { recursive: true });
-    writeFileSync(join(logRoot, "users", "1", "fieldd.log"), "ada's");
-    writeFileSync(join(logRoot, "desktop.log"), "everybody's");
-    const logsOurs = logsAreOurs({
-      logRoot,
-      dataRoot: w.rootReal,
-      env: { FIELDD_DATA_DIR: w.rootReal },
-      platformLogRoot: join(w.home, "Library", "Logs", "VibeField"),
-    });
-    expect(logsOurs).toBe(true);
-    const app = new DeleteAllData({
-      ...ports(w, worker(w)),
-      logRoot,
-      logsOurs,
-      ownerCheck: { available: () => true, ask: async () => true },
-    });
-    const { scope } = rig(w, null);
-    expect(await app.request({ action: "delete" }, scope)).toEqual({
-      state: "finished",
-      opened: true,
-    });
-    expect(existsSync(join(logRoot, "users", "1"))).toBe(false);
-    expect(readFileSync(join(logRoot, "desktop.log"), "utf8")).toBe("everybody's");
-    expect(scope.notice).not.toHaveBeenCalled();
-    expect(users.readDeletionMarker(w.profile)?.left).toBeUndefined();
+  it("are removed when they are this data root's own, smoke or dev: only that person's folder, and nothing is said", async () => {
+    const platformLogRoot = (w: ReturnType<typeof world>) =>
+      join(w.home, "Library", "Logs", "VibeField");
+    for (const layout of ["smoke", "dev"] as const) {
+      const w = world();
+      // a smoke logs inside its data root; the development runner beside it (the world's own `<home>/logs`)
+      const logRoot = layout === "smoke" ? join(w.rootReal, "logs") : w.logRoot;
+      mkdirSync(join(logRoot, "users", "1"), { recursive: true });
+      mkdirSync(join(logRoot, "users", "2"), { recursive: true });
+      writeFileSync(join(logRoot, "users", "1", "fieldd.log"), "ada's");
+      writeFileSync(join(logRoot, "users", "2", "fieldd.log"), "grace's");
+      writeFileSync(join(logRoot, "desktop.log"), "everybody's");
+      const logsOurs = logsAreOurs({
+        logRoot,
+        env: { FIELDD_DATA_DIR: w.rootReal },
+        platformLogRoot: platformLogRoot(w),
+      });
+      expect(logsOurs, layout).toBe(true);
+      const app = new DeleteAllData({
+        ...ports(w, worker(w)),
+        logRoot,
+        logsOurs,
+        ownerCheck: { available: () => true, ask: async () => true },
+      });
+      const { scope } = rig(w, null);
+      expect(await app.request({ action: "delete" }, scope), layout).toEqual({
+        state: "finished",
+        opened: true,
+      });
+      expect(existsSync(join(logRoot, "users", "1")), layout).toBe(false);
+      // never the log root itself, nor anybody else's folder in it
+      expect(readFileSync(join(logRoot, "users", "2", "fieldd.log"), "utf8"), layout).toBe(
+        "grace's",
+      );
+      expect(readFileSync(join(logRoot, "desktop.log"), "utf8"), layout).toBe("everybody's");
+      expect(scope.notice, layout).not.toHaveBeenCalled();
+      expect(users.readDeletionMarker(w.profile)?.left, layout).toBeUndefined();
+    }
   });
 
   it("stay where the data root was set by the environment: another root's person can log under the same number", async () => {

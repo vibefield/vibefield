@@ -2323,7 +2323,7 @@ async function main(
   const deletion = new DeleteAllData({
     rootReal: user.rootReal,
     logRoot,
-    logsOurs: logsAreOurs({ logRoot, dataRoot: user.rootReal }),
+    logsOurs: logsAreOurs({ logRoot }),
     run: vaultRunner(resources),
     log: logger.child({ component: "delete-all" }),
     ownerCheck: createOwnerCheck({
@@ -4241,7 +4241,7 @@ if (!hasInstanceLock) {
           const ports = {
             rootReal,
             logRoot,
-            logsOurs: logsAreOurs({ logRoot, dataRoot: rootReal }),
+            logsOurs: logsAreOurs({ logRoot }),
             run: vaultRunner(desktopResources()),
             log: usersLogger,
           };
