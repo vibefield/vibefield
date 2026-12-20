@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { measurementScope } from "../storage-history";
+import { measurementScope, STORAGE_SAMPLES_FILE } from "../storage-history";
 import { readSafe } from "./migration-io";
 
 // THE VAULT'S SIZE WHEN IT WAS LAST MEASURED (2026-12-19), for while its drive is away. Settings → Storage keeps its
@@ -7,7 +7,6 @@ import { readSafe } from "./migration-io";
 // as a one-way hash, and the reading. This only reads it: nothing here measures or writes, and a profile that was
 // never measured has none.
 
-const file = "storage-samples.v2.json";
 const maxBytes = 192 * 1024;
 const count = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -18,7 +17,7 @@ export type VaultSize = { time: number; bytes: number };
  * no file, a file of another shape, or a reading of another vault. */
 export async function lastVaultSize(profile: string, instance: string): Promise<VaultSize | null> {
   try {
-    const path = join(profile, "fieldd", file);
+    const path = join(profile, "fieldd", STORAGE_SAMPLES_FILE);
     const kept = JSON.parse((await readSafe(path, maxBytes, true)).toString("utf8"))?.last?.vault;
     if (typeof instance !== "string" || !instance || kept?.identity !== measurementScope(instance))
       return null;
