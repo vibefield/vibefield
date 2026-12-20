@@ -73,48 +73,73 @@ or the Mac's password in one sheet). Where the system gives the app no such chec
 | --- | --- | --- |
 | The vault | Wherever the profile's signed binding says it is | The offline worker, [deletion.ts](../packages/fieldd/src/vault/deletion.ts) |
 | The profile: settings, sign-ins kept in it, the agents' own folders, spark folders, browser profiles, caches, registries, the account link | `<root>/users/<fuid>` | Electron main, [delete-all.ts](../packages/electron-shell/src/main/delete-all.ts) |
-| The pair's logs | `<log root>/users/<fuid>` | Electron main |
+| The pair's logs, where the data root is the platform's own | `<log root>/users/<fuid>` | Electron main |
 | The person's record | `users.json`, with a new person in their place in the same write | [removal.ts](../packages/users/src/removal.ts) |
+| The apps the person installed from VibeField, to the Trash | `~/Applications/VibeField Apps` | The installed-apps writer's own removal, in the run that began the deletion |
+| What the product window kept of them | The window's local and session storage, and its private file system | The window that first opens for the person who stands in their place |
 
 **Not removed:** other people's roots, vaults and logs. What all of them share: the machine folder with the agents'
 installed programs, the keychain's one VibeField item and its wrapped key, Electron's own settings and logs, the
 computer's own look in the product window's storage, and the storage each app's and page's window keeps, which is
-keyed by the app and not by a person. What an agent's own
-program keeps outside VibeField: its folder in the home directory, and a sign-in it saved in the keychain. An old copy
-a move left behind, and a partial copy of a cancelled move. Archives, recovery keys and private recovery copies the
-person made. This computer's entry in the person's Tailscale account, which goes offline and stays listed there.
+keyed by the app and not by a person. What an agent's own program keeps outside VibeField: its folder in the home
+directory, and a sign-in it saved in the keychain. An old copy a move left behind, and a partial copy of a cancelled
+move. Archives, recovery keys and private recovery copies the person made. This computer's entry in the person's
+Tailscale account, which goes offline and stays listed there.
 
-The order makes a stop at any moment safe. The pair is stopped by its own consented stop, naming the live terminals
-as a person's quit does. The worker's `plan-delete` looks and changes nothing; a vault that is not where its binding
-says (`away`) refuses the deletion before anything is written. `delete` attaches the vault as a daemon would and, with
-it held, writes `storage-deletion.v1.json` into the profile. That marker is the commit. Before it, every refusal
-restarts the pair and the person is whole. After it there is no way back: fieldd refuses to start a marked profile
-(`vault-maintenance`), the worker takes no other operation on it, and the desktop finishes it, in the same order from
-wherever it stopped: the record leaves `users.json`, `finish-delete` removes the vault, then the profile and the logs
-go, and the marker and the emptied folder go last. Every start runs that finisher before it resolves who is attached,
-so a marked person is never attached again. The run that began the deletion leaves the marker in its emptied folder,
-because it may still hold files of that profile open, and the next start sweeps the folder once more and removes it.
+**The order.** The pair is stopped by its own consented stop, naming the live terminals as a person's quit does. The
+worker's `plan-delete` looks and changes nothing; a vault that is not where its binding says (`away`) refuses the
+deletion before anything is written. `delete` attaches the vault as a daemon would and, with it held, writes
+`storage-deletion.v1.json` into the profile. That marker is the commit. Before it, every refusal restarts the pair and
+the person is whole. After it there is no way back: fieldd refuses to start a marked profile (`vault-maintenance`),
+and the worker refuses every operation on it but the deletion's own. Only the operator's reads still answer for it
+(`status`, `inventory`, and a recovery review that compares against it). Two steps then run, in the run that began
+it and again at every start until nothing is left. First the record leaves `users.json`: this is all a start waits
+for before it resolves who is attached, so a marked person is never attached again. Then `finish-delete` removes the
+vault, and the profile and the logs go, the marker and the emptied folder last. At a start this second step goes on beside the start: a large vault, or a drive that hangs, never
+keeps VibeField from opening, and a users folder that cannot be read is logged and never ends a start. The run that
+began the deletion leaves the marker in its emptied folder, because it may still hold files of that profile open, and
+the next start sweeps the folder once more and removes it.
 
-The product window keeps things of its own in the browser's storage, which every person on this computer shares, and
-two kinds of them are one person's. The pictures of their boards and of their boards' pages lie on a shelf where a
-picture's name is its board's id, so only the window that listed those boards can name them: main asks it once, after
-the commit and beside the removal, and it forgets them before its document is replaced (`CloseReason` `deleted`,
-[doc-manager.ts](../packages/field-app/src/doc-manager.ts)). The names that hold something of the person (the last
-board, Godview's deck and its filters, what they searched History for, and the rest of
-[the list](../packages/field-app/src/window-leftovers.ts)) are forgotten by the window that first opens for the person
-who stands in their place, at the Setup Assistant's gate, before anything reads them. That person's record says so
-(`afterDeletion`), which holds for a deletion a later start finished too. Such a start has no window that knew the
-boards: the names still go, and the pictures stay on the shelf under ids nothing lists. The computer's own look in
-that storage (Godview's look, the monitor's view and the like) is nobody's, and stays.
-
-A vault is removed only while the folder at its place is that vault: a real folder reached through no link, with the
-binding's inode on the binding's volume, holding the binding's own header. The header is removed last of what the
-vault holds, so a removal stopped half way still proves whose folder it is. Anything else at that place, a link
-included, is left exactly as it is. A vault whose drive is not connected after the commit waits: everything else is
+**The vault.** It is removed only while the folder at its place is that vault: a real folder reached through no link,
+with the binding's inode on the binding's volume, holding the binding's own header, read at the look and once more
+after the writer is taken. The header is removed last of what the vault holds, so a removal stopped half way still
+proves whose folder it is. Anything else at that place, a link included, is left exactly as it is. No binding can name
+the vaults folder itself, a folder that holds the VibeField root, the home folder or the users folder, anything in a
+person's root, or a drive's own root. A vault whose drive is not connected after the commit waits: everything else is
 removed, the three binding files and the marker stay as the only record of where the vault is, and the start that
-finds the drive removes it. The one remover never follows a link, never enters a folder on another drive and never
-removes the folder it was given. It does not hold against a program that swaps a name for a link between its
-inspection and its removal: Node has no call that removes relative to an open folder.
+finds the drive removes it.
+The one remover never follows a link, never enters a folder on another drive and never removes the folder it was
+given. It does not hold against a program that swaps a name for a link between its inspection and its removal: Node
+has no call that removes relative to an open folder.
+
+**The logs.** A person's number is theirs within one data root, and the platform's log folder is shared by every data
+root this account runs VibeField on. So a pair's logs are removed only where the data root is the platform's own. With
+a data root set by the environment (`FIELDD_DATA_DIR`) they are left and counted as left: main's box names their
+folder, and the deletion waits on them as on anything else that stays (below).
+
+**The installed apps.** The installed-apps door holds the record of the person VibeField started as. When that is the
+person deleted, every app the record names is closed and goes to the Trash by the writer's own rules (a bundle that
+changed since VibeField signed it is left where it is), beside the vault's removal and before the profile goes, since
+the record lies in the profile; the door then writes nothing more in that run. The removal waits twenty seconds for
+it at most. For anybody else, and for a deletion a later start finishes, no writer of theirs runs: what their record
+names stays in Applications. The sheet says so beforehand where it is known, and main says it afterwards where it was
+not.
+
+**The window's own storage.** Every person on this computer uses the one product window, and most of what it keeps
+in the browser's storage is the computer's own look. The names that hold something of a person (the last board,
+Godview's deck and its filters, what they searched History for, and the rest of
+[the list](../packages/field-app/src/window-leftovers.ts)) and every picture on the window's shelf (a cache: a lost
+picture is taken again) are forgotten by the window that first opens for the person who stands in their place, at
+the Setup Assistant's gate, before anything reads them. That person's record says so (`afterDeletion`), which holds
+for a deletion a later start finished too. It is done once: the window remembers whom it did it for, so a later start
+of that person never forgets what another person has kept there since. Other people's board and page pictures go
+with the shelf and are taken again at their next still.
+
+**What never goes.** A try that leaves something says where it is, in a box of main's own, and keeps on the marker
+how much it left. A start that leaves as much as the try before it removed nothing; after a second such start in a
+row the box stops promising, says the files must be removed by hand, and offers to stop trying. Stopping removes the
+marker and the three binding files: what is left is a folder nothing lists, and a vault that stayed on its drive
+stays there.
 
 ### If a running vault disappears
 
