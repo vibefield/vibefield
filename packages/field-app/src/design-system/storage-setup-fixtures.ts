@@ -105,6 +105,23 @@ export const FIXTURE_IMPORTED: VaultResult = {
   action: "import",
   restarted: true,
 };
+/** Three setup files an import could not put in place on this Mac, two of them named. */
+export const FIXTURE_LEFT_OUT = { total: 3, items: ["sparks/vela", "skills/default/tidy"] };
+/** An import that left them out. */
+export const FIXTURE_IMPORTED_LEFT_OUT: VaultResult = {
+  state: "finished",
+  action: "import",
+  restarted: true,
+  imported: {
+    drive: "Macintosh HD",
+    bytes: 83.1e9,
+    counts: FIXTURE_IMPORT.counts,
+    kept: { total: 0, items: [] },
+    unplaced: FIXTURE_LEFT_OUT,
+    left: { total: 0, items: [] },
+    unchecked: { total: 0, items: [] },
+  },
+};
 
 /** A door that answers as main would, and the requests it was asked recorded in order ("move dstudiossd"). Main
  * mints new refs at every `drives` answer (`mint`), and answers `move` and `import` only once they have ended

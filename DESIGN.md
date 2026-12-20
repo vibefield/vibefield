@@ -8493,7 +8493,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   import) and main's own outcome of the last operation, which main keeps until the window says `dismiss`, are read.
   A window made again at Storage reads how the work ended under the read before the first pane ("Getting your field ready…", for the wizard's own bounded beat of 1.2s,
   after which the step stands and main's answer is still read when it lands), records the step and goes on to the next
-  step; Storage is not shown again, and the new window's first pane has no Back to it. It dismisses main's outcome once
+  step (but for an import that left files out, below); Storage is not shown again, and the new window's first pane has
+  no Back to it. It dismisses main's outcome once
   the ledger holds the step (a ledger that would not take it leaves the outcome for the next start to read), and a
   failure once it is said. A window that walked to Storage acts on no outcome kept from before, and one entered there
   leaves another operation's outcome to Settings → Storage. Settings → Storage shows the vault from then on. Main's
@@ -8508,13 +8509,24 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   first (main names that beside `restart`), what it stopped on is said before the sentence, in the words below, so an
   unsure end's word to leave the drives or the folder as they are is never lost. Main keeps the outcome while the
   services are down, and the step dismisses none of it. Once they start, the step reads main's outcome again: a move
-  or an import that finished goes on as finished would (the step recorded, the outcome dismissed); one that had stopped first says what it stopped on,
-  and leaves it with main for the window main makes again for the new services, which says it too and dismisses it
-  (Continue dismisses it where no window is made again); one that was stopped leaves the step standing. Until then
+  or an import that finished goes on as finished would (the step recorded, the outcome dismissed); one that had
+  stopped first says what it stopped on, and leaves it with main for the window main makes again for the new services,
+  which says it too and dismisses it (Continue dismisses it where no window is made again); one that was stopped
+  leaves the step standing. Until then
   the step writes nothing and does not go on by itself; after work that was done it draws no card, and Continue
   records what was done. While main keeps an outcome the step shows and has not dismissed, the step's Back waits (off,
   as while an act is on its way): the step a person came back to would know nothing of it. *(Corrected 2026-12-19: it
   said a stop's line goes once they start, which lost what the work had stopped on.)*
+  **Where an import left files out** (2026-12-19). Main names the setup files an import could not put in place on this
+  Mac (in a folder made read-only, or where another drive stands), and only then does the step hold after the import
+  rather than go on: in place of the two cards, under the picture, a note in the room line's type across the column
+  (12/18, set in 14), in the form the vault's sheets use for what an export left out: "**Left out: ‹N› file(s).** Each
+  stays in the folder you chose." (the lead 500 in ink, the rest t2), then each by its name and why, "‹name› couldn't
+  be put in place on this Mac.", the first shown and **Show** (the step's small quiet button) for the rest, and "and
+  ‹N› more" where main named fewer than it counted. Continue records the step with its `imported` mark, dismisses
+  main's outcome and goes on; Back waits, as above. A window made again holds the same way, and where the services did
+  not come back the note stands beside the sentence and its Try again. An import that placed every file goes on at
+  once, as before.
   **When it fails** (attention ink, one line under the choices, plain words, and what is still true only where main
   knows it): "Couldn't move your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose
   stays as it is."; for too little room on the drive picked, "There isn't room for your vault on {drive}. It's still

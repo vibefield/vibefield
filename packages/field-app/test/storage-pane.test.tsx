@@ -12,6 +12,7 @@ import { WizardShellView } from "../src/boot/onboarding/wizard-ui";
 import {
   FIXTURE_IMPORT,
   FIXTURE_IMPORTED,
+  FIXTURE_IMPORTED_LEFT_OUT,
   FIXTURE_IMPORTING,
   FIXTURE_MOVED,
   FIXTURE_MOVING,
@@ -1036,6 +1037,56 @@ describe("where main says the services did not come back", () => {
     expect(vault.asked.some((asked) => asked === `move ${FIXTURE_STUDIO_SSD.ref}`)).toBe(true);
     expect(answered(alone.fieldd)).toEqual([{ step: "storage", state: "answered" }]);
     expect(alone.onDone).toHaveBeenCalledExactlyOnceWith("moved");
+  });
+});
+
+describe("an import that left setup files out", () => {
+  const note = (): string[] =>
+    Array.from(at().querySelectorAll(".vf-storage-left p")).map((line) => line.textContent ?? "");
+
+  it("holds, names each file with why and where it stays, and Continue records it", async () => {
+    const vault = fixtureVaultDoor({ statuses: [{ state: "idle" }, FIXTURE_IMPORTED_LEFT_OUT] });
+    const { fieldd, onDone } = await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(note()).toEqual([
+      "Left out: 3 files. Each stays in the folder you chose.",
+      "sparks/vela couldn't be put in place on this Mac.",
+    ]);
+    await press(button("Show"));
+    expect(note()).toEqual([
+      "Left out: 3 files. Each stays in the folder you chose.",
+      "sparks/vela couldn't be put in place on this Mac.",
+      "skills/default/tidy couldn't be put in place on this Mac.",
+      "and 1 more",
+    ]);
+    // the work is done: no card offers it again, nothing is written yet, and Back waits
+    expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
+    expect(failure()).toBeNull();
+    expect(button("Back").disabled).toBe(true);
+    expect(answered(fieldd)).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(vault.asked).not.toContain("dismiss");
+    await press(button("Continue"));
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
+    expect(vault.asked.at(-1)).toBe("dismiss");
+  });
+
+  it("holds the same in a window made again, and beside services that didn't start again", async () => {
+    const kept = fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED_LEFT_OUT] });
+    const { onDone } = await step({ door: kept.door, resumed: true });
+    expect(note()[0]).toBe("Left out: 3 files. Each stays in the folder you chose.");
+    expect(onDone).not.toHaveBeenCalled();
+    expect(kept.asked).not.toContain("dismiss");
+    unmount();
+    const down = fixtureVaultDoor({
+      statuses: [{ ...FIXTURE_IMPORTED_LEFT_OUT, restarted: false } as VaultResult],
+    });
+    await step({ door: down.door, resumed: true });
+    expect(failure()).toBe(NOT_RESTARTED);
+    expect(note()[0]).toBe("Left out: 3 files. Each stays in the folder you chose.");
   });
 });
 

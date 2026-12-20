@@ -82,6 +82,33 @@
   font-weight: 500;
 }
 
+/* What an import left out (DESIGN.md §8 "The Setup Assistant's Storage step"): the room line's type across the
+   column, its lead in ink, Show under the first name. */
+.vf-storage-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  grid-column: 1 / -1;
+  padding-left: 14px;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.vf-storage-left p {
+  margin: 0;
+}
+
+.vf-storage-left b {
+  color: var(--vf-foreground);
+  font-weight: 500;
+}
+
+.vf-storage-left button {
+  margin-top: 4px;
+}
+
 .vf-storage-failure-row {
   display: flex;
   align-items: center;

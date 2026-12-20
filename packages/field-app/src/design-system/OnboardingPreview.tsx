@@ -68,6 +68,7 @@ import {
   FIXTURE_DRIVES,
   FIXTURE_IMPORT,
   FIXTURE_IMPORTING,
+  FIXTURE_LEFT_OUT,
   FIXTURE_MOVING,
   FIXTURE_STUDIO_SSD,
   FIXTURE_THIS_MAC,
@@ -460,7 +461,8 @@ function ChooserPreview(): ReactElement {
 }
 
 /** VS (2026-12-19) — the Storage step: the step on This Mac, choosing the drive, on another drive, little room, the
- * import's aside with room and without, the two holds, a move that failed, and the step with no door from main. */
+ * import's aside with room and without, the two holds, a move that failed, an import that left setup files out, and
+ * the step with no door from main. */
 const STORAGE_STATES = [
   "this mac",
   "choosing",
@@ -472,6 +474,7 @@ const STORAGE_STATES = [
   "importing",
   "failed",
   "not started again",
+  "left out",
   "no doors",
 ] as const;
 type StorageState = (typeof STORAGE_STATES)[number];
@@ -505,7 +508,9 @@ function storageFixture(state: StorageState): { aside: StorageAside; parts: Stor
             ? { kind: "import", reason: "restart" }
             : null,
       busy: false,
-      done: state === "not started again",
+      done: state === "not started again" || state === "left out",
+      held: state === "not started again" || state === "left out",
+      leftOut: state === "left out" ? FIXTURE_LEFT_OUT : null,
     },
   };
 }

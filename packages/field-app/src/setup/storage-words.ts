@@ -82,6 +82,14 @@ export const STORAGE_WORDS = {
   newer: "That vault is from a newer VibeField.",
   otherSystem: "That vault was made on another kind of computer.",
   notEmpty: "Your vault isn't empty any more, so setup can't bring one in.",
+  /** what an import left out: the setup files main could not put in place on this Mac, in the form the vault's sheets
+   * say what an export left out */
+  leftOut: (total: number) =>
+    `Left out: ${total.toLocaleString("en-US")} ${noun(total, "file", "files")}.`,
+  leftOutRest: "Each stays in the folder you chose.",
+  leftOutLine: (name: string) => `${name} couldn't be put in place on this Mac.`,
+  more: (count: number) => `and ${count.toLocaleString("en-US")} more`,
+  show: "Show",
 } as const;
 
 /** A count's noun, one or many. */

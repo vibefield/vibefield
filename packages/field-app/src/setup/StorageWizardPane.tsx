@@ -15,6 +15,7 @@ import {
   type StorageAside,
   type StorageFailure,
   StorageHoldView,
+  type StorageLeftOut,
   StorageWizardPaneView,
 } from "./StorageWizardPaneView";
 import { type StorageOperation, storageOperation } from "./storage-work";
@@ -45,6 +46,8 @@ import { type StorageOperation, storageOperation } from "./storage-work";
 // start. Try again beside it is the status line's act (`replaceRenderer("field-service")`); once main has started them
 // the step reads main's outcome again and says it, and what it says then is left with main for the window main makes
 // again for the new services (Continue dismisses it where none is made). Continue records what was done either way.
+// An import that could not put some setup files in place on this Mac (main names them) holds the same way, naming them
+// before Continue records it; one that placed every file goes on at once.
 
 /** How the step ended: the vault stays where it was made, it was moved to another drive, or a vault was brought in. */
 export type StoragePaneEnd = "answered" | "moved" | "imported";
@@ -107,6 +110,8 @@ export function StorageWizardPane({
   const [retrying, setRetrying] = useState(false);
   /** main keeps the outcome the step shows, and the step has not dismissed it */
   const [held, setHeld] = useState(false);
+  /** the setup files an import done could not put in place on this Mac: named before the step goes on */
+  const [leftOut, setLeftOut] = useState<StorageLeftOut | null>(null);
   const ended = useRef(false);
   const mounted = useRef(true);
   /** an outcome main keeps is this window's to act on: entered here, or the work this window started */
@@ -195,15 +200,18 @@ export function StorageWizardPane({
         owns.current = false;
         pending.current = false;
         setWork(null);
-        if (result.state === "finished" && result.restarted) {
+        const left = result.state === "finished" ? (result.imported?.unplaced ?? null) : null;
+        if (result.state === "finished" && result.restarted && left === null) {
           end(ENDS[action], dismiss);
           return;
         }
         setAside("step");
         if (result.state === "finished") {
-          // done, but the services did not come back: nothing is written, and the step does not go on by itself
+          // done, but the services did not come back, or setup files were left out: nothing is written and the step
+          // does not go on by itself; Continue records it
           setLanded(ENDS[action]);
-          setFailure({ kind: action, reason: "restart" });
+          setLeftOut(left);
+          setFailure(result.restarted ? null : { kind: action, reason: "restart" });
           setHeld(true);
           return;
         }
@@ -467,6 +475,7 @@ export function StorageWizardPane({
         done: landed !== null,
         retrying,
         held,
+        leftOut,
       }}
       onPick={(drive) => {
         setFailure(null);

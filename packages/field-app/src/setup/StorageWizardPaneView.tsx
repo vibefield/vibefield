@@ -14,6 +14,7 @@ import {
   type Ref,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import {
   BackAction,
@@ -61,6 +62,12 @@ export type StorageFailure =
   | { readonly kind: "folder"; readonly reason: VaultImportRefusal }
   | { readonly kind: "unavailable"; readonly action: "move" | "import" };
 
+/** The setup files an import could not put in place on this Mac, as main names them: how many, and the first by name. */
+export interface StorageLeftOut {
+  readonly total: number;
+  readonly items: readonly string[];
+}
+
 export interface StoragePaneParts {
   /** main's drives; null where main lists none (no door, or a main that does not answer it): no card */
   readonly drives: readonly VaultDrive[] | null;
@@ -80,6 +87,8 @@ export interface StoragePaneParts {
   /** main keeps the outcome the step shows and the step has not dismissed it: Back waits, since a step come back to
    * would know nothing of it */
   readonly held?: boolean;
+  /** an import done that left setup files out: the step names them before it goes on */
+  readonly leftOut?: StorageLeftOut | null;
 }
 
 /** A drive as the step names it: the internal one is always This Mac. */
@@ -315,7 +324,7 @@ export function StorageWizardPaneView({
       <div className="vf-storage-step">
         <VaultPour drive={name} />
         {/* a drive is picked only from main's list: no list, no cards */}
-        {(picked !== null || failure !== null) && (
+        {(picked !== null || failure !== null || parts.leftOut != null) && (
           <div className="vf-storage-choices">
             {picked !== null && parts.done !== true && (
               <>
@@ -347,6 +356,7 @@ export function StorageWizardPaneView({
                 )}
               </>
             )}
+            {parts.leftOut != null && <LeftOutNote leftOut={parts.leftOut} />}
             {failure !== null && (
               <div className="vf-storage-failure-row">
                 <p className="vf-storage-failure" role="alert">
@@ -368,6 +378,36 @@ export function StorageWizardPaneView({
         )}
       </div>
     </WizardPane>
+  );
+}
+
+/** What an import left out, in the form the vault's sheets say what an export left out: the count and where each
+ * stays, then each by its name and why, the first shown and the rest behind Show. */
+function LeftOutNote({ leftOut }: { leftOut: StorageLeftOut }): ReactElement {
+  const [shown, setShown] = useState(false);
+  const [first, ...rest] = [
+    ...leftOut.items.map(STORAGE_WORDS.leftOutLine),
+    ...(leftOut.total > leftOut.items.length
+      ? [STORAGE_WORDS.more(leftOut.total - leftOut.items.length)]
+      : []),
+  ];
+  return (
+    <div className="vf-storage-left">
+      <p>
+        <b>{STORAGE_WORDS.leftOut(leftOut.total)}</b> {STORAGE_WORDS.leftOutRest}
+      </p>
+      {first !== undefined && <p>{first}</p>}
+      {shown && rest.map((line) => <p key={line}>{line}</p>)}
+      {!shown && rest.length > 0 && (
+        <button
+          type="button"
+          className={`${quietCls} vf-storage-small`}
+          onClick={() => setShown(true)}
+        >
+          {STORAGE_WORDS.show}
+        </button>
+      )}
+    </div>
   );
 }
 
