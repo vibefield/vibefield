@@ -117,10 +117,10 @@ export const FIXTURE_IMPORTED_LEFT_OUT: VaultResult = {
     bytes: 83.1e9,
     counts: FIXTURE_IMPORT.counts,
     kept: { total: 0, items: [] },
-    unplaced: FIXTURE_LEFT_OUT,
     left: { total: 0, items: [] },
     unchecked: { total: 0, items: [] },
   },
+  unplaced: FIXTURE_LEFT_OUT,
 };
 
 /** A door that answers as main would, and the requests it was asked recorded in order ("move dstudiossd"). Main

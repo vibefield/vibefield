@@ -211,13 +211,14 @@ function names(said: unknown): { total: number; items: string[] } {
 }
 /** A finished import whose placing a start's settling finished: the setup files the settling could not place join the
  * ones the import named, each name once: a placing that is tried again names again what it could not place before
- * (2026-12-19). Any other end is as it was. */
+ * (2026-12-19). So does an import that switched but gave no answer (`boundTo`), which names none of its own: the
+ * settling is what placed its setup. Any other end is as it was. */
 function withSettled(profile: string, result: Ended): Ended {
-  if (result.state !== "finished" || !result.imported) return result;
+  if (result.state !== "finished" || result.action !== "import") return result;
   const settled = names(takeUnplacedAtSettle(profile));
   if (!settled.items.length) return result;
-  const items = [...(result.imported.unplaced?.items ?? [])];
-  let total = result.imported.unplaced?.total ?? 0;
+  const items = [...(result.unplaced?.items ?? [])];
+  let total = result.unplaced?.total ?? 0;
   for (const name of settled.items)
     if (!items.includes(name)) {
       items.push(name);
@@ -225,8 +226,7 @@ function withSettled(profile: string, result: Ended): Ended {
     }
   // the names past the first 50 the settling counted
   total += settled.total - settled.items.length;
-  const unplaced = { total, items: items.slice(0, 50) };
-  return { ...result, imported: { ...result.imported, unplaced } };
+  return { ...result, unplaced: { total, items: items.slice(0, 50) } };
 }
 /** What the worker could not check, as a window is told it: the names are the person's own. */
 function unchecked(said: unknown): VaultUnchecked {
@@ -768,10 +768,10 @@ export class VaultMaintenance {
           bytes: source.bytes,
           counts: counts.data,
           kept: names(answer["kept"]),
-          ...(unplaced.items.length ? { unplaced } : {}),
           left: left(answer["left"]),
           unchecked: unchecked(answer["unchecked"]),
         },
+        ...(unplaced.items.length ? { unplaced } : {}),
       };
     });
   }

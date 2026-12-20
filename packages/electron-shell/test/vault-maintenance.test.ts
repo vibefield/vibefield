@@ -1206,6 +1206,24 @@ describe("vault maintenance", () => {
       expect(VaultResult.parse(imported)).toEqual(imported);
       expect(await switched.app.request({ action: "status" }, switched.scope)).toEqual(imported);
       expect(switched.scope.resume).toHaveBeenCalledOnce();
+      // the restart's settling placed its setup, but for a folder: named to the window on this road too
+      const settled = await chosen(true);
+      settled.run
+        .mockRejectedValueOnce(new VaultRefusal("operation"))
+        .mockResolvedValueOnce({ root: destination, datasets: [] });
+      settled.scope.resume.mockImplementationOnce(async () => {
+        noteUnplacedAtSettle(settled.scope.profile, { total: 1, items: ["sparks/vela"] });
+        return true;
+      });
+      const named = { ...imported, unplaced: { total: 1, items: ["sparks/vela"] } };
+      expect(
+        await settled.app.request(
+          { action: "import", source: settled.source, drive: settled.ssd },
+          settled.scope,
+        ),
+      ).toEqual(named);
+      expect(VaultResult.parse(named)).toEqual(named);
+      expect(await settled.app.request({ action: "status" }, settled.scope)).toEqual(named);
       // a binding that still names the vault it had, or a status that can't be read: the failure stands
       for (const status of [
         () => Promise.resolve({ root: "/root/users/7/vault" }),
@@ -1232,9 +1250,8 @@ describe("vault maintenance", () => {
       const done = await app.request({ action: "import", source, drive: ssd }, scope);
       expect(done).toMatchObject({
         state: "finished",
-        imported: {
-          unplaced: { total: 2, items: ["sparks/vela", "skills/default/tidy\uFFFDGranted"] },
-        },
+        imported: { drive: "Studio SSD" },
+        unplaced: { total: 2, items: ["sparks/vela", "skills/default/tidy\uFFFDGranted"] },
       });
       expect(VaultResult.parse(done)).toEqual(done);
       // a window made again reads them from main too
@@ -1247,7 +1264,8 @@ describe("vault maintenance", () => {
           { action: "import", source: again.source, drive: again.ssd },
           again.scope,
         );
-        expect(answer.state === "finished" && "unplaced" in answer.imported!).toBe(false);
+        expect(answer).toMatchObject({ state: "finished", imported: { drive: "Studio SSD" } });
+        expect("unplaced" in answer).toBe(false);
       }
     });
     it("adds what the restart's settling could not place, finishing an import's placing, to that import's result", async () => {
@@ -1268,7 +1286,7 @@ describe("vault maintenance", () => {
       });
       const done = await app.request({ action: "import", source, drive: ssd }, scope);
       const unplaced = { total: 2, items: ["sparks/vela", "skills/tidy"] };
-      expect(done).toMatchObject({ state: "finished", imported: { unplaced } });
+      expect(done).toMatchObject({ state: "finished", unplaced });
       expect(VaultResult.parse(done)).toEqual(done);
       expect(await app.request({ action: "status" }, scope)).toEqual(done);
       // a restart that did not come back: the start that follows settles, and the window reads it from main
@@ -1280,10 +1298,10 @@ describe("vault maintenance", () => {
         late.scope,
       );
       expect(first).toMatchObject({ state: "finished", restarted: false });
-      expect(first.state === "finished" && "unplaced" in first.imported!).toBe(false);
+      expect("unplaced" in first).toBe(false);
       noteUnplacedAtSettle(late.scope.profile, { total: 1, items: ["sparks/vela"] });
       expect(await late.app.request({ action: "status" }, late.scope)).toMatchObject({
-        imported: { unplaced: { total: 1, items: ["sparks/vela"] } },
+        unplaced: { total: 1, items: ["sparks/vela"] },
       });
     });
     it("past setup: main asks its one native question first, and a no leaves everything as it was", async () => {

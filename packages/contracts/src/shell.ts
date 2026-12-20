@@ -593,7 +593,8 @@ export const VaultResult = z.discriminatedUnion("state", [
         .strict()
         .optional(),
       /** An import: what its own check counted in the new vault, and the setup files that were already here and were
-       * kept as they are, by name. */
+       * kept as they are, by name. Absent where the import switched to the new vault but gave no answer: main knows
+       * then only that it finished. */
       imported: z
         .object({
           drive: vaultName.nullable(),
@@ -602,18 +603,19 @@ export const VaultResult = z.discriminatedUnion("state", [
           kept: z
             .object({ total: vaultCount, items: z.array(z.string().max(512)).max(50) })
             .strict(),
-          /** The setup files that could not be placed on this computer (in a folder made read-only, on another
-           * drive's mount), by name: each stays in the folder imported from. Absent when every one was placed
-           * (2026-12-19). */
-          unplaced: z
-            .object({
-              total: vaultCount.min(1),
-              items: z.array(z.string().max(512)).min(1).max(50),
-            })
-            .strict()
-            .optional(),
           left: VaultLeft,
           unchecked: VaultUnchecked,
+        })
+        .strict()
+        .optional(),
+      /** An import: the setup files that could not be placed on this computer (in a folder made read-only, on another
+       * drive's mount), by name, whether the import named them or the start's settling that finished its placing did:
+       * each stays in the folder imported from. Beside `imported`, never in it, so an import that gave no answer
+       * still names what the settling could not place. Absent when none is known (2026-12-19). */
+      unplaced: z
+        .object({
+          total: vaultCount.min(1),
+          items: z.array(z.string().max(512)).min(1).max(50),
         })
         .strict()
         .optional(),

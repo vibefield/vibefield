@@ -193,7 +193,8 @@ describe("the vault's door", () => {
     };
     expect(VaultResult.parse(down)).toEqual(down);
     expect(VaultResult.safeParse({ ...down, first: "restart" }).success).toBe(false);
-    // an import names the setup files it could not place, and says nothing of them when it placed every one
+    // an import names the setup files it could not place beside what it counted, and says nothing of them when it
+    // placed every one; one that gave no answer names what the settling could not place all the same
     const imported = {
       drive: "Studio SSD",
       bytes: 84_000_000_000,
@@ -202,16 +203,27 @@ describe("the vault's door", () => {
       left: nothing,
       unchecked: nothing,
     };
-    const placed = (unplaced: unknown) =>
+    const placed = (unplaced: unknown, answer: object = { imported }) =>
       VaultResult.safeParse({
         state: "finished",
         action: "import",
         restarted: true,
-        imported: { ...imported, unplaced },
+        ...answer,
+        unplaced,
       });
-    expect(placed({ total: 2, items: ["sparks/vela", "skills/default/tidy"] }).success).toBe(true);
+    const vela = { total: 2, items: ["sparks/vela", "skills/default/tidy"] };
+    expect(placed(vela).success).toBe(true);
+    expect(placed(vela, {}).success).toBe(true);
     expect(placed(nothing).success).toBe(false);
     expect(placed({ total: 1, items: [] }).success).toBe(false);
+    expect(
+      VaultResult.safeParse({
+        state: "finished",
+        action: "import",
+        restarted: true,
+        imported: { ...imported, unplaced: vela },
+      }).success,
+    ).toBe(false);
     expect(
       VaultResult.safeParse({
         state: "finished",

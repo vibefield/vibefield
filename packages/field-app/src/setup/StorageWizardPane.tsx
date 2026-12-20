@@ -200,7 +200,7 @@ export function StorageWizardPane({
         owns.current = false;
         pending.current = false;
         setWork(null);
-        const left = result.state === "finished" ? (result.imported?.unplaced ?? null) : null;
+        const left = result.state === "finished" ? (result.unplaced ?? null) : null;
         if (result.state === "finished" && result.restarted && left === null) {
           end(ENDS[action], dismiss);
           return;

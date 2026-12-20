@@ -1125,6 +1125,29 @@ describe("an import that left setup files out", () => {
     expect(vault.asked.at(-1)).toBe("dismiss");
   });
 
+  it("holds the same for an import that switched but gave no answer, whose setup the restart's settling placed", async () => {
+    // main knows only that it finished, and names what the settling could not place
+    const unanswered: VaultResult = {
+      state: "finished",
+      action: "import",
+      restarted: true,
+      unplaced: { total: 1, items: ["sparks/vela"] },
+    };
+    const vault = fixtureVaultDoor({ statuses: [{ state: "idle" }, unanswered] });
+    const { fieldd, onDone } = await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(note()).toEqual([
+      "1 file wasn't brought in.",
+      "sparks/vela",
+      "It stays in the folder you chose.",
+    ]);
+    expect(onDone).not.toHaveBeenCalled();
+    await press(button("Continue"));
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
+  });
+
   it("holds the same in a window made again, and beside services that didn't start again", async () => {
     const kept = fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED_LEFT_OUT] });
     const { onDone } = await step({ door: kept.door, resumed: true });
@@ -1144,10 +1167,7 @@ describe("an import that left setup files out", () => {
       statuses: [
         {
           ...FIXTURE_IMPORTED_LEFT_OUT,
-          imported: {
-            ...(FIXTURE_IMPORTED_LEFT_OUT as { imported: object }).imported,
-            unplaced: { total: 1, items: ["agents/profiles.json"] },
-          },
+          unplaced: { total: 1, items: ["agents/profiles.json"] },
         } as VaultResult,
       ],
     });
