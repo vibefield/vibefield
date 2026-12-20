@@ -684,10 +684,6 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
-  # EL8 2026-12-19: reviewed rosetta 0.1.16 (ad8258adf; protocol published 2026-12-19T20:20:18Z and room 20:22:00Z,
-  # inside the release-age window, which ends 2026-12-20T20:22:01Z; a one-row commit drops these rows then).
-  - '@vibefield/rosetta-protocol@0.1.16'
-  - '@vibefield/rosetta-room@0.1.16'
   # mille 0.3.7 (2f1ab7b73) reviewed for the vault release.
   - '@vibecook/mille@0.3.7'
   - '@vibecook/mille-darwin-arm64@0.3.7'
