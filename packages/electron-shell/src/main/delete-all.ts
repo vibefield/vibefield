@@ -433,6 +433,23 @@ export async function finishDeletions(
   return { rest };
 }
 
+/** A start's removal of what earlier deletions left (`finishDeletions`' rest) goes on beside the start, and may be
+ * removing a vault from a drive: while one runs, Eject waits for it as it waits for this run's deletion (2026-12-20). */
+export class StartRemovals {
+  private count = 0;
+  get running(): boolean {
+    return this.count > 0;
+  }
+  /** Follow one start's removal until it ends. `rest` never rejects, and an end either way lets go. */
+  follow(rest: Promise<unknown>): void {
+    this.count += 1;
+    const done = () => {
+      this.count -= 1;
+    };
+    void rest.then(done, done);
+  }
+}
+
 /** Stop trying: the marker and the three files that say where the vault is go, and what is left is a folder nothing
  * lists. Only for a person who has left users.json, and only on the person's own word (`sayUnfinished`). The binding
  * files go first and the marker last, so a stop half way is still a marked root. */

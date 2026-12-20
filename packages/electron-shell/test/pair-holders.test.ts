@@ -57,14 +57,19 @@ describe("the vault door (Move, Export, Import and the rest)", () => {
 
 describe("Eject", () => {
   it("waits while a vault operation runs", () => {
-    expect(ejectWaits(held("vault"))).toBe(true);
+    expect(ejectWaits(held("vault"), false)).toBe(true);
   });
   it("waits while Delete all data runs", () => {
-    expect(ejectWaits(held("deletion"))).toBe(true);
+    expect(ejectWaits(held("deletion"), false)).toBe(true);
+  });
+  // 2026-12-20: a start removes what an earlier deletion left beside it, a vault on a drive among it
+  it("waits while a start removes what an earlier deletion left", () => {
+    expect(ejectWaits(NOTHING, true)).toBe(true);
+    expect(ejectWaits(held("eject"), true)).toBe(true);
   });
   it("is never held up by its own run, nor while nothing else holds the pair", () => {
-    expect(ejectWaits(held("eject"))).toBe(false);
-    expect(ejectWaits(NOTHING)).toBe(false);
+    expect(ejectWaits(held("eject"), false)).toBe(false);
+    expect(ejectWaits(NOTHING, false)).toBe(false);
   });
 });
 
@@ -102,7 +107,9 @@ it("main asks the one rule at each of the three doors, from what each act says o
   for (const asked of [
     "vaultDoorWaits(request, pairHolders())",
     "deletionWaits(request, pairHolders())",
-    "ejectWaits(pairHolders())",
+    "ejectWaits(pairHolders(), startRemovals.running)",
+    // the start's removal is followed from the moment it begins
+    "startRemovals.follow(rest);",
   ])
     expect(main.split(asked).length - 1, asked).toBe(1);
 });

@@ -50,5 +50,8 @@ export function deletionWaits(
   return { state: "cancelled" };
 }
 
-/** Eject waits while a vault operation or a deletion holds the pair: it keeps the drive and says VibeField is busy. */
-export const ejectWaits = (held: PairHolders): boolean => heldByAnother("eject", held);
+/** Eject waits while a vault operation or a deletion holds the pair, and while a start removes what an earlier
+ * deletion left (`removing`: delete-all.ts `StartRemovals`, 2026-12-20), which may be a vault on the drive it would
+ * eject. It keeps the drive and says VibeField is busy. */
+export const ejectWaits = (held: PairHolders, removing: boolean): boolean =>
+  removing || heldByAnother("eject", held);

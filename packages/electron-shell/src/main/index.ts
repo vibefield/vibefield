@@ -98,7 +98,13 @@ import {
 } from "./dealt-icons/mac-icon";
 import { DealtIconPainter } from "./dealt-icons/painter";
 import { dealtIconsDocumentUrl, openDealtIconSurface } from "./dealt-icons/surface";
-import { DeleteAllData, finishDeletions, logsAreOurs, sayUnfinished } from "./delete-all";
+import {
+  DeleteAllData,
+  finishDeletions,
+  logsAreOurs,
+  StartRemovals,
+  sayUnfinished,
+} from "./delete-all";
 import { deletionStop } from "./delete-all-desktop";
 import { createDesktopSound, type DesktopSound } from "./desktop-sound";
 import { desktopDevelopmentExtension } from "./development-extension";
@@ -444,6 +450,8 @@ let installedApps: InstalledApps = unavailableInstalledApps(
 );
 /** IN-3 (2026-12-04) — what fieldd tells main about an installed thing, carried to the door of the moment. */
 const installedAppsTold = toldByFieldd(() => installedApps);
+/** Delete all data (2026-12-20): a start's removal of what earlier deletions left, which Eject waits for. */
+const startRemovals = new StartRemovals();
 /** AP-2, IN-1, IN-3 (2026-12-04) — the installer's icon source of the moment: the attached user's painter and its
  * daemon's deal door (`dealt-icons/mac-icon.ts`). Null before an attachment and after its teardown: an app installed
  * then is written without an icon and re-iconed at its next sync. */
@@ -2635,7 +2643,8 @@ async function main(
           ];
         });
       },
-      blocked: () => ejectWaits(pairHolders()) || switching || quitLatch.held,
+      blocked: () =>
+        ejectWaits(pairHolders(), startRemovals.running) || switching || quitLatch.held,
       quitting: () => quitLatch.held,
       track: tracked,
       dialogs: () => boxes,
@@ -4256,6 +4265,7 @@ if (!hasInstanceLock) {
             log: usersLogger,
           };
           const { rest } = await finishDeletions(ports);
+          startRemovals.follow(rest);
           void rest
             .then(async (outcomes) => {
               if (isSmokeLike(MODE)) return;

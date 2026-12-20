@@ -22,6 +22,7 @@ import {
   finishDeletions,
   logsAreOurs,
   OWNER_CHECK_REASON,
+  StartRemovals,
   sayUnfinished,
   type UnfinishedBox,
   unfinishedWords,
@@ -532,6 +533,47 @@ describe("the apps the person installed from VibeField", () => {
       "A deleted vault is still on its drive",
       expect.stringMatching(new RegExp(`Connect the drive[^]*The vault:[^]*${APPS_STAY}$`)),
     );
+  });
+});
+
+describe("a start's removal, beside the start", () => {
+  // 2026-12-20: Eject waits for it (pair-holders.ts `ejectWaits`)
+  it("is followed from its beginning to its end, either way it ends", async () => {
+    const removals = new StartRemovals();
+    expect(removals.running).toBe(false);
+    let end: (outcomes: FinishOutcome[]) => void = () => undefined;
+    let fail: (error: Error) => void = () => undefined;
+    removals.follow(new Promise<FinishOutcome[]>((done) => (end = done)));
+    removals.follow(new Promise<FinishOutcome[]>((_, failed) => (fail = failed)));
+    expect(removals.running).toBe(true);
+    end([]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(removals.running).toBe(true);
+    fail(new Error("never, by finishDeletions' word, but an end all the same"));
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(removals.running).toBe(false);
+  });
+
+  it("holds while a start removes a deleted person's vault", async () => {
+    const w = world();
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    let removing: () => void = () => undefined;
+    const slow = vi.fn<VaultRunner>(async () => {
+      await new Promise<void>((done) => (removing = done));
+      rmSync(w.vault, { recursive: true });
+      users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "removed" });
+      return { vault: "removed" };
+    });
+    const removals = new StartRemovals();
+    const { rest } = await finishDeletions(ports(w, slow));
+    removals.follow(rest);
+    await vi.waitFor(() => expect(slow).toHaveBeenCalledOnce());
+    expect(removals.running).toBe(true);
+    removing();
+    expect((await rest).map((each) => each.state)).toEqual(["done"]);
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(removals.running).toBe(false);
   });
 });
 
