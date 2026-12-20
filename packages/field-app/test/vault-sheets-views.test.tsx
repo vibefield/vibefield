@@ -57,7 +57,7 @@ const DRIVES: readonly SheetDrive[] = [
     name: "Macintosh HD",
     line: "This Mac · your vault is here now",
     room: "212.0 GB free",
-    why: "Same drive: moving here doesn’t free any space",
+    why: "Same drive: moving here doesn't free any space",
   },
   { ref: "d0002", name: "Studio SSD", line: "External · APFS", room: "412.0 GB free" },
   {
@@ -65,14 +65,14 @@ const DRIVES: readonly SheetDrive[] = [
     name: "Archive Disk",
     line: "External · exFAT",
     room: "1200.0 GB free",
-    why: "Can’t hold a vault (exFAT). It can hold an export.",
+    why: "Can't hold a vault (exFAT). It can hold an export.",
   },
   {
     ref: "d0004",
     name: "Studio NAS",
     line: "Network drive",
     room: "—",
-    why: "Network drives can’t hold a vault",
+    why: "Network drives can't hold a vault",
   },
 ];
 
@@ -97,9 +97,9 @@ describe("Move your vault", () => {
     );
     expect(sheet.querySelector('[aria-current="step"]')?.textContent).toBe("Choose");
     for (const why of [
-      "Same drive: moving here doesn’t free any space",
-      "Can’t hold a vault (exFAT). It can hold an export.",
-      "Network drives can’t hold a vault",
+      "Same drive: moving here doesn't free any space",
+      "Can't hold a vault (exFAT). It can hold an export.",
+      "Network drives can't hold a vault",
     ])
       expect(sheet.textContent).toContain(why);
     expect(button(sheet, "Continue").disabled).toBe(true);
@@ -179,7 +179,7 @@ describe("Move your vault", () => {
       (dt) => `${dt.textContent}=${dt.nextElementSibling?.textContent}`,
     );
     expect(said).toEqual([
-      "From=The drive it’s on now",
+      "From=The drive it's on now",
       "To=Studio SSD · VibeField Vault",
       "To copy=Not measured",
     ]);
@@ -281,7 +281,7 @@ describe("Move your vault", () => {
     );
     expect(sheet.textContent).not.toContain("using it now");
     expect(sheet.querySelector('[role="alert"]')?.textContent).toBe(
-      "VibeField’s services didn’t start again. Check the drive, then try again.",
+      "VibeField's services didn't start again. Check the drive, then try again.",
     );
     // the old copy's note and acts stay as they are
     expect(sheet.textContent).toContain("The old copy is still on Macintosh HD: 78.1 GB.");
@@ -300,7 +300,7 @@ describe("Move your vault", () => {
     );
     expect(labels(sheet)).toEqual(["Keep for now", "Remove old copy…"]);
     expect(sheet.querySelector('[role="alert"]')?.textContent).toContain(
-      "VibeField’s services didn’t start again.",
+      "VibeField's services didn't start again.",
     );
   });
 
@@ -329,15 +329,15 @@ describe("Move your vault", () => {
     const face: MoveFace = {
       step: "stopped",
       at: 2,
-      reason: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+      reason: "Couldn't verify completion. Keep both locations intact until you check the vault.",
       still: null,
       restart: { retrying: false, onRetry: retry },
       onDone: vi.fn(),
     };
     const sheet = await render(createElement(MoveSheetView, { face }));
     expect([...sheet.querySelectorAll('[role="alert"]')].map((line) => line.textContent)).toEqual([
-      "Couldn’t verify completion. Keep both locations intact until you check the vault.",
-      "VibeField’s services didn’t start again. Check the drive, then try again.",
+      "Couldn't verify completion. Keep both locations intact until you check the vault.",
+      "VibeField's services didn't start again. Check the drive, then try again.",
     ]);
     expect(labels(sheet)).toEqual(["Try again", "Done"]);
     await press(button(sheet, "Try again"));
@@ -348,15 +348,15 @@ describe("Move your vault", () => {
         face: {
           ...face,
           reason: null,
-          still: "Your vault hasn’t changed.",
+          still: "Your vault hasn't changed.",
           restart: { retrying: true },
         },
       }),
     );
     expect([...stopped.querySelectorAll('[role="alert"]')].map((line) => line.textContent)).toEqual(
-      ["VibeField’s services didn’t start again. Check the drive, then try again."],
+      ["VibeField's services didn't start again. Check the drive, then try again."],
     );
-    expect(stopped.textContent).toContain("Your vault hasn’t changed.");
+    expect(stopped.textContent).toContain("Your vault hasn't changed.");
     expect(labels(stopped)).toEqual(["Done"]);
   });
 });
@@ -381,19 +381,19 @@ describe("Export your data", () => {
     const sheet = await render(createElement(ExportSheetView, { face }));
     expect(sheet.querySelector("h2")?.textContent).toBe("Export your data");
     expect(sheet.textContent).toContain(
-      "A copy of your vault’s folder, to open in VibeField on another computer.",
+      "A copy of your vault's folder, to open in VibeField on another computer.",
     );
     expect(sheet.textContent).toContain(
       "In it: your boards, sparks, History, apps and pages, what your apps save, and your setup. About 80.2 GB.",
     );
     expect(sheet.textContent).toContain(
-      "Not in it: the cache, sign-ins and saved keys, the agents’ own folders, and the plugins you installed. On the other computer you sign in and install them again.",
+      "Not in it: the cache, sign-ins and saved keys, the agents' own folders, and the plugins you installed. On the other computer you sign in and install them again.",
     );
     expect(sheet.textContent).toContain(
-      "It’s an ordinary folder, not locked: anyone who has it can open it. Keep it somewhere you trust.",
+      "It's an ordinary folder, not locked: anyone who has it can open it. Keep it somewhere you trust.",
     );
     expect(sheet.textContent).toContain(
-      "VibeField pauses while it’s copied and checked: about 12 minutes. Your open board is saved first.",
+      "VibeField pauses while it's copied and checked: about 12 minutes. Your open board is saved first.",
     );
     expect(sheet.querySelector(".vf-vault-sheet__save-field")?.textContent).toContain(
       "Archive Disk · 1200.0 GB free",
@@ -405,7 +405,7 @@ describe("Export your data", () => {
     const face = exportFace({ seconds: null });
     const sheet = await render(createElement(ExportSheetView, { face }));
     expect(sheet.textContent).toContain(
-      "VibeField pauses while it’s copied and checked. Your open board is saved first.",
+      "VibeField pauses while it's copied and checked. Your open board is saved first.",
     );
     expect(sheet.textContent).not.toContain("minutes");
     const field = sheet.querySelector<HTMLButtonElement>(".vf-vault-sheet__save-field")!;
@@ -436,14 +436,14 @@ describe("Export your data", () => {
     const sheet = await render(createElement(ExportSheetView, { face }));
     expect(sheet.querySelector("h2")?.textContent).toBe("Exporting…");
     expect(sheet.textContent).toContain(
-      "VibeField is paused until it’s copied and checked. Keep Archive Disk connected.",
+      "VibeField is paused until it's copied and checked. Keep Archive Disk connected.",
     );
     expect(sheet.textContent).toContain("Copying 52.9 of 80.2 GB · about 7 minutes left");
     expect(
       [...sheet.querySelectorAll(".vf-vault-sheet__phases li")].map((li) => li.textContent),
     ).toEqual([
       "Saving your board and pausing VibeField",
-      "Copying your vault’s folder",
+      "Copying your vault's folder",
       "Checking every file",
       "Starting VibeField again",
     ]);
@@ -461,7 +461,7 @@ describe("Export your data", () => {
           lead: "Left out: 2 files.",
           lines: [
             "run.log in the spark folder “scraper” kept changing while it was copied.",
-            "cache.db in the spark folder “scraper” couldn’t be read.",
+            "cache.db in the spark folder “scraper” couldn't be read.",
           ],
         },
       ],
@@ -488,7 +488,7 @@ describe("Export your data", () => {
     );
     expect(sheet.textContent).not.toContain("cache.db");
     await press(button(sheet, "Show"));
-    expect(sheet.textContent).toContain("cache.db in the spark folder “scraper” couldn’t be read.");
+    expect(sheet.textContent).toContain("cache.db in the spark folder “scraper” couldn't be read.");
     await press(button(sheet, "Show in Finder"));
     expect(face.step === "done" && face.onShow).toHaveBeenCalledOnce();
     await key("Escape");
@@ -514,7 +514,7 @@ describe("Export your data", () => {
     );
     expect(sheet.textContent).not.toContain("running again");
     expect(sheet.querySelector('[role="alert"]')?.textContent).toBe(
-      "VibeField’s services didn’t start again. Check the drive, then try again.",
+      "VibeField's services didn't start again. Check the drive, then try again.",
     );
     expect(sheet.querySelector(".vf-vault-sheet__folder")?.textContent).toContain(
       "VibeField Vault, 17 Dec",

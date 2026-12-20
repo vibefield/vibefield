@@ -23,38 +23,38 @@ import {
 
 const REASONS: Record<VaultFailReason, string> = {
   sessions: "Finish agent runs and close terminals, then try again.",
-  pause: "Couldn’t pause services safely. Wait for a connection and try again.",
+  pause: "Couldn't pause services safely. Wait for a connection and try again.",
   confirmation: "Storage changed or the estimate expired. Start again to review a new estimate.",
   space: "Make room on the profile or destination drive before trying again.",
   destination: "Choose a fresh location outside your profile and vault.",
   verification:
-    "VibeField couldn’t check your storage, so it stopped. Check that the drive is connected, then try again.",
-  operation: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
-  restart: "VibeField’s services didn’t start again. Check the drive, then try again.",
+    "VibeField couldn't check your storage, so it stopped. Check that the drive is connected, then try again.",
+  operation: "Couldn't verify completion. Keep both locations intact until you check the vault.",
+  restart: "VibeField's services didn't start again. Check the drive, then try again.",
 };
 const CAUSES: Record<VaultCause, string> = {
   clearing:
-    "Spark history is still being cleared. Leave VibeField open until it’s done, then try again.",
+    "Spark history is still being cleared. Leave VibeField open until it's done, then try again.",
   folders:
-    "A folder of the vault’s own is missing. Put it back, or connect the original drive, then try again.",
+    "A folder of the vault's own is missing. Put it back, or connect the original drive, then try again.",
   linked:
-    "A file in the vault is also a file somewhere else (a hard link), so it can’t be copied. Remove one of the two, then try again.",
+    "A file in the vault is also a file somewhere else (a hard link), so it can't be copied. Remove one of the two, then try again.",
   foreign:
-    "The vault holds something that can’t be moved: a link, or something that isn’t a file. Take out what you put there, then try again.",
-  unreadable: "The drive didn’t give VibeField one of the files. Check the drive, then try again.",
+    "The vault holds something that can't be moved: a link, or something that isn't a file. Take out what you put there, then try again.",
+  unreadable: "The drive didn't give VibeField one of the files. Check the drive, then try again.",
   writing:
     "A file kept changing while it was copied. Stop the program that writes it, then try again.",
-  history: "VibeField couldn’t check your History, so it stopped.",
-  records: "VibeField couldn’t check what your apps saved, so it stopped.",
-  publications: "VibeField couldn’t check your published apps and pages, so it stopped.",
+  history: "VibeField couldn't check your History, so it stopped.",
+  records: "VibeField couldn't check what your apps saved, so it stopped.",
+  publications: "VibeField couldn't check your published apps and pages, so it stopped.",
   taken: "A folder of that name is already on that drive. Move or rename it, then try again.",
-  name: "A name in your vault can’t be kept on that drive. Choose another drive.",
-  drive: "That drive can’t hold a vault. Choose another drive.",
-  "not-an-export": "This folder isn’t one VibeField exported. Choose the folder you exported.",
+  name: "A name in your vault can't be kept on that drive. Choose another drive.",
+  drive: "That drive can't hold a vault. Choose another drive.",
+  "not-an-export": "This folder isn't one VibeField exported. Choose the folder you exported.",
   newer: "A newer VibeField made this export. Update VibeField, then try again.",
-  "other-system": "Another kind of computer made this export, so it can’t be imported here.",
-  "not-empty": "Your vault already holds something, so an export can’t be brought into it.",
-  away: "The old copy’s drive isn’t connected. Connect it, then try again.",
+  "other-system": "Another kind of computer made this export, so it can't be imported here.",
+  "not-empty": "Your vault already holds something, so an export can't be brought into it.",
+  away: "The old copy's drive isn't connected. Connect it, then try again.",
   changed: "The old copy changed after the move, so VibeField left it as it is.",
 };
 
@@ -79,13 +79,13 @@ describe("the vault's sheets' readings", () => {
     for (const reason of VaultFailReason.options) {
       const failed = { state: "failed", reason } as const;
       const kept = reason !== "operation";
-      expect(stillWords("move", failed)).toBe(kept ? "Your vault hasn’t moved." : null);
-      expect(stillWords("export", failed)).toBe(kept ? "Your vault hasn’t changed." : null);
+      expect(stillWords("move", failed)).toBe(kept ? "Your vault hasn't moved." : null);
+      expect(stillWords("export", failed)).toBe(kept ? "Your vault hasn't changed." : null);
     }
     // services that didn't start again after an end nobody could check promise nothing either
     const down = { state: "failed", reason: "restart", first: "operation" } as const;
     expect(stillWords("move", down)).toBeNull();
-    expect(stillWords("move", { ...down, first: "space" })).toBe("Your vault hasn’t moved.");
+    expect(stillWords("move", { ...down, first: "space" })).toBe("Your vault hasn't moved.");
   });
 
   it("says, beside services that didn't start again, what the operation itself stopped on first", () => {
@@ -110,18 +110,18 @@ describe("the vault's sheets' readings", () => {
     });
     const need = 80_000_000_000;
     expect(driveWhy(drive({ vault: true }), "move", need)).toBe(
-      "Same drive: moving here doesn’t free any space",
+      "Same drive: moving here doesn't free any space",
     );
     expect(driveWhy(drive({ vault: true }), "export", need)).toBeUndefined();
     expect(driveWhy(drive({ refused: "format", format: "exFAT" }), "move", need)).toBe(
-      "Can’t hold a vault (exFAT). It can hold an export.",
+      "Can't hold a vault (exFAT). It can hold an export.",
     );
     expect(driveWhy(drive({ refused: "format" }), "move", need)).toBe(
-      "Can’t hold a vault. It can hold an export.",
+      "Can't hold a vault. It can hold an export.",
     );
     expect(driveWhy(drive({ refused: "format", format: "exFAT" }), "export", need)).toBeUndefined();
     expect(driveWhy(drive({ refused: "network" }), "move", need)).toBe(
-      "Network drives can’t hold a vault",
+      "Network drives can't hold a vault",
     );
     expect(driveWhy(drive({ refused: "network" }), "export", need)).toBeUndefined();
     for (const purpose of ["move", "export"] as const)
@@ -135,14 +135,14 @@ describe("the vault's sheets' readings", () => {
   it("names what was left out or went unchecked, with what main counted past its list", () => {
     const why: Record<VaultLeft["items"][number]["why"], string> = {
       link: "is a link",
-      special: "isn’t a file",
+      special: "isn't a file",
       drive: "is on another drive",
       name: "has a name not every computer can hold",
       changed: "kept changing while it was copied",
-      unreadable: "couldn’t be read",
+      unreadable: "couldn't be read",
       many: "holds too many files",
       server: "may hold a key",
-      stray: "isn’t VibeField’s",
+      stray: "isn't VibeField's",
     };
     const items = Object.keys(why).map((key) => ({
       path: `spark/${key}`,
@@ -172,11 +172,11 @@ describe("the vault's sheets' readings", () => {
     expect(
       uncheckedOf({ total: 1, items: [{ what: "board", name: "Roadmap", count: 1 }] }),
     ).toEqual({
-      lead: "Carried as it is, because VibeField couldn’t check it: 1 item.",
+      lead: "Carried as it is, because VibeField couldn't check it: 1 item.",
       lines: ["Roadmap · a board"],
     });
     expect(uncheckedOf({ total: 5, items: [{ what: "picture", count: 3 }] })).toEqual({
-      lead: "Carried as they are, because VibeField couldn’t check them: 5 items.",
+      lead: "Carried as they are, because VibeField couldn't check them: 5 items.",
       lines: ["3 pictures", "and 2 more"],
     });
   });

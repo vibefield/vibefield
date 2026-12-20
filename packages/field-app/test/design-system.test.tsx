@@ -1418,7 +1418,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     await choose("storage", "failed");
     expect(frame("storage").textContent).toContain("Couldn't move your vault.");
     await choose("storage", "not started again");
-    expect(frame("storage").textContent).toContain("VibeField’s services didn’t start again.");
+    expect(frame("storage").textContent).toContain("VibeField's services didn't start again.");
     expect(
       Array.from(frame("storage").querySelectorAll("button")).some(
         (b) => b.textContent === "Try again",

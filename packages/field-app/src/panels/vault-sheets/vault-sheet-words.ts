@@ -50,7 +50,7 @@ export const MOVE_CHOOSE_LINE =
   "Pick a drive with room for all of it. VibeField copies, checks every file, then switches.";
 export const MOVE_REVIEW_LINE = "Review before anything is copied.";
 /** Review's From where main's list names no drive with the vault on it. */
-export const MOVE_FROM_UNLISTED = "The drive it’s on now";
+export const MOVE_FROM_UNLISTED = "The drive it's on now";
 /** A size Settings → Storage hasn't measured. */
 export const NOT_MEASURED = "Not measured";
 export const moveReviewTitle = (bytes: number, drive: string): string =>
@@ -81,11 +81,11 @@ export const CHECKED_LINE = "Every file was checked.";
  * could not count). */
 export const FINISH_RUNS = "Finish agent runs and close terminals, then try again.";
 /** A stop where the services could not be paused safely. */
-export const NOT_PAUSED = "Couldn’t pause services safely. Wait for a connection and try again.";
+export const NOT_PAUSED = "Couldn't pause services safely. Wait for a connection and try again.";
 /** Done, or a stop, where main says the services it paused didn't start again (`restarted` false, or `restart`), in
  * the attention ink: said once, with Try again beside it. */
 export const NOT_RESTARTED =
-  "VibeField’s services didn’t start again. Check the drive, then try again.";
+  "VibeField's services didn't start again. Check the drive, then try again.";
 export const oldCopyLead = (from: string | null, bytes: number): string =>
   `The old copy is still on ${from ?? "the drive it was on"}: ${formatBytes(bytes)}.`;
 export const OLD_COPY_REST =
@@ -93,28 +93,28 @@ export const OLD_COPY_REST =
 
 // Export your data
 export const EXPORT_LINE =
-  "A copy of your vault’s folder, to open in VibeField on another computer.";
+  "A copy of your vault's folder, to open in VibeField on another computer.";
 export const EXPORT_IN_IT_LEAD = "In it:";
 export const EXPORT_IN_IT =
   "your boards, sparks, History, apps and pages, what your apps save, and your setup.";
 export const EXPORT_NOT_IN_IT =
-  "Not in it: the cache, sign-ins and saved keys, the agents’ own folders, and the plugins you installed. On the other computer you sign in and install them again.";
+  "Not in it: the cache, sign-ins and saved keys, the agents' own folders, and the plugins you installed. On the other computer you sign in and install them again.";
 export const EXPORT_SAVE_ON = "Save it on";
 export const EXPORT_NOT_LOCKED =
-  "It’s an ordinary folder, not locked: anyone who has it can open it. Keep it somewhere you trust.";
+  "It's an ordinary folder, not locked: anyone who has it can open it. Keep it somewhere you trust.";
 export const exportPauseLead = (seconds: number | null): string =>
   seconds === null
-    ? "VibeField pauses while it’s copied and checked."
-    : `VibeField pauses while it’s copied and checked: about ${minutes(seconds)}.`;
+    ? "VibeField pauses while it's copied and checked."
+    : `VibeField pauses while it's copied and checked: about ${minutes(seconds)}.`;
 export const EXPORT_PAUSE_REST = "Your open board is saved first.";
 export const EXPORTING_TITLE = "Exporting…";
 export const exportingLine = (drive: string | null): string =>
   drive === null
-    ? "VibeField is paused until it’s copied and checked."
-    : `VibeField is paused until it’s copied and checked. Keep ${drive} connected.`;
+    ? "VibeField is paused until it's copied and checked."
+    : `VibeField is paused until it's copied and checked. Keep ${drive} connected.`;
 export const EXPORTING_PHASES: readonly string[] = [
   "Saving your board and pausing VibeField",
-  "Copying your vault’s folder",
+  "Copying your vault's folder",
   "Checking every file",
   "Starting VibeField again",
 ];

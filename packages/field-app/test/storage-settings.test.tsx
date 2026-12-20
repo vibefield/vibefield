@@ -349,7 +349,7 @@ describe("after a move", () => {
       });
     await render(view({ removing: true, said: null }));
     expect(button("Removing…").disabled).toBe(true);
-    const said = "The old copy’s drive isn’t connected. Connect it, then try again.";
+    const said = "The old copy's drive isn't connected. Connect it, then try again.";
     await render(view({ removing: false, said }));
     expect(row("old")?.querySelector('b[data-tone="attention"]')?.textContent).toBe(said);
     expect(button("Remove…").disabled).toBe(false);
@@ -532,7 +532,7 @@ describe("the controller", () => {
     );
     await act(async () => button("Remove…").click());
     expect(row("old")?.querySelector('b[data-tone="attention"]')?.textContent).toBe(
-      "The old copy’s drive isn’t connected. Connect it, then try again.",
+      "The old copy's drive isn't connected. Connect it, then try again.",
     );
   });
 

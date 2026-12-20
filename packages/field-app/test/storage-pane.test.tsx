@@ -552,7 +552,7 @@ describe("a move or an import refused before anything was paused", () => {
     const cases: ReadonlyArray<readonly [VaultResult, string]> = [
       [
         { state: "failed", action: "move", reason: "pause" },
-        "Couldn't move your vault. It's still on This Mac. Couldn’t pause services safely. Wait for a connection and try again.",
+        "Couldn't move your vault. It's still on This Mac. Couldn't pause services safely. Wait for a connection and try again.",
       ],
       [
         { state: "failed", action: "import", reason: "sessions" },
@@ -666,7 +666,7 @@ describe("Import an existing vault, and the import", () => {
     await press(button("Import"));
     expect(title()).toBe("Your data, in one local vault.");
     expect(failure()).toBe(
-      "Couldn't bring in your vault. The folder you chose stays as it is. Another kind of computer made this export, so it can’t be imported here.",
+      "Couldn't bring in your vault. The folder you chose stays as it is. Another kind of computer made this export, so it can't be imported here.",
     );
   });
 
@@ -902,7 +902,7 @@ describe("where main says the services did not come back", () => {
     await press(button("Import"));
     expect(title()).toBe("Your data, in one local vault.");
     expect(failure()).toBe(NOT_RESTARTED);
-    expect(failure()).toMatch(/^VibeField’s services didn’t start again\./u);
+    expect(failure()).toMatch(/^VibeField's services didn't start again\./u);
     expect(answered(fieldd)).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
     expect(vault.asked).not.toContain("dismiss");
@@ -1143,7 +1143,7 @@ describe("a move or an import that stopped on a cause main names", () => {
       [
         // someone bringing a vault in knows them
         { state: "failed", action: "import", reason: "verification", cause: "history" },
-        "Couldn't bring in your vault. The folder you chose stays as it is. VibeField couldn’t check your History, so it stopped.",
+        "Couldn't bring in your vault. The folder you chose stays as it is. VibeField couldn't check your History, so it stopped.",
       ],
     ];
     for (const [stopped, words] of cases) {
@@ -1205,7 +1205,7 @@ describe("what an import says when it can't go on", () => {
     await press(card("Import an existing vault"));
     await press(button("Import"));
     expect(failure()).toBe(
-      "Couldn't bring in your vault. The folder you chose stays as it is. Your vault already holds something, so an export can’t be brought into it.",
+      "Couldn't bring in your vault. The folder you chose stays as it is. Your vault already holds something, so an export can't be brought into it.",
     );
   });
 

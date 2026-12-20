@@ -129,7 +129,7 @@ describe("Move your vault", () => {
     expect(heading()).toBe("Move your vault");
     // the first drive that can hold it is picked for the person
     expect(sheet()?.querySelector('[data-picked="true"]')?.textContent).toContain("Studio SSD");
-    expect(sheet()?.textContent).toContain("Can’t hold a vault (exFAT). It can hold an export.");
+    expect(sheet()?.textContent).toContain("Can't hold a vault (exFAT). It can hold an export.");
     await press("Continue");
     expect(heading()).toBe("Move 78.1 GB to Studio SSD?");
     // 78.1 GB at the 93 MB a second last measured on Studio SSD
@@ -159,7 +159,7 @@ describe("Move your vault", () => {
     await mount(door);
     await act(async () => props.onMove?.());
     await flush();
-    expect(sheet()?.textContent).toContain("This isn’t available right now.");
+    expect(sheet()?.textContent).toContain("This isn't available right now.");
     expect(
       [...(sheet()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Continue")
         ?.disabled,
@@ -213,7 +213,7 @@ describe("Move your vault", () => {
       "A file kept changing while it was copied. Stop the program that writes it, then try again. scraper/run.log",
     );
     // an operation that did not return a verified result promises nothing
-    expect(sheet()?.textContent).not.toContain("hasn’t moved");
+    expect(sheet()?.textContent).not.toContain("hasn't moved");
   });
 });
 
@@ -268,7 +268,7 @@ describe("Choose a folder…", () => {
     // a folder on a drive whose format can't hold a vault
     await press("Choose a folder…");
     expect(row("Archive Disk")?.textContent).toContain(
-      "Can’t hold a vault (exFAT). It can hold an export.",
+      "Can't hold a vault (exFAT). It can hold an export.",
     );
     expect(row("Archive Disk")?.getAttribute("data-picked")).toBeNull();
     expect(sheet()?.querySelector('[data-picked="true"]')).toBeNull();
@@ -338,7 +338,7 @@ describe("a window made again", () => {
     });
     await mount(door);
     expect(heading()).toBe("Exporting…");
-    expect(sheet()?.textContent).toContain("VibeField is paused until it’s copied and checked.");
+    expect(sheet()?.textContent).toContain("VibeField is paused until it's copied and checked.");
     expect(sheet()?.textContent).not.toContain("Keep ");
     expect(sheet()?.textContent).toContain("Copying 52.9 of 80.2 GB · about 7 minutes left");
     await tick();
@@ -423,7 +423,7 @@ describe("Done, where VibeField's services didn't start again", () => {
     expect(line()).toBe("Every file was checked.");
     expect(sheet()?.textContent).not.toContain("using it now");
     expect(alert()).toBe(
-      "VibeField’s services didn’t start again. Check the drive, then try again.",
+      "VibeField's services didn't start again. Check the drive, then try again.",
     );
     await press("Try again");
     expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
@@ -443,7 +443,7 @@ describe("Done, where VibeField's services didn't start again", () => {
     await press("Try again");
     expect(line()).toBe("Every file was checked.");
     expect(alert()).toBe(
-      "VibeField’s services didn’t start again. Check the drive, then try again.",
+      "VibeField's services didn't start again. Check the drive, then try again.",
     );
   });
 
@@ -471,7 +471,7 @@ describe("Done, where VibeField's services didn't start again", () => {
     await act(async () => refuse(new Error("not started")));
     await flush();
     expect(again()?.disabled).toBe(false);
-    expect(alert()).toContain("VibeField’s services didn’t start again.");
+    expect(alert()).toContain("VibeField's services didn't start again.");
     expect(line()).toBe("Every file was checked.");
   });
 
@@ -492,13 +492,13 @@ describe("Done, where VibeField's services didn't start again", () => {
     const alerts = (): (string | null)[] =>
       [...(sheet()?.querySelectorAll('[role="alert"]') ?? [])].map((line) => line.textContent);
     expect(alerts()).toEqual([
-      "Couldn’t verify completion. Keep both locations intact until you check the vault.",
-      "VibeField’s services didn’t start again. Check the drive, then try again.",
+      "Couldn't verify completion. Keep both locations intact until you check the vault.",
+      "VibeField's services didn't start again. Check the drive, then try again.",
     ]);
-    expect(sheet()?.textContent).not.toContain("hasn’t moved");
+    expect(sheet()?.textContent).not.toContain("hasn't moved");
     await press("Try again");
     expect(alerts()).toEqual([
-      "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+      "Couldn't verify completion. Keep both locations intact until you check the vault.",
     ]);
     expect(
       [...(sheet()?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
@@ -508,7 +508,7 @@ describe("Done, where VibeField's services didn't start again", () => {
   it("with no way to ask main to start them, the words stand alone", async () => {
     const { door } = scripted({ status: { ...FIXTURE_EXPORTED, restarted: false } as VaultResult });
     await mount(door);
-    expect(alert()).toContain("VibeField’s services didn’t start again.");
+    expect(alert()).toContain("VibeField's services didn't start again.");
     expect(
       [...(sheet()?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
     ).not.toContain("Try again");
@@ -560,7 +560,7 @@ describe("Settings → Storage's props", () => {
     await act(async () => props.onRemoveOldCopy?.());
     await flush();
     expect(props.oldCopy.said).toBe(
-      "The old copy’s drive isn’t connected. Connect it, then try again.",
+      "The old copy's drive isn't connected. Connect it, then try again.",
     );
     expect(away.asked.map((request) => request.action)).not.toContain("remove-old-copy");
     const changed = scripted({
