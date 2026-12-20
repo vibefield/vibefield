@@ -122,8 +122,9 @@ under the log root and never the root itself: the installed app, a smoke (`<data
 pointed by hand at the same folder for two data roots (it is honoured only in a development run) lets a deletion in
 one remove the other's person of the same number.
 
-**The installed apps.** The installed-apps door holds the record of the person VibeField started as. When that is the
-person deleted, every app the record names is closed and goes to the Trash by the writer's own rules (a bundle that
+**The installed apps.** The installed-apps door holds the record of the person VibeField started as, and only that
+person installs into it: a window of anybody else, after a switch, is offered no Install as App in that run
+(2026-12-20), so the record never names another person's apps. When that is the person deleted, every app the record names is closed and goes to the Trash by the writer's own rules (a bundle that
 changed since VibeField signed it is left where it is), beside the vault's removal and before the profile goes, since
 the record lies in the profile; the door then writes nothing more in that run. The removal waits twenty seconds for
 it at most. For anybody else, and for a deletion a later start finishes, no writer of theirs runs: what their record

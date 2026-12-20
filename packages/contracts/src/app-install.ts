@@ -91,8 +91,10 @@ export const APP_INSTALL_KEY_CHARS = "app:".length + 26;
 
 /** Why Install as App is not offered: `platform`, not on this system (VibeField's Windows and Linux builds install
  * nothing yet); `build`, a build with no app writer (a test harness's run); `page`, the thing is a page, and a page is
- * never installed as an app (AP-7b). */
-export const APP_INSTALL_UNAVAILABLE_REASONS = ["platform", "build", "page"] as const;
+ * never installed as an app (AP-7b); `person` (2026-12-20), the window is a person's other than the one VibeField
+ * started as in this run, whose record the run's one installer holds: Delete all data moves every app of a record to
+ * the Trash, so nobody else's install may go into it. */
+export const APP_INSTALL_UNAVAILABLE_REASONS = ["platform", "build", "page", "person"] as const;
 
 /** What the window's ⋯ shows for an app.
  *  - available: Install as App…

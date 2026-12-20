@@ -116,6 +116,7 @@ import {
 import { FielddLink } from "./fieldd-link";
 import { HandPictures } from "./hand-pictures";
 import {
+  deletionAppsOf,
   type InstalledApps,
   staysOpenThroughFieldd,
   toldByFieldd,
@@ -1508,7 +1509,12 @@ async function main(
     if (client === null) throw { kind: "UNAVAILABLE" };
     return await client.request(method, payload);
   };
-  const appWindowPorts = appWindowPortsOver({ ask: appWindowAsk, installed: () => installedApps });
+  // Install as App is the attached person's only where the door holds their record (2026-12-20): Delete all data
+  // moves every app of that record to the Trash, so nobody else's install goes into it.
+  const appWindowPorts = appWindowPortsOver({
+    ask: appWindowAsk,
+    installed: () => installedApps.forWindowOf(vitalsUserRoot),
+  });
   /** PB-2: the windows' cards and "· Public" follow this desktop's share board, on the live client */
   const followAppWindowShares = (client: FielddHandle["client"]): void => {
     appWindowShares?.();
@@ -2678,19 +2684,14 @@ async function main(
       current: () => sameUser() && current(),
       stop: pair.stop,
       resume: pair.resume,
-      // The installed apps' door holds the record of the person VibeField started as. For anybody else this run has
-      // no writer of theirs: what their record names in Applications stays, and the sheet is told so beforehand.
-      appsStay: async () =>
-        !installedApps.holdsRecordOf(profile) && (await appsStandingOutside(profile)) > 0,
-      uninstallApps: async () => {
-        const answer = await installedApps.uninstallAll(profile);
-        if (answer === null) return await appsStandingOutside(profile);
-        // That door's record lies in the root being removed: it writes nothing more in this run. Install as App
-        // comes back at the next start, for the person VibeField then starts as.
-        installedApps.dispose();
-        installedApps = unavailableInstalledApps("build");
-        return answer.left;
-      },
+      // Install as App comes back at the next start, for the person VibeField then starts as.
+      ...deletionAppsOf(() => installedApps, profile, {
+        retire: () => {
+          installedApps.dispose();
+          installedApps = unavailableInstalledApps("build");
+        },
+        standing: appsStandingOutside,
+      }),
       notice: (message, detail) => dialogs.notice(message, detail),
       open: async (successor) => {
         trayController?.update({ users: rosterFor() });

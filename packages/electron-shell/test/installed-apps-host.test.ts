@@ -2,7 +2,7 @@
 // its record names, whose running code is what it signed, whose host file and seal are its own; the app's menu bar; its
 // window closing ends it; an open of an installed app goes to its tile. Electron's shim, server and window are stand-ins
 // here; a probe on a copy of Electron 45.6.0 ran the real ones once (2026-12-04), outside this suite.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   APP_INSTALL,
@@ -14,7 +14,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AppMenuItem } from "../src/main/app-menu-model";
 import { codeRequirementOf } from "../src/main/installed-apps/bundle";
 import { InstalledAppHost } from "../src/main/installed-apps/host";
-import { composeInstalledApps } from "../src/main/installed-apps/index";
+import { composeInstalledApps, deletionAppsOf } from "../src/main/installed-apps/index";
+import { appsStandingOutside, writeInstalledRecord } from "../src/main/installed-apps/record";
 import { AppWriter, type HostFacts } from "../src/main/installed-apps/writer";
 import {
   contentHash,
@@ -291,6 +292,113 @@ describe("IN-4: the window in its app", () => {
     expect(s.r.trashed).toHaveLength(2);
     expect(door.state(ref)).toEqual({ state: "available" });
     door.dispose();
+  });
+
+  // 2026-12-20: the door holds the record of the person VibeField started as (A). Delete all data moves every app of
+  // that record to the Trash, so a window of anybody else (B, after a switch) is offered no install into it.
+  it("Delete all data: A deletes after B was attached: B installed nothing into A's record, and only A's app goes", async () => {
+    const s = await setup();
+    const door = composeInstalledApps({
+      writer: s.writer,
+      host: s.host,
+      staysOpen: { installedAre: async () => undefined },
+      setTimer: () => () => undefined,
+    });
+    const a = join(s.r.root, "user");
+    const b = join(s.r.root, "somebody-else");
+    expect(door.forWindowOf(a)).toBe(door);
+    await door.forWindowOf(a).installApp(refOf("Trip Planner"));
+
+    // B's window: no Install row, and a press that came anyway writes nothing
+    const theirs = door.forWindowOf(b);
+    const budget = refOf("Budget", OTHER_APP_ID);
+    expect(theirs.state(budget)).toEqual({ state: "unavailable", reason: "person" });
+    expect(theirs.state(refOf("Trip Planner"))).toEqual({ state: "unavailable", reason: "person" });
+    expect(await theirs.installApp(budget)).toEqual({
+      ok: false,
+      refusal: "unavailable",
+      state: { state: "unavailable", reason: "person" },
+    });
+    expect(await theirs.removeApp(refOf("Trip Planner"))).toMatchObject({
+      ok: false,
+      refusal: "unavailable",
+    });
+    expect(await theirs.openInstalled(refOf("Trip Planner"))).toBe(false);
+    expect(door.forWindowOf(null).state(budget)).toEqual({
+      state: "unavailable",
+      reason: "person",
+    });
+    expect(s.writer.record(keyOf(OTHER_APP_ID))).toBeUndefined();
+
+    // A deletes: the one app A installed goes, nothing else was in A's record to take
+    let retired = 0;
+    const apps = deletionAppsOf(() => door, a, {
+      retire: () => {
+        retired += 1;
+      },
+      standing: appsStandingOutside,
+    });
+    expect(await apps.appsStay()).toBe(false);
+    expect(await apps.uninstallApps()).toBe(0);
+    expect(s.r.trashed).toHaveLength(1);
+    expect(s.r.trashed[0]).toContain("Trip Planner");
+    expect(retired).toBe(1);
+    door.dispose();
+  });
+
+  it("Delete all data: B deletes while the door is A's: B's own apps stay, B is told so, and A's are untouched", async () => {
+    const s = await setup();
+    const door = composeInstalledApps({
+      writer: s.writer,
+      host: s.host,
+      staysOpen: { installedAre: async () => undefined },
+      setTimer: () => () => undefined,
+    });
+    const a = join(s.r.root, "user");
+    const b = join(s.r.root, "somebody-else");
+    await door.forWindowOf(a).installApp(refOf("Trip Planner"));
+    const mine = s.writer.record(keyOf());
+    if (mine === undefined) throw new Error("not installed");
+    // B installed an app in a run of their own, which their own record names; in this run they install nothing
+    const bundle = join(s.r.folder, "Budget.app");
+    mkdirSync(bundle, { recursive: true });
+    await writeInstalledRecord(join(b, "apps", APP_INSTALL.RECORD_FILE), [
+      {
+        ...mine,
+        key: keyOf(OTHER_APP_ID),
+        target: refOf("Budget", OTHER_APP_ID).target,
+        path: bundle,
+      },
+    ]);
+    expect(await door.forWindowOf(b).installApp(refOf("Other", OTHER_APP_ID))).toMatchObject({
+      ok: false,
+      refusal: "unavailable",
+    });
+
+    let retired = 0;
+    const apps = deletionAppsOf(() => door, b, {
+      retire: () => {
+        retired += 1;
+      },
+      standing: appsStandingOutside,
+    });
+    // the sheet says B's apps stay, and the removal counts them as standing
+    expect(await apps.appsStay()).toBe(true);
+    expect(await apps.uninstallApps()).toBe(1);
+    expect(s.r.trashed).toEqual([]);
+    expect(existsSync(bundle)).toBe(true);
+    expect(s.writer.record(keyOf())).toBeDefined();
+    expect(retired).toBe(0);
+    door.dispose();
+  });
+
+  it("main hands every app window the door as its attached person meets it, and Delete all data the one helper", () => {
+    const main = readFileSync(join(import.meta.dirname, "../src/main/index.ts"), "utf8");
+    expect(
+      main.split("installed: () => installedApps.forWindowOf(vitalsUserRoot)").length - 1,
+    ).toBe(1);
+    expect(main.split("...deletionAppsOf(() => installedApps, profile, {").length - 1).toBe(1);
+    expect(main).not.toContain("installed: () => installedApps }");
   });
 
   it("composes the door: Install opens the new app in its tile, Remove ends it and trashes it", async () => {

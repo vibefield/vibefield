@@ -42,6 +42,11 @@ export interface InstalledApps {
   /** Whether the record this door holds is the one in `userRoot`: the door is started once, for the person VibeField
    * started as. False where there is no installer. */
   holdsRecordOf(userRoot: string): boolean;
+  /** The door as a window of the person at `userRoot` meets it (2026-12-20): this door, where its record is that
+   * person's; for anybody else (and with nobody attached) a door that offers nothing, `unavailable` with `person`.
+   * Delete all data moves every app of a record to the Trash, so nobody else's install may go into it. A door with no
+   * installer answers itself. */
+  forWindowOf(userRoot: string | null): InstalledApps;
   /** Delete all data (2026-12-19): the person whose root is `userRoot` has deleted everything VibeField keeps for
    * them. When this door's record is theirs, every app it names is closed and goes to the Trash by the writer's own
    * removal, and the answer says how many still stand in the folder. Null when the record here is another person's,
@@ -140,9 +145,9 @@ const namesPage = (raw: unknown): boolean =>
   typeof raw === "object" && raw !== null && isPageTarget((raw as { target?: unknown }).target);
 
 /** Not on this system, or not in this build: every app says why, and nothing is written. */
-export function unavailableInstalledApps(reason: "platform" | "build"): InstalledApps {
+export function unavailableInstalledApps(reason: "platform" | "build" | "person"): InstalledApps {
   const state: AppInstallState = { state: "unavailable", reason };
-  return {
+  const door: InstalledApps = {
     state: (raw) => (namesPage(raw) ? APP_INSTALL_PAGE_STATE : state),
     installApp: async (raw) =>
       namesPage(raw) ? PAGE_REFUSED : { ok: false, refusal: "unavailable", state },
@@ -153,9 +158,11 @@ export function unavailableInstalledApps(reason: "platform" | "build"): Installe
     appRemoved: async () => undefined,
     onChanged: () => () => undefined,
     holdsRecordOf: () => false,
+    forWindowOf: () => door,
     uninstallAll: async () => null,
     dispose: () => undefined,
   };
+  return door;
 }
 
 export interface ComposeInstalledAppsOptions<S extends AppShim> {
@@ -219,7 +226,8 @@ export function composeInstalledApps<S extends AppShim>(
   const cancelRepair = setTimer(() => {
     void writer.repairAll((key) => host.running(key));
   }, options.repairDelayMs ?? REPAIR_DELAY_MS);
-  return {
+  const elsewhere = unavailableInstalledApps("person");
+  const door: InstalledApps = {
     state(raw) {
       if (namesPage(raw)) return APP_INSTALL_PAGE_STATE;
       const ref = AppInstallRef.safeParse(raw);
@@ -259,6 +267,8 @@ export function composeInstalledApps<S extends AppShim>(
     },
     onChanged: (listener) => writer.onChanged(listener),
     holdsRecordOf: (userRoot) => recordFileOf(userRoot) === writer.recordFile,
+    forWindowOf: (userRoot) =>
+      userRoot !== null && recordFileOf(userRoot) === writer.recordFile ? door : elsewhere,
     async uninstallAll(userRoot) {
       if (recordFileOf(userRoot) !== writer.recordFile) return null;
       await writer.loaded();
@@ -269,6 +279,28 @@ export function composeInstalledApps<S extends AppShim>(
       cancelRepair();
       offChanged();
       host.stop();
+    },
+  };
+  return door;
+}
+
+/** Delete all data's two asks of the installed apps for the person at `profile` (2026-12-20; delete-all.ts's
+ * `DeletionScope`). The door holds the record of the person VibeField started as, and only that person installs into
+ * it (`forWindowOf`). For that person every app their record names goes to the Trash, and the door then writes
+ * nothing more in this run (`retire`: its record lies in the root being removed). For anybody else this run has no
+ * writer of theirs: what their own record names stays in Applications, and the sheet is told so beforehand. */
+export function deletionAppsOf(
+  door: () => InstalledApps,
+  profile: string,
+  ports: { retire(): void; standing(userRoot: string): Promise<number> },
+): { appsStay(): Promise<boolean>; uninstallApps(): Promise<number> } {
+  return {
+    appsStay: async () => !door().holdsRecordOf(profile) && (await ports.standing(profile)) > 0,
+    uninstallApps: async () => {
+      const answer = await door().uninstallAll(profile);
+      if (answer === null) return await ports.standing(profile);
+      ports.retire();
+      return answer.left;
     },
   };
 }

@@ -85,6 +85,8 @@ describe("Install as App's shapes", () => {
       { state: "unavailable", reason: "platform" },
       { state: "unavailable", reason: "build" },
       { state: "unavailable", reason: "page" },
+      // a window of a person other than the one the run's installer holds the record of (2026-12-20)
+      { state: "unavailable", reason: "person" },
     ]) {
       expect(AppInstallState.safeParse(state).success).toBe(true);
     }

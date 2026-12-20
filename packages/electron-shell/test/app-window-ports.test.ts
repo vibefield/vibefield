@@ -25,7 +25,7 @@ function harness(answers: Record<string, unknown>) {
 
 function installed(state: AppInstallState): InstalledApps & { calls: string[] } {
   const calls: string[] = [];
-  return {
+  const door: InstalledApps & { calls: string[] } = {
     calls,
     state: (ref: AppInstallRef) => {
       calls.push(`state ${ref.target.kind}`);
@@ -47,9 +47,11 @@ function installed(state: AppInstallState): InstalledApps & { calls: string[] } 
     appRemoved: async () => {},
     onChanged: () => () => {},
     holdsRecordOf: () => false,
+    forWindowOf: () => door,
     uninstallAll: async () => null,
     dispose: () => {},
   };
+  return door;
 }
 
 describe("IN-2 wiring — the window's ports", () => {
