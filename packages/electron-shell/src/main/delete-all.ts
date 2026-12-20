@@ -591,14 +591,16 @@ export class DeleteAllData {
       // Beside the vault's removal, never before the commit, and never longer than its own time.
       const uninstalling = this.uninstall(scope, profile);
       // Their record could not be taken out now, or the new person could not be opened. A start does both, before
-      // anybody is attached.
+      // anybody is attached. ONE message says so: the sheet's, from this answer, while the window that asked is still
+      // there to draw it; main's own box only when no window can.
       const quit = async (): Promise<DeleteAllResult> => {
-        await scope
-          .notice(
-            "Quit VibeField to finish deleting your data",
-            "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
-          )
-          .catch(() => undefined);
+        if (!scope.current())
+          await scope
+            .notice(
+              "Quit VibeField to finish deleting your data",
+              "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
+            )
+            .catch(() => undefined);
         return { state: "finished", opened: false };
       };
       const released = await releaseMarked({ fuid, userRoot: profile, marker }, this.ports);

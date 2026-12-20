@@ -6186,6 +6186,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *When it cannot finish while VibeField is open* the sheet says so and can be closed: "Quit VibeField to finish
   deleting your data", "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest
   when it starts, then opens its welcome.", all three steps filled, and **Close** (the quiet button) at its foot.
+  One message, never two: while the window that asked is there to draw this, main shows no box of its own.
   *What main says in a window of its own*, when something could not be removed at once. Each box names what is still
   there, and none promises a removal it cannot be sure of. **A deleted vault is still on its drive**: "The drive
   isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open VibeField again: it
@@ -6198,8 +6199,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   Finder.", the folders, "VibeField can stop trying. It then forgets where they are." **Some apps are still in
   Applications**: "VibeField couldn’t move them to the Trash. The apps installed from VibeField stay in Applications
   until they are moved to the Trash."; where another box stands, that last sentence ends it instead. **Quit
-  VibeField to finish deleting your data**: "VibeField couldn’t finish while it is open. Quit it and open it again:
-  it deletes the rest when it starts, then opens its welcome."
+  VibeField to finish deleting your data**, only when no window is left to draw the sheet's own: "VibeField couldn’t
+  finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome."
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

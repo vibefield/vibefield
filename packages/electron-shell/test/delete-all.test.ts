@@ -580,24 +580,40 @@ describe("the pair's logs", () => {
 });
 
 describe("a deletion that cannot finish in this run", () => {
-  it("a new person that could not be opened: the door says so, the person is told to quit, and a start opens them", async () => {
+  it("a new person that could not be opened, with the window still there: the door says so and the sheet alone tells the person, and a start opens them", async () => {
     const w = world();
     const { app, scope } = rig(w, worker(w));
-    scope.open.mockRejectedValueOnce(new Error("VibeField is quitting"));
+    scope.open.mockRejectedValueOnce(new Error("the new person's pair would not start"));
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: false,
+    });
+    // one message, never two: the window that asked draws the sheet's quit stage from this answer
+    expect(scope.notice).not.toHaveBeenCalled();
+    const ensured = await users.ensureUsersRoot(w.rootReal);
+    expect(ensured.user.userId).not.toBe(w.ada.userId);
+    expect(ensured.user.onboarded).toBe(false);
+  });
+
+  it("a new person that could not be opened, with no window left to say it: main says it in a box of its own", async () => {
+    const w = world();
+    const { app, scope } = rig(w, worker(w));
+    scope.open.mockImplementationOnce(async () => {
+      // VibeField began to quit, and the window that asked is going with it
+      scope.current.mockReturnValue(false);
+      throw new Error("VibeField is quitting");
+    });
     expect(await app.request({ action: "delete" }, scope)).toEqual({
       state: "finished",
       opened: false,
     });
     expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
       "Quit VibeField to finish deleting your data",
-      expect.any(String),
+      "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
     );
-    const ensured = await users.ensureUsersRoot(w.rootReal);
-    expect(ensured.user.userId).not.toBe(w.ada.userId);
-    expect(ensured.user.onboarded).toBe(false);
   });
 
-  it("a record that could not leave now: nothing more is removed in this run, the door says so, and a start goes on", async () => {
+  it("a record that could not leave now: nothing more is removed in this run, the door says so to the window that asked, and a start goes on", async () => {
     const w = world();
     const run = worker(w);
     const { app, scope } = rig(w, run);
@@ -608,10 +624,7 @@ describe("a deletion that cannot finish in this run", () => {
       state: "finished",
       opened: false,
     });
-    expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
-      "Quit VibeField to finish deleting your data",
-      expect.any(String),
-    );
+    expect(scope.notice).not.toHaveBeenCalled();
     expect(scope.open).not.toHaveBeenCalled();
     expect(scope.resume).not.toHaveBeenCalled();
     // committed, and nothing removed yet: the vault and the root wait for the start
