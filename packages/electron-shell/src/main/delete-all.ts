@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import {
   type DeleteAllPhase,
   type DeleteAllRequest,
@@ -199,7 +199,10 @@ function vaultPlace(profile: string): string | null {
 /** One person's daemons' logs: exactly `<log root>/users/<fuid>`, or nothing. Never the log root itself, which is
  * where a root of any other shape logs. The log root is made canonical first: the remover takes no path with a link
  * in it, and a home folder can be reached through one. Logs that are not this data root's own are left as they are
- * and answered as `stay`, never as a hold. */
+ * and answered as `stay`, never as a hold. A logs folder that is the person's root, lies in it or holds it is never
+ * removed as logs (2026-12-20): a log root set by hand inside the data root (a development run's `FIELD_LOG_DIR`) can
+ * make `users/<fuid>` the root itself, and only the root's own sweep keeps the marker and the files that say where the
+ * vault is. */
 async function removeLogs(
   ports: Pick<FinishPorts, "logRoot" | "logsOurs">,
   profile: string,
@@ -214,9 +217,22 @@ async function removeLogs(
   const logs = pairLogRoot(base, profile);
   if (logs === base || logs !== join(base, ...LAYOUT.USERS_DIR, String(fuid))) return null;
   if (lstatSync(logs, { throwIfNoEntry: false }) === undefined) return null;
+  let person: string;
+  try {
+    person = realpathSync.native(profile);
+  } catch {
+    return null;
+  }
+  if (within(logs, person) || within(person, logs)) return null;
   if (!ports.logsOurs) return { stay: logs };
   const { left } = await removeTreeContents(logs);
   return left > 0 || !(await removeEmptiedFolder(logs)) ? { what: "logs", where: logs } : null;
+}
+
+/** `path` is `folder` or lies in it. */
+function within(path: string, folder: string): boolean {
+  const rel = relative(folder, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** Step two: the vault, the root, the logs, from wherever an earlier try stopped, and (`final`) the marker and the

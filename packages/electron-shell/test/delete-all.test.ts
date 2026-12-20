@@ -684,6 +684,33 @@ describe("the pair's logs", () => {
     expect(readFileSync(join(logs, "fieldd.log"), "utf8")).toBe("ada's");
   });
 
+  it("are never a folder that is the person's root, lies in it or holds it: the marker and the vault's own files stay", async () => {
+    // 2026-12-20: a development run's FIELD_LOG_DIR set by hand to the data root makes `users/<fuid>` the root itself
+    const w = world();
+    const away = worker(w, { drive: "away" });
+    const app = new DeleteAllData({
+      ...ports(w, away),
+      logRoot: w.rootReal,
+      ownerCheck: { available: () => true, ask: async () => true },
+    });
+    const { scope } = rig(w, null);
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
+    // what says where the vault is, and the marker that keeps the deletion going, are still there for the next start
+    expect(readdirSync(w.profile).sort()).toEqual(
+      [users.DELETION_MARKER, ...users.VAULT_BINDING_FILES].sort(),
+    );
+    expect(users.readDeletionMarker(w.profile)).toMatchObject({ vault: "bound" });
+    // and so at every start after it, until the drive is back
+    const outcomes = await finished({ ...ports(w, away), logRoot: w.rootReal });
+    expect(outcomes[0]).toMatchObject({ state: "waiting", holds: [{ what: "drive" }] });
+    expect(readdirSync(w.profile).sort()).toEqual(
+      [users.DELETION_MARKER, ...users.VAULT_BINDING_FILES].sort(),
+    );
+  });
+
   it("are found through a home folder reached by a link", async () => {
     const w = world();
     const linked = join(w.home, "logs-by-a-link");
