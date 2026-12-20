@@ -1197,6 +1197,21 @@ describe("vault maintenance", () => {
         reason: "confirmation",
       });
     });
+    it("whose folder went from a drive that is here since it was listed ends as removed, with nothing freed now", async () => {
+      const { app, run, scope, ref } = await copy();
+      run.mockResolvedValueOnce({ removed: true, uniqueBytes: 0, freeSpaceChange: 0 });
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual({
+        state: "finished",
+        action: "remove-old-copy",
+        restarted: true,
+        removed: { drive: "Macintosh HD", bytes: 0 },
+      });
+      // the preview found nothing to remove: no removal was asked for
+      expect(run.mock.calls.slice(1)).toEqual([[["plan-retire", "/profile", operation], watched]]);
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toMatchObject({
+        reason: "confirmation",
+      });
+    });
     it("stays when the person keeps it: nothing is run and nothing is kept", async () => {
       const { app, run, scope, dialogs, ref } = await copy();
       dialogs.confirm.mockResolvedValueOnce(false);

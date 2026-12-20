@@ -764,6 +764,16 @@ export class VaultMaintenance {
       if (!yes || !scope.current()) throw new Declined();
       phase("checking", true);
       const plan = await run(["plan-retire", scope.profile, copy.operation], this.watched(true));
+      // Its folder went from a drive that is here since it was listed: nothing is left to remove, nothing is freed now.
+      if (plan["removed"] === true) {
+        this.copies.delete(ref);
+        return {
+          state: "finished",
+          action,
+          restarted: true,
+          removed: { drive: copy.drive, bytes: 0 },
+        };
+      }
       const token = plan["confirmation"];
       if (typeof token !== "string" || !/^[0-9a-f]{76}$/.test(token))
         throw new VaultRefusal("verification");

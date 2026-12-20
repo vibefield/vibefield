@@ -12,11 +12,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { initializeStorage } from "../src/vault/adapters";
 import * as metadata from "../src/vault/metadata";
 import { receiptPath } from "../src/vault/move-journal";
+import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { moveVerified } from "../src/vault/owners";
 import { oldCopies, retirement } from "../src/vault/retirement";
@@ -44,14 +45,16 @@ function close(vault: Vault) {
   vault.close();
 }
 
-/** A vault with something in it, moved once: the old copy is at `source`, and the vault in use is open. */
-async function moved() {
+/** A vault with something in it, moved once: the old copy is at `source`, and the vault in use is open. `drive`: the
+ * folder the old copy stands in, as a drive's own folder of the system's holds it where the drive is mounted. */
+async function moved(drive?: string) {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-old-")));
   homes.push(home);
   const profile = join(home, "profile"),
-    source = join(home, "source"),
+    source = drive ? join(home, drive, "VibeField Vault") : join(home, "source"),
     destination = join(home, "destination");
   mkdirSync(profile);
+  if (drive) mkdirSync(join(home, drive));
   await initializeStorage(profile, source);
   const first = attach(profile);
   const made = first.dataset("publications", "local").derived;
@@ -142,15 +145,64 @@ it("stays while the vault in use is not there: the copy within reach is never th
 }, 120000);
 
 it("waits while its own drive is away, and is never looked for at a place that is not there", async () => {
-  const { profile, source, operation } = await moved();
-  renameSync(source, `${source}.away`);
-  expect((await oldCopies(profile)).copies).toMatchObject([{ operation, connected: false }]);
-  await expect(retirement(profile, operation)).rejects.toMatchObject({ reason: "away" });
-  expect(existsSync(receiptPath(profile, operation))).toBe(true);
-  renameSync(`${source}.away`, source);
+  const { home, profile, source, operation } = await moved("Old");
+  const mount = dirname(source);
+  const away = async () => {
+    expect((await oldCopies(profile)).copies).toMatchObject([
+      { operation, connected: false, drive: null },
+    ]);
+    await expect(retirement(profile, operation)).rejects.toMatchObject({ reason: "away" });
+    expect(existsSync(receiptPath(profile, operation))).toBe(true);
+  };
+  // The drive is not connected: nothing is mounted at its place, so the place itself is not there.
+  renameSync(mount, join(home, "elsewhere"));
+  await away();
+  renameSync(join(home, "elsewhere"), mount);
+  // Another drive stands at its place: the folder there is another volume's, and the copy is not in it.
+  const real = native.nativeVolume;
+  vi.spyOn(native, "nativeVolume").mockImplementation((path) =>
+    path === mount ? "another drive" : real(path),
+  );
+  renameSync(source, join(home, "on the drive that is away"));
+  await away();
+  vi.restoreAllMocks();
+  renameSync(join(home, "on the drive that is away"), source);
   expect((await oldCopies(profile)).copies).toMatchObject([{ operation, connected: true }]);
   expect(await remove(profile, operation)).toMatchObject({ removed: true });
 }, 120000);
+
+it("is forgotten once its folder is gone from a drive that is here, and only then", async () => {
+  // The person put it in the Trash.
+  const first = await moved("Old");
+  rmSync(first.source, { recursive: true });
+  expect((await oldCopies(first.profile)).copies).toEqual([]);
+  expect(existsSync(receiptPath(first.profile, first.operation))).toBe(false);
+  // Listed before it went, and Remove pressed after: there is nothing left to remove, and nothing is freed now.
+  const second = await moved("Old");
+  expect((await oldCopies(second.profile)).copies).toHaveLength(1);
+  rmSync(second.source, { recursive: true });
+  expect(await retirement(second.profile, second.operation)).toEqual({
+    removed: true,
+    uniqueBytes: 0,
+    freeSpaceChange: 0,
+  });
+  expect(existsSync(receiptPath(second.profile, second.operation))).toBe(false);
+  // A removal cut short after the copy's last entry and before its receipt went.
+  const third = await moved("Old");
+  const { confirmation } = await retirement(third.profile, third.operation);
+  const save = metadata.persist;
+  vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+    save(path, data, create);
+    if ((data as { phase?: string }).phase === "retiring")
+      rmSync(third.source, { recursive: true });
+  });
+  await expect(retirement(third.profile, third.operation, confirmation)).rejects.toThrow();
+  vi.restoreAllMocks();
+  expect(existsSync(third.source)).toBe(false);
+  expect(existsSync(receiptPath(third.profile, third.operation))).toBe(true);
+  expect((await oldCopies(third.profile)).copies).toEqual([]);
+  expect(existsSync(receiptPath(third.profile, third.operation))).toBe(false);
+}, 240000);
 
 it("stays while somebody holds it", async () => {
   const { profile, source, operation } = await moved();

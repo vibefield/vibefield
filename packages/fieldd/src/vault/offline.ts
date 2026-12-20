@@ -129,7 +129,7 @@ export async function runVault(args: string[], desktop = false) {
   if (action === "plan-retire" && destination && args.length === 3) {
     assertStartAllowed(profile);
     const plan = await retirement(profile, destination);
-    return desktop
+    return desktop && "confirmation" in plan
       ? { ...plan, confirmation: review("retire", [profile, destination, plan.confirmation]) }
       : plan;
   }

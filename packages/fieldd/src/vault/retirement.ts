@@ -5,7 +5,8 @@ import { volumeName } from "./drives";
 import { directory, exists, sha256, syncDirectory } from "./migration-io";
 import { checkInactive, sameProof } from "./move";
 import { changed, type Entry, payloadBytes, walk } from "./move-evidence";
-import { assertCurrent, checkpoint, readMove, type Verified } from "./move-journal";
+import { assertCurrent, checkpoint, type Receipt, readMove, type Verified } from "./move-journal";
+import { nativeVolume } from "./native";
 import { Stopped, said } from "./progress";
 import { Refusal } from "./refusal";
 import { type Binding, checkCatalog, lockInactive } from "./storage";
@@ -71,8 +72,28 @@ function movedOn(move: Verified, binding: Binding) {
 const removable = (move: { phase: string; ownerDigest?: string | null }): move is Verified =>
   (move.phase === "retained" || move.phase === "retiring") && !!move.ownerDigest;
 
+/** An old copy whose folder is not at its place while its drive is: the place's parent is there, on the volume the copy
+ * was on. The person removed the folder, or a removal that was cut short had removed all of it. Its receipt is
+ * forgotten, and nothing else is touched (2026-12-19). False where that cannot be said: no parent is there (the drive
+ * is not connected), another volume stands at its place, or the copy is there. */
+async function forgotten(receipt: Receipt): Promise<boolean> {
+  const { source, sourceVolume } = receipt.record;
+  const parent = dirname(source);
+  if ((await exists(source)) || !(await exists(parent))) return false;
+  try {
+    if (nativeVolume(parent) !== sourceVolume) return false;
+  } catch {
+    return false;
+  }
+  await assertCurrent(receipt);
+  await unlink(receipt.path);
+  await syncDirectory(dirname(receipt.path));
+  return true;
+}
+
 /** Every old copy this profile's moves left, by the signed receipts. One whose drive is not connected is listed and
- * waits (`connected`): nothing is looked for at a place that is not there. */
+ * waits (`connected`): nothing is looked for at a place that is not there. One whose folder is gone from a drive that
+ * is here is not listed, and its receipt goes. */
 export async function oldCopies(profile: string) {
   const binding = Authority.prepared(profile);
   const sign = moveSigner(profile);
@@ -86,13 +107,12 @@ export async function oldCopies(profile: string) {
   for (const file of (await readdir(profile)).sort()) {
     const operation = /^vault-move-([a-f0-9-]+)\.json$/.exec(file)?.[1];
     if (!operation) continue;
-    const move = await readMove(profile, operation, sign).then(
-      ({ record }) => record,
-      () => undefined,
-    );
-    if (!move || !removable(move) || !movedOn(move, binding)) continue;
+    const receipt = await readMove(profile, operation, sign).catch(() => undefined);
+    const move = receipt?.record;
+    if (!receipt || !move || !removable(move) || !movedOn(move, binding)) continue;
     const { source } = move;
     const connected = await exists(source).catch(() => false);
+    if (!connected && (await forgotten(receipt).catch(() => false))) continue;
     // A removal that was cut short left less than the move copied.
     const left = connected && move.phase === "retiring" ? await payloadBytes(source) : undefined;
     copies.push({
@@ -125,7 +145,12 @@ export async function retirement(
   }
   const root = active();
   const { source } = move;
-  if (!(await exists(source))) throw new Refusal("away", "The old copy's drive is not connected");
+  if (!(await exists(source))) {
+    // Gone from a drive that is here: nothing is left to remove, and nothing is freed now.
+    if (await forgotten(receipt))
+      return { removed: true as const, uniqueBytes: 0, freeSpaceChange: 0 };
+    throw new Refusal("away", "The old copy's drive is not connected");
+  }
   const old = await checkInactive(move, "source").catch(ours);
   const writer = lockInactive(source);
   let closed = false;

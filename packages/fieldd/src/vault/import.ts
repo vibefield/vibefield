@@ -715,8 +715,8 @@ export async function importFolder(
       let oldCopy = false;
       try {
         await quietly(async () => {
-          const { confirmation } = await retirement(profile, operation);
-          await retirement(profile, operation, confirmation);
+          const plan = await retirement(profile, operation);
+          if ("confirmation" in plan) await retirement(profile, operation, plan.confirmation);
         });
       } catch {
         oldCopy = true;
