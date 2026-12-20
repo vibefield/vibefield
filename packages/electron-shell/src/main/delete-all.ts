@@ -22,6 +22,7 @@ import {
   releasePerson,
   removeEmptiedFolder,
   removeTreeContents,
+  UsersError,
   VAULT_BINDING_FILES,
   writeDeletionMarker,
 } from "@vibefield/users";
@@ -135,7 +136,11 @@ export type FinishOutcome =
       readonly stalled: number;
       readonly root: Pick<PendingDeletion, "fuid" | "userRoot">;
     } & Removed)
-  /** The marker or the root is not what a deletion wrote, or the record could not leave now: nothing was removed. */
+  /** At a start, the person could not be taken off users.json, so nothing was removed and their data stays closed
+   * (fieldd refuses a marked root). `why`: `unreadable`, the marker or the root is not what a deletion writes; `list`,
+   * users.json could not be changed now (2026-12-20). Main says it in a box of its own. */
+  | { readonly state: "unreleased"; readonly why: Unreleased["unreleased"] }
+  /** The removal itself stopped on something it did not expect: logged, and tried again at the next start. */
   | { readonly state: "refused" };
 
 interface Released {
@@ -144,22 +149,29 @@ interface Released {
   readonly successor: UserRecord;
 }
 
-/** Step one: the record leaves users.json and a new person takes its place. Null when the marker or the root is not
- * what a deletion wrote, or the record could not leave now: nothing was touched, on the disk or in users.json. */
+/** Why a marked person could not leave users.json: `unreadable`, the marker or the root is not what a deletion writes
+ * (it authorizes nothing); `list`, users.json could not be changed now. */
+export interface Unreleased {
+  readonly unreleased: "unreadable" | "list";
+}
+
+/** Step one: the record leaves users.json and a new person takes its place. `Unreleased` when the marker or the root
+ * is not what a deletion wrote, or the record could not leave now: nothing was touched, on the disk or in users.json. */
 export async function releaseMarked(
   pending: PendingDeletion,
   ports: Pick<FinishPorts, "rootReal" | "log">,
-): Promise<Released | null> {
+): Promise<Released | Unreleased> {
   const { rootReal, log } = ports;
   const marker = pending.marker;
   if (marker === null) {
     log.warn("desktop.delete.marker_unusable", "A deletion marker could not be used", {
       fuid: pending.fuid,
     });
-    return null;
+    return { unreleased: "unreadable" };
   }
   try {
-    if (assertPersonRoot(rootReal, pending.userRoot) !== pending.fuid) return null;
+    if (assertPersonRoot(rootReal, pending.userRoot) !== pending.fuid)
+      return { unreleased: "unreadable" };
     const { successor } = await releasePerson(
       rootReal,
       {},
@@ -171,7 +183,11 @@ export async function releaseMarked(
       fuid: pending.fuid,
       error: String(error),
     });
-    return null;
+    // a root or a record that is not this deletion's authorizes nothing; anything else is the list's own failure
+    return {
+      unreleased:
+        error instanceof UsersError && error.kind === "deletion-refused" ? "unreadable" : "list",
+    };
   }
 }
 
@@ -393,13 +409,13 @@ export async function finishDeletions(
     });
     return { rest: Promise.resolve([]) };
   }
-  const released: (Released | null)[] = [];
+  const released: (Released | Unreleased)[] = [];
   for (const each of pending) released.push(await releaseMarked(each, ports));
   const rest = (async () => {
     const outcomes: FinishOutcome[] = [];
     for (const each of released) {
-      if (each === null) {
-        outcomes.push({ state: "refused" });
+      if ("unreleased" in each) {
+        outcomes.push({ state: "unreleased", why: each.unreleased });
         continue;
       }
       try {
@@ -472,6 +488,15 @@ export const logsStayWords = (folder: string): string =>
  * say. Every sentence is DESIGN.md §8's ("Settings → Storage: Delete all data"). */
 export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
   if (outcome.state === "refused") return null;
+  if (outcome.state === "unreleased")
+    return {
+      message: "VibeField couldn’t finish a deletion",
+      detail:
+        outcome.why === "list"
+          ? "VibeField couldn’t update its list of the people on this Mac, so it deleted nothing more. Until it can, the data being deleted stays closed. VibeField tries again the next time it starts."
+          : "What the deletion left to finish couldn’t be read, so VibeField deleted nothing more. The data being deleted stays closed.",
+      offerStop: false,
+    };
   const logs = outcome.logsStay === undefined ? [] : [logsStayWords(outcome.logsStay)];
   const apps = [...(outcome.apps > 0 ? [APPS_STAY] : []), ...logs];
   if (outcome.state === "done") {
@@ -669,7 +694,7 @@ export class DeleteAllData {
         return { state: "finished", opened: false };
       };
       const released = await releaseMarked({ fuid, userRoot: profile, marker }, this.ports);
-      if (released === null) return await quit();
+      if ("unreleased" in released) return await quit();
       const outcome = await removeMarked(released, this.ports, {
         final: false,
         onPhase: phase,

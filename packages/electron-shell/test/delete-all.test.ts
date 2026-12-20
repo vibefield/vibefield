@@ -859,21 +859,70 @@ describe("a start that finds a marker", () => {
       JSON.stringify({ version: 1, userId: "somebody-else", vault: "bound" }),
     );
     const run = worker(w);
-    expect(await finished(ports(w, run))).toEqual([{ state: "refused" }]);
+    const outcomes = await finished(ports(w, run));
+    expect(outcomes).toEqual([{ state: "unreleased", why: "unreadable" }]);
     expect(run).not.toHaveBeenCalled();
     expect(readFileSync(join(w.profile, "settings.json"), "utf8")).toBe("{}");
     expect(readFileSync(join(w.vault, "datasets", "board"), "utf8")).toBe("ada's");
     expect(users.readUsersFile(w.rootReal)?.users).toEqual([w.ada]);
+    // 2026-12-20: main says it, never the splash's maintenance sentence alone
+    expect(outcomes.map(unfinishedWords)).toEqual([
+      {
+        message: "VibeField couldn’t finish a deletion",
+        detail:
+          "What the deletion left to finish couldn’t be read, so VibeField deleted nothing more. The data being deleted stays closed.",
+        offerStop: false,
+      },
+    ]);
   });
 
   it("a marker nobody can read is refused the same way", async () => {
     const w = world();
     writeFileSync(join(w.profile, users.DELETION_MARKER), "not a marker");
     const run = worker(w);
-    expect(await finished(ports(w, run))).toEqual([{ state: "refused" }]);
+    const outcomes = await finished(ports(w, run));
+    expect(outcomes).toEqual([{ state: "unreleased", why: "unreadable" }]);
+    expect(unfinishedWords(outcomes[0] as FinishOutcome)?.message).toBe(
+      "VibeField couldn’t finish a deletion",
+    );
     expect(run).not.toHaveBeenCalled();
     expect(readFileSync(join(w.profile, "settings.json"), "utf8")).toBe("{}");
     expect(users.readUsersFile(w.rootReal)?.users).toEqual([w.ada]);
+  });
+
+  it("a start that cannot change users.json says so in main's box, removes nothing, and tries again at the next", async () => {
+    // 2026-12-20
+    const w = world();
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    vi.spyOn(users, "releasePerson").mockRejectedValueOnce(
+      new users.UsersError("users-unwritable", "users.json cannot be written"),
+    );
+    const run = worker(w);
+    const outcomes = await finished(ports(w, run));
+    expect(outcomes).toEqual([{ state: "unreleased", why: "list" }]);
+    expect(run).not.toHaveBeenCalled();
+    expect(readFileSync(join(w.vault, "datasets", "board"), "utf8")).toBe("ada's");
+    const asked: UnfinishedBox[] = [];
+    await sayUnfinished(
+      outcomes,
+      async (box) => {
+        asked.push(box);
+        return "keep";
+      },
+      ports(w, run),
+    );
+    expect(asked).toEqual([
+      {
+        message: "VibeField couldn’t finish a deletion",
+        detail:
+          "VibeField couldn’t update its list of the people on this Mac, so it deleted nothing more. Until it can, the data being deleted stays closed. VibeField tries again the next time it starts.",
+        offerStop: false,
+      },
+    ]);
+    // the next start can, and finishes
+    const next = await finished(ports(w, run));
+    expect(next.map((each) => each.state)).toEqual(["done"]);
+    expect(existsSync(w.profile)).toBe(false);
   });
 
   it.each([

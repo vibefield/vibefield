@@ -150,7 +150,9 @@ with the shelf and are taken again at their next still.
 how much it left. A start that leaves as much as the try before it removed nothing; after a second such start in a
 row the box stops promising, says the files must be removed by hand, and offers to stop trying. Stopping removes the
 marker and the three binding files: what is left is a folder nothing lists, and a vault that stayed on its drive
-stays there.
+stays there. A start that cannot take the person off `users.json` (the list cannot be written now, or the marker or the
+root is not what a deletion writes) removes nothing and says so in a box of its own, by why. That person's data stays
+closed meanwhile, since fieldd refuses a marked profile (2026-12-20).
 
 ### If a running vault disappears
 
