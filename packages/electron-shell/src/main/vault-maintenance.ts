@@ -270,10 +270,13 @@ const reasons: Record<Reason, string> = {
     "The service did not reconnect. Reconnect the original drive and retry the service before making other changes.",
 };
 /** An operation's end as it is said while the services it paused are down: a finished one stands and says so, and any
- * other end is that they did not start again. */
+ * other end is that they did not start again, with what the operation itself had failed on beside it. */
 function whileDown(end: Ended): VaultResult {
   if (end.state === "finished") return { ...end, restarted: false };
-  return { state: "failed", ...(end.action ? { action: end.action } : {}), reason: "restart" };
+  if (end.state === "cancelled")
+    return { state: "failed", ...(end.action ? { action: end.action } : {}), reason: "restart" };
+  const { reason, ...rest } = end;
+  return reason === "restart" ? end : { ...rest, reason: "restart", first: reason };
 }
 /** A placement that stopped half way also says what to do with its two places. */
 function explain(reason: Reason, cause?: string) {

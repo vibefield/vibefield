@@ -47,12 +47,14 @@ import "./storage-pane.css";
 export type StorageAside = "step" | "drives" | "import";
 
 /** What went wrong, said under the choices in the attention ink with what is still true where main knows it: a move
- * or an import that failed (main's reason, the copy's own cause where it gave one, and a move's destination), a folder
- * main would not import, or a main that cannot import now. */
+ * or an import that failed (main's reason, what it failed on first where its services didn't start again after it, the
+ * copy's own cause where it gave one, and a move's destination), a folder main would not import, or a main that cannot
+ * import now. */
 export type StorageFailure =
   | {
       readonly kind: "move" | "import";
       readonly reason?: VaultFailReason | undefined;
+      readonly first?: Exclude<VaultFailReason, "restart"> | undefined;
       readonly cause?: VaultCause | undefined;
       readonly to?: string | null | undefined;
     }
@@ -82,13 +84,19 @@ export function driveName(drive: VaultDrive): string {
   return drive.internal ? THIS_MAC : drive.name;
 }
 
-/** The failure's sentence; `vaultOn` names the drive the vault is still on. A copy that stopped on what the folder
- * is, or on a vault no longer empty, says that; a move that found too little room says the room; where main could not
- * tell whether the work was done (`operation`) or the services did not come back (`restart`), nothing is said to be
- * still as it was; any other reason says what failed and what is still true. */
+/** The failure's sentence; `vaultOn` names the drive the vault is still on. Where the services did not come back
+ * (`restart`), the vault's sheets' one sentence for it, after what the work itself had stopped on where main names it.
+ * A copy that stopped on what the folder is, or on a vault no longer empty, says that; a move that found too little
+ * room says the room; where main could not tell whether the work was done (`operation`), nothing is said to be still
+ * as it was; any other reason says what failed and what is still true. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
   if (failure.kind === "folder") return folderWords(failure.reason);
   if (failure.kind === "unavailable") return STORAGE_WORDS.importUnavailable;
+  if (failure.reason === "restart") {
+    // one event, one sentence: the vault's sheets' own, with Try again beside it
+    if (failure.first === undefined) return NOT_RESTARTED;
+    return `${failureWords({ ...failure, reason: failure.first }, vaultOn)} ${NOT_RESTARTED}`;
+  }
   const moving = failure.kind === "move";
   switch (failure.cause) {
     case "not-an-export":
@@ -99,9 +107,6 @@ export function failureWords(failure: StorageFailure, vaultOn: string): string {
     default:
   }
   switch (failure.reason) {
-    case "restart":
-      // one event, one sentence: the vault's sheets' own, with Try again beside it
-      return NOT_RESTARTED;
     case "operation":
       return moving ? STORAGE_WORDS.moveUnsure : STORAGE_WORDS.importUnsure;
     case "space":

@@ -621,6 +621,10 @@ export const VaultResult = z.discriminatedUnion("state", [
       state: z.literal("failed"),
       action: VaultAction.optional(),
       reason: VaultFailReason,
+      /** With `restart`: the reason the operation itself had failed on before the services it paused didn't start
+       * again, its `cause` and `file` beside it; absent where it was stopped, which left everything as it was. Once
+       * they start, main answers that end itself (2026-12-19). */
+      first: VaultFailReason.exclude(["restart"]).optional(),
       cause: VaultCause.optional(),
       /** With `writing`: the file, by its name in the person's own folders. */
       file: z.string().max(512).optional(),

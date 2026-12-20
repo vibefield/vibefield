@@ -115,8 +115,11 @@ export type MoveFace =
       readonly step: "stopped";
       /** how far it went: an index into the sheet's steps */
       readonly at: number;
-      readonly reason: string;
+      /** why; null where the operation itself was stopped and only its services didn't start again */
+      readonly reason: string | null;
       readonly still: string | null;
+      /** where main says the services it paused didn't start again after it; null otherwise */
+      readonly restart: DoneRestart | null;
       readonly onDone: () => void;
     };
 
@@ -279,13 +282,14 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
           heading={MOVE_TITLE}
           at={face.at}
           onLeave={face.onDone}
+          footStart={retryAt(face.restart)}
           acts={
             <UiButton variant="primary" onClick={face.onDone}>
               Done
             </UiButton>
           }
         >
-          <StopLines reason={face.reason} still={face.still} />
+          <StopLines reason={face.reason} down={face.restart !== null} still={face.still} />
         </VaultSheetFrame>
       );
   }

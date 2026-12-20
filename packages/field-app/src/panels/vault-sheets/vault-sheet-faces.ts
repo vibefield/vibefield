@@ -3,7 +3,9 @@ import type { ExportFace } from "./ExportSheetView";
 import type { MoveFace } from "./MoveSheetView";
 import type { DoneRestart, SheetList } from "./VaultSheetFrame";
 import {
+  type Failed,
   failedWords,
+  firstWords,
   leftOutOf,
   RUNS_AT,
   secondsFor,
@@ -12,6 +14,7 @@ import {
   stepLead,
   stillWords,
   uncheckedOf,
+  type VaultSheetKind,
 } from "./vault-sheet-readings";
 
 // The vault's sheets' faces (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): what a sheet shows, read
@@ -37,12 +40,31 @@ interface SheetModel {
   readonly retrying: boolean;
 }
 
-/** Done's restart, where main says VibeField's services didn't start again. */
+/** Done's or a stop's restart, where main says VibeField's services didn't start again. */
 const restartOf = (
   restarted: boolean,
   model: SheetModel,
   retry: (() => void) | undefined,
 ): DoneRestart | null => (restarted ? null : { retrying: model.retrying, onRetry: retry });
+
+/** A stop: why, and what is still true; where the services didn't start again after it, what the operation itself
+ * stopped on first, and Done's restart line with its Try again. */
+function stopOf(
+  kind: VaultSheetKind,
+  failed: Failed,
+  model: SheetModel,
+  acts: { readonly close: () => void; readonly retry?: (() => void) | undefined },
+) {
+  const down = failed.reason === "restart";
+  return {
+    step: "stopped" as const,
+    at: RUNS_AT[kind],
+    reason: down ? firstWords(failed) : failedWords(failed),
+    still: stillWords(kind, failed),
+    restart: restartOf(!down, model, acts.retry),
+    onDone: acts.close,
+  };
+}
 
 export interface MoveModel extends SheetModel {
   /** what the move copies: the vault's whole folder, its cache areas included, as Settings → Storage measured it */
@@ -103,14 +125,7 @@ export function moveFaceOf(model: MoveModel, acts: MoveActs): MoveFace {
       onRemove: moved.oldCopy?.connected === true ? acts.remove : undefined,
     };
   }
-  if (main?.state === "failed")
-    return {
-      step: "stopped",
-      at: RUNS_AT.move,
-      reason: failedWords(main),
-      still: stillWords("move", main),
-      onDone: acts.close,
-    };
+  if (main?.state === "failed") return stopOf("move", main, model, acts);
   const drive = model.drives?.find((entry) => entry.ref === model.picked);
   if (model.reviewing && drive !== undefined) {
     const bytes = model.vaultBytes;
@@ -184,14 +199,7 @@ export function exportFaceOf(model: ExportModel, acts: ExportActs): ExportFace {
       onDone: acts.close,
     };
   }
-  if (main?.state === "failed")
-    return {
-      step: "stopped",
-      at: RUNS_AT.export,
-      reason: failedWords(main),
-      still: stillWords("export", main),
-      onDone: acts.close,
-    };
+  if (main?.state === "failed") return stopOf("export", main, model, acts);
   const drive = model.drives?.find((entry) => entry.ref === model.picked);
   return {
     step: "export",

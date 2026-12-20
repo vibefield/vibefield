@@ -310,6 +310,7 @@ describe("Move your vault", () => {
       at: 2,
       reason: "Finish agent runs and close terminals, then try again.",
       still: "Your vault is still on Macintosh HD.",
+      restart: null,
       onDone: vi.fn(),
     };
     const sheet = await render(createElement(MoveSheetView, { face }));
@@ -318,8 +319,45 @@ describe("Move your vault", () => {
     );
     expect(sheet.textContent).toContain("Your vault is still on Macintosh HD.");
     expect(sheet.querySelector('[aria-current="step"]')?.textContent).toBe("Moving");
+    expect(labels(sheet)).toEqual(["Done"]);
     await press(button(sheet, "Done"));
     expect(face.onDone).toHaveBeenCalledOnce();
+  });
+
+  it("a stop where the services didn't start again says what it stopped on, then Done's one sentence, with Try again", async () => {
+    const retry = vi.fn();
+    const face: MoveFace = {
+      step: "stopped",
+      at: 2,
+      reason: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+      still: null,
+      restart: { retrying: false, onRetry: retry },
+      onDone: vi.fn(),
+    };
+    const sheet = await render(createElement(MoveSheetView, { face }));
+    expect([...sheet.querySelectorAll('[role="alert"]')].map((line) => line.textContent)).toEqual([
+      "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+      "VibeField’s services didn’t start again. Check the drive, then try again.",
+    ]);
+    expect(labels(sheet)).toEqual(["Try again", "Done"]);
+    await press(button(sheet, "Try again"));
+    expect(retry).toHaveBeenCalledOnce();
+    // an operation that was stopped changed nothing: only the services are said, then what is still true
+    const stopped = await render(
+      createElement(ExportSheetView, {
+        face: {
+          ...face,
+          reason: null,
+          still: "Your vault hasn’t changed.",
+          restart: { retrying: true },
+        },
+      }),
+    );
+    expect([...stopped.querySelectorAll('[role="alert"]')].map((line) => line.textContent)).toEqual(
+      ["VibeField’s services didn’t start again. Check the drive, then try again."],
+    );
+    expect(stopped.textContent).toContain("Your vault hasn’t changed.");
+    expect(labels(stopped)).toEqual(["Done"]);
   });
 });
 
@@ -551,6 +589,7 @@ describe("the sheet's frame", () => {
             reason:
               "Storage changed or the estimate expired. Start again to review a new estimate.",
             still: null,
+            restart: null,
             onDone: vi.fn(),
           },
           container: plate,

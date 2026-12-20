@@ -77,10 +77,8 @@ export const movedTitle = (to: string | null): string =>
 export const MOVED_LINE = "Every file was checked, and VibeField is using it now.";
 /** Done's line where VibeField's services didn't start again: what was done, and no more. */
 export const CHECKED_LINE = "Every file was checked.";
-/** The restart sentence of a stop on `restart`: the operation failed, and the services it paused did not come back. */
-export const RESTART_SENTENCE = "Couldn’t reconnect. Check the drives and retry the service.";
-/** Done, where main says the services it paused didn't start again (`restarted` false), in the attention ink: said
- * once, with Try again beside it. */
+/** Done, or a stop, where main says the services it paused didn't start again (`restarted` false, or `restart`), in
+ * the attention ink: said once, with Try again beside it. */
 export const NOT_RESTARTED =
   "VibeField’s services didn’t start again. Check the drive, then try again.";
 export const oldCopyLead = (from: string | null, bytes: number): string =>

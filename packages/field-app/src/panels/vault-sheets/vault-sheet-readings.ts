@@ -9,7 +9,7 @@ import type {
 } from "@vibefield/contracts";
 import { formatBytes } from "../../format/bytes";
 import type { SheetDrive, SheetList } from "./VaultSheetFrame";
-import { count, counted, freeWords, RESTART_SENTENCE } from "./vault-sheet-words";
+import { count, counted, freeWords, NOT_RESTARTED } from "./vault-sheet-words";
 
 // The vault's sheets' readings (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): main's answers
 // (`VaultResult`, `VaultDrive`) as a sheet says them. A drive and a folder come by the name main gives; a reason, a
@@ -123,7 +123,7 @@ const REASONS: Record<VaultFailReason, string> = {
   verification:
     "VibeField couldn’t check your storage, so it stopped. Check that the drive is connected, then try again.",
   operation: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
-  restart: RESTART_SENTENCE,
+  restart: NOT_RESTARTED,
 };
 
 const CAUSES: Record<VaultCause, string> = {
@@ -162,10 +162,17 @@ export function failedWords(failed: Failed): string {
   return failed.cause === "writing" && failed.file !== undefined ? `${said} ${failed.file}` : said;
 }
 
-/** What is still true after a stop, where it is known: every reason but `operation` and `restart` stops before
- * anything changes. */
+/** What the operation itself had stopped on, where the services it paused didn't start again after it (`first`, beside
+ * `restart`): the line a stop on that reason says; null where it was stopped, which changed nothing. */
+export function firstWords(failed: Failed): string | null {
+  return failed.first === undefined ? null : failedWords({ ...failed, reason: failed.first });
+}
+
+/** What is still true after a stop, where it is known: every reason but `operation` stops before anything changes,
+ * and so does a stopped operation whose services didn't start again after it. */
 export function stillWords(kind: VaultSheetKind, failed: Failed): string | null {
-  if (failed.reason === "operation" || failed.reason === "restart") return null;
+  const own = failed.reason === "restart" ? failed.first : failed.reason;
+  if (own === "operation") return null;
   return kind === "move" ? "Your vault hasn’t moved." : "Your vault hasn’t changed.";
 }
 

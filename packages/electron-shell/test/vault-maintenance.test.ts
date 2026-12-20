@@ -723,15 +723,24 @@ describe("vault maintenance", () => {
         restarted: true,
         moved: { to: "Studio SSD" },
       });
-      // a move that failed: the services first, then how the move itself ended
+      // a move that failed: the services first, with what the move itself failed on beside them, then that alone
       const failed = await listed();
       failed.run
         .mockResolvedValueOnce(plan)
         .mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "operation"));
       failed.scope.resume.mockResolvedValueOnce(false);
+      const down = {
+        state: "failed",
+        action: "move",
+        reason: "restart",
+        first: "operation",
+        cause: "history",
+      };
       expect(
         await failed.app.request({ action: "move", drive: failed.ssd.ref }, failed.scope),
-      ).toMatchObject({ state: "failed", action: "move", reason: "restart" });
+      ).toEqual(down);
+      expect(await status(failed)).toEqual(down);
+      expect(VaultResult.parse(down)).toEqual(down);
       failed.app.started(failed.scope.profile);
       expect(await status(failed)).toEqual({
         state: "failed",
@@ -745,7 +754,7 @@ describe("vault maintenance", () => {
       stopped.scope.resume.mockResolvedValueOnce(false);
       expect(
         await stopped.app.request({ action: "move", drive: stopped.ssd.ref }, stopped.scope),
-      ).toMatchObject({ state: "failed", action: "move", reason: "restart" });
+      ).toEqual({ state: "failed", action: "move", reason: "restart" });
       stopped.app.started(stopped.scope.profile);
       expect(await status(stopped)).toEqual({ state: "cancelled", action: "move" });
       // a result shown and dismissed stays gone

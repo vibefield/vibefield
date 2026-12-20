@@ -151,10 +151,14 @@ export const FIXTURE_DRIVES_EVERY_WHY = drivesOf(
   }),
 );
 
-/** Why an operation stopped, as main says it: a reason alone, or a cause with the reason main gives it. */
-export type StopWhy = { readonly reason: VaultFailReason } | { readonly cause: VaultCause };
+/** Why an operation stopped, as main says it: a reason alone (with what the operation stopped on first, where the
+ * services didn't start again after it), or a cause with the reason main gives it. */
+export type StopWhy =
+  | { readonly reason: VaultFailReason; readonly first?: Exclude<VaultFailReason, "restart"> }
+  | { readonly cause: VaultCause };
 export const STOP_WHYS: readonly { readonly id: string; readonly why: StopWhy }[] = [
   ...VaultFailReason.options.map((reason) => ({ id: reason, why: { reason } })),
+  { id: "restart after operation", why: { reason: "restart", first: "operation" } },
   ...VaultCause.options.map((cause) => ({ id: `cause: ${cause}`, why: { cause } })),
 ];
 const stopOf = (action: "move" | "export", why: StopWhy): VaultResult =>
@@ -167,7 +171,7 @@ const stopOf = (action: "move" | "export", why: StopWhy): VaultResult =>
           cause: why.cause,
           ...(why.cause === "writing" ? { file: "scraper/run.log" } : {}),
         }
-      : { state: "failed", action, reason: why.reason },
+      : { state: "failed", action, reason: why.reason, ...(why.first ? { first: why.first } : {}) },
   );
 const SESSIONS: StopWhy = { reason: "sessions" };
 

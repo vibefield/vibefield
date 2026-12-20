@@ -328,32 +328,39 @@ export function bytesOf(
   return done === null || total === null || total <= 0 ? null : { done, total };
 }
 
+/** A stop's lines: why, in the attention ink (none where the operation itself was stopped, which changed nothing); that
+ * the services didn't start again, where they didn't (`down`); then what is still true, where it is known. */
 export function StopLines({
   reason,
+  down,
   still,
 }: {
-  reason: string;
+  reason: string | null;
+  down: boolean;
   still: string | null;
 }): ReactElement {
   return (
     <>
-      <p className="vf-vault-sheet__stop" role="alert">
-        {reason}
-      </p>
+      {reason === null ? null : (
+        <p className="vf-vault-sheet__stop" role="alert">
+          {reason}
+        </p>
+      )}
+      {down ? <NotRestartedLine /> : null}
       {still === null ? null : <p className="vf-vault-sheet__still">{still}</p>}
     </>
   );
 }
 
-/** Done, where main says VibeField's services didn't start again: Try again asks main to start them for the person
- * (the status line's act); null where VibeField is running again. */
+/** Done, or a stop, where main says VibeField's services didn't start again: Try again asks main to start them for the
+ * person (the status line's act); null where VibeField is running again. */
 export interface DoneRestart {
   readonly retrying: boolean;
   /** absent where this window can't ask */
   readonly onRetry?: (() => void) | undefined;
 }
 
-/** That the services didn't start again, in the attention ink under Done's body. */
+/** That the services didn't start again, in the attention ink under Done's or a stop's body. */
 export function NotRestartedLine(): ReactElement {
   return (
     <p className="vf-vault-sheet__stop" role="alert">
@@ -362,7 +369,7 @@ export function NotRestartedLine(): ReactElement {
   );
 }
 
-/** Try again at Done's foot's start, off while main starts them; none where this window can't ask. */
+/** Try again at the foot's start, off while main starts them; none where this window can't ask. */
 export function retryAt(restart: DoneRestart | null): ReactElement | undefined {
   return restart?.onRetry === undefined ? undefined : (
     <button

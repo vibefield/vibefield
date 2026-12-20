@@ -38,9 +38,11 @@ import { type StorageOperation, storageOperation } from "./storage-work";
 // how it ended (finished: the step is recorded, with its imported mark after an import, then dismissed, and setup goes
 // on; failed: the step, with what went wrong, dismissed once said). A window that walked here acts only on the work it
 // started: an outcome kept from before is not its own. Where the services did not come back (a move or an import that
-// finished with `restarted` false, or failed on `restart`), the step says the vault's sheets' sentence and writes
-// nothing; Try again beside it is the status line's act (`replaceRenderer("field-service")`), and once main has
-// started them the step goes on as a finished move or import would. Continue records what was done either way.
+// finished with `restarted` false, or failed on `restart`, after what it failed on first where main names that), the
+// step says the vault's sheets' sentence, writes nothing and dismisses nothing: main keeps the outcome until they
+// start. Try again beside it is the status line's act (`replaceRenderer("field-service")`); once main has started them
+// the step reads main's outcome again and says it, and what it says then is left with main for the window main makes
+// again for the new services (Continue dismisses it where none is made). Continue records what was done either way.
 
 /** How the step ended: the vault stays where it was made, it was moved to another drive, or a vault was brought in. */
 export type StoragePaneEnd = "answered" | "moved" | "imported";
@@ -101,6 +103,8 @@ export function StorageWizardPane({
   const [landed, setLanded] = useState<StoragePaneEnd | null>(null);
   /** main is starting the services again */
   const [retrying, setRetrying] = useState(false);
+  /** main keeps the outcome the step shows, and the step has not dismissed it */
+  const [held, setHeld] = useState(false);
   const ended = useRef(false);
   const mounted = useRef(true);
   /** an outcome main keeps is this window's to act on: entered here, or the work this window started */
@@ -137,8 +141,9 @@ export function StorageWizardPane({
     onDoneRef.current(how);
   };
 
-  /** Main's word on the work, from an act or a read; `asked`: the operation this window asked for. */
-  const settle = (result: VaultResult, asked?: StorageOperation): void => {
+  /** Main's word on the work, from an act or a read; `asked`: the operation this window asked for; `again`: read once
+   * main had started the services again, when a failure it says is left with main for the window made again. */
+  const settle = (result: VaultResult, asked?: StorageOperation, again = false): void => {
     if (!mounted.current || ended.current) return;
     switch (result.state) {
       case "running":
@@ -172,22 +177,29 @@ export function StorageWizardPane({
           // done, but the services did not come back: nothing is written, and the step does not go on by itself
           setLanded(ENDS[action]);
           setFailure({ kind: action, reason: "restart" });
+          setHeld(true);
           return;
         }
-        if (result.state === "failed") {
-          if (action === "import" && result.reason === "space" && choice !== null) {
-            // the import's room is said on its aside: main counts what the copy really takes
-            setShort(true);
-            setAside("import");
-          } else {
-            setFailure({
-              kind: action,
-              reason: result.reason,
-              cause: result.cause,
-              to: action === "move" ? destination.current : null,
-            });
-          }
+        if (result.state === "cancelled") setFailure(null);
+        else if (action === "import" && result.reason === "space" && choice !== null) {
+          // the import's room is said on its aside: main counts what the copy really takes
+          setShort(true);
+          setAside("import");
+        } else {
+          setFailure({
+            kind: action,
+            reason: result.reason,
+            first: result.first,
+            cause: result.cause,
+            to: action === "move" ? destination.current : null,
+          });
         }
+        // the services still down, or just started again: main keeps the outcome for the window it makes again
+        if (result.state === "failed" && (result.reason === "restart" || again)) {
+          setHeld(true);
+          return;
+        }
+        setHeld(false);
         dismiss();
         return;
       }
@@ -258,6 +270,7 @@ export function StorageWizardPane({
     setBusy(true);
     setFailure(null);
     setShort(false);
+    setHeld(false);
     owns.current = true;
     pending.current = true;
     setWork({
@@ -292,7 +305,7 @@ export function StorageWizardPane({
     }
     // the vault stays unless the person picked another drive of this list, one it is not on
     if (door === undefined || target === null || target === home || target.vault) {
-      end("answered");
+      end("answered", held ? dismiss : undefined);
       return;
     }
     destination.current = driveName(target);
@@ -339,8 +352,31 @@ export function StorageWizardPane({
       });
   };
 
-  /** Try again: main starts the services for the person, through the status line's own door; once they have started,
-   * work that was done goes on as finished, and a failure's line goes. A refusal leaves the act to be taken again. */
+  /** Main's outcome once it has started the services again: work that was done goes on as finished, and a failure says
+   * how the work itself ended. Where main keeps none of it now, what this window was told stands, less the services. */
+  const afterRetry = (status: VaultResult): void => {
+    if (!mounted.current || ended.current) return;
+    const kind = failure?.kind === "move" || failure?.kind === "import" ? failure.kind : undefined;
+    if (
+      (status.state === "finished" || status.state === "failed" || status.state === "cancelled") &&
+      storageOperation(status.action ?? kind)
+    ) {
+      owns.current = true;
+      settle(status, kind, true);
+      return;
+    }
+    setHeld(false);
+    if (landed !== null) end(landed);
+    else if (
+      failure !== null &&
+      (failure.kind === "move" || failure.kind === "import") &&
+      failure.reason === "restart"
+    )
+      setFailure(failure.first === undefined ? null : { ...failure, reason: failure.first });
+  };
+
+  /** Try again: main starts the services for the person, through the status line's own door, and the step reads main's
+   * outcome again. A refusal leaves the act to be taken again. */
   const replace = getHost().replaceRenderer;
   const onRetry =
     replace === undefined
@@ -348,17 +384,18 @@ export function StorageWizardPane({
       : (): void => {
           if (retrying) return;
           setRetrying(true);
-          replace("field-service").then(
-            () => {
-              if (!mounted.current) return;
-              setRetrying(false);
-              setFailure(null);
-              if (landed !== null) end(landed, dismiss);
-            },
-            () => {
-              if (mounted.current) setRetrying(false);
-            },
-          );
+          replace("field-service")
+            .then(() => askDoor(door, { action: "status" }))
+            .then(
+              (status) => {
+                if (!mounted.current) return;
+                setRetrying(false);
+                afterRetry(status);
+              },
+              () => {
+                if (mounted.current) setRetrying(false);
+              },
+            );
         };
 
   const onImport = (): void => {

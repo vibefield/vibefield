@@ -768,7 +768,12 @@ describe("main answers an operation only once it has ended", () => {
 describe("where main says the services did not come back", () => {
   it("says the sheets' sentence with Try again, writes nothing, and goes on as a finished import once they start", async () => {
     const vault = fixtureVaultDoor({
-      statuses: [{ state: "idle" }, { state: "finished", action: "import", restarted: false }],
+      // once main has started the services, what it keeps of the import says so
+      statuses: [
+        { state: "idle" },
+        { state: "finished", action: "import", restarted: false },
+        FIXTURE_IMPORTED,
+      ],
     });
     let started: () => void = () => undefined;
     const replaceRenderer = vi.fn(
@@ -799,22 +804,67 @@ describe("where main says the services did not come back", () => {
     expect(vault.asked.at(-1)).toBe("dismiss");
   });
 
-  it("offers Try again on a stop on restart too, and once main has started them the line goes and the step stands", async () => {
+  it("offers Try again on a stop on restart too, keeps it with main until they start, then says main's word", async () => {
     const replaceRenderer = vi.fn(async () => ({ replacing: true }));
-    const { fieldd, onDone } = await step({
-      door: fixtureVaultDoor({
-        statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "restart" }],
-      }).door,
-      replaceRenderer,
+    const vault = fixtureVaultDoor({
+      statuses: [
+        { state: "idle" },
+        { state: "failed", action: "move", reason: "restart" },
+        // the move itself was stopped: once the services start, main says so
+        { state: "cancelled", action: "move" },
+      ],
     });
+    const { fieldd, onDone } = await step({ door: vault.door, replaceRenderer });
     await moveToStudio();
     expect(failure()).toBe(NOT_RESTARTED);
+    expect(vault.asked).not.toContain("dismiss");
     await press(button("Try again"));
     expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
     expect(failure()).toBeNull();
     expect(title()).toBe("Your data, in one local vault.");
+    expect(vault.asked.at(-1)).toBe("dismiss");
     expect(answered(fieldd)).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("says what the work stopped on first beside the services, never losing an unsure end's word", async () => {
+    const unsure =
+      "Couldn't check that your vault came in. Leave the folder you chose as it is until you check it in Settings → Storage.";
+    const vault = fixtureVaultDoor({
+      statuses: [
+        { state: "idle" },
+        { state: "failed", action: "import", reason: "restart", first: "operation" },
+        { state: "failed", action: "import", reason: "operation" },
+      ],
+    });
+    const { fieldd, onDone } = await step({
+      door: vault.door,
+      replaceRenderer: vi.fn(async () => ({ replacing: true })),
+    });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(failure()).toBe(`${unsure} ${NOT_RESTARTED}`);
+    expect(vault.asked).not.toContain("dismiss");
+    // the services start: main's word is how the import itself ended, left with main for the window made again
+    await press(button("Try again"));
+    expect(failure()).toBe(unsure);
+    expect(vault.asked).not.toContain("dismiss");
+    expect(Array.from(at().querySelectorAll("button")).map((b) => b.textContent)).not.toContain(
+      "Try again",
+    );
+    // where no window is made again, Continue dismisses it once the step is recorded
+    await press(button("Continue"));
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("answered");
+    expect(vault.asked.at(-1)).toBe("dismiss");
+    unmount();
+    // a window made again while the services are down says both, and dismisses nothing
+    const kept = fixtureVaultDoor({
+      statuses: [{ state: "failed", action: "import", reason: "restart", first: "operation" }],
+    });
+    await step({ door: kept.door, resumed: true });
+    expect(failure()).toBe(`${unsure} ${NOT_RESTARTED}`);
+    expect(kept.asked).not.toContain("dismiss");
   });
 
   it("stands again for another Try again where main could not start them, and without the act says the words alone", async () => {

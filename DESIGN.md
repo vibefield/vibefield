@@ -6117,9 +6117,16 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     "Another kind of computer made this export, so it can't be imported here." · "Your vault already holds something, so
     an export can't be brought into it." · "The old copy's drive isn't connected. Connect it, then try again." · "The
     old copy changed after the move, so VibeField left it as it is." A file main names (a file that kept changing)
-    follows its sentence. Then what is still true, for every reason but an unverified end and a failed restart: "Your
-    vault hasn't moved." · "Your vault hasn't changed." Its way out is **Done**. A cancelled copy closes its sheet;
-    main's word that it was is told to main as shown.
+    follows its sentence. A stop where the services it paused didn't start again (`restart`) is the event Done says,
+    and is said the same way: where the operation itself had stopped first (main names that beside it), its line comes
+    first, as a stop on it would say it; then, in the attention ink, "VibeField's services didn't start again. Check the
+    drive, then try again.", with **Try again** at the foot's start as Done has it. Once they start, the sheet says what
+    main says of the operation then: a stop on its own reason, or a cancelled copy that closes its sheet. *(Corrected
+    2026-12-19: a stop on `restart` said "Couldn't reconnect. Check the drives and retry the service." with no act, and
+    what the operation had stopped on was lost in it, an unverified end's "Keep both locations intact" with it.)* Then
+    what is still true, for every reason but an unverified end, alone or before a failed restart: "Your vault hasn't
+    moved." · "Your vault hasn't changed." Its way out is **Done**. A cancelled copy closes its sheet; main's word that
+    it was is told to main as shown.
   - **The old copy** (after a move): Free up space's row, "Remove your vault's old copy" (§8 "Settings → Storage"). Its
     press and Done's **Remove old copy…** ask main, and main asks its own native question — "Remove the old copy?"
     "Your vault on ‹drive› is the one in use. It was checked in full before VibeField switched to it. The copy on
@@ -8492,9 +8499,16 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   finished with `restarted` false, or failed on `restart`), the step's failure line is the vault's sheets' own
   sentence for it (§8 "The vault's sheets", Done where VibeField's services didn't start again: one event, one
   sentence), with **Try again** beside it (12.5, quiet, 32 tall), the status line's act: main starts the services for
-  the person, off while it asks, standing to be taken again while they don't start. Once they do, a move or an import
-  that finished goes on as finished would (the step recorded, the outcome dismissed), and a stop's line goes. Until
-  then the step writes nothing and does not go on by itself; it draws no card, and Continue records what was done.
+  the person, off while it asks, standing to be taken again while they don't start. Where the work itself had stopped
+  first (main names that beside `restart`), what it stopped on is said before the sentence, in the words below, so an
+  unsure end's word to leave the drives or the folder as they are is never lost. Main keeps the outcome while the
+  services are down, and the step dismisses none of it. Once they start, the step reads main's outcome again: a move
+  or an import that finished goes on as finished would (the step recorded, the outcome dismissed); one that had stopped first says what it stopped on,
+  and leaves it with main for the window main makes again for the new services, which says it too and dismisses it
+  (Continue dismisses it where no window is made again); one that was stopped leaves the step standing. Until then
+  the step writes nothing and does not go on by itself; after work that was done it draws no card, and Continue
+  records what was done. *(Corrected 2026-12-19: it said a stop's line goes once they start, which lost what the work
+  had stopped on.)*
   **When it fails** (attention ink, one line under the choices, plain words, and what is still true only where main
   knows it): "Couldn't move your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose
   stays as it is."; for too little room on the drive picked, "There isn't room for your vault on {drive}. It's still
@@ -8502,7 +8516,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   done (`operation`), no "still": "Couldn't check that your vault moved. Leave both drives as they are until you
   check it in Settings → Storage." and "Couldn't check that your vault came in. Leave the folder you chose as it is
   until you check it in Settings → Storage."; where the services did not come back (`restart`, or `restarted`
-  false): the vault's sheets' sentence, with Try again, as above; a folder refused, or a copy that stopped on what the folder
+  false): the vault's sheets' sentence, with Try again, after what the work stopped on first where main names it, as
+  above; a folder refused, or a copy that stopped on what the folder
   is: "That folder isn't an exported vault.", "Couldn't read that folder." (also for a folder main could not check),
   "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no longer
   empty: "Your vault isn't empty any more, so setup can't bring one in."; a main that cannot import now: "Importing

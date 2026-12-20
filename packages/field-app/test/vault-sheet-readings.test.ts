@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   driveWhy,
   failedWords,
+  firstWords,
   leftOutOf,
   stepIndex,
   stillWords,
@@ -29,7 +30,7 @@ const REASONS: Record<VaultFailReason, string> = {
   verification:
     "VibeField couldn’t check your storage, so it stopped. Check that the drive is connected, then try again.",
   operation: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
-  restart: "Couldn’t reconnect. Check the drives and retry the service.",
+  restart: "VibeField’s services didn’t start again. Check the drive, then try again.",
 };
 const CAUSES: Record<VaultCause, string> = {
   clearing:
@@ -77,10 +78,24 @@ describe("the vault's sheets' readings", () => {
   it("promises what is still true only where nothing changed", () => {
     for (const reason of VaultFailReason.options) {
       const failed = { state: "failed", reason } as const;
-      const kept = reason !== "operation" && reason !== "restart";
+      const kept = reason !== "operation";
       expect(stillWords("move", failed)).toBe(kept ? "Your vault hasn’t moved." : null);
       expect(stillWords("export", failed)).toBe(kept ? "Your vault hasn’t changed." : null);
     }
+    // services that didn't start again after an end nobody could check promise nothing either
+    const down = { state: "failed", reason: "restart", first: "operation" } as const;
+    expect(stillWords("move", down)).toBeNull();
+    expect(stillWords("move", { ...down, first: "space" })).toBe("Your vault hasn’t moved.");
+  });
+
+  it("says, beside services that didn't start again, what the operation itself stopped on first", () => {
+    expect(firstWords({ state: "failed", reason: "restart" })).toBeNull();
+    expect(firstWords({ state: "failed", reason: "restart", first: "operation" })).toBe(
+      REASONS.operation,
+    );
+    expect(
+      firstWords({ state: "failed", reason: "restart", first: "operation", cause: "history" }),
+    ).toBe(CAUSES.history);
   });
 
   it("says why a drive can't take what each sheet would put there", () => {

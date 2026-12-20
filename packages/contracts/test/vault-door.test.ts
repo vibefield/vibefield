@@ -180,6 +180,17 @@ describe("the vault's door", () => {
     expect(
       VaultResult.safeParse({ state: "failed", reason: "operation", cause: "a path" }).success,
     ).toBe(false);
+    // services that didn't start again keep beside them what the operation itself had failed on
+    const down = {
+      state: "failed",
+      action: "move",
+      reason: "restart",
+      first: "operation",
+      cause: "writing",
+      file: "a.log",
+    };
+    expect(VaultResult.parse(down)).toEqual(down);
+    expect(VaultResult.safeParse({ ...down, first: "restart" }).success).toBe(false);
     // an import names the setup files it could not place, and says nothing of them when it placed every one
     const imported = {
       drive: "Studio SSD",

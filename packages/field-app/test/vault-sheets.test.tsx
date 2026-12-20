@@ -439,6 +439,36 @@ describe("Done, where VibeField's services didn't start again", () => {
     expect(line()).toBe("Every file was checked.");
   });
 
+  it("a stop on restart: what the move stopped on, the one sentence and Try again; then main's word", async () => {
+    setHost({ replaceRenderer: vi.fn(async () => ({ replacing: true })) } as never);
+    const { door } = scripted({
+      drives: { state: "drives", drives: [...FIXTURE_DRIVES] },
+      move: { state: "failed", action: "move", reason: "restart", first: "operation" },
+      // once the services have started, main says how the move itself ended
+      status: [{ state: "idle" }, { state: "failed", action: "move", reason: "operation" }],
+      dismiss: { state: "idle" },
+    });
+    await mount(door);
+    await act(async () => props.onMove?.());
+    await flush();
+    await press("Continue");
+    await press("Pause and move");
+    const alerts = (): (string | null)[] =>
+      [...(sheet()?.querySelectorAll('[role="alert"]') ?? [])].map((line) => line.textContent);
+    expect(alerts()).toEqual([
+      "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+      "VibeField’s services didn’t start again. Check the drive, then try again.",
+    ]);
+    expect(sheet()?.textContent).not.toContain("hasn’t moved");
+    await press("Try again");
+    expect(alerts()).toEqual([
+      "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+    ]);
+    expect(
+      [...(sheet()?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
+    ).not.toContain("Try again");
+  });
+
   it("with no way to ask main to start them, the words stand alone", async () => {
     const { door } = scripted({ status: { ...FIXTURE_EXPORTED, restarted: false } as VaultResult });
     await mount(door);
