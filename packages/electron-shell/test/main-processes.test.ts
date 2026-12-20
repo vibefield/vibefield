@@ -59,8 +59,9 @@ const SITES: Record<string, Census> = {
     calls: ["spawn passed", "execFile passed"],
   },
   "updates/display-awake.ts": { imports: ["execFile"], calls: ["execFile default"] },
-  // The verified vault worker runs via an argument vector and a restricted environment.
-  "vault-desktop.ts": { imports: ["execFile"], calls: ["execFile default"] },
+  // The verified vault worker runs via an argument vector and a restricted environment, its step lines read from its
+  // output and `stop` written to its input (2026-12-19).
+  "vault-desktop.ts": { imports: ["spawn"], calls: ["spawn pipe"] },
 };
 
 /** Where main calls `process.kill`, and how many times. */
