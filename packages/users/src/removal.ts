@@ -55,6 +55,12 @@ export interface DeletionMarker {
   /** Whose deletion this is. A root whose record names somebody else is refused, never removed. */
   readonly userId: string;
   readonly vault: DeletionVault;
+  /** What the last try left: how many things of this person would not go. Absent: nothing was left, or no try has
+   * ended yet. The next try is measured against it. */
+  readonly left?: number;
+  /** How many starts in a row left as much as the try before them. Absent: none. The desktop counts it, and stops
+   * promising a next start after the second. */
+  readonly stalled?: number;
 }
 
 const FUID = /^[1-9][0-9]{0,9}$/;
@@ -120,7 +126,15 @@ export function readDeletionMarker(userRoot: string): DeletionMarker | null {
     (marker.vault !== "bound" && marker.vault !== "removed" && marker.vault !== "none")
   )
     throw refused("the deletion marker is not one this version wrote");
-  return { version: 1, userId: marker.userId, vault: marker.vault };
+  const count = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+  return {
+    version: 1,
+    userId: marker.userId,
+    vault: marker.vault,
+    ...(count(marker.left) ? { left: marker.left } : {}),
+    ...(count(marker.stalled) ? { stalled: marker.stalled } : {}),
+  };
 }
 
 /** Whole or not at all: the bytes are on the disk under another name before the marker's name points at them. */

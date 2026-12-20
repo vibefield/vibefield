@@ -260,6 +260,26 @@ describe("the marker", () => {
     writeDeletionMarker(dir, { version: 1, userId: "U1", vault: "removed" });
     expect(readDeletionMarker(dir)?.vault).toBe("removed");
     expect(readdirSync(dir)).toEqual([DELETION_MARKER]);
+    // what a try left, and the starts that left as much, are counted on it; a count that is none is not read back
+    writeDeletionMarker(dir, { version: 1, userId: "U1", vault: "removed", left: 3, stalled: 2 });
+    expect(readDeletionMarker(dir)).toEqual({
+      version: 1,
+      userId: "U1",
+      vault: "removed",
+      left: 3,
+      stalled: 2,
+    });
+    for (const count of [0, -1, 1.5, "2"]) {
+      writeFileSync(
+        deletionMarkerPath(dir),
+        JSON.stringify({ version: 1, userId: "U1", vault: "bound", left: count, stalled: count }),
+      );
+      expect(readDeletionMarker(dir), String(count)).toEqual({
+        version: 1,
+        userId: "U1",
+        vault: "bound",
+      });
+    }
   });
 
   it("authorizes nothing when it is a link, another shape, or not this version's", () => {

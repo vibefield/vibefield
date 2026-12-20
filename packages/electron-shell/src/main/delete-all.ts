@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -18,10 +18,12 @@ import {
   type PendingDeletion,
   pendingDeletions,
   readDeletionMarker,
+  readUsersFile,
   releasePerson,
   removeEmptiedFolder,
   removeTreeContents,
   VAULT_BINDING_FILES,
+  writeDeletionMarker,
 } from "@vibefield/users";
 import type { OwnerCheck } from "./owner-check";
 import type { VaultRunner } from "./vault-maintenance";
@@ -34,7 +36,7 @@ import type { VaultRunner } from "./vault-maintenance";
 //    while the folder there proves to be that vault;
 //  · their root, `<VibeField root>/users/<fuid>`: settings, sign-ins kept in it, the agents' own folders, the sparks'
 //    folders, browser profiles, previews, caches, registries, the link to their account;
-//  · their daemons' logs, `<log root>/users/<fuid>`;
+//  · their daemons' logs, `<log root>/users/<fuid>`, where that folder is this data root's own (`logsAreOurs`);
 //  · their record in users.json.
 // What the product window's own storage kept of them goes at the next window's start (field-app's
 // window-leftovers.ts, for the person who stands in their place).
@@ -45,116 +47,98 @@ import type { VaultRunner } from "./vault-maintenance";
 //
 // THE ORDER. Nothing is removed until the worker's `delete` has written its marker into the person's root with the
 // vault attached. Before that every refusal restarts the person's pair and leaves them whole. After it there is no
-// way back and no state in which they are usable: fieldd refuses a marked root, and `finishDeletion` below is run to
-// its end, here and again at every start (`finishDeletions`, before the attached person is resolved) until nothing
-// is left. Its first act takes the person out of users.json and puts a new person in their place, so a start that
-// finds a marker never attaches the person it belongs to.
+// way back and no state in which they are usable: fieldd refuses a marked root, and the two steps below are run, here
+// and again at every start, until nothing is left:
+//  · `releaseMarked` takes the person out of users.json and puts a new person in their place. It is the ONE step a
+//    start waits for before it resolves who is attached, so a marked person is never attached again;
+//  · `removeMarked` removes the vault, the root and the logs. At a start it goes on BESIDE the start: a large vault,
+//    or a drive that hangs, never keeps VibeField from opening for anyone.
 
 export type DeletionLog = Pick<Logger, "info" | "warn">;
 
 export interface FinishPorts {
   /** The canonical VibeField root (users.json lies here). */
   readonly rootReal: string;
-  /** The platform log root. One person's daemons log at `users/<fuid>` under it. */
+  /** The log root. One person's daemons log at `users/<fuid>` under it. */
   readonly logRoot: string;
+  /** Whether `users/<fuid>` under the log root is this data root's own to remove (`logsAreOurs`). */
+  readonly logsOurs: boolean;
   /** The offline worker. Null in a build without one: a vault then waits for a build that has it. */
   readonly run: VaultRunner | null;
   readonly log: DeletionLog;
 }
 
+/** A person's number is theirs within ONE data root, and the platform's log folder is shared by every data root this
+ * account runs VibeField on: a copy started on a data root of its own (`FIELDD_DATA_DIR`) logs its person 1 beside
+ * the installed app's person 1. So a pair's logs are removed only where the data root is the platform's own. */
+export function logsAreOurs(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !env["FIELDD_DATA_DIR"];
+}
+
+/** What of a deleted person still holds something after a try, and where, for the person to read. */
+export type Holding =
+  /** the vault, on a drive that is not connected, or at a place that is no longer that vault */
+  | { readonly what: "drive"; readonly where: string | null }
+  /** the vault, which would not go */
+  | { readonly what: "vault"; readonly where: string | null }
+  /** their folder, which still holds files that would not go */
+  | { readonly what: "folder"; readonly where: string }
+  /** their daemons' logs, which would not go or are not this data root's to remove */
+  | { readonly what: "logs"; readonly where: string };
+
+interface Removed {
+  readonly successor: UserRecord;
+}
+
 export type FinishOutcome =
-  /** Nothing of the person is left to remove (`final`), or nothing but the marker in its emptied root. */
-  | { readonly state: "done"; readonly successor: UserRecord }
-  /** The person is gone from users.json and something of theirs could not be removed yet. `drive`: the vault is on a
-   * drive that is not connected, or is not what its record says. `left`: something would not go. */
-  | { readonly state: "waiting"; readonly why: "drive" | "left"; readonly successor: UserRecord }
-  /** The marker or the root is not what a deletion wrote: nothing was touched, in users.json or on the disk. */
+  /** Nothing of the person is left to remove, or (the run that began it) nothing but the marker in its emptied root. */
+  | ({ readonly state: "done" } & Removed)
+  /** The person is gone from users.json and something of theirs could not be removed yet. `stalled`: how many starts
+   * in a row left as much as the try before them. */
+  | ({
+      readonly state: "waiting";
+      readonly holds: readonly Holding[];
+      readonly stalled: number;
+      readonly root: Pick<PendingDeletion, "fuid" | "userRoot">;
+    } & Removed)
+  /** The marker or the root is not what a deletion wrote, or the record could not leave now: nothing was removed. */
   | { readonly state: "refused" };
 
-/** Finish ONE marked root, from wherever an earlier run stopped. The same steps in the same order whoever calls:
- * the record out and a new person in, the vault, the root, the logs, and (`final`) the marker and the emptied root.
- * `final` is false only for the run that began the deletion: this process may still hold files of the root open, so
- * the marker stays until a start that never opened anything of that person's sweeps the root once more. */
-export async function finishDeletion(
+interface Released {
+  readonly pending: PendingDeletion;
+  readonly marker: DeletionMarker;
+  readonly successor: UserRecord;
+}
+
+/** Step one: the record leaves users.json and a new person takes its place. Null when the marker or the root is not
+ * what a deletion wrote, or the record could not leave now: nothing was touched, on the disk or in users.json. */
+export async function releaseMarked(
   pending: PendingDeletion,
-  ports: FinishPorts,
-  options: { readonly final: boolean; readonly onPhase?: (phase: "vault" | "rest") => void },
-): Promise<FinishOutcome> {
+  ports: Pick<FinishPorts, "rootReal" | "log">,
+): Promise<Released | null> {
   const { rootReal, log } = ports;
-  const profile = pending.userRoot;
   const marker = pending.marker;
   if (marker === null) {
     log.warn("desktop.delete.marker_unusable", "A deletion marker could not be used", {
       fuid: pending.fuid,
     });
-    return { state: "refused" };
+    return null;
   }
-  let successor: UserRecord;
   try {
-    if (assertPersonRoot(rootReal, profile) !== pending.fuid) return { state: "refused" };
-    successor = (await releasePerson(rootReal, {}, { fuid: pending.fuid, userId: marker.userId }))
-      .successor;
+    if (assertPersonRoot(rootReal, pending.userRoot) !== pending.fuid) return null;
+    const { successor } = await releasePerson(
+      rootReal,
+      {},
+      { fuid: pending.fuid, userId: marker.userId },
+    );
+    return { pending, marker, successor };
   } catch (error) {
     log.warn("desktop.delete.refused", "A marked root was left as it is", {
       fuid: pending.fuid,
       error: String(error),
     });
-    return { state: "refused" };
+    return null;
   }
-
-  options.onPhase?.("vault");
-  let vault: DeletionVault | "away" = marker.vault;
-  if (vault === "bound") {
-    try {
-      if (ports.run === null) throw new Error("this build has no storage worker");
-      const said = (await ports.run(["finish-delete", profile], undefined, profile))["vault"];
-      if (said !== "removed" && said !== "none" && said !== "away")
-        throw new Error("the storage worker gave no answer");
-      vault = said;
-    } catch (error) {
-      log.warn("desktop.delete.vault_unfinished", "A vault could not be removed yet", {
-        fuid: pending.fuid,
-        error: String(error),
-      });
-      // The worker may have finished and been stopped before it said so: its marker is what it did.
-      vault = reread(profile)?.vault === "removed" ? "removed" : "bound";
-    }
-  }
-  const vaultGone = vault === "removed" || vault === "none";
-
-  options.onPhase?.("rest");
-  let left = 0;
-  try {
-    // Until the vault is gone, the files that say where it is and prove it stay: nothing else knows.
-    const keep = vaultGone ? [DELETION_MARKER] : [DELETION_MARKER, ...VAULT_BINDING_FILES];
-    left += (await removeTreeContents(profile, { keep })).left;
-    left += await removeLogs(ports.logRoot, profile, pending.fuid);
-  } catch (error) {
-    left += 1;
-    log.warn("desktop.delete.root_unfinished", "A person's root could not be emptied yet", {
-      fuid: pending.fuid,
-      error: String(error),
-    });
-  }
-
-  if (!vaultGone) return { state: "waiting", why: vault === "away" ? "drive" : "left", successor };
-  if (left > 0) return { state: "waiting", why: "left", successor };
-  if (options.final) {
-    const names = readdirSync(profile);
-    if (names.length !== 1 || names[0] !== DELETION_MARKER)
-      return { state: "waiting", why: "left", successor };
-    await unlink(deletionMarkerPath(profile));
-    if (!(await removeEmptiedFolder(profile))) {
-      log.warn("desktop.delete.root_left", "An emptied root would not be removed", {
-        fuid: pending.fuid,
-      });
-    }
-  }
-  log.info("desktop.delete.finished", "Everything of one person was removed from this computer", {
-    fuid: pending.fuid,
-    final: options.final,
-  });
-  return { state: "done", successor };
 }
 
 function reread(profile: string): DeletionMarker | null {
@@ -165,60 +149,304 @@ function reread(profile: string): DeletionMarker | null {
   }
 }
 
-/** One person's daemons' logs: exactly `<log root>/users/<fuid>`, or nothing. Never the log root itself, which is
- * where a root of any other shape logs. */
-async function removeLogs(logRoot: string, profile: string, fuid: number): Promise<number> {
-  const logs = pairLogRoot(logRoot, profile);
-  if (logs === logRoot || logs !== join(logRoot, ...LAYOUT.USERS_DIR, String(fuid))) return 0;
-  if (lstatSync(logs, { throwIfNoEntry: false }) === undefined) return 0;
-  const { left } = await removeTreeContents(logs);
-  return left > 0 || !(await removeEmptiedFolder(logs)) ? Math.max(left, 1) : 0;
+/** Where the binding says the vault is, for the person to read. Never acted on: the worker reads and proves it. */
+function vaultPlace(profile: string): string | null {
+  try {
+    const binding: unknown = JSON.parse(
+      readFileSync(join(profile, VAULT_BINDING_FILES[0]), "utf8"),
+    );
+    const root = (binding as { root?: unknown } | null)?.root;
+    return typeof root === "string" ? root : null;
+  } catch {
+    return null;
+  }
 }
 
-/** At every start, before the attached person is resolved: every root that holds a marker is finished as far as it
- * can be. A root that cannot be finished now (its vault's drive is not connected) is tried again at the next start.
- * Never throws: a start goes on whatever a deletion met. */
-export async function finishDeletions(ports: FinishPorts): Promise<FinishOutcome[]> {
-  const outcomes: FinishOutcome[] = [];
+/** One person's daemons' logs: exactly `<log root>/users/<fuid>`, or nothing. Never the log root itself, which is
+ * where a root of any other shape logs. The log root is made canonical first: the remover takes no path with a link
+ * in it, and a home folder can be reached through one. */
+async function removeLogs(
+  ports: Pick<FinishPorts, "logRoot" | "logsOurs">,
+  profile: string,
+  fuid: number,
+): Promise<Holding | null> {
+  let base: string;
+  try {
+    base = realpathSync.native(ports.logRoot);
+  } catch {
+    return null; // no log root at all: nothing was ever logged there
+  }
+  const logs = pairLogRoot(base, profile);
+  if (logs === base || logs !== join(base, ...LAYOUT.USERS_DIR, String(fuid))) return null;
+  if (lstatSync(logs, { throwIfNoEntry: false }) === undefined) return null;
+  if (!ports.logsOurs) return { what: "logs", where: logs };
+  const { left } = await removeTreeContents(logs);
+  return left > 0 || !(await removeEmptiedFolder(logs)) ? { what: "logs", where: logs } : null;
+}
+
+/** Step two: the vault, the root, the logs, from wherever an earlier try stopped, and (`final`) the marker and the
+ * emptied root. `final` is false only for the run that began the deletion: this process may still hold files of the
+ * root open, so the marker stays until a start that never opened anything of that person's sweeps the root once more. */
+export async function removeMarked(
+  released: Released,
+  ports: FinishPorts,
+  options: {
+    readonly final: boolean;
+    readonly onPhase?: (phase: "vault" | "rest") => void;
+  },
+): Promise<FinishOutcome> {
+  const { log } = ports;
+  const { pending, marker, successor } = released;
+  const profile = pending.userRoot;
+  const fuid = pending.fuid;
+
+  options.onPhase?.("vault");
+  let vault: DeletionVault | "away" = marker.vault;
+  const place = vault === "bound" ? vaultPlace(profile) : null;
+  if (vault === "bound") {
+    try {
+      if (ports.run === null) throw new Error("this build has no storage worker");
+      const said = (await ports.run(["finish-delete", profile], undefined, profile))["vault"];
+      if (said !== "removed" && said !== "none" && said !== "away")
+        throw new Error("the storage worker gave no answer");
+      vault = said;
+    } catch (error) {
+      log.warn("desktop.delete.vault_unfinished", "A vault could not be removed yet", {
+        fuid,
+        error: String(error),
+      });
+      // The worker may have finished and been stopped before it said so: its marker is what it did.
+      vault = reread(profile)?.vault === "removed" ? "removed" : "bound";
+    }
+  }
+  const vaultGone = vault === "removed" || vault === "none";
+  const holds: Holding[] = [];
+  if (!vaultGone) holds.push({ what: vault === "away" ? "drive" : "vault", where: place });
+
+  options.onPhase?.("rest");
+  let left = vaultGone ? 0 : 1;
+  try {
+    // Until the vault is gone, the files that say where it is and prove it stay: nothing else knows.
+    const keep = vaultGone ? [DELETION_MARKER] : [DELETION_MARKER, ...VAULT_BINDING_FILES];
+    const swept = await removeTreeContents(profile, { keep });
+    if (swept.left > 0) holds.push({ what: "folder", where: profile });
+    left += swept.left;
+  } catch (error) {
+    holds.push({ what: "folder", where: profile });
+    left += 1;
+    log.warn("desktop.delete.root_unfinished", "A person's root could not be emptied yet", {
+      fuid,
+      error: String(error),
+    });
+  }
+  try {
+    const logs = await removeLogs(ports, profile, fuid);
+    if (logs !== null) {
+      holds.push(logs);
+      left += 1;
+    }
+  } catch (error) {
+    left += 1;
+    log.warn("desktop.delete.logs_unfinished", "A person's logs could not be removed yet", {
+      fuid,
+      error: String(error),
+    });
+  }
+
+  if (left === 0 && options.final) {
+    const names = readdirSync(profile);
+    if (names.length === 1 && names[0] === DELETION_MARKER) {
+      await unlink(deletionMarkerPath(profile));
+      if (!(await removeEmptiedFolder(profile))) {
+        log.warn("desktop.delete.root_left", "An emptied root would not be removed", { fuid });
+      }
+    } else {
+      holds.push({ what: "folder", where: profile });
+      left += 1;
+    }
+  }
+  if (left === 0) {
+    log.info("desktop.delete.finished", "Everything of one person was removed from this computer", {
+      fuid,
+      final: options.final,
+    });
+    return { state: "done", successor };
+  }
+
+  // What this try left is kept on the marker, so the next is measured against it. A start that leaves as much as the
+  // try before it removed nothing: a stray file a person's own look into the folder made does not count as progress.
+  const before = reread(profile) ?? marker;
+  const stalled =
+    options.final && before.left !== undefined && left >= before.left
+      ? (before.stalled ?? 0) + 1
+      : 0;
+  try {
+    writeDeletionMarker(profile, {
+      version: 1,
+      userId: before.userId,
+      vault: before.vault,
+      left,
+      ...(stalled > 0 ? { stalled } : {}),
+    });
+  } catch (error) {
+    log.warn("desktop.delete.marker_unwritten", "What a try left could not be kept on the marker", {
+      fuid,
+      error: String(error),
+    });
+  }
+  log.warn("desktop.delete.waiting", "Something of a deleted person is still there", {
+    fuid,
+    holds: holds.map((each) => each.what),
+    left,
+    stalled,
+  });
+  return {
+    state: "waiting",
+    successor,
+    holds,
+    stalled,
+    root: { fuid, userRoot: profile },
+  };
+}
+
+/** At every start, before the attached person is resolved. It resolves once every marked person's record has left
+ * users.json, and that is all a start waits for. The removal goes on beside the start: `rest` resolves when it ends,
+ * with one outcome per marked root, in fuid order. Never throws, and `rest` never rejects. */
+export async function finishDeletions(
+  ports: FinishPorts,
+): Promise<{ readonly rest: Promise<FinishOutcome[]> }> {
+  const { log } = ports;
   let pending: PendingDeletion[];
   try {
     pending = pendingDeletions(ports.rootReal);
   } catch (error) {
-    ports.log.warn("desktop.delete.scan_failed", "The users folder could not be read for markers", {
+    log.warn("desktop.delete.scan_failed", "The users folder could not be read for markers", {
       error: String(error),
     });
-    return outcomes;
+    return { rest: Promise.resolve([]) };
   }
-  for (const each of pending) {
-    try {
-      outcomes.push(await finishDeletion(each, ports, { final: true }));
-    } catch (error) {
-      ports.log.warn("desktop.delete.unfinished", "A deletion could not go on at this start", {
-        fuid: each.fuid,
-        error: String(error),
+  const released: (Released | null)[] = [];
+  for (const each of pending) released.push(await releaseMarked(each, ports));
+  const rest = (async () => {
+    const outcomes: FinishOutcome[] = [];
+    for (const each of released) {
+      if (each === null) {
+        outcomes.push({ state: "refused" });
+        continue;
+      }
+      try {
+        outcomes.push(await removeMarked(each, ports, { final: true }));
+      } catch (error) {
+        log.warn("desktop.delete.unfinished", "A deletion could not go on at this start", {
+          fuid: each.pending.fuid,
+          error: String(error),
+        });
+        outcomes.push({ state: "refused" });
+      }
+    }
+    return outcomes;
+  })();
+  return { rest };
+}
+
+/** Stop trying: the marker and the three files that say where the vault is go, and what is left is a folder nothing
+ * lists. Only for a person who has left users.json, and only on the person's own word (`sayUnfinished`). The binding
+ * files go first and the marker last, so a stop half way is still a marked root. */
+export async function abandonDeletion(
+  root: Pick<PendingDeletion, "fuid" | "userRoot">,
+  ports: Pick<FinishPorts, "rootReal" | "log">,
+): Promise<boolean> {
+  try {
+    if (assertPersonRoot(ports.rootReal, root.userRoot) !== root.fuid) return false;
+    if (readDeletionMarker(root.userRoot) === null) return false;
+    if (readUsersFile(ports.rootReal)?.users.some((user) => user.fuid === root.fuid) !== false)
+      return false;
+    for (const name of [...VAULT_BINDING_FILES, DELETION_MARKER]) {
+      await unlink(join(root.userRoot, name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
       });
     }
+    await removeEmptiedFolder(root.userRoot);
+    ports.log.info("desktop.delete.abandoned", "A deletion that could not finish was given up", {
+      fuid: root.fuid,
+    });
+    return true;
+  } catch (error) {
+    ports.log.warn("desktop.delete.abandon_failed", "A deletion could not be given up", {
+      fuid: root.fuid,
+      error: String(error),
+    });
+    return false;
   }
-  return outcomes;
+}
+
+/** A path is the person's, or a program's: one that holds a line break could write a line of its own in the box. */
+function shown(path: string): string {
+  return path.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "�");
+}
+
+export interface UnfinishedBox {
+  readonly message: string;
+  readonly detail: string;
+  /** True once a second start in a row removed nothing: the box stops promising, and offers to stop trying. */
+  readonly offerStop: boolean;
 }
 
 /** What main says, in a window of its own, of a deletion that could not finish at once. Null when there is nothing to
- * say. DESIGN.md §9 "Delete all data". */
-export function unfinishedWords(
-  outcomes: readonly FinishOutcome[],
-): { readonly message: string; readonly detail: string } | null {
-  const waiting = outcomes.filter((each) => each.state === "waiting");
-  if (waiting.length === 0) return null;
-  return waiting.some((each) => each.why === "drive")
+ * say. Every sentence is DESIGN.md §8's ("Settings → Storage: Delete all data"). */
+export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
+  if (outcome.state !== "waiting") return null;
+  const offerStop = outcome.stalled >= 2;
+  const places = outcome.holds
+    .map((each) => each.where)
+    .filter((where): where is string => where !== null)
+    .map(shown);
+  if (outcome.holds.length === 1 && outcome.holds[0]?.what === "drive") {
+    return {
+      message: "A deleted vault is still on its drive",
+      detail: [
+        offerStop
+          ? "The drive still isn’t connected. VibeField can stop trying. The vault then stays where it is until you delete its folder yourself."
+          : "The drive isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open VibeField again: it deletes the vault when it starts.",
+        ...(places.length > 0 ? [`The vault:\n${places.join("\n")}`] : []),
+      ].join("\n\n"),
+      offerStop,
+    };
+  }
+  return offerStop
     ? {
-        message: "A deleted vault is still on its drive",
-        detail:
-          "The drive isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open VibeField again: it deletes the vault when it starts.",
+        message: "VibeField can’t delete these files",
+        detail: [
+          "They are still there after more than one try. Remove them yourself, in the Finder.",
+          ...(places.length > 0 ? [places.join("\n")] : []),
+          "VibeField can stop trying. It then forgets where they are.",
+        ].join("\n\n"),
+        offerStop,
       }
     : {
         message: "VibeField couldn’t delete everything yet",
-        detail: "Some files wouldn’t go. VibeField deletes them the next time it starts.",
+        detail: [
+          "Some files wouldn’t go. VibeField tries again the next time it starts.",
+          ...(places.length > 0 ? [`Still there:\n${places.join("\n")}`] : []),
+        ].join("\n\n"),
+        offerStop,
       };
+}
+
+/** Say what a start's finishing left, one box per person it concerns, and give up where the person says so. `ask`
+ * shows a box and answers whether to stop trying; its answer counts only for a box that offered it. */
+export async function sayUnfinished(
+  outcomes: readonly FinishOutcome[],
+  ask: (box: UnfinishedBox) => Promise<"stop" | "keep">,
+  ports: Pick<FinishPorts, "rootReal" | "log">,
+): Promise<void> {
+  for (const outcome of outcomes) {
+    const box = unfinishedWords(outcome);
+    if (box === null) continue;
+    const answer = await ask(box).catch((): "keep" => "keep");
+    if (answer === "stop" && box.offerStop && outcome.state === "waiting")
+      await abandonDeletion(outcome.root, ports);
+  }
 }
 
 /** The attached person, and what main does around their deletion. Every member is main's own: a page supplies none. */
@@ -236,7 +464,7 @@ export interface DeletionScope {
   notice(message: string, detail: string): Promise<void>;
 }
 
-/** The system's sentence is "VibeField is trying to delete all your data." (DESIGN.md §9 "Delete all data"). */
+/** The system's sentence is "VibeField is trying to delete all your data." (DESIGN.md §8 "Delete all data"). */
 export const OWNER_CHECK_REASON = "delete all your data";
 
 export class DeleteAllData {
@@ -311,43 +539,40 @@ export class DeleteAllData {
 
       // ---- begun: nothing below returns the person ----
       log.info("desktop.delete.begun", "One person's deletion has begun", { fuid });
-      const outcome = await finishDeletion({ fuid, userRoot: profile, marker }, this.ports, {
+      // Their record could not be taken out now, or the new person could not be opened. A start does both, before
+      // anybody is attached.
+      const quit = async (): Promise<DeleteAllResult> => {
+        await scope
+          .notice(
+            "Quit VibeField to finish deleting your data",
+            "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
+          )
+          .catch(() => undefined);
+        return { state: "finished" };
+      };
+      const released = await releaseMarked({ fuid, userRoot: profile, marker }, this.ports);
+      if (released === null) return await quit();
+      const outcome = await removeMarked(released, this.ports, {
         final: false,
         onPhase: phase,
       }).catch((error: unknown): FinishOutcome => {
         log.warn(
           "desktop.delete.unfinished",
           "The deletion stopped and goes on at the next start",
-          {
-            fuid,
-            error: String(error),
-          },
+          { fuid, error: String(error) },
         );
         return { state: "refused" };
       });
       phase("opening");
-      // Their record could not be taken out now, or the new person could not be opened. A start does both, before
-      // anybody is attached.
-      const quit = () =>
-        scope
-          .notice(
-            "Quit VibeField to finish deleting your data",
-            "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
-          )
-          .catch(() => undefined);
-      if (outcome.state === "refused") {
-        await quit();
-        return { state: "finished" };
-      }
-      const words = unfinishedWords([outcome]);
+      const words = unfinishedWords(outcome);
       if (words !== null) await scope.notice(words.message, words.detail).catch(() => undefined);
       try {
-        await scope.open(outcome.successor);
+        await scope.open(released.successor);
       } catch (error) {
         log.warn("desktop.delete.open_failed", "The welcome could not be opened in this run", {
           error: String(error),
         });
-        await quit();
+        return await quit();
       }
       return { state: "finished" };
     } finally {

@@ -98,7 +98,7 @@ import {
 } from "./dealt-icons/mac-icon";
 import { DealtIconPainter } from "./dealt-icons/painter";
 import { dealtIconsDocumentUrl, openDealtIconSurface } from "./dealt-icons/surface";
-import { DeleteAllData, finishDeletions, unfinishedWords } from "./delete-all";
+import { DeleteAllData, finishDeletions, logsAreOurs, sayUnfinished } from "./delete-all";
 import { deletionStop } from "./delete-all-desktop";
 import { createDesktopSound, type DesktopSound } from "./desktop-sound";
 import { desktopDevelopmentExtension } from "./development-extension";
@@ -2322,6 +2322,7 @@ async function main(
   const deletion = new DeleteAllData({
     rootReal: user.rootReal,
     logRoot,
+    logsOurs: logsAreOurs(),
     run: vaultRunner(resources),
     log: logger.child({ component: "delete-all" }),
     ownerCheck: createOwnerCheck({
@@ -4213,34 +4214,56 @@ if (!hasInstanceLock) {
     // The same condition twice, named once: a smoke-like run with an INJECTED
     // root may neither mint into nor amend someone else's users.json.
     const mayWriteUsers = !(isSmokeLike(MODE) && process.env["FIELDD_DATA_DIR"] !== undefined);
-    // Delete all data (2026-12-19) — a deletion an earlier run began is finished here, before anybody is attached:
-    // its person leaves users.json first, so the door below never resolves them. The worker is resolved only when a
-    // marker is there. What cannot finish yet (a vault on a drive that is not connected) is said once the app is
-    // ready, and tried again at the next start.
+    // Delete all data (2026-12-19) — a deletion an earlier run began goes on here. What comes before anybody is
+    // attached is only its person's leaving users.json, so the door below never resolves them. The vault's, the
+    // root's and the logs' removal go on beside the start, and what they could not finish is said when they end: a
+    // large vault or a drive that hangs never keeps VibeField from opening. Nothing here can stop a start: a users
+    // folder that cannot be read is logged, and VibeField opens.
     if (mayWriteUsers) {
-      const rootReal = canonicalRoot(root);
-      if (pendingDeletions(rootReal).length > 0) {
-        const unfinished = unfinishedWords(
-          await finishDeletions({
+      try {
+        const rootReal = canonicalRoot(root);
+        if (pendingDeletions(rootReal).length > 0) {
+          const ports = {
             rootReal,
             logRoot,
+            logsOurs: logsAreOurs(),
             run: vaultRunner(desktopResources()),
             log: usersLogger,
-          }),
-        );
-        if (unfinished !== null && !isSmokeLike(MODE)) {
-          void app
-            .whenReady()
-            .then(() =>
-              dialog.showMessageBox({
-                type: "info",
-                message: unfinished.message,
-                detail: unfinished.detail,
-                buttons: ["OK"],
-              }),
-            )
-            .catch(() => undefined);
+          };
+          const { rest } = await finishDeletions(ports);
+          void rest
+            .then(async (outcomes) => {
+              if (isSmokeLike(MODE)) return;
+              await app.whenReady();
+              await sayUnfinished(
+                outcomes,
+                async (box) => {
+                  const { response } = await dialog.showMessageBox({
+                    type: "info",
+                    message: box.message,
+                    detail: box.detail,
+                    buttons: box.offerStop ? ["Keep Trying", "Stop Trying"] : ["OK"],
+                    defaultId: 0,
+                    cancelId: 0,
+                    noLink: true,
+                  });
+                  return box.offerStop && response === 1 ? "stop" : "keep";
+                },
+                ports,
+              );
+            })
+            .catch((error: unknown) => {
+              usersLogger.warn("desktop.delete.say_failed", "A deletion's end could not be said", {
+                error: String(error),
+              });
+            });
         }
+      } catch (error) {
+        usersLogger.warn(
+          "desktop.delete.start_skipped",
+          "A deletion an earlier run began could not go on at this start",
+          { error: String(error) },
+        );
       }
     }
     const ensured = await ensureUsersRoot(root, {

@@ -6178,12 +6178,18 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   four lines at 12, a check before each one done, a 6 ring before the others, the standing one 600 in primary ink:
   "Stopping your agents and closing your vault", "Deleting your vault", "Deleting App preferences and the cache",
   "Opening the welcome". At its foot: "It can’t be stopped now. Keep VibeField open until it’s done."
-  *What main says in a window of its own*, when something could not be removed at once: **A deleted vault is still on
-  its drive** ("The drive isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open
-  VibeField again: it deletes the vault when it starts.") · **VibeField couldn’t delete everything yet** ("Some files
-  wouldn’t go. VibeField deletes them the next time it starts.") · **Quit VibeField to finish deleting your data**
-  ("VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then
-  opens its welcome.").
+  *What main says in a window of its own*, when something could not be removed at once. Each box names what is still
+  there, and none promises a removal it cannot be sure of. **A deleted vault is still on its drive**: "The drive
+  isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open VibeField again: it
+  deletes the vault when it starts.", then "The vault:" and its folder. **VibeField couldn’t delete everything
+  yet**: "Some files wouldn’t go. VibeField tries again the next time it starts.", then "Still there:" and each
+  folder. After a second start in a row that removed nothing, either box stops promising and offers **Keep Trying**
+  and **Stop Trying**: the first says "The drive still isn’t connected. VibeField can stop trying. The vault then
+  stays where it is until you delete its folder yourself.", then "The vault:" and its folder; the second becomes
+  **VibeField can’t delete these files**: "They are still there after more than one try. Remove them yourself, in the
+  Finder.", the folders, "VibeField can stop trying. It then forgets where they are." **Quit VibeField to finish
+  deleting your data**: "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest
+  when it starts, then opens its welcome."
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

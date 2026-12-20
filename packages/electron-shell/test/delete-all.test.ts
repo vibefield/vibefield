@@ -5,6 +5,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -12,10 +13,16 @@ import type { DeleteAllResult, UserRecord } from "@vibefield/contracts";
 import * as users from "@vibefield/users";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  abandonDeletion,
   DeleteAllData,
   type DeletionScope,
+  type FinishOutcome,
+  type FinishPorts,
   finishDeletions,
+  logsAreOurs,
   OWNER_CHECK_REASON,
+  sayUnfinished,
+  type UnfinishedBox,
   unfinishedWords,
 } from "../src/main/delete-all";
 import type { VaultRunner } from "../src/main/vault-maintenance";
@@ -33,6 +40,19 @@ const token = "a".repeat(76);
 const log = { info: vi.fn(), warn: vi.fn() };
 afterEach(() => vi.restoreAllMocks());
 
+/** A start's finishing, awaited to its end: what the start itself never waits for. */
+const finished = async (ports: FinishPorts): Promise<FinishOutcome[]> =>
+  (await finishDeletions(ports)).rest;
+
+/** What a start hands the finishing: this run's data root is the platform's own unless a row says otherwise. */
+const ports = (w: { rootReal: string; logRoot: string }, run: VaultRunner | null): FinishPorts => ({
+  rootReal: w.rootReal,
+  logRoot: w.logRoot,
+  logsOurs: true,
+  run,
+  log,
+});
+
 function world() {
   const home = realpathSync.native(tempDir("vf-delete-all-"));
   const rootReal = users.canonicalRoot(join(home, "root"));
@@ -43,11 +63,12 @@ function world() {
   mkdirSync(join(profile, "agents", "one"), { recursive: true });
   writeFileSync(join(profile, "agents", "one", "sign-in.json"), "a sign-in");
   writeFileSync(join(profile, "settings.json"), "{}");
-  for (const name of users.VAULT_BINDING_FILES) writeFileSync(join(profile, name), "{}");
+  const vault = join(home, "drive", "VibeField Vault");
+  for (const name of users.VAULT_BINDING_FILES)
+    writeFileSync(join(profile, name), JSON.stringify({ root: vault }));
   mkdirSync(join(logRoot, "users", "1"), { recursive: true });
   writeFileSync(join(logRoot, "users", "1", "fieldd.log"), "ada's");
   writeFileSync(join(logRoot, "desktop.log"), "everybody's");
-  const vault = join(home, "drive", "VibeField Vault");
   mkdirSync(join(vault, "datasets"), { recursive: true });
   writeFileSync(join(vault, "datasets", "board"), "ada's");
   return { home, rootReal, logRoot, ada, profile, vault };
@@ -107,6 +128,7 @@ function rig(w: ReturnType<typeof world>, run: VaultRunner | null, allowed = tru
   const app = new DeleteAllData({
     rootReal: w.rootReal,
     logRoot: w.logRoot,
+    logsOurs: true,
     run,
     log,
     ownerCheck,
@@ -291,9 +313,7 @@ describe("the deletion", () => {
     expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
 
     // the next start sweeps the root once more and removes it with its marker
-    expect(await finishDeletions({ rootReal: w.rootReal, logRoot: w.logRoot, run, log })).toEqual([
-      { state: "done", successor: next },
-    ]);
+    expect(await finished(ports(w, run))).toEqual([{ state: "done", successor: next }]);
     expect(existsSync(w.profile)).toBe(false);
     expect(run).toHaveBeenCalledTimes(3);
   });
@@ -328,7 +348,7 @@ describe("the deletion", () => {
     expect(scope.open).toHaveBeenCalledOnce();
   });
 
-  it("a drive that goes after the commit: the rest goes, the vault's own files wait, and the person is told", async () => {
+  it("a drive that goes after the commit: the rest goes, the vault's own files wait, and the person is told where it is", async () => {
     const w = world();
     const away = worker(w, { drive: "away" });
     const { app, scope, opened } = rig(w, away);
@@ -340,24 +360,29 @@ describe("the deletion", () => {
     expect(users.readUsersFile(w.rootReal)?.users.map((u) => u.userId)).toEqual([opened()?.userId]);
     expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
       "A deleted vault is still on its drive",
-      expect.stringContaining("Connect the drive"),
+      expect.stringContaining(`Connect the drive, then open VibeField again`),
     );
+    expect(scope.notice.mock.calls[0]?.[1]).toContain(`The vault:\n${w.vault}`);
     expect(scope.open).toHaveBeenCalledOnce();
 
     // a start with the drive still away changes nothing; the start that finds it finishes
-    const ports = { rootReal: w.rootReal, logRoot: w.logRoot, log };
-    const still = await finishDeletions({ ...ports, run: away });
-    expect(still).toEqual([{ state: "waiting", why: "drive", successor: opened() }]);
-    expect(unfinishedWords(still)?.message).toBe("A deleted vault is still on its drive");
-    expect(existsSync(join(w.vault, "datasets", "board"))).toBe(true);
-    expect(await finishDeletions({ ...ports, run: worker(w) })).toEqual([
-      { state: "done", successor: opened() },
+    const still = await finished(ports(w, away));
+    expect(still).toEqual([
+      {
+        state: "waiting",
+        successor: opened(),
+        holds: [{ what: "drive", where: w.vault }],
+        stalled: 1,
+        root: { fuid: 1, userRoot: w.profile },
+      },
     ]);
+    expect(existsSync(join(w.vault, "datasets", "board"))).toBe(true);
+    expect(await finished(ports(w, worker(w)))).toEqual([{ state: "done", successor: opened() }]);
     expect(existsSync(w.vault)).toBe(false);
     expect(existsSync(w.profile)).toBe(false);
   });
 
-  it("files that would not go: the marker stays, and the person is told it finishes at the next start", async () => {
+  it("files that would not go: the marker stays, the person is told which folder, and a start tries again", async () => {
     const w = world();
     const { app, scope } = rig(w, worker(w));
     const real = users.removeTreeContents;
@@ -369,19 +394,57 @@ describe("the deletion", () => {
     expect(readdirSync(w.profile).sort()).toEqual(["agents", users.DELETION_MARKER]);
     expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
       "VibeField couldn’t delete everything yet",
-      expect.stringContaining("next time it starts"),
+      `Some files wouldn’t go. VibeField tries again the next time it starts.\n\nStill there:\n${w.profile}`,
     );
-    const outcomes = await finishDeletions({
-      rootReal: w.rootReal,
-      logRoot: w.logRoot,
-      run: null,
-      log,
-    });
+    const outcomes = await finished(ports(w, null));
     expect(outcomes.map((each) => each.state)).toEqual(["done"]);
     expect(existsSync(w.profile)).toBe(false);
   });
+});
 
-  it("a new person that could not be opened in this run: the person is told to quit, and a start opens them", async () => {
+describe("the pair's logs", () => {
+  it("are this data root's own only where the data root is the platform's", () => {
+    expect(logsAreOurs({})).toBe(true);
+    expect(logsAreOurs({ FIELDD_DATA_DIR: "" })).toBe(true);
+    expect(logsAreOurs({ FIELDD_DATA_DIR: "/Volumes/Test/VibeField" })).toBe(false);
+  });
+
+  it("stay where the data root was set by the environment: another root's person can log under the same number", async () => {
+    const w = world();
+    const app = new DeleteAllData({
+      ...ports(w, worker(w)),
+      logsOurs: false,
+      ownerCheck: { available: () => true, ask: async () => true },
+    });
+    const { scope } = rig(w, null);
+    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    const logs = join(w.logRoot, "users", "1");
+    expect(readFileSync(join(logs, "fieldd.log"), "utf8")).toBe("ada's");
+    // left, and counted as left: the person is told which folder
+    expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
+      "VibeField couldn’t delete everything yet",
+      expect.stringContaining(`Still there:\n${logs}`),
+    );
+    expect(users.readDeletionMarker(w.profile)).toMatchObject({ vault: "removed", left: 1 });
+    // everything that is this person's alone went
+    expect(existsSync(w.vault)).toBe(false);
+    expect(readdirSync(w.profile)).toEqual([users.DELETION_MARKER]);
+  });
+
+  it("are found through a home folder reached by a link", async () => {
+    const w = world();
+    const linked = join(w.home, "logs-by-a-link");
+    symlinkSync(w.logRoot, linked);
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "none" });
+    const outcomes = await finished({ ...ports(w, null), logRoot: linked });
+    expect(outcomes.map((each) => each.state)).toEqual(["done"]);
+    expect(existsSync(join(w.logRoot, "users", "1"))).toBe(false);
+    expect(readFileSync(join(w.logRoot, "desktop.log"), "utf8")).toBe("everybody's");
+  });
+});
+
+describe("a deletion that cannot finish in this run", () => {
+  it("a new person that could not be opened: the person is told to quit, and a start opens them", async () => {
     const w = world();
     const { app, scope } = rig(w, worker(w));
     scope.open.mockRejectedValueOnce(new Error("VibeField is quitting"));
@@ -394,21 +457,65 @@ describe("the deletion", () => {
     expect(ensured.user.userId).not.toBe(w.ada.userId);
     expect(ensured.user.onboarded).toBe(false);
   });
+
+  it("a record that could not leave now: nothing more is removed in this run, the person is told to quit, and a start goes on", async () => {
+    const w = world();
+    const run = worker(w);
+    const { app, scope } = rig(w, run);
+    vi.spyOn(users, "releasePerson").mockRejectedValueOnce(
+      new users.UsersError("users-locked", "another VibeField process is using this data folder"),
+    );
+    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
+      "Quit VibeField to finish deleting your data",
+      expect.any(String),
+    );
+    expect(scope.open).not.toHaveBeenCalled();
+    expect(scope.resume).not.toHaveBeenCalled();
+    // committed, and nothing removed yet: the vault and the root wait for the start
+    expect(users.readDeletionMarker(w.profile)?.vault).toBe("bound");
+    expect(existsSync(join(w.vault, "datasets", "board"))).toBe(true);
+    expect(run.mock.calls.map((call) => call[0][0])).toEqual(["plan-delete", "delete"]);
+    expect((await finished(ports(w, run))).map((each) => each.state)).toEqual(["done"]);
+    expect(existsSync(w.vault)).toBe(false);
+    expect(existsSync(w.profile)).toBe(false);
+  });
 });
 
-describe("a start that finds a marker finishes it before anybody is attached", () => {
-  const ports = (w: ReturnType<typeof world>, run: VaultRunner | null) => ({
-    rootReal: w.rootReal,
-    logRoot: w.logRoot,
-    run,
-    log,
+describe("a start that finds a marker", () => {
+  it("waits only for the record's leaving: the removal goes on beside it, however long the vault takes", async () => {
+    const w = world();
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    let end: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    const inner = worker(w);
+    const run = vi.fn<VaultRunner>(async (args, confirmation, active) => {
+      await slow; // a large vault, or a drive that hangs
+      return inner(args, confirmation, active);
+    });
+    const { rest } = await finishDeletions(ports(w, run));
+    // the start goes on from here: the person is out of users.json, and the door resolves the new one
+    const ensured = await users.ensureUsersRoot(w.rootReal);
+    expect(ensured.user.userId).not.toBe(w.ada.userId);
+    expect(ensured.usersFile.users).toHaveLength(1);
+    // while the vault and the root are still there
+    expect(existsSync(join(w.vault, "datasets", "board"))).toBe(true);
+    expect(existsSync(join(w.profile, "settings.json"))).toBe(true);
+    const state = await Promise.race([rest.then(() => "ended"), Promise.resolve("going on")]);
+    expect(state).toBe("going on");
+    end();
+    expect((await rest).map((each) => each.state)).toEqual(["done"]);
+    expect(existsSync(w.vault)).toBe(false);
+    expect(existsSync(w.profile)).toBe(false);
   });
 
   it("a stop right after the commit: the record goes first, then everything, and the door resolves the new person", async () => {
     const w = world();
     users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
     const run = worker(w);
-    const outcomes = await finishDeletions(ports(w, run));
+    const outcomes = await finished(ports(w, run));
     expect(outcomes.map((each) => each.state)).toEqual(["done"]);
     expect(run.mock.calls).toEqual([[["finish-delete", w.profile], undefined, w.profile]]);
     expect(existsSync(w.profile)).toBe(false);
@@ -420,16 +527,29 @@ describe("a start that finds a marker finishes it before anybody is attached", (
     expect(ensured.user.fuid).toBe(2);
     expect(ensured.user.onboarded).toBe(false);
     expect(ensured.usersFile.users).toHaveLength(1);
-    expect(unfinishedWords(outcomes)).toBeNull();
+    expect(outcomes.map(unfinishedWords)).toEqual([null]);
     // and a start after that finds nothing
-    expect(await finishDeletions(ports(w, run))).toEqual([]);
+    expect(await finished(ports(w, run))).toEqual([]);
   });
 
   it("no marker, no deletion: a root with none is never touched", async () => {
     const w = world();
     const run = worker(w);
-    expect(await finishDeletions(ports(w, run))).toEqual([]);
+    expect(await finished(ports(w, run))).toEqual([]);
     expect(run).not.toHaveBeenCalled();
+    whole(w);
+  });
+
+  it("a users folder that cannot be read stops nothing: it is said in the log, and the start goes on", async () => {
+    const w = world();
+    vi.spyOn(users, "pendingDeletions").mockImplementationOnce(() => {
+      throw new users.UsersError("users-unwritable", "the users folder cannot be read");
+    });
+    const warned = log.warn.mock.calls.length;
+    expect(await finished(ports(w, worker(w)))).toEqual([]);
+    expect(log.warn.mock.calls.slice(warned).map((call) => call[0])).toEqual([
+      "desktop.delete.scan_failed",
+    ]);
     whole(w);
   });
 
@@ -440,7 +560,7 @@ describe("a start that finds a marker finishes it before anybody is attached", (
       JSON.stringify({ version: 1, userId: "somebody-else", vault: "bound" }),
     );
     const run = worker(w);
-    expect(await finishDeletions(ports(w, run))).toEqual([{ state: "refused" }]);
+    expect(await finished(ports(w, run))).toEqual([{ state: "refused" }]);
     expect(run).not.toHaveBeenCalled();
     expect(readFileSync(join(w.profile, "settings.json"), "utf8")).toBe("{}");
     expect(readFileSync(join(w.vault, "datasets", "board"), "utf8")).toBe("ada's");
@@ -451,7 +571,7 @@ describe("a start that finds a marker finishes it before anybody is attached", (
     const w = world();
     writeFileSync(join(w.profile, users.DELETION_MARKER), "not a marker");
     const run = worker(w);
-    expect(await finishDeletions(ports(w, run))).toEqual([{ state: "refused" }]);
+    expect(await finished(ports(w, run))).toEqual([{ state: "refused" }]);
     expect(run).not.toHaveBeenCalled();
     expect(readFileSync(join(w.profile, "settings.json"), "utf8")).toBe("{}");
     expect(users.readUsersFile(w.rootReal)?.users).toEqual([w.ada]);
@@ -466,13 +586,17 @@ describe("a start that finds a marker finishes it before anybody is attached", (
       const w = world();
       users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
       const run = how === null ? null : worker(w, { drive: "throws" });
-      const outcomes = await finishDeletions(ports(w, run));
-      expect(outcomes.map((each) => each.state === "waiting" && each.why)).toEqual(["left"]);
+      const outcomes = await finished(ports(w, run));
+      expect(outcomes).toMatchObject([
+        { state: "waiting", holds: [{ what: "vault", where: w.vault }], stalled: 0 },
+      ]);
       expect(readdirSync(w.profile).sort()).toEqual(
         [users.DELETION_MARKER, ...users.VAULT_BINDING_FILES].sort(),
       );
       expect(readFileSync(join(w.vault, "datasets", "board"), "utf8")).toBe("ada's");
-      expect(unfinishedWords(outcomes)?.message).toBe("VibeField couldn’t delete everything yet");
+      expect(outcomes.map(unfinishedWords)[0]?.message).toBe(
+        "VibeField couldn’t delete everything yet",
+      );
     },
   );
 
@@ -484,7 +608,7 @@ describe("a start that finds a marker finishes it before anybody is attached", (
       users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "removed" });
       throw new Error("stopped before it answered");
     });
-    expect((await finishDeletions(ports(w, run))).map((each) => each.state)).toEqual(["done"]);
+    expect((await finished(ports(w, run))).map((each) => each.state)).toEqual(["done"]);
     expect(existsSync(w.profile)).toBe(false);
   });
 
@@ -492,8 +616,168 @@ describe("a start that finds a marker finishes it before anybody is attached", (
     const w = world();
     users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "none" });
     vi.spyOn(users, "removeTreeContents").mockRejectedValue(new Error("the disk said no"));
-    const outcomes = await finishDeletions(ports(w, null));
+    const outcomes = await finished(ports(w, null));
     expect(outcomes.map((each) => each.state)).toEqual(["waiting"]);
     expect(users.readDeletionMarker(w.profile)?.vault).toBe("none");
+  });
+});
+
+describe("what never goes", () => {
+  /** A file in the person's folder this account cannot remove, at every try. */
+  function stuck(w: ReturnType<typeof world>) {
+    const real = users.removeTreeContents;
+    return vi.spyOn(users, "removeTreeContents").mockImplementation(async (root, options) => {
+      if (root !== w.profile) return real(root, options);
+      const report = await real(root, { ...options, keep: [...(options?.keep ?? []), "agents"] });
+      return { ...report, left: 1 };
+    });
+  }
+  const asks = (answer: "stop" | "keep") => {
+    const boxes: UnfinishedBox[] = [];
+    return {
+      boxes,
+      ask: async (box: UnfinishedBox) => {
+        boxes.push(box);
+        return answer;
+      },
+    };
+  };
+
+  it("is named, tried again at the next start, and after a second start that removed nothing the box stops promising", async () => {
+    const w = world();
+    stuck(w);
+    const { app, scope } = rig(w, worker(w));
+    await app.request({ action: "delete" }, scope);
+    expect(scope.notice.mock.calls[0]?.[1]).toContain("tries again the next time it starts");
+    // what the first try left is on the marker, for the next to be measured against
+    expect(users.readDeletionMarker(w.profile)).toMatchObject({ left: 1 });
+    expect(users.readDeletionMarker(w.profile)?.stalled).toBeUndefined();
+
+    // the first start that removes nothing still says it tries again
+    const first = await finished(ports(w, null));
+    expect(first).toMatchObject([
+      { state: "waiting", holds: [{ what: "folder", where: w.profile }], stalled: 1 },
+    ]);
+    expect(first.map(unfinishedWords)).toEqual([
+      {
+        message: "VibeField couldn’t delete everything yet",
+        detail: `Some files wouldn’t go. VibeField tries again the next time it starts.\n\nStill there:\n${w.profile}`,
+        offerStop: false,
+      },
+    ]);
+
+    // a look into the folder leaves a stray file: removing it is not progress
+    writeFileSync(join(w.profile, ".DS_Store"), "");
+    const second = await finished(ports(w, null));
+    expect(second).toMatchObject([{ state: "waiting", stalled: 2 }]);
+    expect(existsSync(join(w.profile, ".DS_Store"))).toBe(false);
+    expect(second.map(unfinishedWords)).toEqual([
+      {
+        message: "VibeField can’t delete these files",
+        detail: `They are still there after more than one try. Remove them yourself, in the Finder.\n\n${w.profile}\n\nVibeField can stop trying. It then forgets where they are.`,
+        offerStop: true,
+      },
+    ]);
+  });
+
+  it("keeps trying while the person says so, and stops for good when they say stop", async () => {
+    const w = world();
+    stuck(w);
+    users.writeDeletionMarker(w.profile, {
+      version: 1,
+      userId: w.ada.userId,
+      vault: "none",
+      left: 1,
+      stalled: 1,
+    });
+    const keep = asks("keep");
+    await sayUnfinished(await finished(ports(w, null)), keep.ask, ports(w, null));
+    expect(keep.boxes.map((box) => box.offerStop)).toEqual([true]);
+    expect(users.readDeletionMarker(w.profile)).toMatchObject({ stalled: 2 });
+
+    const stop = asks("stop");
+    await sayUnfinished(await finished(ports(w, null)), stop.ask, ports(w, null));
+    expect(stop.boxes.map((box) => box.message)).toEqual(["VibeField can’t delete these files"]);
+    // the marker is gone: what is left is a folder nothing lists, exactly as it stood
+    expect(readdirSync(w.profile)).toEqual(["agents"]);
+    expect(readFileSync(join(w.profile, "agents", "one", "sign-in.json"), "utf8")).toBe(
+      "a sign-in",
+    );
+    // and no later start looks at it again
+    const later = asks("stop");
+    await sayUnfinished(await finished(ports(w, null)), later.ask, ports(w, null));
+    expect(later.boxes).toEqual([]);
+    expect(readdirSync(w.profile)).toEqual(["agents"]);
+    expect(users.readUsersFile(w.rootReal)?.users.map((u) => u.userId)).not.toContain(w.ada.userId);
+  });
+
+  it("a stop is only ever taken from a box that offered it", async () => {
+    const w = world();
+    stuck(w);
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "none" });
+    const eager = asks("stop");
+    await sayUnfinished(await finished(ports(w, null)), eager.ask, ports(w, null));
+    expect(eager.boxes.map((box) => box.offerStop)).toEqual([false]);
+    expect(users.readDeletionMarker(w.profile)).not.toBeNull();
+  });
+
+  it("a vault whose drive is gone for good: the same, and stopping leaves the vault where it is", async () => {
+    const w = world();
+    const away = worker(w, { drive: "away" });
+    users.writeDeletionMarker(w.profile, {
+      version: 1,
+      userId: w.ada.userId,
+      vault: "bound",
+      left: 1,
+      stalled: 1,
+    });
+    const stop = asks("stop");
+    await sayUnfinished(await finished(ports(w, away)), stop.ask, ports(w, away));
+    expect(stop.boxes).toEqual([
+      {
+        message: "A deleted vault is still on its drive",
+        detail: `The drive still isn’t connected. VibeField can stop trying. The vault then stays where it is until you delete its folder yourself.\n\nThe vault:\n${w.vault}`,
+        offerStop: true,
+      },
+    ]);
+    // the marker and the files that said where the vault is are gone, and the emptied folder with them
+    expect(existsSync(w.profile)).toBe(false);
+    expect(readFileSync(join(w.vault, "datasets", "board"), "utf8")).toBe("ada's");
+    expect(await finished(ports(w, away))).toEqual([]);
+  });
+
+  it("less left than the try before is progress: the count starts again", async () => {
+    const w = world();
+    stuck(w);
+    users.writeDeletionMarker(w.profile, {
+      version: 1,
+      userId: w.ada.userId,
+      vault: "none",
+      left: 4,
+      stalled: 1,
+    });
+    expect(await finished(ports(w, null))).toMatchObject([{ state: "waiting", stalled: 0 }]);
+    expect(users.readDeletionMarker(w.profile)).toEqual({
+      version: 1,
+      userId: w.ada.userId,
+      vault: "none",
+      left: 1,
+    });
+  });
+
+  it("never gives up a person who is still in users.json, a root of another shape, or one with no marker", async () => {
+    const w = world();
+    const p = ports(w, null);
+    const root = { fuid: 1, userRoot: w.profile };
+    // no marker
+    expect(await abandonDeletion(root, p)).toBe(false);
+    // a marker, and the person still listed
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    expect(await abandonDeletion(root, p)).toBe(false);
+    expect(await abandonDeletion({ fuid: 1, userRoot: w.rootReal }, p)).toBe(false);
+    expect(await abandonDeletion({ fuid: 2, userRoot: w.profile }, p)).toBe(false);
+    expect(users.readDeletionMarker(w.profile)).not.toBeNull();
+    for (const name of users.VAULT_BINDING_FILES)
+      expect(existsSync(join(w.profile, name)), name).toBe(true);
   });
 });
