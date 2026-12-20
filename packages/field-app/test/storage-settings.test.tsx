@@ -691,7 +691,9 @@ describe("the controller", () => {
         `Export it first: a copy of your vault’s folder, about ${formatBytes(model.exportBytes ?? -1)}, that VibeField opens on any computer.`,
       );
       // linked to the person's devices: the sheet says this Mac stays listed; no move left an old copy
-      expect(sheet()?.textContent).toContain("This Mac stays listed among your devices in Tailscale");
+      expect(sheet()?.textContent).toContain(
+        "This Mac stays listed among your devices in Tailscale",
+      );
       expect(sheet()?.textContent).not.toContain("old copy");
       // Cancel closes it, and nothing was asked but where things stand
       await act(async () => button("Cancel", sheet() ?? container).click());
