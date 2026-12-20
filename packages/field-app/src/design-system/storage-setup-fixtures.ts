@@ -49,12 +49,13 @@ export const FIXTURE_DRIVES: readonly VaultDrive[] = [
   FIXTURE_ARCHIVE_DISK,
 ];
 
-/** The exported vault's folder, read: VibeField Vault, 17 Dec, on Archive Disk. */
+/** The exported vault's folder, read: VibeField Vault, 17 Dec, on Archive Disk, 83.1 GB of files that take 84 GB. */
 export const FIXTURE_IMPORT: VaultImportSummary = {
   source: "s17dec",
   name: "VibeField Vault, 17 Dec",
   drive: "Archive Disk",
   bytes: 84e9,
+  folderBytes: 83.1e9,
   createdAt: Date.parse("2026-12-17T18:20:00Z"),
   counts: {
     boards: 23,

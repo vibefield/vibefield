@@ -631,7 +631,7 @@ export class VaultMaintenance {
   }
   /** The exports this person chose to import, by the refs they were shown under. `summary.bytes` is the room the copy
    * takes by the worker's own figure, which is what an import is refused by: a window that compares it with a drive's
-   * free room says what main will say. `bytes`: the plain sum of its files. */
+   * free room says what main will say. `bytes`: the plain sum of its files, the folder's own size (`folderBytes`). */
   private readonly sources = new Map<
     string,
     { profile: string; folder: string; summary: VaultImportSummary; bytes: number }
@@ -668,6 +668,7 @@ export class VaultMaintenance {
       name,
       drive: named(answer["drive"]),
       bytes: count(required) ? required : bytes,
+      folderBytes: bytes,
       createdAt,
       counts: counts.data,
     };

@@ -1066,6 +1066,8 @@ describe("vault maintenance", () => {
           drive: "Archive Disk",
           // the room the copy takes by the worker's own figure, not the plain sum of its files
           bytes: 900,
+          // the folder's own size: the plain sum of its files, as a window names the folder by it
+          folderBytes: 840,
           createdAt: 1_797_500_000_000,
           counts,
         },
@@ -1099,7 +1101,7 @@ describe("vault maintenance", () => {
       dialogs.directory.mockResolvedValueOnce(folder);
       run.mockResolvedValueOnce({ ...looked, required: undefined });
       expect(await app.request({ action: "choose-import" }, step)).toMatchObject({
-        summary: { bytes: 840 },
+        summary: { bytes: 840, folderBytes: 840 },
       });
     });
     it.each([

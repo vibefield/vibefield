@@ -579,8 +579,9 @@ describe("Import an existing vault, and the import", () => {
     expect(vault.asked).toContain("choose-import");
     expect(title()).toBe("Import an existing vault.");
     expect(at().textContent).toContain("Nothing on this Mac changes until you press Import.");
+    // the folder by its own size; what the copy takes is the room line's
     expect(at().querySelector(".vf-storage-folder")?.textContent).toBe(
-      "VibeField Vault, 17 DecOn Archive Disk · 84 GBChoose another…",
+      "VibeField Vault, 17 DecOn Archive Disk · 83.1 GBChoose another…",
     );
     const facts = Array.from(at().querySelectorAll(".vf-storage-has li")).map(
       (li) => li.textContent,
@@ -618,7 +619,7 @@ describe("Import an existing vault, and the import", () => {
     await step({ door: vault.door });
     await press(card("Import an existing vault"));
     expect(at().querySelector(".vf-storage-folder")?.textContent).toBe(
-      "VibeField Vault, 17 Dec84 GBChoose another…",
+      "VibeField Vault, 17 Dec83.1 GBChoose another…",
     );
     expect(
       Array.from(at().querySelectorAll(".vf-storage-has li")).map((li) => li.textContent),

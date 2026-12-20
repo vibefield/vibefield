@@ -380,6 +380,8 @@ export const VaultImportSummary = z
     drive: vaultName.nullable(),
     /** What the copy takes on the drive it is imported to. */
     bytes: vaultCount,
+    /** The folder's own size: the sum of its files, what a person sees of it (2026-12-19). */
+    folderBytes: vaultCount,
     /** When it was exported, in milliseconds. */
     createdAt: z.number().int().positive(),
     counts: VaultCounts,

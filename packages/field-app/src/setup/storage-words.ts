@@ -49,7 +49,7 @@ export const STORAGE_WORDS = {
   /** Import an existing vault, the aside */
   importTitle: "Import an existing vault.",
   importVoice: "Nothing on this Mac changes until you press Import.",
-  /** the folder's drive, where main could name it, and what it takes */
+  /** the folder's drive, where main could name it, and the folder's own size (what the copy takes is the room line's) */
   importOn: (drive: string | null, size: string) =>
     drive === null ? size : `On ${drive} · ${size}`,
   chooseAnother: "Choose another…",

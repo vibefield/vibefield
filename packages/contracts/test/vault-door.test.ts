@@ -166,6 +166,7 @@ describe("the vault's door", () => {
           name: "VibeField Vault, 17 Dec",
           drive: "Archive Disk",
           bytes: 84_000_000_000,
+          folderBytes: 83_100_000_000,
           createdAt: 1_797_500_000_000,
           counts,
         },

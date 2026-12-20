@@ -246,7 +246,7 @@ export function StorageWizardPaneView({
             <span className="vf-storage-folder-text">
               <span className="vf-storage-name">{choice.name}</span>
               <span className="vf-storage-fact">
-                {STORAGE_WORDS.importOn(choice.drive, sizeWords(choice.bytes))}
+                {STORAGE_WORDS.importOn(choice.drive, sizeWords(choice.folderBytes))}
               </span>
             </span>
             <button

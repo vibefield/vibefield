@@ -8473,7 +8473,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   names what is in the folder in VibeField's own words. Title "Import an existing vault." Voice "Nothing on this Mac
   changes until you press Import." The folder as a card in the step's card material: the `folder` glyph on a disc of
   36, its name (13, 500, ink; "VibeField Vault, 17 Dec") over "On {its drive} · {its size}" (12, t2; its size alone
-  where main cannot name the drive), and a small
+  where main cannot name the drive; its size is the folder's own, the sum of its files, while the room line below says
+  what the copy takes, which a drive's blocks can make more), and a small
   quiet "Choose another…" (32 tall, 12.5px) at its trailing edge. Under it four facts, two by two, each on a disc of 28
   with its glyph at 14, the numbers 500 in ink: "**1,388** conversations" `message`, "**37** apps and pages"
   `package`, "**23** boards, with **410** pictures" `type-image`, "What **12** apps saved" `folder` (the
