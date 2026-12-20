@@ -105,8 +105,11 @@ and the next start sweeps the folder once more and removes it.
 with the binding's inode on the binding's volume, holding the binding's own header, read at the look and once more
 after the writer is taken. Only what the vault itself makes in its folder goes, by the same list an import uses for a
 vault that holds nothing ([own-names.ts](../packages/fieldd/src/vault/own-names.ts)): each dataset's own areas, the
-dataset folders and `datasets` while nothing else is in them, the writer's files and the header. Anything else a person
-keeps in the folder stays, and so does the folder while it holds anything, and the sheet says so (2026-12-20). The
+dataset folders and `datasets` while nothing else is in them, the writer's files and the header, and the temporaries a
+stopped write of the vault's own left at its root (`vault.json.*`, `LOCK.*`, which the deletion alone takes; the import
+still refuses a vault holding them). A dataset begun and never committed, which the binding does not name, stays. So
+does anything else a person keeps in the folder, and the folder while it holds anything, and the sheet says so
+(2026-12-20). A drive mounted at `datasets` or at a dataset's folder is never entered: the removal stops there. The
 header is removed last of what the vault holds, so a removal stopped half way still proves whose folder it is. Anything else at that place, a link included, is left exactly as it is. No binding can name
 the vaults folder itself, a folder that holds the VibeField root, the home folder or the users folder, anything in a
 person's root, or a drive's own root. A vault whose drive is not connected after the commit waits: everything else is

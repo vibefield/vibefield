@@ -388,6 +388,31 @@ it("removes only what the vault itself made in its folder: the person's own file
   expect(readdirSync(w.drive).sort()).toEqual(["VibeField Vault", "theirs.txt"]);
 });
 
+// 2026-12-20: a stop between a write of the vault's own and its rename leaves `<name>.<uuid>` at its root
+it("takes the vault's own temporaries at its root with it, and leaves the person's file and a dataset never committed", async () => {
+  const w = await world();
+  await begun(w);
+  // what a crash left, found by the removal
+  writeFileSync(join(w.vault, "vault.json.0b6f1a1e-5d38-4c1b-9a4e-3f0f8c2d7a11"), "{}");
+  writeFileSync(join(w.vault, "LOCK.5a2c9e7d-1f4b-4e8a-b6d3-9c0e2a7f4b18"), "{}");
+  writeFileSync(join(w.vault, "my notes.md"), "the person's own");
+  // a dataset whose folders were made and whose commit never came: the binding does not name it
+  const uncommitted = "6f0e3c9a-2b7d-4a1e-8c5f-1d9b3e7a2c40";
+  for (const area of ["data", "derived", "work"])
+    mkdirSync(join(w.vault, "datasets", uncommitted, area), { recursive: true });
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(listing(w.vault)).toEqual(
+    [
+      "datasets/",
+      `datasets/${uncommitted}/`,
+      `datasets/${uncommitted}/data/`,
+      `datasets/${uncommitted}/derived/`,
+      `datasets/${uncommitted}/work/`,
+      "my notes.md",
+    ].sort(),
+  );
+});
+
 it("never enters a drive mounted at a dataset's folder or at `datasets`: the removal stops, and nothing there goes", async () => {
   for (const at of ["dataset", "datasets"] as const) {
     const w = await world();

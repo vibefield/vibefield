@@ -19,7 +19,7 @@ import { read, syncParent } from "./metadata";
 import { desktopUser } from "./migration";
 import { isLitter } from "./migration-io";
 import { acquireNativeLock, nativeVolume } from "./native";
-import { DATASET_AREAS } from "./own-names";
+import { DATASET_AREAS, isVaultTemporary } from "./own-names";
 import { checkSubmission, review } from "./review";
 import { type Binding, inside, Vault } from "./storage";
 
@@ -156,8 +156,10 @@ function ownLeft(b: Binding): boolean {
 }
 
 /** What the vault made in its folder, its header and its writer's file aside, from its datasets up: each dataset's own
- * areas, then each dataset's folder and `datasets` itself while nothing else is in them, then its writer's lock. A
- * name the vault does not make, at any of these levels, stays with everything in it. */
+ * areas, then each dataset's folder and `datasets` itself while nothing else is in them, then its writer's lock and the
+ * temporaries a stopped write of its own left at its root. A name the vault does not make, at any of these levels,
+ * stays with everything in it. So does a dataset begun and never committed: `createDataset` makes its folders before
+ * the binding names it, and only what the binding names is taken (2026-12-20). */
 async function removeOwn(b: Binding, still: () => void) {
   const sets = join(b.root, "datasets");
   const litter = async (dir: string) => (await readdir(dir)).filter(isLitter);
@@ -186,7 +188,8 @@ async function removeOwn(b: Binding, still: () => void) {
     await removeEmptiedFolder(sets);
   }
   still();
-  const lock = await removeTreeContents(b.root, { only: ["LOCK"], check: still });
+  const temporaries = (await readdir(b.root)).filter(isVaultTemporary);
+  const lock = await removeTreeContents(b.root, { only: ["LOCK", ...temporaries], check: still });
   if (lock.left > 0) throw new Error("Something in the vault would not be removed");
 }
 
