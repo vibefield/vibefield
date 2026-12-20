@@ -130,14 +130,18 @@ export function enterDaemon(profile: string) {
   }
 }
 
+/** Delete all data (2026-12-19): a root whose deletion has begun never starts again, and takes no operation but the
+ * deletion's own. Only the operator's reads still answer for it. The desktop finishes it (vault/deletion.ts). */
+export function assertNotBeingDeleted(profile: string) {
+  if (!absent(join(profile, DELETION_MARKER)))
+    throw Object.assign(new Error("This profile is being deleted"), { code: "VAULT_MAINTENANCE" });
+}
+
 export function assertStartAllowed(profile: string) {
   Vault.assertRunnable(profile);
   if (!absent(join(profile, provisioningMarker)))
     throw Object.assign(new Error("Storage migration is active or requires recovery"), {
       code: "VAULT_MAINTENANCE",
     });
-  // Delete all data (2026-12-19): a root whose deletion has begun never starts again, and takes no other operation.
-  // The desktop finishes the deletion at its next start (vault/deletion.ts).
-  if (!absent(join(profile, DELETION_MARKER)))
-    throw Object.assign(new Error("This profile is being deleted"), { code: "VAULT_MAINTENANCE" });
+  assertNotBeingDeleted(profile);
 }

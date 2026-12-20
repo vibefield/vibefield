@@ -11,7 +11,7 @@ import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
 import { assertImportsSettled } from "./import-receipt";
 import { legacyInventory } from "./legacy-inventory";
-import { assertOffline, assertStartAllowed } from "./maintenance";
+import { assertNotBeingDeleted, assertOffline, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
 import { optionalJson } from "./migration-io";
 import { listMoves } from "./move-journal";
@@ -100,6 +100,15 @@ export async function runVault(args: string[], desktop = false) {
     throw new Error("An action and an absolute profile directory are required");
   if (action === "prepare" && destination && args.length === 3)
     return prepareDesktopVault(profile, destination, tools());
+  // Delete all data (2026-12-19). Never offered to the operator's own tool: it has no owner check to stand behind.
+  if (desktop && args.length === 2) {
+    if (action === "plan-delete") return planDeletion(profile);
+    if (action === "delete") return beginDeletion(profile, confirmation);
+    if (action === "finish-delete") return finishDeletion(profile);
+  }
+  // A profile whose deletion has begun takes nothing from here on. Only reads still answer for it: where it stands
+  // and what it holds.
+  if (action !== "status" && action !== "inventory") assertNotBeingDeleted(profile);
   // What the desktop says of a vault it could not open. It reads the profile and the place the vault was, so it runs
   // beside a fieldd that is starting or stopping.
   if (desktop && action === "away" && args.length === 2) return awayFacts(profile);
@@ -107,12 +116,6 @@ export async function runVault(args: string[], desktop = false) {
   if (desktop && action === "plan-unshare" && args.length === 2) return planUnshare(profile);
   if (desktop && action === "unshare" && args.length === 2 && confirmation)
     return unshare(profile, confirmation);
-  // Delete all data (2026-12-19). Never offered to the operator's own tool: it has no owner check to stand behind.
-  if (desktop && args.length === 2) {
-    if (action === "plan-delete") return planDeletion(profile);
-    if (action === "delete") return beginDeletion(profile, confirmation);
-    if (action === "finish-delete") return finishDeletion(profile);
-  }
   if ((action === "migrate" || action === "plan-migration") && destination) {
     const accounts = args.slice(3);
     const operation = action === "migrate" ? migrateProfile : planMigration;

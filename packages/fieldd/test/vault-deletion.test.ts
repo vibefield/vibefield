@@ -360,6 +360,29 @@ it("a marked profile never starts again and takes no other operation", async () 
   await expect(runVault(["status", w.profile])).resolves.toBeDefined();
   await expect(runVault(["reconcile-capacity", w.profile])).rejects.toThrow("being deleted");
   await expect(planDeletion(w.profile)).rejects.toThrow("being deleted");
+  // every operation that names the profile, the ones dispatched before the offline checks included
+  const elsewhere = join(w.home, "elsewhere");
+  for (const args of [
+    ["plan-migration", w.profile, elsewhere],
+    ["migrate", w.profile, elsewhere],
+    ["init", w.profile, elsewhere],
+    ["resume-install", w.profile],
+    ["plan-move", w.profile, elsewhere],
+    ["list-moves", w.profile],
+  ])
+    await expect(runVault(args), args[0]).rejects.toThrow("being deleted");
+  await expect(runVault(["plan-migration", w.profile, elsewhere], true)).rejects.toThrow(
+    "being deleted",
+  );
+  await expect(
+    runVault(["prepare", w.profile, join(w.root, "vaults", "1")], true),
+  ).rejects.toThrow();
+  // the desktop's restore names its profile in its environment
+  process.env["VF_VAULT_ACTIVE_PROFILE"] = w.profile;
+  await expect(
+    runVault(["verify", join(w.home, "a.vfbackup"), join(w.home, "a.vfkey"), elsewhere], true),
+  ).rejects.toThrow("being deleted");
+  expect(existsSync(elsewhere)).toBe(false);
 });
 
 it("refuses while a daemon of this profile lives", async () => {
