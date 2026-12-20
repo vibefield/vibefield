@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { APP_INSTALL, InstalledAppRecord, InstalledAppsRecord } from "@vibefield/contracts";
 
 // IN-3 (2026-12-03) — main's record of the apps it wrote (contracts `InstalledAppsRecord`), one file in the user root.
@@ -10,6 +10,36 @@ import { APP_INSTALL, InstalledAppRecord, InstalledAppsRecord } from "@vibefield
 // AP-7b (2026-12-04): an entry that names a page is one of them. A page is never installed as an app; only a development
 // build from before AP-7b could have written one, so it is not migrated: not installed, never repaired, never opened,
 // and its bundle (whose host file names the page, so it is no leftover of any app) stays where it is.
+
+/** Where a person's record lies: in their own root. */
+export function recordFileOf(userRoot: string): string {
+  return join(userRoot, "apps", APP_INSTALL.RECORD_FILE);
+}
+
+/** Delete all data (2026-12-19): how many apps this person's record names that stand OUTSIDE their root, where the
+ * removal of the root does not reach them (a packaged VibeField's `Applications/VibeField Apps`; a development
+ * build's lie inside the root and go with it). A count for what is said to the person, read as the record is always
+ * read, untrusted: nothing is ever removed by it. */
+export async function appsStandingOutside(userRoot: string): Promise<number> {
+  const { apps } = await readInstalledRecord(recordFileOf(userRoot));
+  let standing = 0;
+  for (const { path } of apps) {
+    const within = relative(userRoot, path);
+    if (
+      !isAbsolute(path) ||
+      (within !== ".." && !within.startsWith(`..${sep}`) && !isAbsolute(within))
+    )
+      continue;
+    if (
+      await lstat(path).then(
+        () => true,
+        () => false,
+      )
+    )
+      standing += 1;
+  }
+  return standing;
+}
 
 export interface RecordRead {
   apps: InstalledAppRecord[];

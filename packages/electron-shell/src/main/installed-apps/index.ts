@@ -14,6 +14,7 @@ import {
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { AppShim, InstalledAppHost } from "./host";
 import type { AppTarget } from "./ports";
+import { recordFileOf } from "./record";
 import type { AppWriter } from "./writer";
 
 // IN-3 and IN-4 (2026-12-03) — Install as App's ONE door in Electron main. The window's ⋯ (builder win's strip, through
@@ -38,6 +39,14 @@ export interface InstalledApps {
    * fieldd says it (`shell.apps.gone`, IN-3 2026-12-04), carried here by `toldByFieldd`. */
   appRemoved(key: string): Promise<void>;
   onChanged(listener: (key: string, state: AppInstallState) => void): () => void;
+  /** Whether the record this door holds is the one in `userRoot`: the door is started once, for the person VibeField
+   * started as. False where there is no installer. */
+  holdsRecordOf(userRoot: string): boolean;
+  /** Delete all data (2026-12-19): the person whose root is `userRoot` has deleted everything VibeField keeps for
+   * them. When this door's record is theirs, every app it names is closed and goes to the Trash by the writer's own
+   * removal, and the answer says how many still stand in the folder. Null when the record here is another person's,
+   * or there is no installer: nothing was touched. */
+  uninstallAll(userRoot: string): Promise<{ trashed: number; left: number } | null>;
   dispose(): void;
 }
 
@@ -143,6 +152,8 @@ export function unavailableInstalledApps(reason: "platform" | "build"): Installe
     appChanged: async () => undefined,
     appRemoved: async () => undefined,
     onChanged: () => () => undefined,
+    holdsRecordOf: () => false,
+    uninstallAll: async () => null,
     dispose: () => undefined,
   };
 }
@@ -247,6 +258,13 @@ export function composeInstalledApps<S extends AppShim>(
       await writer.remove(key, "app-gone");
     },
     onChanged: (listener) => writer.onChanged(listener),
+    holdsRecordOf: (userRoot) => recordFileOf(userRoot) === writer.recordFile,
+    async uninstallAll(userRoot) {
+      if (recordFileOf(userRoot) !== writer.recordFile) return null;
+      await writer.loaded();
+      for (const record of writer.records()) host.quit(record.key);
+      return await writer.removeAll();
+    },
     dispose() {
       cancelRepair();
       offChanged();

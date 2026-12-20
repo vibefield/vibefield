@@ -258,6 +258,41 @@ describe("IN-4: the window in its app", () => {
     expect(await s.host.open(refOf("Other", OTHER_APP_ID))).toBe(false);
   });
 
+  it("Delete all data: the door closes and trashes every app of the person whose record it holds, and nobody else's", async () => {
+    // 2026-12-19
+    const s = await setup();
+    const door = composeInstalledApps({
+      writer: s.writer,
+      host: s.host,
+      staysOpen: { installedAre: async () => undefined },
+      setTimer: () => () => undefined,
+    });
+    const ref = refOf("Trip Planner");
+    await door.installApp(ref);
+    await door.installApp(refOf("Budget", OTHER_APP_ID));
+    await until(() => expect(s.launched).toHaveLength(2));
+    const record = s.writer.record(appInstallKey(ref.target));
+    if (record === undefined) throw new Error("not installed");
+    const shim = new FakeShim(
+      join(s.r.folder, "Trip Planner.app"),
+      (asked) => asked === codeRequirementOf(record),
+    );
+    s.server.connect(shim);
+    await until(() => expect(s.windows).toHaveLength(1));
+
+    // another person's root: this door's record is not theirs, and nothing is touched
+    expect(await door.uninstallAll(join(s.r.root, "somebody-else"))).toBeNull();
+    expect(s.r.trashed).toEqual([]);
+    expect(shim.quits).toBe(0);
+
+    // the person whose record it is
+    expect(await door.uninstallAll(join(s.r.root, "user"))).toEqual({ trashed: 2, left: 0 });
+    expect(shim.quits).toBe(1);
+    expect(s.r.trashed).toHaveLength(2);
+    expect(door.state(ref)).toEqual({ state: "available" });
+    door.dispose();
+  });
+
   it("composes the door: Install opens the new app in its tile, Remove ends it and trashes it", async () => {
     const s = await setup();
     // AT-D2 (a): fieldd is told this desktop's whole installed set, after the record is read and after each act

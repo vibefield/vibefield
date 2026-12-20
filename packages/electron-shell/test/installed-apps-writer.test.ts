@@ -20,6 +20,7 @@ import {
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { bundleIdOf } from "../src/main/installed-apps/bundle";
+import { appsStandingOutside, recordFileOf } from "../src/main/installed-apps/record";
 import { AppWriter, type AppWriterOptions } from "../src/main/installed-apps/writer";
 import {
   APP_ID,
@@ -343,6 +344,55 @@ describe("Install as App: the app writer", () => {
     expect(writer.state(keyOf())).toEqual({ state: "available" });
   });
 
+  it("Delete all data: every app the record names goes to the Trash by Remove's own rules, and it says what stands", async () => {
+    // 2026-12-19: the person whose record this is deleted everything VibeField keeps for them
+    const { r, writer } = setup();
+    await writer.install(refOf("Trip Planner"));
+    await writer.install(refOf("Budget", OTHER_APP_ID));
+    await writer.install(appRefOf("Changed Since"));
+    // one changed on disk after VibeField signed it: never trashed
+    writeFileSync(join(r.folder, "Changed Since.app", "Contents", "Resources", "extra"), "theirs");
+    // and beside them, something VibeField never wrote, under a name of its own
+    mkdirSync(join(r.folder, "Somebody Else.app", "Contents"), { recursive: true });
+    const trip = realpathSync(join(r.folder, "Trip Planner.app"));
+    const budget = realpathSync(join(r.folder, "Budget.app"));
+
+    expect(await writer.removeAll()).toEqual({ trashed: 2, left: 1 });
+    expect([...r.trashed].sort()).toEqual([budget, trip].sort());
+    // what stands: the one that changed, and what was never VibeField's
+    expect(listing(r.folder)).toEqual(["Changed Since.app", "Somebody Else.app"]);
+    expect(writer.records()).toEqual([]);
+    expect(InstalledAppsRecord.parse(JSON.parse(readFileSync(r.recordFile, "utf8"))).apps).toEqual(
+      [],
+    );
+    // again is nothing
+    expect(await writer.removeAll()).toEqual({ trashed: 0, left: 0 });
+    expect(r.trashed).toHaveLength(2);
+  });
+
+  it("Delete all data: an app the Trash will not take stays, in the folder and in the record, and is counted", async () => {
+    const { r, writer } = setup();
+    await writer.install(refOf("Trip Planner"));
+    await writer.install(refOf("Budget", OTHER_APP_ID));
+    const trash = r.trash;
+    r.trash = async (path) => {
+      if (path.endsWith("Budget.app")) throw new Error("the Trash refused");
+      await trash(path);
+    };
+    expect(await writer.removeAll()).toEqual({ trashed: 1, left: 1 });
+    expect(listing(r.folder)).toEqual(["Budget.app"]);
+    expect(writer.records().map((record) => record.name)).toEqual(["Budget"]);
+  });
+
+  it("Delete all data: an app already gone from its place is forgotten, and nothing stands for it", async () => {
+    const { r, writer } = setup();
+    await writer.install(refOf("Trip Planner"));
+    await r.trash(join(r.folder, "Trip Planner.app"));
+    expect(await writer.removeAll()).toEqual({ trashed: 0, left: 0 });
+    expect(r.trashed).toHaveLength(1);
+    expect(writer.records()).toEqual([]);
+  });
+
   it("answers Remove for an app with no installed copy", async () => {
     const { writer } = setup();
     expect(await writer.remove(keyOf(), "person")).toEqual({
@@ -534,5 +584,50 @@ describe("Install as App: the app writer", () => {
     await writer.install({ ...appRefOf("Kyoto Map"), icon: carried } as AppInstallRef);
     expect(dealt).toEqual([]);
     expect(drawn).toEqual([carried]);
+  });
+});
+
+describe("Delete all data: what a person's record names outside their root", () => {
+  // 2026-12-19: a count for what is said to the person. Nothing is removed by it.
+  it("counts the apps that stand in Applications, and none that lie inside the root or are gone", async () => {
+    const { r, writer } = setup();
+    const userRoot = join(r.root, "user");
+    expect(recordFileOf(userRoot)).toBe(r.recordFile);
+    expect(await appsStandingOutside(userRoot)).toBe(0);
+    await writer.install(refOf("Trip Planner"));
+    await writer.install(refOf("Budget", OTHER_APP_ID));
+    expect(await appsStandingOutside(userRoot)).toBe(2);
+    // one the person moved away since: it is not there to stay
+    await r.trash(join(r.folder, "Budget.app"));
+    expect(await appsStandingOutside(userRoot)).toBe(1);
+    // a development build's apps lie inside the root, and go with it
+    expect(await appsStandingOutside(r.root)).toBe(0);
+    const inside = new AppWriter({
+      folder: join(userRoot, "apps", APP_INSTALL.FOLDER),
+      recordFile: join(r.root, "dev", "apps", APP_INSTALL.RECORD_FILE),
+      host: r.host,
+      signer: fakeSigner(),
+      trash: (path) => r.trash(path),
+      about: "Made in VibeField, which runs it on this Mac.",
+    });
+    await inside.install(appRefOf("Inside"));
+    expect(await appsStandingOutside(join(r.root, "dev"))).toBe(1);
+    const own = new AppWriter({
+      folder: join(r.root, "dev2", "apps", APP_INSTALL.FOLDER),
+      recordFile: recordFileOf(join(r.root, "dev2")),
+      host: r.host,
+      signer: fakeSigner(),
+      trash: (path) => r.trash(path),
+      about: "Made in VibeField, which runs it on this Mac.",
+    });
+    await own.install(appRefOf("Own"));
+    expect(await appsStandingOutside(join(r.root, "dev2"))).toBe(0);
+  });
+
+  it("a record that cannot be read names nothing", async () => {
+    const { r } = setup();
+    mkdirSync(join(r.root, "user", "apps"), { recursive: true });
+    writeFileSync(r.recordFile, "not a record");
+    expect(await appsStandingOutside(join(r.root, "user"))).toBe(0);
   });
 });

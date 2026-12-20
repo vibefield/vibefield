@@ -13,6 +13,7 @@ import {
   unavailableInstalledApps,
 } from "./index";
 import type { AppIconPort } from "./ports";
+import { recordFileOf } from "./record";
 import type { InstalledAppSeal } from "./seal";
 import { codesignSigner } from "./signer";
 import { AppWriter } from "./writer";
@@ -113,7 +114,7 @@ export async function startInstalledApps(input: StartInstalledAppsInput): Promis
   const signer = codesignSigner();
   const writer = new AppWriter({
     folder: appsFolderOf(input),
-    recordFile: join(input.userRoot, "apps", APP_INSTALL.RECORD_FILE),
+    recordFile: recordFileOf(input.userRoot),
     host: facts,
     signer,
     trash: (path) => shell.trashItem(path),

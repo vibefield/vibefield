@@ -125,6 +125,11 @@ export class AppWriter {
     this.#seal = options.seal ?? UNSEALED;
   }
 
+  /** The record's file: it lies in the root of the person whose apps these are. */
+  get recordFile(): string {
+    return this.#o.recordFile;
+  }
+
   /** The record read (`load`) and admitted; a connection is judged against it, never before it. */
   async loaded(): Promise<void> {
     await (this.#loaded ?? this.load());
@@ -322,30 +327,71 @@ export class AppWriter {
     return this.#queue(key, "removing", async () => {
       try {
         await this.#admitHeld();
-        const record = this.#records.get(key);
-        if (record === undefined) throw new Refused("not-installed");
-        if (await this.#bundleAt(record.path)) {
-          if ((await this.#o.signer.codeHash(record.path)) === record.cdhash) {
-            await this.#o.trash(record.path);
-          } else {
-            this.#log.warn(
-              "desktop.apps.altered_left",
-              "An installed app changed on disk after VibeField wrote it; it was left where it is",
-              { bundleId: record.bundleId },
-            );
-          }
-        }
-        this.#records.delete(key);
-        await this.#save();
-        this.#log.info("desktop.apps.removed", "An installed app was removed", {
-          bundleId: record.bundleId,
-          why,
-        });
+        await this.#removeEntry(key, why);
         return this.#ok(key);
       } catch (error) {
         return this.#refused(key, error, "remove");
       }
     });
+  }
+
+  /** Delete all data (2026-12-19): the person whose record this is has deleted everything VibeField keeps for them.
+   * Every app the record names goes as `remove` takes one, by the same rules and in one act: to the system Trash
+   * while it is still what VibeField signed, left where it is when it is not. Answers how many went to the Trash and
+   * how many still stand in the folder: a bundle that changed since it was signed (forgotten, as ever), and one the
+   * Trash would not take (it stays in the record). Entries the record holds unread, for want of the seal's key, are
+   * not this call's to judge: they stay as they are and are counted as standing. */
+  removeAll(): Promise<{ trashed: number; left: number }> {
+    return this.#queue(null, null, async () => {
+      await this.#admitHeld();
+      let trashed = 0;
+      let left = this.#held?.length ?? 0;
+      for (const key of [...this.#records.keys()]) {
+        try {
+          const how = await this.#removeEntry(key, "person-deleted");
+          if (how === "trashed") trashed += 1;
+          else if (how === "left") left += 1;
+        } catch (error) {
+          left += 1;
+          this.#log.warn("desktop.apps.remove_failed", "An installed app could not be removed", {
+            error: errorName(error),
+          });
+        }
+        this.#notify(key);
+      }
+      return { trashed, left };
+    });
+  }
+
+  /** One entry out: its bundle to the Trash when it is still the one VibeField signed, then forgotten and the record
+   * saved. `gone`: no bundle was in its place. `left`: the bundle changed on disk, and stays where it is. */
+  async #removeEntry(
+    key: string,
+    why: "person" | "app-gone" | "person-deleted",
+  ): Promise<"trashed" | "gone" | "left"> {
+    const record = this.#records.get(key);
+    if (record === undefined) throw new Refused("not-installed");
+    let how: "trashed" | "gone" | "left" = "gone";
+    if (await this.#bundleAt(record.path)) {
+      if ((await this.#o.signer.codeHash(record.path)) === record.cdhash) {
+        await this.#o.trash(record.path);
+        how = "trashed";
+      } else {
+        how = "left";
+        this.#log.warn(
+          "desktop.apps.altered_left",
+          "An installed app changed on disk after VibeField wrote it; it was left where it is",
+          { bundleId: record.bundleId },
+        );
+      }
+    }
+    this.#records.delete(key);
+    await this.#save();
+    this.#log.info("desktop.apps.removed", "An installed app was removed", {
+      bundleId: record.bundleId,
+      why,
+    });
+    return how;
   }
 
   /** The app as the person sees it now (its title, its icon, where it lives): an installed app whose name or icon

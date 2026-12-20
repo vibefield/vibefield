@@ -46,6 +46,8 @@ function installed(state: AppInstallState): InstalledApps & { calls: string[] } 
     appChanged: async () => {},
     appRemoved: async () => {},
     onChanged: () => () => {},
+    holdsRecordOf: () => false,
+    uninstallAll: async () => null,
     dispose: () => {},
   };
 }
