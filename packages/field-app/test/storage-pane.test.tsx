@@ -460,6 +460,117 @@ describe("Choose the drive, and the move", () => {
   });
 });
 
+describe("a move or an import refused before anything was paused", () => {
+  it("says why in the sheets' words, asks main's drives again, and the retry moves to the same drive", async () => {
+    // real main mints refs at every list and voids every one of them when an operation ends
+    let live = new Set<string>();
+    let lists = 0;
+    const asked: string[] = [];
+    const moves: VaultResult[] = [
+      { state: "failed", action: "move", reason: "sessions" },
+      FIXTURE_MOVED,
+    ];
+    const door: Door = async (request) => {
+      asked.push(request.action === "move" ? `move ${request.drive}` : request.action);
+      if (request.action === "drives") {
+        lists += 1;
+        const drives = [FIXTURE_THIS_MAC, FIXTURE_STUDIO_SSD].map((drive) => ({
+          ...drive,
+          ref: `${drive.ref}${lists}`,
+        }));
+        live = new Set(drives.map((drive) => drive.ref));
+        return { state: "drives", drives };
+      }
+      if (request.action === "move") {
+        const known = live.has(request.drive);
+        live = new Set();
+        return known
+          ? (moves.shift() ?? FIXTURE_MOVED)
+          : { state: "failed", action: "move", reason: "confirmation" };
+      }
+      return { state: "idle" };
+    };
+    const { fieldd, onDone } = await step({ door });
+    await moveToStudio();
+    expect(failure()).toBe(
+      "Couldn't move your vault. It's still on This Mac. Finish agent runs and close terminals, then try again.",
+    );
+    expect(asked.filter((each) => each === "drives")).toHaveLength(2);
+    // the person finishes what ran, and presses Continue again: the same drive, by the new list's ref
+    await press(button("Continue"));
+    expect(asked.filter((each) => each.startsWith("move"))).toEqual([
+      `move ${FIXTURE_STUDIO_SSD.ref}1`,
+      `move ${FIXTURE_STUDIO_SSD.ref}2`,
+    ]);
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("moved");
+  });
+
+  it("holds the latest list main made: an earlier one answered late is not taken", async () => {
+    let late: (result: VaultResult) => void = () => undefined;
+    let lists = 0;
+    const moved: string[] = [];
+    const listOf = (n: number): VaultResult => ({
+      state: "drives",
+      drives: [FIXTURE_THIS_MAC, FIXTURE_STUDIO_SSD].map((drive) => ({
+        ...drive,
+        ref: `${drive.ref}${n}`,
+      })),
+    });
+    const door: Door = async (request) => {
+      if (request.action === "drives") {
+        lists += 1;
+        if (lists === 1) return new Promise<VaultResult>((resolve) => (late = resolve));
+        return listOf(lists);
+      }
+      if (request.action === "move") {
+        moved.push(request.drive);
+        return FIXTURE_MOVED;
+      }
+      // a window made again finds a move main refused at the pause: it says it, and asks the drives again
+      return request.action === "status"
+        ? { state: "failed", action: "move", reason: "sessions" }
+        : { state: "idle" };
+    };
+    await step({ door, resumed: true });
+    expect(lists).toBe(2);
+    // the step's first list, made before the second, answers last
+    await act(async () => late(listOf(1)));
+    await settle();
+    await press(card("Choose the drive"));
+    await press(
+      Array.from(
+        at().querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+      )[1] as HTMLButtonElement,
+    );
+    await press(button("Continue"));
+    expect(moved).toEqual([`${FIXTURE_STUDIO_SSD.ref}2`]);
+  });
+
+  it("says services that could not be paused safely, for a move and an import alike", async () => {
+    const cases: ReadonlyArray<readonly [VaultResult, string]> = [
+      [
+        { state: "failed", action: "move", reason: "pause" },
+        "Couldn't move your vault. It's still on This Mac. Couldn’t pause services safely. Wait for a connection and try again.",
+      ],
+      [
+        { state: "failed", action: "import", reason: "sessions" },
+        "Couldn't bring in your vault. The folder you chose stays as it is. Finish agent runs and close terminals, then try again.",
+      ],
+    ];
+    for (const [refused, words] of cases) {
+      await step({ door: fixtureVaultDoor({ statuses: [{ state: "idle" }, refused] }).door });
+      if (refused.state === "failed" && refused.action === "move") await moveToStudio();
+      else {
+        await press(card("Import an existing vault"));
+        await press(button("Import"));
+      }
+      expect(failure()).toBe(words);
+      unmount();
+    }
+  });
+});
+
 describe("Import an existing vault, and the import", () => {
   it("reads the chosen folder in its owner's words, and where it goes, drawn", async () => {
     const vault = fixtureVaultDoor({});

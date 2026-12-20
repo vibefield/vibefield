@@ -27,7 +27,9 @@ import { type StorageOperation, storageOperation } from "./storage-work";
 // and `import` replaces the vault with it. Main alone decides whether a move or an import may run without its own
 // question, and says why when it won't. Where main lists no drives, no card is drawn: the step is This Mac and Continue.
 //
-// Main's list is asked once for the step, and whether the vault stays is the drive's to say, never a ref's: main mints
+// Main's list is asked when the step opens, and again once a move or an import has ended without being done: main voids
+// every ref it gave when an operation ends, so a second press would be refused. The drive picked stays picked by its
+// name and kind where the new list holds it. Whether the vault stays is the drive's to say, never a ref's: main mints
 // new refs at every list, so Continue moves the vault only to a drive of the list it holds that the vault is not on.
 // Main answers a move or an import only once it has ended, so the press itself holds and asks `status` where the work
 // stands from then on.
@@ -113,6 +115,8 @@ export function StorageWizardPane({
   const pending = useRef(false);
   /** the move's destination, as this window named it */
   const destination = useRef<string | null>(null);
+  /** the last list of main's drives asked for: an earlier one's refs are void once a later one is made */
+  const listing = useRef(0);
   // a parent's render hands a new onDone: the step's reads never run again for it
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
@@ -123,6 +127,29 @@ export function StorageWizardPane({
       mounted.current = false;
     };
   }, []);
+
+  /** Main's drives again, once an operation has ended without being done (main voids the refs it gave): the drive picked
+   * stays picked by its name and kind, where the new list holds it. */
+  const listDrives = (): void => {
+    if (door === undefined) return;
+    const before = drives;
+    const mine = ++listing.current;
+    askDoor(door, { action: "drives" }).then(
+      (answer) => {
+        if (!mounted.current || mine !== listing.current || answer.state !== "drives") return;
+        setDrives(answer.drives);
+        setChosen((picked) => {
+          const was = before?.find((drive) => drive.ref === picked);
+          if (was === undefined) return null;
+          const again = answer.drives.find(
+            (drive) => drive.name === was.name && drive.internal === was.internal,
+          );
+          return again?.ref ?? null;
+        });
+      },
+      () => undefined,
+    );
+  };
 
   /** Main may forget how the operation ended: this window has said it. */
   const dismiss = (): void => {
@@ -180,6 +207,7 @@ export function StorageWizardPane({
           setHeld(true);
           return;
         }
+        listDrives();
         if (result.state === "cancelled") setFailure(null);
         else if (action === "import" && result.reason === "space" && choice !== null) {
           // the import's room is said on its aside: main counts what the copy really takes
@@ -216,13 +244,15 @@ export function StorageWizardPane({
   const settleRef = useRef(settle);
   settleRef.current = settle;
 
-  // main's drives, asked once for the step; and where its work stands
+  // main's drives, asked when the step opens; and where its work stands
   useEffect(() => {
     if (door === undefined) return;
     let stopped = false;
+    const mine = ++listing.current;
     askDoor(door, { action: "drives" }).then(
       (answer) => {
-        if (!stopped && answer.state === "drives") setDrives(answer.drives);
+        if (!stopped && mine === listing.current && answer.state === "drives")
+          setDrives(answer.drives);
       },
       () => undefined,
     );
@@ -290,6 +320,7 @@ export function StorageWizardPane({
           setWork(null);
           setAside("step");
           setFailure({ kind: request.action });
+          listDrives();
         },
       )
       .finally(() => {

@@ -24,7 +24,7 @@ import {
   WizardStatus,
 } from "../boot/onboarding/wizard-ui";
 import { sizeWords } from "../format/bytes";
-import { NOT_RESTARTED } from "../panels/vault-sheets/vault-sheet-words";
+import { FINISH_RUNS, NOT_PAUSED, NOT_RESTARTED } from "../panels/vault-sheets/vault-sheet-words";
 import { VaultPour } from "./storage-picture/VaultPour";
 import {
   type ImportFact,
@@ -91,7 +91,8 @@ export function driveName(drive: VaultDrive): string {
  * (`restart`), the vault's sheets' one sentence for it, after what the work itself had stopped on where main names it.
  * A copy that stopped on what the folder is, or on a vault no longer empty, says that; a move that found too little
  * room says the room; where main could not tell whether the work was done (`operation`), nothing is said to be still
- * as it was; any other reason says what failed and what is still true. */
+ * as it was; any other reason says what failed and what is still true, and a refusal at the pause says why after it,
+ * in the vault's sheets' words, so a second press has something to act on. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
   if (failure.kind === "folder") return folderWords(failure.reason);
   if (failure.kind === "unavailable") return STORAGE_WORDS.importUnavailable;
@@ -116,8 +117,16 @@ export function failureWords(failure: StorageFailure, vaultOn: string): string {
       return moving
         ? STORAGE_WORDS.noRoom(failure.to ?? null, vaultOn)
         : STORAGE_WORDS.importFailed;
-    default:
-      return moving ? STORAGE_WORDS.moveFailed(vaultOn) : STORAGE_WORDS.importFailed;
+    default: {
+      const failed = moving ? STORAGE_WORDS.moveFailed(vaultOn) : STORAGE_WORDS.importFailed;
+      const why =
+        failure.reason === "sessions"
+          ? FINISH_RUNS
+          : failure.reason === "pause"
+            ? NOT_PAUSED
+            : null;
+      return why === null ? failed : `${failed} ${why}`;
+    }
   }
 }
 

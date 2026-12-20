@@ -9,7 +9,14 @@ import type {
 } from "@vibefield/contracts";
 import { formatBytes } from "../../format/bytes";
 import type { SheetDrive, SheetList } from "./VaultSheetFrame";
-import { count, counted, freeWords, NOT_RESTARTED } from "./vault-sheet-words";
+import {
+  count,
+  counted,
+  FINISH_RUNS,
+  freeWords,
+  NOT_PAUSED,
+  NOT_RESTARTED,
+} from "./vault-sheet-words";
 
 // The vault's sheets' readings (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): main's answers
 // (`VaultResult`, `VaultDrive`) as a sheet says them. A drive and a folder come by the name main gives; a reason, a
@@ -115,8 +122,8 @@ export function stepLead(running: Running): "Reading" | "Copying" | "Checking" |
 }
 
 const REASONS: Record<VaultFailReason, string> = {
-  sessions: "Finish agent runs and close terminals, then try again.",
-  pause: "Couldn’t pause services safely. Wait for a connection and try again.",
+  sessions: FINISH_RUNS,
+  pause: NOT_PAUSED,
   confirmation: "Storage changed or the estimate expired. Start again to review a new estimate.",
   space: "Make room on the profile or destination drive before trying again.",
   destination: "Choose a fresh location outside your profile and vault.",

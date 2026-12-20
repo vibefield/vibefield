@@ -8458,8 +8458,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   **Moving the vault.** Continue with another drive picked asks main to move the vault there, which needs no question
   of its own only while this person has not finished setup and their vault is still empty (main's rule; otherwise it
   refuses and the step says so). Whether the vault stays is the drive's to say, never a reference's: Continue asks for
-  a move only when the drive picked is in main's list and is not the one the vault is on; main's list is asked once
-  for the step. From the press (main answers a move only once it has ended) the glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
+  a move only when the drive picked is in main's list and is not the one the vault is on; main's list is asked when
+  the step opens, and again once a move or an import has ended without being done (main forgets the drives it listed
+  when an operation ends, so a second press on the old list would be refused), the drive picked staying picked by its
+  name where the new list holds it. *(Corrected 2026-12-19: it said the list is asked once for the step, so every
+  press after a refusal at the pause was refused.)* From the press (main answers a move only once it has ended) the glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
   vault to {drive}…" ("Moving your vault…" in a window made again while it runs, which cannot know where it goes), its
   sub "{done} of {total}" in the total's unit while the copy copies ("52.9 of 84 GB"); while it reads, checks or
   switches, the line alone says what is being done (main counts each step's own bytes, and only the copy's are
@@ -8523,7 +8526,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no longer
   empty: "Your vault isn't empty any more, so setup can't bring one in."; a main that cannot import now: "Importing
   a vault isn't available right now." Any other cause main gives is said as the first two: what failed, and what is
-  still true.
+  still true. A move or an import refused at the pause says why after those two, in the vault's sheets' words, so a
+  second press has something to act on: something still running (an agent run, a terminal, or what VibeField could
+  not count), "Finish agent runs and close terminals, then try again."; services that could not be paused safely,
+  "Couldn't pause services safely. Wait for a connection and try again."
   **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
   one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
   fill, a capsule at its trailing edge) while none of its agents is signed in here, and one row, "Not signed in", with

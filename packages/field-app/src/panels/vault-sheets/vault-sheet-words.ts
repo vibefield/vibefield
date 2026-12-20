@@ -77,6 +77,11 @@ export const movedTitle = (to: string | null): string =>
 export const MOVED_LINE = "Every file was checked, and VibeField is using it now.";
 /** Done's line where VibeField's services didn't start again: what was done, and no more. */
 export const CHECKED_LINE = "Every file was checked.";
+/** A stop where something still ran when the services were to pause (an agent run, a terminal, or what VibeField
+ * could not count). */
+export const FINISH_RUNS = "Finish agent runs and close terminals, then try again.";
+/** A stop where the services could not be paused safely. */
+export const NOT_PAUSED = "Couldn’t pause services safely. Wait for a connection and try again.";
 /** Done, or a stop, where main says the services it paused didn't start again (`restarted` false, or `restart`), in
  * the attention ink: said once, with Try again beside it. */
 export const NOT_RESTARTED =
