@@ -164,8 +164,12 @@ it("writes the vault's files at their own names, the setup beside them, and one 
     expect(Buffer.from(files[entry.name]!, "latin1").length).toBe(entry.size);
   }
   expect(manifest.bytes).toBe(listed.reduce((sum, entry) => sum + entry.size, 0));
-  // what a file may do travels in the manifest, since the drive may keep none of it
-  expect(listed.find((entry) => entry.name.endsWith("run.sh"))).toMatchObject({ executable: true });
+  // what a file may do travels in the manifest, since the drive may keep none of it. Windows keeps no bit that says a
+  // file may run (a file there runs by its name), so an export made there says it of none: it opens only on the kind
+  // of computer that made it
+  const run = listed.find((entry) => entry.name.endsWith("run.sh"));
+  if (process.platform === "win32") expect(run).not.toHaveProperty("executable");
+  else expect(run).toMatchObject({ executable: true });
   expect(manifest).toMatchObject({
     format: "vibefield-export",
     version: 1,

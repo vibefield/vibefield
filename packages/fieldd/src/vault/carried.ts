@@ -418,7 +418,8 @@ type CarriedEntry =
   | ({ kind: "file"; name: string; path: string; stamp: string } & Permissions);
 type Permissions = { readOnly: boolean; executable?: true };
 /** What of a file's permissions travels: that nobody may write it, and that its owner may run it. An imported file is
- * the person's alone, so no more. */
+ * the person's alone, so no more. Windows keeps no bit that says a file may run (a file there runs by its name), so an
+ * export made there says it of none; an export opens only on the kind of computer that made it (2026-12-20). */
 export const permissions = (name: string, mode: bigint): Permissions => ({
   readOnly: (mode & 0o222n) === 0n,
   ...(inTrees(name) && (mode & 0o100n) !== 0n ? { executable: true as const } : {}),
