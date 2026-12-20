@@ -840,13 +840,13 @@ export class Vault {
     try {
       const seen = new Set<string>();
       const size = async (path: string): Promise<TreeSize> => {
-        const { logical, allocated } = await measureTree(path, seen);
-        return { logical, allocated };
+        const { logical, unique, allocated } = await measureTree(path, seen);
+        return { logical, unique, allocated };
       };
       const byEntry = async (path: string) => {
         const within = new Map<string, TreeSize>();
-        const { logical, allocated } = await measureTree(path, seen, within);
-        return { logical, allocated, within: Object.fromEntries(within) };
+        const { logical, unique, allocated } = await measureTree(path, seen, within);
+        return { logical, unique, allocated, within: Object.fromEntries(within) };
       };
       const held = [];
       for (const d of this.binding.datasets) {
@@ -869,6 +869,7 @@ export class Vault {
           kind: d.kind,
           id: d.id,
           logical: parts.reduce((sum, part) => sum + part.logical, 0),
+          unique: parts.reduce((sum, part) => sum + part.unique, 0),
           allocated: parts.reduce<number | null>(
             (sum, part) => (sum === null || part.allocated === null ? null : sum + part.allocated),
             0,
@@ -1088,10 +1089,12 @@ function pathsFor(b: Binding, d: Dataset, guard: () => void): DatasetPaths {
   return { id: d.id, data, derived, work, check };
 }
 
-/** A tree's size: the bytes its paths name, and the space its files take with a hard link counted once. */
-export type TreeSize = { logical: number; allocated: number | null };
+/** A tree's size: the bytes its paths name, the bytes its files hold with a hard link counted once, and the space
+ * its files take with a hard link counted once (null where the platform does not say it: Windows). */
+export type TreeSize = { logical: number; unique: number; allocated: number | null };
 const nothing = (): TreeSize => ({
   logical: 0,
+  unique: 0,
   allocated: process.platform === "win32" ? null : 0,
 });
 
@@ -1102,8 +1105,7 @@ export async function measureTree(
   seen = new Set<string>(),
   within?: Map<string, TreeSize>,
 ) {
-  let unique = 0,
-    entries = 0;
+  let entries = 0;
   const whole = nothing();
   let part: TreeSize | undefined;
   const device = (await lstat(root, { bigint: true })).dev;
@@ -1118,8 +1120,8 @@ export async function measureTree(
     const key = file.dev + ":" + file.ino;
     if (file.ino !== 0n && seen.has(key)) return;
     if (file.ino !== 0n) seen.add(key);
-    if (file.isFile()) unique += Number(file.size);
     for (const size of sizes) {
+      if (file.isFile()) size.unique += Number(file.size);
       if (file.blocks < 0n) size.allocated = null;
       if (size.allocated !== null) size.allocated += Number(file.blocks) * 512;
     }
@@ -1134,5 +1136,5 @@ export async function measureTree(
       }
   }
   await visit(root, 0);
-  return { logical: whole.logical, allocated: whole.allocated, unique, entries };
+  return { logical: whole.logical, unique: whole.unique, allocated: whole.allocated, entries };
 }

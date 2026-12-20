@@ -38,7 +38,7 @@ import {
   storageUsage,
 } from "../src/storage-usage";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
-import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { HISTORY_FOLDERS, initializeStorage, storageFor } from "../src/vault/adapters";
 import { moveVerified } from "../src/vault/owners";
 import { Vault } from "../src/vault/storage";
 import { nativeEndpoint } from "./native-harness";
@@ -227,6 +227,61 @@ it("counts a vault's working files and History's pages as cache, and a linked ex
   }
 });
 
+it("counts a linked export once, by its length, where the space a file takes is not said (Windows)", async () => {
+  // Windows says no blocks, so the vault is read by its files' lengths, and an export's page, a second name for a file
+  // History's data holds, is charged to the data alone, as by blocks (2026-12-20: by the bytes each path names, it
+  // was counted twice, as History and as its exports, and the vault's total with it)
+  const { profile } = fixture();
+  vi.spyOn(Date, "now").mockReturnValue(1000);
+  const unknown = { logical: 0, unique: 0, allocated: null };
+  const page = 12288;
+  const loose = 4096;
+  const read = storageUsage(
+    profile,
+    {
+      device: () => "ssd",
+      inventory: async () => ({
+        space: {
+          total: 1_000_000_000,
+          free: 250_000_000,
+          low: false,
+          available: 1,
+          reserved: 0,
+          recoveryRequired: false,
+        },
+        datasets: [
+          {
+            kind: "history",
+            id: "one",
+            logical: page + page + loose,
+            unique: page + loose,
+            allocated: null,
+            areas: {
+              data: { logical: page, unique: page, allocated: null },
+              derived: { ...unknown, within: {} },
+              work: {
+                logical: page + loose,
+                unique: loose,
+                allocated: null,
+                within: {
+                  [HISTORY_FOLDERS.exports]: { logical: page, unique: 0, allocated: null },
+                  [HISTORY_FOLDERS.scratch]: { logical: loose, unique: loose, allocated: null },
+                },
+              },
+            },
+          },
+        ],
+      }),
+    },
+    storageHistory(profile),
+    mac({ device: async () => "data" }),
+  );
+  const { vault } = await read();
+  expect(vault).toMatchObject({ basis: "unique", bytes: page + loose });
+  const rows = Object.fromEntries(vault!.categories.map((c) => [c.kind, c.bytes]));
+  expect(rows).toMatchObject({ history: page, "history-exports": 0, temporary: loose });
+});
+
 it("keeps bounded category history across restarts without recording paths or polling scans", async () => {
   const { profile } = fixture();
   mkdirSync(join(profile, "fieldd"));
@@ -310,7 +365,7 @@ it("tracks comparable totals per device and suppresses growth after a lost attac
   let volume = "other-drive";
   let amount = 512;
   let offline = false;
-  const none = { logical: 0, allocated: 0 };
+  const none = { logical: 0, unique: 0, allocated: 0 };
   const areas = { data: none, derived: { ...none, within: {} }, work: { ...none, within: {} } };
   const read = storageUsage(profile, {
     device: () => volume,
@@ -326,8 +381,22 @@ it("tracks comparable totals per device and suppresses growth after a lost attac
           recoveryRequired: false,
         },
         datasets: [
-          { kind: "private-kind", id: "private-id", logical: amount, allocated: amount, areas },
-          { kind: "publications", id: "more-private", logical: 64, allocated: 64, areas },
+          {
+            kind: "private-kind",
+            id: "private-id",
+            logical: amount,
+            unique: amount,
+            allocated: amount,
+            areas,
+          },
+          {
+            kind: "publications",
+            id: "more-private",
+            logical: 64,
+            unique: 64,
+            allocated: 64,
+            areas,
+          },
         ],
       };
     },
@@ -402,7 +471,7 @@ it("keeps a vault's drive name and its last reading while the drive is away", as
   const { profile } = fixture();
   mkdirSync(join(profile, "fieldd"));
   const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
-  const none = { logical: 0, allocated: 0 };
+  const none = { logical: 0, unique: 0, allocated: 0 };
   const areas = { data: none, derived: { ...none, within: {} }, work: { ...none, within: {} } };
   let away = false;
   const storage = {
@@ -420,7 +489,9 @@ it("keeps a vault's drive name and its last reading while the drive is away", as
           reserved: 0,
           recoveryRequired: false,
         },
-        datasets: [{ kind: "history", id: "one", logical: 4096, allocated: 4096, areas }],
+        datasets: [
+          { kind: "history", id: "one", logical: 4096, unique: 4096, allocated: 4096, areas },
+        ],
       };
     },
   };
@@ -498,7 +569,7 @@ it("a clear overtakes a walk already running: it is handed to nobody who asks af
   mkdirSync(join(profile, "fieldd"));
   filler(profile)("browser/profiles/one/Cache/data", 3);
   const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
-  const none = { logical: 0, allocated: 0 };
+  const none = { logical: 0, unique: 0, allocated: 0 };
   const areas = { data: none, derived: { ...none, within: {} }, work: { ...none, within: {} } };
   const held: (() => void)[] = [];
   let hold = false;
@@ -525,7 +596,14 @@ it("a clear overtakes a walk already running: it is handed to nobody who asks af
         // each walk finds more, so a kept reading says which walk it was; its length and its size on disk are the
         // same figure, so the row holds where a file is counted by its length (Windows) as where it is by its blocks
         datasets: [
-          { kind: "history", id: "one", logical: 4096 * walk, allocated: 4096 * walk, areas },
+          {
+            kind: "history",
+            id: "one",
+            logical: 4096 * walk,
+            unique: 4096 * walk,
+            allocated: 4096 * walk,
+            areas,
+          },
         ],
       };
     },

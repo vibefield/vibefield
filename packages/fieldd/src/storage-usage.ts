@@ -234,9 +234,11 @@ async function vaultReading(storage: Storage): Promise<Reading> {
   const { space, datasets } = await storage.inventory();
   if (device !== storage.device() || identity !== storage.measurementIdentity?.())
     throw new Error("Volume changed");
+  // Where the platform does not say the space a file takes (Windows), its length, with a hard link counted once: never
+  // the bytes every path names, which would charge an export's page beside the History data it links to.
   const basis =
     process.platform === "win32" || datasets.some((row) => row.allocated === null)
-      ? "logical"
+      ? "unique"
       : "allocated";
   const bytes = (size: TreeSize | undefined) => (size ? (size[basis] ?? size.logical) : 0);
   return {

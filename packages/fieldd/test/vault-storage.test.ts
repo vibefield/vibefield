@@ -107,6 +107,7 @@ it("counts physical hardlinks once and never traverses a directory link", async 
   linkSync(join(root, "a"), join(root, "b"));
   const after = await measureTree(root);
   expect(after.logical).toBe(2097152);
+  expect(after.unique).toBe(1048576);
   if (process.platform === "win32") expect(after.allocated).toBeNull();
   else expect(after.allocated).toBeLessThan(before.allocated! + 65536);
   symlinkSync(profile, join(root, "escape"), "junction");
@@ -138,6 +139,11 @@ it("measures each dataset by area with its data first, and the areas add up to t
     expect(a!.areas.work.within["loose"]!.logical).toBe(4096);
     expect(a!.areas.derived.within["captured"]!.logical).toBe(4096);
     expect(b!.areas.work.within["linked"]!.logical).toBe(8192);
+    // by length, with a hard link counted once, on every platform: the linked names hold nothing of their own
+    expect(a!.areas.data.unique).toBe(8192);
+    expect(a!.areas.work.within["export"]!.unique).toBe(4096);
+    expect(a!.areas.work.within["loose"]!.unique).toBe(4096);
+    expect(b!.areas.work.within["linked"]!.unique).toBe(0);
     if (process.platform !== "win32") {
       const kept = lstatSync(join(first.data, "kept")).blocks * 512;
       const own = lstatSync(join(first.work, "export", "own")).blocks * 512;
