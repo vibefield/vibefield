@@ -71,6 +71,8 @@ const SITES: Record<string, Census> = {
 const SIGNALS: Record<string, number> = {
   // the old pair's census: a probe (signal 0), then the stop it may send
   "custody/old-pair.ts": 2,
+  // Delete all data (2026-12-19): a probe alone (signal 0), never a stop: whether a daemon asked to stop is gone
+  "delete-all-desktop.ts": 1,
   // BP mend 4 (2026-11-29; Q10): a probe alone (signal 0), never a stop: whether the process that named a leftover
   // temporary of the browser profiles' list still stands, so the start's cleanup never takes a live main's
   "live-surfaces/browser-profiles.ts": 1,
