@@ -677,11 +677,14 @@ export type DeleteAllPhase = z.infer<typeof DeleteAllPhase>;
  *  · `drive`: the vault is not where its record says (its drive is not connected, or another folder stands there);
  *  · `refused`: the deletion could not be checked or begun for any other reason.
  * `cancelled` is the owner check refused or dismissed. There is no failure after the removal begins: what could not
- * be removed at once is said by main in a window of its own, and is removed at a later start. */
+ * be removed at once is said by main in a window of its own, and is tried again at a later start.
+ * `finished.opened`: false when the deletion is committed and cannot go on in this run (its record could not leave
+ * users.json now, or the welcome could not be opened): VibeField must be quit and opened again, and the sheet says so
+ * and can be closed. */
 export const DeleteAllResult = z.discriminatedUnion("state", [
   z.object({ state: z.literal("idle") }).strict(),
   z.object({ state: z.literal("running"), phase: DeleteAllPhase }).strict(),
-  z.object({ state: z.literal("finished") }).strict(),
+  z.object({ state: z.literal("finished"), opened: z.boolean() }).strict(),
   z.object({ state: z.literal("cancelled") }).strict(),
   z.object({ state: z.literal("unavailable") }).strict(),
   z.object({ state: z.literal("failed"), reason: z.enum(["stop", "drive", "refused"]) }).strict(),

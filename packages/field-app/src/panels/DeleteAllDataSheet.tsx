@@ -10,8 +10,8 @@ import "./delete-all-data.css";
 // DELETE ALL DATA's sheet (2026-12-19; DESIGN.md §8 "Settings → Storage: Delete all data"). The last row of Storage
 // opens it. It says what goes, each part with its size, offers the export first, and says what stays. Its one
 // destructive press hands over to the system's own owner check, which this sheet never draws: Touch ID or the Mac's
-// password. After that nothing here can stop it, and the sheet only says where the deletion stands until VibeField
-// opens its welcome.
+// password. Once the removal has begun nothing here can stop it, and the sheet only says where the deletion stands
+// until VibeField opens its welcome, or says that VibeField must be quit for it to finish.
 //
 // The view is controller-free (`DeleteAllDataSheetView`): the catalog mounts it on a fixture. The controller below
 // holds main's door and nothing else: it sends an act by name, and who is deleted is main's own attachment.
@@ -31,7 +31,9 @@ export type DeleteAllStage =
   | { readonly step: "ask"; readonly refusal?: DeleteAllRefusal }
   /** The system's owner check is up, over this sheet. */
   | { readonly step: "confirm" }
-  | { readonly step: "deleting"; readonly phase: "stopping" | "vault" | "rest" | "opening" };
+  | { readonly step: "deleting"; readonly phase: "stopping" | "vault" | "rest" | "opening" }
+  /** Main has said the deletion cannot finish while VibeField is open. Nothing more happens in this run. */
+  | { readonly step: "quit" };
 
 export const DELETE_ALL_WORDS = {
   steps: ["Delete", "Confirm", "Deleting"],
@@ -70,6 +72,10 @@ export const DELETE_ALL_WORDS = {
     opening: "Opening the welcome",
   },
   noStop: "It can’t be stopped now. Keep VibeField open until it’s done.",
+  quit: "Quit VibeField to finish deleting your data",
+  quitLine:
+    "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
+  close: "Close",
 } as const;
 
 const PHASES = ["stopping", "vault", "rest", "opening"] as const;
@@ -102,6 +108,7 @@ export function DeleteAllDataSheetView({
    * running by the time it is committed), so the Mac stays listed, and the sheet says so. */
   linked: boolean;
   stage: DeleteAllStage;
+  /** Cancel, and Close once main has said VibeField must be quit: the sheet goes, and nothing else is asked. */
   onCancel: () => void;
   /** Export first… Absent where no export can be opened from here, and the link is then not drawn. */
   onExport?: () => void;
@@ -110,6 +117,22 @@ export function DeleteAllDataSheetView({
   const words = DELETE_ALL_WORDS;
   const titleId = useId();
   const at = stage.step === "ask" ? 0 : stage.step === "confirm" ? 1 : 2;
+  if (stage.step === "quit") {
+    return (
+      <div className="vf-delall-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>{words.quit}</h2>
+        <p className="vf-delall-line">{words.quitLine}</p>
+        <div className="vf-delall-steps" aria-hidden>
+          {words.steps.map((name) => (
+            <span key={name} data-on="" />
+          ))}
+        </div>
+        <div className="vf-delall-foot">
+          <UiButton onClick={onCancel}>{words.close}</UiButton>
+        </div>
+      </div>
+    );
+  }
   const measured = [sizes.prefs, sizes.vault, sizes.cache];
   const total = measured.every((bytes) => bytes !== null)
     ? measured.reduce<number>((sum, bytes) => sum + (bytes ?? 0), 0)
@@ -151,9 +174,12 @@ export function DeleteAllDataSheetView({
             </li>
           ))}
         </ol>
-        <p className="vf-delall-foot vf-delall-nostop" role="status">
-          {words.noStop}
-        </p>
+        {/* While the first line stands nothing is deleted yet, and a refusal still hands the person back whole. */}
+        {stage.phase !== "stopping" && (
+          <p className="vf-delall-foot vf-delall-nostop" role="status">
+            {words.noStop}
+          </p>
+        )}
       </div>
     );
   }
@@ -225,12 +251,15 @@ const stageOf = (result: DeleteAllResult | null, refusal?: DeleteAllRefusal): De
       ? { step: "confirm" }
       : { step: "deleting", phase: result.phase };
   // Main reloads this window into the welcome right after it answers `finished`: the last phase stands until then.
-  if (result?.state === "finished") return { step: "deleting", phase: "opening" };
+  // Where it could not open the welcome, nothing more happens in this run, and the sheet says so.
+  if (result?.state === "finished")
+    return result.opened ? { step: "deleting", phase: "opening" } : { step: "quit" };
   return refusal === undefined ? { step: "ask" } : { step: "ask", refusal };
 };
 
 /** The sheet over the app, on main's door. It closes on Cancel and Escape only while nothing has been asked of the
- * system; once the deletion runs there is nothing to close. */
+ * system; once the deletion runs there is nothing to close, unless main says it cannot finish while VibeField is
+ * open, and then Close and Escape let it go. */
 export function DeleteAllDataSheet({
   door,
   sizes,
@@ -245,6 +274,8 @@ export function DeleteAllDataSheet({
   exportBytes: number | null;
   oldCopy: boolean;
   linked: boolean;
+  /** The sheet goes. Asked by Cancel and Escape while nothing has been asked of the system, and by Close once main
+   * has said VibeField must be quit. */
   onClose: () => void;
   onExport?: () => void;
 }): ReactElement {
@@ -300,7 +331,7 @@ export function DeleteAllDataSheet({
   };
 
   const stage = stageOf(result, refusal);
-  const closable = stage.step === "ask";
+  const closable = stage.step === "ask" || stage.step === "quit";
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;

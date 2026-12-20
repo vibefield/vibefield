@@ -6177,7 +6177,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   reduced motion the whole track, still, at 35%) and no figure, since nothing measures a removal while it runs. Then its
   four lines at 12, a check before each one done, a 6 ring before the others, the standing one 600 in primary ink:
   "Stopping your agents and closing your vault", "Deleting your vault", "Deleting App preferences and the cache",
-  "Opening the welcome". At its foot: "It can’t be stopped now. Keep VibeField open until it’s done."
+  "Opening the welcome". At its foot, from "Deleting your vault" on: "It can’t be stopped now. Keep VibeField open
+  until it’s done." While the first line stands the foot is empty: nothing is deleted yet, and a refusal still hands
+  the person back whole.
+  *When it cannot finish while VibeField is open* the sheet says so and can be closed: "Quit VibeField to finish
+  deleting your data", "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest
+  when it starts, then opens its welcome.", all three steps filled, and **Close** (the quiet button) at its foot.
   *What main says in a window of its own*, when something could not be removed at once. Each box names what is still
   there, and none promises a removal it cannot be sure of. **A deleted vault is still on its drive**: "The drive
   isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open VibeField again: it

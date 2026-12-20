@@ -548,7 +548,7 @@ export class DeleteAllData {
             "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
           )
           .catch(() => undefined);
-        return { state: "finished" };
+        return { state: "finished", opened: false };
       };
       const released = await releaseMarked({ fuid, userRoot: profile, marker }, this.ports);
       if (released === null) return await quit();
@@ -574,7 +574,7 @@ export class DeleteAllData {
         });
         return await quit();
       }
-      return { state: "finished" };
+      return { state: "finished", opened: true };
     } finally {
       this.progress = { state: "idle" };
     }

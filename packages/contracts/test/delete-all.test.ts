@@ -26,7 +26,8 @@ describe("the Delete all data door", () => {
     for (const result of [
       { state: "idle" },
       { state: "running", phase: "vault" },
-      { state: "finished" },
+      { state: "finished", opened: true },
+      { state: "finished", opened: false },
       { state: "cancelled" },
       { state: "unavailable" },
       { state: "failed", reason: "stop" },
@@ -38,7 +39,9 @@ describe("the Delete all data door", () => {
       { state: "failed", reason: "ENOENT" },
       { state: "failed" },
       { state: "running", phase: "writing" },
-      { state: "finished", path: "/Volumes/Studio SSD/VibeField Vault" },
+      { state: "finished", opened: true, path: "/Volumes/Studio SSD/VibeField Vault" },
+      // a finished deletion always says whether the welcome opened: the sheet must not guess
+      { state: "finished" },
       { state: "idle", drive: "Studio SSD" },
       { state: "deleted" },
     ])

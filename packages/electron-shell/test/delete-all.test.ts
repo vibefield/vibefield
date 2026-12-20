@@ -283,7 +283,10 @@ describe("the deletion", () => {
       })(run.getMockImplementation() as VaultRunner),
     );
 
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
 
     expect(seen).toEqual(["ask:confirming", "stop:stopping", "open:opening"]);
     expect(phases).toEqual(["plan-delete:stopping", "delete:stopping", "finish-delete:vault"]);
@@ -341,7 +344,10 @@ describe("the deletion", () => {
   it("a worker stopped after it wrote the marker never said so: the deletion is finished all the same", async () => {
     const w = world();
     const { app, scope } = rig(w, worker(w, { commit: "silent" }));
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
     expect(existsSync(w.vault)).toBe(false);
     expect(readdirSync(w.profile)).toEqual([users.DELETION_MARKER]);
     expect(scope.resume).not.toHaveBeenCalled();
@@ -352,7 +358,10 @@ describe("the deletion", () => {
     const w = world();
     const away = worker(w, { drive: "away" });
     const { app, scope, opened } = rig(w, away);
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
     expect(readdirSync(w.profile).sort()).toEqual(
       [users.DELETION_MARKER, ...users.VAULT_BINDING_FILES].sort(),
     );
@@ -390,7 +399,10 @@ describe("the deletion", () => {
       const report = await real(root, { ...options, keep: [...(options?.keep ?? []), "agents"] });
       return { ...report, left: 1 };
     });
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
     expect(readdirSync(w.profile).sort()).toEqual(["agents", users.DELETION_MARKER]);
     expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
       "VibeField couldn’t delete everything yet",
@@ -417,7 +429,10 @@ describe("the pair's logs", () => {
       ownerCheck: { available: () => true, ask: async () => true },
     });
     const { scope } = rig(w, null);
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
     const logs = join(w.logRoot, "users", "1");
     expect(readFileSync(join(logs, "fieldd.log"), "utf8")).toBe("ada's");
     // left, and counted as left: the person is told which folder
@@ -444,11 +459,14 @@ describe("the pair's logs", () => {
 });
 
 describe("a deletion that cannot finish in this run", () => {
-  it("a new person that could not be opened: the person is told to quit, and a start opens them", async () => {
+  it("a new person that could not be opened: the door says so, the person is told to quit, and a start opens them", async () => {
     const w = world();
     const { app, scope } = rig(w, worker(w));
     scope.open.mockRejectedValueOnce(new Error("VibeField is quitting"));
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: false,
+    });
     expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
       "Quit VibeField to finish deleting your data",
       expect.any(String),
@@ -458,14 +476,17 @@ describe("a deletion that cannot finish in this run", () => {
     expect(ensured.user.onboarded).toBe(false);
   });
 
-  it("a record that could not leave now: nothing more is removed in this run, the person is told to quit, and a start goes on", async () => {
+  it("a record that could not leave now: nothing more is removed in this run, the door says so, and a start goes on", async () => {
     const w = world();
     const run = worker(w);
     const { app, scope } = rig(w, run);
     vi.spyOn(users, "releasePerson").mockRejectedValueOnce(
       new users.UsersError("users-locked", "another VibeField process is using this data folder"),
     );
-    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: false,
+    });
     expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
       "Quit VibeField to finish deleting your data",
       expect.any(String),

@@ -946,6 +946,12 @@ function DeleteAllDataSpecimen(): ReactElement {
         linked={false}
         stage={{ step: "deleting", phase: "vault" }}
       />
+      <DeleteAllDataSheetView
+        {...fixture}
+        oldCopy={false}
+        linked={false}
+        stage={{ step: "quit" }}
+      />
     </div>
   );
 }

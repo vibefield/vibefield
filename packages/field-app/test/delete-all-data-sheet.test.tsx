@@ -136,6 +136,34 @@ describe("the question", () => {
 });
 
 describe("while it deletes", () => {
+  it("does not say it cannot be stopped while the first line stands: a refusal there still hands the person back whole", async () => {
+    await render(view({ step: "deleting", phase: "stopping" }));
+    expect(document.body.querySelector('[data-state="now"]')?.textContent).toBe(
+      "Stopping your agents and closing your vault",
+    );
+    expect(text()).not.toContain("It can’t be stopped now");
+    for (const phase of ["vault", "rest", "opening"] as const) {
+      await render(view({ step: "deleting", phase }));
+      expect(text(), phase).toContain(
+        "It can’t be stopped now. Keep VibeField open until it’s done.",
+      );
+    }
+  });
+
+  it("says VibeField must be quit when main says it cannot finish in this run, and can be closed", async () => {
+    const onCancel = vi.fn();
+    await render(view({ step: "quit" }, { onCancel }));
+    expect(text()).toContain("Quit VibeField to finish deleting your data");
+    expect(text()).toContain("Quit it and open it again: it deletes the rest when it starts");
+    expect(text()).not.toContain("Keep VibeField open");
+    expect(text()).not.toContain("Opening the welcome");
+    expect(Array.from(container.querySelectorAll("button")).map((b) => b.textContent)).toEqual([
+      "Close",
+    ]);
+    button("Close").click();
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it("says the four things in order, which one stands, and that it cannot be stopped", async () => {
     await render(view({ step: "deleting", phase: "vault" }));
     const phases = Array.from(container.querySelectorAll(".vf-delall-phases li")).map((row) => [
@@ -203,10 +231,28 @@ describe("on main's door", () => {
     });
     expect(onClose).not.toHaveBeenCalled();
 
-    await act(async () => finish({ state: "finished" }));
+    await act(async () => finish({ state: "finished", opened: true }));
     expect(document.body.querySelector('[data-state="now"]')?.textContent).toBe(
       "Opening the welcome",
     );
+  });
+
+  it("a deletion that cannot finish in this run: the sheet says to quit, and Escape and Close let it go", async () => {
+    const door = vi.fn(
+      async (request: DeleteAllRequest): Promise<DeleteAllResult> =>
+        request.action === "status" ? { state: "idle" } : { state: "finished", opened: false },
+    );
+    const onClose = vi.fn();
+    await mount(door, onClose);
+    await act(async () => button("Delete everything…").click());
+    await settle();
+    expect(text()).toContain("Quit VibeField to finish deleting your data");
+    expect(document.body.querySelector(".vf-delall-phases")).toBeNull();
+    await act(async () => button("Close").click());
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it("a cancelled owner check returns to the question with nothing said, and Escape then closes", async () => {
@@ -244,7 +290,7 @@ describe("on main's door", () => {
   it("a door that throws, or answers another shape, is a refusal and never a deletion in progress", async () => {
     const door = vi.fn(async (request: DeleteAllRequest) => {
       if (request.action === "status") return { state: "idle" } as DeleteAllResult;
-      return { state: "finished", path: "/Volumes/x" } as unknown as DeleteAllResult;
+      return { state: "finished", opened: true, path: "/Volumes/x" } as unknown as DeleteAllResult;
     });
     await mount(door);
     await act(async () => button("Delete everything…").click());
