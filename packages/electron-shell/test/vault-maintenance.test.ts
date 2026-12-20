@@ -70,9 +70,9 @@ function away() {
   const release = vi.fn();
   const run = vi.fn<VaultRunner>();
   const dialogs = {
-    file: vi.fn(),
     directory: vi.fn(),
     confirm: vi.fn().mockResolvedValue(true),
+    reveal: vi.fn(),
     notice: vi.fn().mockResolvedValue(undefined),
   };
   const scope = {
@@ -103,7 +103,7 @@ describe("stop sharing links, from the pause screen", () => {
     });
     expect(run.mock.calls).toEqual([
       [["plan-unshare", "/profile"]],
-      [["unshare", "/profile"], token],
+      [["unshare", "/profile"], { confirmation: token }],
     ]);
     expect(dialogs.confirm).toHaveBeenCalledWith(
       "Stop sharing 3 links?",
@@ -115,7 +115,10 @@ describe("stop sharing links, from the pause screen", () => {
       "Nobody can open them until you share them again.",
     );
     // the pair was held from starting while the question stood, and given back after
-    expect(during).toEqual([{ state: "running", action: "unshare", phase: "review" }, 0]);
+    expect(during).toEqual([
+      { state: "running", action: "unshare", phase: "review", cancellable: false },
+      0,
+    ]);
     expect(release).toHaveBeenCalledTimes(1);
     expect(scope.pause).not.toHaveBeenCalled();
     expect(scope.resume).not.toHaveBeenCalled();
@@ -187,7 +190,7 @@ describe("stop sharing links, from the pause screen", () => {
       "People who have them can’t open them. You can share each again when your vault is back.",
       "Stop sharing",
     );
-    expect(run.mock.calls[1]).toEqual([["unshare", "/profile"], token]);
+    expect(run.mock.calls[1]).toEqual([["unshare", "/profile"], { confirmation: token }]);
     expect(dialogs.notice).toHaveBeenCalledWith(
       "Your links are stopped",
       "Nobody can open them until you share them again.",

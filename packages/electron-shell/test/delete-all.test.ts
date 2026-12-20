@@ -296,9 +296,9 @@ describe("the deletion", () => {
     const { app, scope, seen, opened } = rig(w, run);
     const phases: string[] = [];
     run.mockImplementation(
-      ((inner) => async (args, confirmation, active) => {
+      ((inner) => async (args, options) => {
         phases.push(`${args[0]}:${phaseOf(app)}`);
-        return inner(args, confirmation, active);
+        return inner(args, options);
       })(run.getMockImplementation() as VaultRunner),
     );
 
@@ -317,8 +317,8 @@ describe("the deletion", () => {
     expect(phases).toEqual(["plan-delete:stopping", "delete:stopping", "finish-delete:vault"]);
     expect(run.mock.calls).toEqual([
       [["plan-delete", w.profile]],
-      [["delete", w.profile], token],
-      [["finish-delete", w.profile], undefined, w.profile],
+      [["delete", w.profile], { confirmation: token }],
+      [["finish-delete", w.profile], { activeProfile: w.profile }],
     ]);
     // what goes
     expect(existsSync(w.vault)).toBe(false);
@@ -633,9 +633,9 @@ describe("a start that finds a marker", () => {
       end = resolve;
     });
     const inner = worker(w);
-    const run = vi.fn<VaultRunner>(async (args, confirmation, active) => {
+    const run = vi.fn<VaultRunner>(async (args, options) => {
       await slow; // a large vault, or a drive that hangs
-      return inner(args, confirmation, active);
+      return inner(args, options);
     });
     const { rest } = await finishDeletions(ports(w, run));
     // the start goes on from here: the person is out of users.json, and the door resolves the new one
@@ -659,7 +659,7 @@ describe("a start that finds a marker", () => {
     const run = worker(w);
     const outcomes = await finished(ports(w, run));
     expect(outcomes.map((each) => each.state)).toEqual(["done"]);
-    expect(run.mock.calls).toEqual([[["finish-delete", w.profile], undefined, w.profile]]);
+    expect(run.mock.calls).toEqual([[["finish-delete", w.profile], { activeProfile: w.profile }]]);
     expect(existsSync(w.profile)).toBe(false);
     expect(existsSync(w.vault)).toBe(false);
     expect(existsSync(join(w.logRoot, "users", "1"))).toBe(false);

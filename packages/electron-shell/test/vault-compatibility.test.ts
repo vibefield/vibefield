@@ -280,7 +280,7 @@ describe("desktop vault downgrade protection", () => {
       bytes: 78_100_000_000,
       checkedAt: 5,
     });
-    expect(run).toHaveBeenLastCalledWith(["away", profile], undefined, profile);
+    expect(run).toHaveBeenLastCalledWith(["away", profile], { activeProfile: profile });
     expect(asked("prepare")).toBe(1);
 
     // a sudden stop, this computer not restarted since: the next ask prepares again and the pause says why

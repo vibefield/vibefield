@@ -102,7 +102,7 @@ export function guardVaultSupervisor(
   async function away(kind: FielddVaultState): Promise<VaultAway | undefined> {
     if (!setup || !said.has(kind)) return undefined;
     try {
-      const facts = await setup.run(["away", profile], undefined, profile);
+      const facts = await setup.run(["away", profile], { activeProfile: profile });
       const recovery =
         kind !== "vault-unclean"
           ? undefined

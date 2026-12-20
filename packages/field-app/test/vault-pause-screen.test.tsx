@@ -212,7 +212,7 @@ describe("the vault's words while it is paused", () => {
       headline: "This VibeField can’t open your vault",
       acts: [{ kind: "update", label: "Check for updates" }],
     });
-    for (const name of ["vault-busy", "vault-maintenance", "vault-private"]) {
+    for (const name of ["vault-busy", "vault-maintenance"]) {
       expect(pauseScreen(fixture(name), NOW)).toBeNull();
       expect(pauseLine(fixture(name)).text).toMatch(/vault/i);
     }

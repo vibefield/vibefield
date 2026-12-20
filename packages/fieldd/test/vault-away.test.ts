@@ -162,7 +162,6 @@ it("keeps each refusal's own word", async () => {
   expect(pauseState(profile, coded("VAULT_BUSY"))).toBe("vault-busy");
   expect(pauseState(profile, coded("VAULT_WRITER_UNCERTAIN"))).toBe("vault-unclean");
   expect(pauseState(profile, coded("VAULT_MAINTENANCE"))).toBe("vault-maintenance");
-  expect(pauseState(profile, coded("VAULT_PRIVATE"))).toBe("vault-private");
   expect(pauseState(profile, coded("ENOENT"))).toBe("vault-offline");
   expect(pauseState(profile, null)).toBe("vault-offline");
 });

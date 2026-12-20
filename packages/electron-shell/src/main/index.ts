@@ -2588,7 +2588,7 @@ async function main(
     // the pause asks nothing: no picker ever opens from an Eject
     const pauseDialogs: VaultDialogs = {
       directory: async () => null,
-      file: async () => null,
+      reveal: () => undefined,
       ...boxes,
     };
     vaultEject = new VaultEject({
@@ -2662,7 +2662,7 @@ async function main(
       current: () => sameUser() && current(),
       quitting: () => quitLatch.held,
     });
-    const dialogs = vaultDialogs(owner, dialog);
+    const dialogs = vaultDialogs(owner, dialog, shell);
     const pending = deletion.request(request, {
       profile,
       current: () => sameUser() && current(),

@@ -725,7 +725,7 @@ describe("the vault's volume, through the vault worker", () => {
   it("is the binding's volume id, asked for the person's own profile, or null", async () => {
     const run = vi.fn().mockResolvedValueOnce({ volume: SSD });
     await expect(vaultVolume(run, "/root/users/1")).resolves.toBe(SSD);
-    expect(run).toHaveBeenCalledWith(["away", "/root/users/1"], undefined, "/root/users/1");
+    expect(run).toHaveBeenCalledWith(["away", "/root/users/1"], { activeProfile: "/root/users/1" });
     run.mockResolvedValueOnce({ volume: "/Volumes/Studio SSD" });
     await expect(vaultVolume(run, "/root/users/1")).resolves.toBeNull();
     run.mockResolvedValueOnce({});

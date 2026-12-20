@@ -469,7 +469,7 @@ const VOLUME_ID = /^macos:[0-9a-f]{32}$/;
 /** The volume a person's vault is on, as their profile records it, through the vault worker (main never reads the
  * vault's files itself); null where it can't be read. */
 export async function vaultVolume(run: VaultRunner, profile: string): Promise<string | null> {
-  const report = await run(["away", profile], undefined, profile);
+  const report = await run(["away", profile], { activeProfile: profile });
   const volume = report["volume"];
   return typeof volume === "string" && VOLUME_ID.test(volume) ? volume : null;
 }

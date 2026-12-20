@@ -287,7 +287,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
   // meet at it in a merge and conflict out loud, where a number in the title
   // went stale in silence (item 102, found at HN's rebase rehearsal).
   it("exposes exactly its channel keys, in order", () => {
-    expect(Object.keys(IPC_CHANNELS)).toHaveLength(60);
+    expect(Object.keys(IPC_CHANNELS)).toHaveLength(61);
     expect(Object.keys(IPC_CHANNELS)).toEqual([
       "zoomHaptic",
       "windowBootstrap",
@@ -928,9 +928,14 @@ describe("tray shell commands and app preferences", () => {
       state: "done",
       action: "unshare",
     });
-    expect(VaultResult.parse({ state: "running", action: "unshare", phase: "review" }).state).toBe(
-      "running",
-    );
+    expect(
+      VaultResult.parse({
+        state: "running",
+        action: "unshare",
+        phase: "review",
+        cancellable: false,
+      }).state,
+    ).toBe("running");
     // nothing was paused, so nothing is said of a restart; and Storage's own acts keep their own answer
     expect(VaultResult.safeParse({ state: "done", action: "unshare", stopped: 3 }).success).toBe(
       false,
@@ -939,7 +944,7 @@ describe("tray shell commands and app preferences", () => {
     expect(
       VaultResult.safeParse({ state: "finished", action: "unshare", restarted: false }).success,
     ).toBe(false);
-    expect(VaultAction.options).toEqual(["place", "move", "backup", "restore"]);
+    expect(VaultAction.options).toEqual(["place", "move", "export", "import", "remove-old-copy"]);
   });
 
   it("a paused vault's facts ride the field service typed: a name and numbers, never a guess", () => {

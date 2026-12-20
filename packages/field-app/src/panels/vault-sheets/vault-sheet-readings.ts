@@ -1,5 +1,6 @@
 import type {
   VaultAction,
+  VaultAwayAction,
   VaultCause,
   VaultDrive,
   VaultFailReason,
@@ -25,9 +26,9 @@ import {
 /** The two sheets, by the operation each runs. */
 export type VaultSheetKind = "move" | "export";
 
-/** The sheet an operation of main's belongs to; none for the others (the old copy's removal is its row's, and the
- * native wizards answer for themselves). */
-export function sheetOf(action: VaultAction | undefined): VaultSheetKind | null {
+/** The sheet an operation of main's belongs to; none for the others (the old copy's removal is its row's, the
+ * native wizards answer for themselves, and a pause screen's act is the pause screen's). */
+export function sheetOf(action: VaultAction | VaultAwayAction | undefined): VaultSheetKind | null {
   return action === "move" || action === "export" ? action : null;
 }
 

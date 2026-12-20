@@ -215,7 +215,8 @@ export async function removeMarked(
   if (vault === "bound") {
     try {
       if (ports.run === null) throw new Error("this build has no storage worker");
-      const said = (await ports.run(["finish-delete", profile], undefined, profile))["vault"];
+      const answer = await ports.run(["finish-delete", profile], { activeProfile: profile });
+      const said = answer["vault"];
       if (said !== "removed" && said !== "none" && said !== "away")
         throw new Error("the storage worker gave no answer");
       vault = said;
@@ -567,7 +568,7 @@ export class DeleteAllData {
         const plan = await run(["plan-delete", profile]);
         const confirmation = plan["confirmation"];
         if (plan["vault"] === "away") reason = "drive";
-        else if (typeof confirmation === "string") await run(["delete", profile], confirmation);
+        else if (typeof confirmation === "string") await run(["delete", profile], { confirmation });
       } catch (error) {
         log.warn("desktop.delete.begin_refused", "The deletion could not be begun", {
           error: String(error),

@@ -68,7 +68,7 @@ export async function stopSharing(
     );
     if (!agreed || !scope.current()) return CANCELLED;
     phase("writing");
-    const answer = await run(["unshare", profile], token);
+    const answer = await run(["unshare", profile], { confirmation: token });
     if (count(answer["stopped"]) === undefined) throw new Error("no answer");
     await dialogs
       .notice(

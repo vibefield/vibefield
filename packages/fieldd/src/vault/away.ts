@@ -89,8 +89,6 @@ export function pauseState(
   probe: DriveProbe = system,
 ): FielddVaultState {
   switch ((error as NodeJS.ErrnoException | null)?.code) {
-    case "VAULT_PRIVATE":
-      return "vault-private";
     case "VAULT_MAINTENANCE":
       return "vault-maintenance";
     case "VAULT_BUSY":
