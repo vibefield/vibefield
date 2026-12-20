@@ -71,7 +71,9 @@ describe("the question", () => {
     expect(text()).toContain("Not deleted:");
     expect(text()).toContain("a sign-in it saved in your keychain");
     // 2026-12-20: the deletion removes only what the vault itself made in its folder
-    expect(text()).toContain("Anything else you keep in your vault's folder stays there.");
+    expect(text()).toContain(
+      "Anything else you keep in your vault's folder, outside VibeField's own folders, stays there.",
+    );
     expect(text()).not.toContain("old copy");
     expect(text()).not.toContain("Tailscale");
     expect(text()).not.toContain("Applications");
