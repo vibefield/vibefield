@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import * as users from "@vibefield/users";
 import { afterEach, expect, it, vi } from "vitest";
 import { authorityName, bindingName, requiredName } from "../src/vault/authority";
@@ -28,7 +28,7 @@ import { runVault } from "../src/vault/offline";
 import { Vault } from "../src/vault/storage";
 
 // 2026-12-20: a drive mounted inside a vault cannot be made in a test, so the device the vault's removal reads of one
-// folder is moved by one; every other read is the disk's own
+// folder, and of everything under it by the host's own separator, is moved by one; every other read is the disk's own
 const mount = vi.hoisted(() => ({ at: null as string | null }));
 vi.mock("node:fs", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs")>();
@@ -36,7 +36,7 @@ vi.mock("node:fs", async (importOriginal) => {
     const info = real.lstatSync(path, options as never) as import("node:fs").Stats | undefined;
     const at = mount.at;
     if (info === undefined || at === null) return info;
-    if (String(path) !== at && !String(path).startsWith(`${at}/`)) return info;
+    if (String(path) !== at && !String(path).startsWith(`${at}${sep}`)) return info;
     const dev = typeof info.dev === "bigint" ? info.dev + 1n : info.dev + 1;
     return Object.assign(Object.create(Object.getPrototypeOf(info)), info, { dev });
   }) as typeof real.lstatSync;
@@ -180,8 +180,10 @@ it("refuses a profile that is not a person's root under a VibeField root", async
     await expect(planDeletion(profile), profile).rejects.toThrow();
     await expect(finishDeletion(profile), profile).rejects.toThrow();
   }
-  // a root that is a link to the person's own
-  symlinkSync(w.profile, join(w.root, "users", "9"));
+  // a root that is a link to the person's own. A folder's link is a junction on Windows, which needs no privilege to
+  // make and which a read without following sees as a link, as a symbolic link is seen elsewhere (the type is
+  // Windows' alone, 2026-12-20)
+  symlinkSync(w.profile, join(w.root, "users", "9"), "junction");
   await expect(planDeletion(join(w.root, "users", "9"))).rejects.toThrow();
   expect(existsSync(join(w.vault, "vault.json"))).toBe(true);
 });
@@ -254,7 +256,8 @@ it("a link at the vault's place is never followed", async () => {
   await begun(w);
   const real = join(w.drive, "the real vault, moved");
   renameSync(w.vault, real);
-  symlinkSync(real, w.vault);
+  // a junction on Windows, as above
+  symlinkSync(real, w.vault, "junction");
   const moved = listing(real);
   expect(await finishDeletion(w.profile)).toEqual({ vault: "away" });
   expect(listing(real)).toEqual(moved);
