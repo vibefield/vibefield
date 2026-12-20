@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { INDEX_SESSION_SOURCES_MAX } from "@vibefield/contracts";
 import type { LogFields, Logger } from "@vibefield/logging";
 import { afterAll, describe, expect, it } from "vitest";
-import { IndexService } from "../src/agent-index";
+import { IndexService, type IndexServiceOptions, type RootStanding } from "../src/agent-index";
 import { RpcCallError } from "../src/native-link";
 import type { RosettadSupervisor } from "../src/rosettad-supervisor";
 import { testRecord } from "./index-record-fixture";
@@ -58,7 +58,7 @@ interface Script {
   runtimes: unknown[] | number;
 }
 
-const service = (phase = "ready") => {
+const service = (phase = "ready", extra: Pick<IndexServiceOptions, "lookAtRoot"> = {}) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-session-sources-")));
   dirs.push(dir);
   // the home the daemon scans, holding the agent's own folder
@@ -132,6 +132,7 @@ const service = (phase = "ready") => {
     fetchFn,
     home,
     logger,
+    ...extra,
   });
   /** the asks of `/api/session-sources` alone, as ids and freshness */
   const sourceAsks = () =>
@@ -411,6 +412,39 @@ describe("withAgentSessions — a root gone is gone, a root on a drive that is a
     unnamed.script.verdicts = { gone: false };
     const { provider: _provider, ...nameless } = row("gone");
     expect(await unnamed.index.withAgentSessions([nameless])).toEqual([nameless]);
+  });
+
+  it("a look at a root that does not answer in time counts as cannot say for its agent: the list waits no longer, and no second look starts beside it", async () => {
+    const looks: string[] = [];
+    let hanging = true;
+    let answer: ((standing: RootStanding) => void) | undefined;
+    const { index, script } = service("ready", {
+      // a share that dropped: the look holds until it is answered
+      lookAtRoot: async (root) => {
+        looks.push(root);
+        if (!hanging) return "here";
+        return await new Promise<RootStanding>((resolve) => {
+          answer = resolve;
+        });
+      },
+    });
+    script.verdicts = { gone: false };
+    const first = Date.now();
+    expect(await index.withAgentSessions([row("gone")])).toEqual([row("gone")]);
+    expect(Date.now() - first).toBeLessThan(2_000);
+    // asked again while that look still holds: answered without waiting for it, and no second look
+    const second = Date.now();
+    expect(await index.withAgentSessions([row("gone")])).toEqual([row("gone")]);
+    expect(Date.now() - second).toBeLessThan(400);
+    expect(looks).toHaveLength(1);
+    // the share answers at last: the next list looks again and believes the no
+    hanging = false;
+    answer?.("here");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await index.withAgentSessions([row("gone")])).toEqual([
+      { ...row("gone"), agentSessionExists: false },
+    ]);
+    expect(looks).toHaveLength(2);
   });
 
   it("the roots are not asked about where no session is answered gone", async () => {

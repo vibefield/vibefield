@@ -189,6 +189,10 @@ const SESSION_SOURCES_KEPT_LOOK_MS = 60_000;
 /** how long a session must have been quiet before a list believes it is gone */
 const LIST_GONE_AFTER_QUIET_MS = 2 * SESSION_SOURCES_KEPT_LOOK_MS;
 const NO_AGENTS: ReadonlySet<string> = new Set();
+/** How long a list waits for one look at a root (2026-12-19): longer than a look at a folder on a disk that is here
+ * takes, short beside the index's own bound on its answer. A root on a network share that dropped can hold `stat` for
+ * minutes; past this its look counts as "cannot say" for its agent. */
+const ROOT_LOOK_MS = 500;
 
 /** The times a list's row gives for its session, whichever it carries. */
 interface SessionTimes {
@@ -337,6 +341,8 @@ export interface IndexServiceOptions {
   /** the home the daemon's discovery scans (rosettad `--home`), where an agent's own root's `~` stands; absent:
    * this process's own */
   home?: string;
+  /** test seam: one look at a root (default: `stat` and `lstat` of it and its parent) */
+  lookAtRoot?: (root: string) => Promise<RootStanding>;
   logger?: Logger;
 }
 
@@ -583,7 +589,20 @@ interface RecentRuntime {
  * folder that is there (deleted or renamed, never made, a file in its place), so rosetta's "not there" is the truth.
  * `away`: its parent folder is not there either, which is what a drive that is not connected leaves, or it is a link
  * whose target is not there, or it could not be looked at: "cannot say". */
-type RootStanding = "here" | "gone" | "away";
+export type RootStanding = "here" | "gone" | "away";
+
+/** `work`'s answer, or `otherwise` once `ms` have passed without one (or if it fails). */
+async function within<T>(work: Promise<T>, ms: number, otherwise: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(otherwise), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work.catch(() => otherwise), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** One look at a root: `stat` and `lstat` of it and its parent, no file opened. */
 async function lookAtRoot(root: string): Promise<RootStanding> {
@@ -620,6 +639,10 @@ export class IndexService implements StoreClientPort {
   private readonly artifactsMalformedSaid = new Set<string>();
   /** AC-3 — the catalog's readers (the kind → id column for the projections) */
   private readonly catalog: AgentCatalogReaders;
+  /** Each root's look while it has not answered, and since when (2026-12-19). One that has outlasted `ROOT_LOOK_MS`
+   * is "away" at once, and no second look is started beside it, so a share that dropped holds at most one look of a
+   * root, and a list never waits on it for longer than that. */
+  private readonly rootLooks = new Map<string, { look: Promise<RootStanding>; since: number }>();
   private readonly onTransition: ((state: RosettadState) => void) | null;
   /** AC-D8 — a subtraction happened since the daemon last came up: the
    * supervisor's own retry carries it, and if the retry window closes first
@@ -1891,7 +1914,8 @@ export class IndexService implements StoreClientPort {
    * that the drive is not here, so a list stamps no `false` for that agent's sessions. A root that is `gone` (no
    * folder under a parent that is there: deleted, never made, a new computer the agent has not run on) is gone, and
    * its `false` stands. It is the agent's, not the root's: a list's row does not say which root holds its session.
-   * `null`: the daemon's roots could not be read, and no agent's roots are known to be here. */
+   * A root whose look does not answer within `ROOT_LOOK_MS` (a share that dropped) is away too. `null`: the
+   * daemon's roots could not be read, and no agent's roots are known to be here. */
   private async agentsWithARootAway(): Promise<ReadonlySet<string> | null> {
     let table: ReadonlyMap<string, RecentRuntime>;
     try {
@@ -1907,12 +1931,24 @@ export class IndexService implements StoreClientPort {
     const away = new Set<string>();
     await Promise.all(
       [...table.values()].map(async (runtime) => {
-        if (runtime.root !== undefined && (await lookAtRoot(runtime.root)) !== "away") return;
+        if (runtime.root !== undefined && (await this.standingOf(runtime.root)) !== "away") return;
         const agent = this.catalog.idForKind(runtime.kind);
         if (agent !== undefined) away.add(agent);
       }),
     );
     return away;
+  }
+
+  /** Where `root` stands, by one look bounded by `ROOT_LOOK_MS`: a look that has not answered by then is "away". */
+  private async standingOf(root: string): Promise<RootStanding> {
+    const held = this.rootLooks.get(root);
+    if (held !== undefined)
+      return await within(held.look, ROOT_LOOK_MS - (Date.now() - held.since), "away");
+    const look = (this.opts.lookAtRoot ?? lookAtRoot)(root).finally(() => {
+      this.rootLooks.delete(root);
+    });
+    this.rootLooks.set(root, { look, since: Date.now() });
+    return await within(look, ROOT_LOOK_MS, "away");
   }
 
   /** The exact ask before a resume: whether the agent holds the session now,
