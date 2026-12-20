@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -278,6 +279,9 @@ it("asks the drive for no second name, no owner and no mode, and refuses a name 
   await exportFolder(profile, vault, destination, {});
   expect(asked).toEqual({ link: 0, chmod: 0, chown: 0 });
   expect(handle).not.toHaveBeenCalled();
+  // Its top folder is made for its owner alone, which a drive that keeps permissions keeps and one that keeps none
+  // ignores: nobody else of this computer reads what is in it, and nothing further is asked of the drive.
+  if (process.platform !== "win32") expect(lstatSync(destination).mode & 0o777).toBe(0o700);
   // the same day, the same drive: the folder that is there stays as it is, and nothing is written beside it
   const was = tree(drive);
   await expect(exportFolder(profile, vault, destination, {})).rejects.toMatchObject({

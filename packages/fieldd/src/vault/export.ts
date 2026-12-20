@@ -276,7 +276,9 @@ export async function exportFolder(
     if (!Number.isSafeInteger(room) || room < required)
       throw new Error("Insufficient available space for the export");
 
-    await mkdir(destination);
+    // For its owner alone where the drive keeps permissions; a drive that keeps none ignores it, and nothing further is
+    // asked of the drive (2026-12-19). "Not locked" is about who holds the folder, never every account of the computer.
+    await mkdir(destination, { mode: 0o700 });
     const root = await lstat(destination, { bigint: true });
     const names: Made["names"] = new Map();
     made = { root: destination, dev: root.dev, ino: root.ino, names };
