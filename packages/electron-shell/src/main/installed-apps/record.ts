@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { lstat, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { APP_INSTALL, InstalledAppRecord, InstalledAppsRecord } from "@vibefield/contracts";
 
 // IN-3 (2026-12-03) — main's record of the apps it wrote (contracts `InstalledAppsRecord`), one file in the user root.
@@ -22,9 +22,12 @@ export function recordFileOf(userRoot: string): string {
  * read, untrusted: nothing is ever removed by it. */
 export async function appsStandingOutside(userRoot: string): Promise<number> {
   const { apps } = await readInstalledRecord(recordFileOf(userRoot));
+  // 2026-12-20: the writer records each app's real path, so the root is read as real too. A root reached through a
+  // link (a folder under /var, which is /private/var) otherwise holds none of its own apps, and each counts as outside.
+  const root = await realpath(userRoot).catch(() => resolve(userRoot));
   let standing = 0;
   for (const { path } of apps) {
-    const within = relative(userRoot, path);
+    const within = relative(root, path);
     if (
       !isAbsolute(path) ||
       (within !== ".." && !within.startsWith(`..${sep}`) && !isAbsolute(within))

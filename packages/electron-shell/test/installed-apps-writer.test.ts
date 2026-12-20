@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -622,6 +623,9 @@ describe("Delete all data: what a person's record names outside their root", () 
     });
     await own.install(appRefOf("Own"));
     expect(await appsStandingOutside(join(r.root, "dev2"))).toBe(0);
+    // the same root reached through a link: the record holds real paths, and the root is read as real too
+    symlinkSync(join(r.root, "dev2"), join(r.root, "dev2-link"), "junction");
+    expect(await appsStandingOutside(join(r.root, "dev2-link"))).toBe(0);
   });
 
   it("a record that cannot be read names nothing", async () => {
