@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { initializeStorage } from "../src/vault/adapters";
 import { drives, type Look, volumeName } from "../src/vault/drives";
@@ -54,8 +54,9 @@ async function machine() {
     "Studio NAS": { type: "smbfs", local: false, writable: true },
     Installer: { type: "hfs", local: true, writable: false },
   };
-  /** The stand-in a path is on: the one folder of `dir` it is under. */
-  const drive = (path: string) => path.slice(dir.length + 1).split("/")[0] ?? "";
+  /** The stand-in a path is on: the one folder of `dir` it is under, by the system's own separator (Windows writes a
+   * path with backslashes). */
+  const drive = (path: string) => relative(dir, path).split(sep)[0] ?? "";
   const look: Look = {
     mounts: async () => [...mounts, join(dir, "gone")],
     filesystem: (path) => kinds[drive(path)],
