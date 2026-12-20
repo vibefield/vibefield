@@ -482,40 +482,19 @@ describe("406 — Remove for a phone, on a booted daemon", () => {
     return rpc;
   }
 
-  /** `node` dialling the door again, with `credential` or none: what its hello is answered, once
-   * the door has closed. */
-  async function helloRefused(
-    daemon: Pick<FielddDaemon, "controlPort">,
-    mock: MockMgmtServer,
-    node: string,
-    credential?: string,
-  ): Promise<RpcErrorShape> {
-    const ws = new WebSocket(`ws://127.0.0.1:${daemon.controlPort}${productDoorPath(mock)}`, {
-      headers: { "Tailscale-User-Login": TEST_LOGIN, "Tailscale-Node-Id": node },
-    });
-    cleanup.push(() => ws.close());
-    await new Promise<void>((resolve, reject) => {
-      ws.once("open", () => resolve());
-      ws.once("error", reject);
-    });
-    const rpc = new WsRpc(ws);
-    const refused = await rpc.callErr("system.hello", {
-      contractsVersion: CONTRACTS_VERSION,
-      minCompatible: CONTRACTS_VERSION,
-      clientKind: "ios",
-      ...(credential !== undefined ? { credential } : {}),
-    });
-    await until(() => rpc.closed, 15_000, "the door closing");
-    return refused;
-  }
-
-  /** Item 429 — `node`'s first hello on the door at `port`: "admitted", or the refusal it heard. */
-  async function firstHello(
+  /** One dial of the door at `port` from `node`, its hello said: "admitted", the refusal it heard (once the door has
+   * closed: a refusal closes it, item 430's UNAVAILABLE too), or null where the door closed the socket before any
+   * answer. 2026-12-20: a refused node's open sockets are closed by the sweep that follows its refusal
+   * (`DeviceRemoval`'s close, `dropNodeConnections`), its hello answered or not yet, and its client dials again. A
+   * call on such a socket waited for an answer that never came: GitHub's verify hung two of the rows below at their
+   * 60 s bound on it, the sweep closing the socket 0.1 to 0.6 s after the refusal (measured here). */
+  async function dialHello(
     port: number,
     mock: MockMgmtServer,
     node: string,
-    login = TEST_LOGIN,
-  ): Promise<"admitted" | RpcErrorShape> {
+    login: string,
+    credential?: string,
+  ): Promise<"admitted" | RpcErrorShape | null> {
     const ws = new WebSocket(`ws://127.0.0.1:${port}${productDoorPath(mock)}`, {
       headers: { "Tailscale-User-Login": login, "Tailscale-Node-Id": node },
     });
@@ -525,20 +504,68 @@ describe("406 — Remove for a phone, on a booted daemon", () => {
       ws.once("error", reject);
     });
     const rpc = new WsRpc(ws);
-    try {
-      await rpc.call("system.hello", {
-        contractsVersion: CONTRACTS_VERSION,
-        minCompatible: CONTRACTS_VERSION,
-        clientKind: "ios",
-      });
-      return "admitted";
-    } catch (e) {
-      const refused = (e as { rpc?: RpcErrorShape }).rpc;
-      if (refused === undefined) throw e;
-      // a refusal closes the door (item 430: its UNAVAILABLE too)
+    const closed = new Promise<null>((resolve) => ws.once("close", () => resolve(null)));
+    const heard = await Promise.race([
+      rpc
+        .call("system.hello", {
+          contractsVersion: CONTRACTS_VERSION,
+          minCompatible: CONTRACTS_VERSION,
+          clientKind: "ios",
+          ...(credential !== undefined ? { credential } : {}),
+        })
+        .then(
+          () => "admitted" as const,
+          (e: unknown) => {
+            const refused = (e as { rpc?: RpcErrorShape }).rpc;
+            if (refused === undefined) throw e;
+            return refused;
+          },
+        ),
+      closed,
+    ]);
+    if (heard !== null && heard !== "admitted")
       await until(() => rpc.closed, 15_000, "the door closing");
-      return refused;
+    return heard;
+  }
+
+  /** `node`'s hello on the door at `port` as its client says it: dialled again while the door closes the socket
+   * with no answer, as the kit dials again (`dialHello`). */
+  async function helloAnswered(
+    port: number,
+    mock: MockMgmtServer,
+    node: string,
+    login: string,
+    credential?: string,
+  ): Promise<"admitted" | RpcErrorShape> {
+    for (let dial = 0; dial < 5; dial += 1) {
+      const heard = await dialHello(port, mock, node, login, credential);
+      if (heard !== null) return heard;
     }
+    throw new Error(`the door closed ${node}'s socket five times with no answer to its hello`);
+  }
+
+  /** `node` dialling the door again, with `credential` or none: what its hello is answered, once
+   * the door has closed. */
+  async function helloRefused(
+    daemon: Pick<FielddDaemon, "controlPort">,
+    mock: MockMgmtServer,
+    node: string,
+    credential?: string,
+  ): Promise<RpcErrorShape> {
+    const heard = await helloAnswered(daemon.controlPort, mock, node, TEST_LOGIN, credential);
+    if (heard === "admitted") throw new Error("expected system.hello to fail");
+    return heard;
+  }
+
+  /** Item 429 — `node`'s first hello on the door at `port`: "admitted", or the refusal it heard. A socket the door
+   * closed with no answer was never admitted, and is dialled again (`helloAnswered`). */
+  async function firstHello(
+    port: number,
+    mock: MockMgmtServer,
+    node: string,
+    login = TEST_LOGIN,
+  ): Promise<"admitted" | RpcErrorShape> {
+    return await helloAnswered(port, mock, node, login);
   }
 
   /** `to` reconnects to `from`: the doc-sync VERSION exchange against `to`'s own host, as
