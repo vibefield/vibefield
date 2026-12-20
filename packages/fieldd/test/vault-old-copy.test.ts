@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { initializeStorage } from "../src/vault/adapters";
 import * as metadata from "../src/vault/metadata";
+import * as journal from "../src/vault/move-journal";
 import { receiptPath } from "../src/vault/move-journal";
 import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
@@ -193,14 +194,15 @@ it("is forgotten once its folder is gone from a drive that is here, and only the
     freeSpaceChange: 0,
   });
   expect(existsSync(receiptPath(second.profile, second.operation))).toBe(false);
-  // A removal cut short after the copy's last entry and before its receipt went.
+  // A removal cut short after the copy's last entry and before its receipt went: the process ends at the check that
+  // comes before the receipt's removal, once the copy's folder is gone. (Removing the folder from beside the removal
+  // while it runs cannot model it on Windows, where the removal's own writer lock keeps the folder from going.)
   const third = await moved("Old");
   const { confirmation } = await retirement(third.profile, third.operation);
-  const save = metadata.persist;
-  vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
-    save(path, data, create);
-    if ((data as { phase?: string }).phase === "retiring")
-      rmSync(third.source, { recursive: true });
+  const real = journal.assertCurrent;
+  vi.spyOn(journal, "assertCurrent").mockImplementation(async (receipt) => {
+    if (!existsSync(third.source)) throw new Error("simulated process exit");
+    return real(receipt);
   });
   await expect(retirement(third.profile, third.operation, confirmation)).rejects.toThrow();
   vi.restoreAllMocks();
