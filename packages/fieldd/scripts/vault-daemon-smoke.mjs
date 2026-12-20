@@ -531,6 +531,8 @@ try {
       historySessionsReadWhole: history.facts.readWhole,
       historyTurnsReadWhole: history.facts.turnsAfterImport,
       historyStoresHealthy: history.facts.storesHealthy === true,
+      historyRetiredStoresAfterImport: history.facts.retiredStores,
+      historyKeptBytesAfterImport: history.facts.keptBytes,
     }),
   );
 } finally {

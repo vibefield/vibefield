@@ -228,30 +228,27 @@ export function personsHistory(home) {
           (sum, each) => sum + each.turns.length,
           0,
         );
-        // Healthy: the daemon ready and searching, no bulk that History cannot answer for or is still reading, and
-        // what it keeps measured. The store that came is History's still, kept by a bulk or served retired.
+        // Healthy: no bulk that History cannot answer for, is still reading or is clearing, the store that came
+        // History's still (kept by a bulk, or served retired: the record of this computer does not name it), and the
+        // daemon ready and searching. Two things are said and not asked. What History keeps is `null` while a store is
+        // unmeasured, and rosetta 0.1.15 serves a retired store with no measure of its size. And with no store it
+        // serves reading anything, rosetta's status has no daemon block, which fieldd folds to the phase `unknown`.
         const now = await until(
-          "History's stores measured",
+          "History settled on the store that came",
           () => standing(window),
-          (now) => now.keptBytes !== undefined && now.keptBytes !== null,
+          (now) =>
+            Array.isArray(now.bulks) &&
+            now.bulks.every((bulk) => ["waiting", "kept"].includes(bulk.state)) &&
+            (now.bulks.some((bulk) => bulk.state === "kept" && bulk.sessions >= natives.length) ||
+              (now.retired?.stores ?? 0) > 0),
         );
         console.log(`HISTORY_AFTER_IMPORT ${JSON.stringify(now)}`);
         assert.equal(now.daemon, "ready");
-        assert(
-          !["failed", "stopped", "unknown"].includes(now.phase),
-          `History's phase ${now.phase}`,
-        );
+        assert(!["failed", "stopped"].includes(now.phase), `History's phase ${now.phase}`);
         assert.notEqual(now.search, false, "History's search unreachable");
-        assert.deepEqual(
-          now.bulks.filter((bulk) => !["waiting", "kept"].includes(bulk.state)),
-          [],
-          "every bulk waiting or kept",
-        );
-        const held =
-          now.bulks.some((bulk) => bulk.state === "kept" && bulk.sessions >= natives.length) ||
-          (now.retired?.stores ?? 0) > 0;
-        assert(held, "the store that came is kept by a bulk or served retired");
         facts.storesHealthy = true;
+        facts.retiredStores = now.retired?.stores ?? 0;
+        facts.keptBytes = now.keptBytes;
       }),
   };
 }
