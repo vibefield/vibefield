@@ -421,10 +421,11 @@ export class VaultMaintenance {
     }
   }
   /** The drives and folders this person was last shown, by the refs they were shown under. A ref is void once an
-   * operation has ended. */
+   * operation has ended, and when the same kind of list is made again: a list of the drives voids the earlier list's
+   * refs, and a folder chosen voids the folder chosen before it, so each person holds one of each. */
   private readonly places = new Map<
     string,
-    { profile: string; at: string; row: VaultDrive; volume: string | undefined }
+    { profile: string; at: string; row: VaultDrive; volume: string | undefined; chosen: boolean }
   >();
   /** The name of the drive each person's vault was on when drives were last listed for them. */
   private readonly homes = new Map<string, string | null>();
@@ -438,6 +439,9 @@ export class VaultMaintenance {
     } catch {
       return { state: "failed", reason: "verification" } as const;
     }
+    for (const [ref, place] of this.places)
+      if (place.profile === profile && place.chosen === (folder !== undefined))
+        this.places.delete(ref);
     const listed: Report[] = Array.isArray(answer["drives"]) ? answer["drives"].slice(0, 64) : [];
     const count = (value: unknown): value is number =>
       typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -470,7 +474,13 @@ export class VaultMaintenance {
         ...(chosen ? { folder: chosen } : {}),
         ...(rate ? { rate } : {}),
       };
-      this.places.set(row.ref, { profile, at: place, row, volume: known });
+      this.places.set(row.ref, {
+        profile,
+        at: place,
+        row,
+        volume: known,
+        chosen: folder !== undefined,
+      });
       if (vault) this.homes.set(profile, row.name);
       drives.push(row);
     }

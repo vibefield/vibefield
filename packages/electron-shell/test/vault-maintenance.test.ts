@@ -460,6 +460,34 @@ describe("vault maintenance", () => {
         rmSync(home, { recursive: true, force: true });
       }
     });
+    it("keeps one list's refs for each person: a list made again voids the earlier one's, and the folder chosen stays", async () => {
+      const { app, run, scope, dialogs, ssd } = await listed();
+      const work = join(realpathSync.native(mkdtempSync(join(tmpdir(), "vf-work-"))), "Work");
+      mkdirSync(work);
+      try {
+        dialogs.directory.mockReset().mockResolvedValueOnce(work);
+        run.mockResolvedValueOnce({ drives: [{ ...rows[1], place: work, folder: "Work" }] });
+        const chosen = await app.request({ action: "choose-folder" }, scope);
+        if (chosen.state !== "drives") throw new Error("no row");
+        // a sheet that keeps its list fresh asks again and again
+        for (let i = 0; i < 3; i++) {
+          run.mockResolvedValueOnce({ drives: rows });
+          expect(await app.request({ action: "drives" }, scope)).toMatchObject({ state: "drives" });
+        }
+        expect(await app.request({ action: "move", drive: ssd.ref }, scope)).toEqual({
+          state: "failed",
+          action: "move",
+          reason: "confirmation",
+        });
+        expect(scope.pause).not.toHaveBeenCalled();
+        run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
+        expect(
+          await app.request({ action: "move", drive: chosen.drives[0]!.ref }, scope),
+        ).toMatchObject({ state: "finished", action: "move" });
+      } finally {
+        rmSync(dirname(work), { recursive: true, force: true });
+      }
+    });
     it("pauses, plans and moves with no native question, says its step and bytes, and keeps what it made for the sheet", async () => {
       let now = 1_000;
       const { app, run, scope, dialogs, ssd } = await listed(() => now);
