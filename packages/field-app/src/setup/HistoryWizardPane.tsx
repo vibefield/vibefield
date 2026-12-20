@@ -38,9 +38,10 @@ export function HistoryWizardPane({
   now?: number | undefined;
 }): ReactElement {
   const client = useFielddClient();
-  const { census } = useHistoryCensus(client);
   const ledger = useSetupLedger();
   const imported = useWizardFrame() === "glass" && ledger !== null && setupStorageImported(ledger);
+  // after an import the pane draws History's total, which comes once History has taken in what came (2026-12-19)
+  const { census } = useHistoryCensus(client, { untilSettled: imported });
   // The pane ends once, however it ends (an act, or nothing to ask).
   const ended = useRef(false);
   const end = (how: HistoryPaneEnd): void => {

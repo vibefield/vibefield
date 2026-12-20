@@ -91,10 +91,12 @@ export function HistoryConsentPane({
     () => new Set(rows.map((row) => row.kind)),
   );
   // Every tick starts on (AO-D3) — again whenever the census answers anew
-  // (Look again), never on an ordinary render.
+  // (Look again), never on an ordinary render, nor when a census still
+  // settling gains its total (2026-12-19): the agents asked about are the key.
+  const asked = census.kind === "found" ? rows.map((row) => row.kind).join("\n") : null;
   useEffect(() => {
-    if (census.kind === "found") setChosen(new Set(rowsToAsk(census.rows).map((row) => row.kind)));
-  }, [census]);
+    if (asked !== null) setChosen(new Set(asked === "" ? [] : asked.split("\n")));
+  }, [asked]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

@@ -65,8 +65,19 @@ export async function readHistoryCensus(
 
 const ASK_EVERY_MS = 1_000;
 const GIVE_UP_MS = 15_000;
+/** How often a census with no total is read again while it is wanted settled (2026-12-19): calm, since History is
+ * still taking conversations in and the total comes when it has. */
+const SETTLE_EVERY_MS = 5_000;
 
-export function useHistoryCensus(client: FielddClient): {
+export function useHistoryCensus(
+  client: FielddClient,
+  options: {
+    /** A census whose total is left out (History still taking conversations in) is read again every
+     * `SETTLE_EVERY_MS` until it has one, then never again: for a step that draws the total. A read that still
+     * finds none changes nothing on the screen. Nothing is read while the hook's owner is not mounted. */
+    readonly untilSettled?: boolean | undefined;
+  } = {},
+): {
   census: HistoryCensus;
   /** Look again: the census asked afresh (an agent installed since) */
   lookAgain: () => void;
@@ -103,5 +114,32 @@ export function useHistoryCensus(client: FielddClient): {
     start();
     return () => stop.current?.();
   }, [start]);
+  const settling =
+    options.untilSettled === true && census.kind === "found" && census.vault === null;
+  useEffect(() => {
+    if (!settling) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = (): void => {
+      timer = setTimeout(() => {
+        void readHistoryCensus(client).then(
+          (found) => {
+            if (stopped) return;
+            // still no total: nothing on the screen moves, and the next read waits its turn
+            if (found.vault === null) again();
+            else setCensus(found);
+          },
+          () => {
+            if (!stopped) again();
+          },
+        );
+      }, SETTLE_EVERY_MS);
+    };
+    again();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [client, settling]);
   return { census, lookAgain: start };
 }

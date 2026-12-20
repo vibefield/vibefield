@@ -751,3 +751,96 @@ describe("History after an import, on the glass (VS)", () => {
     expect(venn()).toBeNull();
   });
 });
+
+// 2026-12-19 — right after an import History may still be taking in what came: the total is left out, and with it
+// every row's `held`. The pane on the glass reads the census again, calmly, until the total comes, then never again,
+// and the ticks the person set stand through it.
+describe("History after an import, while History is still taking conversations in (VS)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A daemon whose History is still reading until `settle()`: no total and no `held`, then both. */
+  const settling = (ledger: unknown) => {
+    let settled = false;
+    const client = fieldd(undefined, ledger);
+    vi.mocked(client.request).mockImplementation(async (method: string) => {
+      if (method === "agent.catalog") return CATALOG;
+      if (method === "index.discoveries")
+        return settled
+          ? counted([
+              ["claude-code", "claude", 353, 312],
+              ["codex", "codex", 12, 0],
+            ])
+          : {
+              discoveries: [
+                {
+                  ...discovery("claude-code", "claude", 1_000_000_000, { conversations: 353 }),
+                  held: null,
+                },
+                {
+                  ...discovery("codex", "codex", 1_000_000_000, { conversations: 12 }),
+                  held: null,
+                },
+              ],
+            };
+      return { ok: true };
+    });
+    const asked = (): number =>
+      vi.mocked(client.request).mock.calls.filter(([method]) => method === "index.discoveries")
+        .length;
+    return {
+      client,
+      asked,
+      settle: () => {
+        settled = true;
+      },
+    };
+  };
+  const later = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+    await answered();
+  };
+
+  it("reads again on a calm interval until the total comes, then stops; the circles come with it and the ticks stand", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const daemon = settling(IMPORTED);
+    await mountPane(daemon.client, vi.fn(), "glass");
+    expect(daemon.asked()).toBe(1);
+    expect(venn()).toBeNull();
+    // the person leaves Codex out while History reads
+    await act(async () => ticks()[1]?.click());
+    expect(ticks()[1]?.getAttribute("aria-checked")).toBe("false");
+    await later(5_000);
+    expect(daemon.asked()).toBe(2);
+    expect(venn()).toBeNull();
+    // History has taken in what came: the next read brings the total, and the circles follow the ticks
+    daemon.settle();
+    await later(5_000);
+    expect(daemon.asked()).toBe(3);
+    expect(label("vault")).toBe("Your vault1,388conversations");
+    expect(label("mac")).toBe("This Mac+41312 already in your vault");
+    expect(ticks()[1]?.getAttribute("aria-checked")).toBe("false");
+    // settled: nothing is asked again
+    await later(60_000);
+    expect(daemon.asked()).toBe(3);
+  });
+
+  it("reads nothing again where no vault came, and nothing once the pane is gone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const plain = settling({ format: 1, steps: {}, hidden: false });
+    await mountPane(plain.client, vi.fn(), "glass");
+    await later(30_000);
+    expect(plain.asked()).toBe(1);
+    await unmount();
+    const imported = settling(IMPORTED);
+    await mountPane(imported.client, vi.fn(), "glass");
+    await later(5_000);
+    expect(imported.asked()).toBe(2);
+    await unmount();
+    await later(30_000);
+    expect(imported.asked()).toBe(2);
+  });
+});
