@@ -996,6 +996,29 @@ it("imports nothing from a folder that is damaged, forged or no export", async (
   }
 }, 600000);
 
+it.skipIf(process.platform === "win32")(
+  "says a folder this account may not read is unreadable, never that it is no export",
+  async () => {
+    const { home, folder } = await exported();
+    const at = await fresh(home);
+    // as another computer's account left it on a drive that keeps owners: its top folder is its owner's alone
+    chmodSync(folder, 0o000);
+    try {
+      await expect(inspectExport(at.profile, folder)).rejects.toMatchObject({
+        reason: "unreadable",
+      });
+      await expect(
+        importFolder(at.profile, at.vault, folder, at.destination, {}),
+      ).rejects.toMatchObject({ reason: "unreadable" });
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+    expect(existsSync(at.destination)).toBe(false);
+    expect(receipts(at.profile)).toEqual([]);
+  },
+  120000,
+);
+
 it("reads only the names the manifest lists: what else is in the folder is nothing, and no mode of the drive's is taken", async () => {
   const { home, folder, manifest } = await exported();
   const at = await fresh(home);

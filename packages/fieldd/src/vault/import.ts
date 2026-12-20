@@ -126,7 +126,12 @@ async function manifestOf(folder: string): Promise<{ manifest: Exported; digest:
   try {
     await directory(folder);
     text = await readSafe(join(folder, MANIFEST), maxManifest);
-  } catch {
+  } catch (error) {
+    // A folder this account may not read is not said to be no export (2026-12-19): an export's top folder is its
+    // owner's alone, and on a drive that keeps owners another computer's account may have made it.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EACCES" || code === "EPERM")
+      throw new Refusal("unreadable", "That folder could not be read");
     throw new Refusal("not-an-export", "Not a VibeField export");
   }
   let manifest: Exported;
