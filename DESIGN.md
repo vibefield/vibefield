@@ -6174,20 +6174,25 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   Mac aren't touched. VibeField then opens its welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not
   deleted: what every person on this Mac shares (VibeField's own settings and logs, and what each app and page stored
   for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your
-  keychain." followed, each only where it is so, by: "The old copy of your vault stays where it is." (a move or an
-  import left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
-  Tailscale's admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
+  keychain. Anything else you keep in your vault's folder stays there." (the deletion removes only what the vault
+  itself made in its folder) followed, each only where it is so, by: "The old copy of your vault stays where it is."
+  (a move or an import left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it
+  in Tailscale's admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
   since nothing of the person's runs by the time it is committed) · "The apps installed from VibeField stay in
-  Applications until they are moved to the Trash." (the person has apps installed from VibeField that this run
-  cannot move to the Trash; where it can, they go to the Trash with the rest and the sheet says nothing of them). At
+  Applications until they are moved to the Trash." (the person has apps installed from VibeField that this run cannot
+  move to the Trash; where it can, they go to the Trash with the rest and the sheet says nothing of them). At
   the foot **Cancel** (the quiet button) and **Delete everything…**, the one filled red control in the
   product: a pill 30 tall, padded 0 13, the red ground with the on-solid ink at 12/600.
   *Confirm* is the system's own sheet ("VibeField is trying to delete all your data."). Under it this sheet keeps its
   question with every control dimmed and says "Waiting for Touch ID or your Mac's password…" at its foot.
   *A refusal* returns to the question with one line in the attention ink, and each says nothing was deleted:
   "VibeField couldn't stop your agents and close your vault, so nothing was deleted. Try again." · "Your vault's
-  drive isn't connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn't check your data,
-  so nothing was deleted. Try again." A cancelled system sheet says nothing.
+  drive isn't connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn't read your vault's
+  drive, so nothing was deleted. Try again." (the drive is there and a read of it failed) · "VibeField couldn't check
+  your data, so nothing was deleted. Try again." · "VibeField is busy with your vault, so nothing was deleted. Wait
+  until it's done, then try again." (a move, an export, an import or an Eject of its drive runs) · "VibeField is
+  switching people, so nothing was deleted. Wait until it's done, then try again." A cancelled system sheet says
+  nothing.
   *Deleting* has no button and no way out: "Deleting your data…", "VibeField opens its welcome when it's done.", a
   6-tall bar that says only that it runs (a third of its track sliding end to end, 1400 ms on the island curve; under
   reduced motion the whole track, still, at 35%) and no figure, since nothing measures a removal while it runs. Then its
@@ -6214,6 +6219,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   until they are moved to the Trash."; where another box stands, that last sentence ends it instead. **Quit
   VibeField to finish deleting your data**, only when no window is left to draw the sheet's own: "VibeField couldn’t
   finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome."
+  *Added 2026-12-20:* the logs a deletion leaves on purpose, where they may be another copy of VibeField's on this
+  Mac (a copy on a data root of its own writes in the same folder), are never tried, never counted among what is
+  still there and never offered to stop trying: every box above ends with "The logs stay at ‹folder›: another copy
+  of VibeField on this Mac may write there.", and when nothing else is left, the start that ends the deletion says it in
+  a box of its own, **Some logs stay where they are**: "Everything else was deleted." and that line.
+  **VibeField couldn’t finish a deletion**, at a start that could not take the deleted person off its list, so
+  nothing more was deleted and that person's data stays closed: "VibeField couldn’t update its list of the people on
+  this Mac, so it deleted nothing more. Until it can, the data being deleted stays closed. VibeField tries again the
+  next time it starts." (the list could not be written) · "What the deletion left to finish couldn’t be read, so
+  VibeField deleted nothing more. The data being deleted stays closed." (what the deletion wrote is not what a
+  deletion writes).
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:
@@ -14835,7 +14851,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Install as App's rows follow the installer's
     state, whole (`AppInstallState`): **Install as App…**; **Installing…** or **Removing…**, held, while it runs;
     **Installed**, held, over **Remove**; and no row at all where installing is not offered (Windows, Linux, a build
-    with no app writer). Its refusals are the installer's own sentences (§9 "Install as App"), on the refusal capsule.
+    with no app writer; *since 2026-12-20,* a person other than the one VibeField started as in this run, §9 "Install
+    as App"). Its refusals are the installer's own sentences (§9 "Install as App"), on the refusal capsule.
     *Since 2026-12-04 (AP-7b: an app and a page are two kinds):* a page's window has no Install row at all, ever: a
     page is never installed as an app. A held row's words are read (they say what is happening), so they stand in t3,
     as the frame's menu draws a row that waits (§2.4); the IN-2 rows that stood greyed in t4 are gone with the doors
@@ -16158,7 +16175,11 @@ is not plain ASCII in its `xn--` form, so a look-alike never reads as the name i
   install ‹app›." · "Couldn't install ‹app›." (anything else) · "‹app› isn't installed." · "Couldn't remove ‹app›."
   Not on this system (Windows, Linux) or not in this build, ⋯ has no Install row at all. *Since 2026-12-04 (AP-7b):*
   Install as App is for an APP alone. A page is never installed as an app: its window's ⋯ has no Install row, and no
-  shelf, card or menu on the Mac or the phone offers it, so no sentence is ever needed for it. The installed app's own
+  shelf, card or menu on the Mac or the phone offers it, so no sentence is ever needed for it. *Amended 2026-12-20
+  (Delete all data):* ⋯ has no Install row either for a person other than the one VibeField started as in this run:
+  the apps installed in a run are that first person's, and Delete all data moves exactly their apps to the Trash, so
+  nobody else's may go among them. After a switch, Install as App comes back at the next start as that person. The
+  installed app's own
   menu bar holds the app's name, with macOS's own **About ‹app›**, **Hide ‹app›**, **Hide Others**, **Show All** and
   **Quit ‹app›**; **File** with **Close Window**; macOS's **Edit**; **View** with **Reload** (⌘R); and macOS's
   **Window**. Nothing in it reaches VibeField. Its About panel says, under the name, "Made in VibeField, which runs it
@@ -17748,7 +17769,11 @@ where the vault is: never a path, and never a part of VibeField.
   shared again): "Your links are already stopped" · "Nobody can open them until you share them again." ("Your link
   is already stopped" · "Nobody can open it until you share it again." for one). When VibeField can’t read how many
   there are, it asks without a number and stops them all the same: "Stop sharing your links?" with the many’s words.
-  When it could not be done: "VibeField couldn’t stop your links" · "Nothing changed. Try again." It needs no drive: what
+  When it could not be done: "VibeField couldn’t stop your links" · "Nothing changed. Try again." *Added 2026-12-20:*
+  When main would not begin it, it says so in the same box, never nothing: "VibeField couldn’t stop your links" ·
+  "VibeField is busy with something else right now, so nothing changed. Try again in a moment." (its services are
+  held by something else of VibeField's) · "VibeField is busy ejecting a drive or deleting data, so nothing changed.
+  Wait until it’s done, then try again." (an Eject or Delete all data holds them). It needs no drive: what
   lets a link be served is kept on this Mac. A link stays stopped when the drive is back, and reads "This link is
   inactive" with **Share again** (§9 "Share's words").
 - **An act whose door did not answer** says one line under the row: "VibeField couldn’t stop your links. Try again.",
