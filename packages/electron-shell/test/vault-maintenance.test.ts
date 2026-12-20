@@ -1,8 +1,16 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { VaultCause, VaultLeft, VaultUnchecked } from "@vibefield/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   FielddHandleCoordinator,
   FielddStoppingError,
@@ -385,29 +393,72 @@ describe("vault maintenance", () => {
     });
     it("takes a folder from main's own picker, and gives back the one row of its drive", async () => {
       const { app, run, scope, dialogs } = await listed();
-      dialogs.directory
-        .mockReset()
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce("/Volumes/Studio SSD/Work");
-      expect(await app.request({ action: "choose-folder" }, scope)).toEqual({ state: "cancelled" });
-      run.mockResolvedValueOnce({
-        drives: [{ ...rows[1], place: "/Volumes/Studio SSD/Work", folder: "Work" }],
-      });
-      const answer = await app.request({ action: "choose-folder" }, scope);
-      expect(run).toHaveBeenLastCalledWith(["drives", "/root/users/7", "/Volumes/Studio SSD/Work"]);
-      expect(answer).toMatchObject({
-        state: "drives",
-        drives: [{ name: "Studio SSD", folder: "Work" }],
-      });
-      // the move goes into that folder, under the vault's own name
-      run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
-      if (answer.state !== "drives") throw new Error("no row");
-      await app.request({ action: "move", drive: answer.drives[0]!.ref }, scope);
-      expect(run.mock.calls.at(-1)?.[0]).toEqual([
-        "move",
-        "/root/users/7",
-        join("/Volumes/Studio SSD/Work", "VibeField Vault"),
-      ]);
+      const work = join(realpathSync.native(mkdtempSync(join(tmpdir(), "vf-work-"))), "Work");
+      mkdirSync(work);
+      try {
+        dialogs.directory.mockReset().mockResolvedValueOnce(null).mockResolvedValueOnce(work);
+        expect(await app.request({ action: "choose-folder" }, scope)).toEqual({
+          state: "cancelled",
+        });
+        run.mockResolvedValueOnce({ drives: [{ ...rows[1], place: work, folder: "Work" }] });
+        const answer = await app.request({ action: "choose-folder" }, scope);
+        expect(run).toHaveBeenLastCalledWith(["drives", "/root/users/7", work]);
+        expect(answer).toMatchObject({
+          state: "drives",
+          drives: [{ name: "Studio SSD", folder: "Work" }],
+        });
+        // the move goes into that folder, under the vault's own name
+        run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
+        if (answer.state !== "drives") throw new Error("no row");
+        await app.request({ action: "move", drive: answer.drives[0]!.ref }, scope);
+        expect(run.mock.calls.at(-1)?.[0]).toEqual([
+          "move",
+          "/root/users/7",
+          join(work, "VibeField Vault"),
+        ]);
+      } finally {
+        rmSync(dirname(work), { recursive: true, force: true });
+      }
+    });
+    it("asks the worker of a folder picked through a link by the folder's own path, and of one that is gone by none", async () => {
+      const { app, run, scope, dialogs } = await listed();
+      const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-linked-")));
+      try {
+        mkdirSync(join(home, "Cloud", "Work"), { recursive: true });
+        symlinkSync(join(home, "Cloud"), join(home, "Synced"));
+        dialogs.directory.mockReset().mockResolvedValueOnce(join(home, "Synced", "Work"));
+        run.mockResolvedValueOnce({ drives: [{ ...rows[1], place: join(home, "Cloud", "Work") }] });
+        await app.request({ action: "choose-folder" }, scope);
+        expect(run).toHaveBeenLastCalledWith([
+          "drives",
+          "/root/users/7",
+          join(home, "Cloud", "Work"),
+        ]);
+        dialogs.directory.mockResolvedValueOnce(join(home, "Synced", "Work"));
+        run.mockResolvedValueOnce({});
+        await app.request({ action: "choose-import" }, scope);
+        expect(run).toHaveBeenLastCalledWith([
+          "import-check",
+          "/root/users/7",
+          join(home, "Cloud", "Work"),
+        ]);
+        // gone between the pick and the ask: the worker is asked nothing
+        const calls = run.mock.calls.length;
+        dialogs.directory
+          .mockResolvedValueOnce(join(home, "gone"))
+          .mockResolvedValueOnce(join(home, "gone"));
+        expect(await app.request({ action: "choose-folder" }, scope)).toEqual({
+          state: "failed",
+          reason: "verification",
+        });
+        expect(await app.request({ action: "choose-import" }, scope)).toEqual({
+          state: "refused",
+          reason: "not-an-export",
+        });
+        expect(run.mock.calls.length).toBe(calls);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
     });
     it("pauses, plans and moves with no native question, says its step and bytes, and keeps what it made for the sheet", async () => {
       let now = 1_000;
@@ -880,7 +931,13 @@ describe("vault maintenance", () => {
       unchecked: whole,
       oldCopy: false,
     };
-    const folder = "/Volumes/Archive Disk/VibeField Vault, 17 Dec";
+    // the folder the person picks: a real one, as main resolves what its picker gives before it asks
+    const folder = join(
+      realpathSync.native(mkdtempSync(join(tmpdir(), "vf-picked-"))),
+      "VibeField Vault, 17 Dec",
+    );
+    mkdirSync(folder);
+    afterAll(() => rmSync(dirname(folder), { recursive: true, force: true }));
     async function chosen(settingUp: boolean) {
       const { scope, dialogs } = rig();
       const run = vi.fn<VaultRunner>();

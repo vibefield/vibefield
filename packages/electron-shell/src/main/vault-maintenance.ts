@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import {
   type VaultAction,
@@ -320,8 +321,11 @@ export class VaultMaintenance {
       case "drives":
         return this.drives(scope, this.run);
       case "choose-folder": {
-        const folder = await scope.dialogs.directory("Choose a folder");
-        if (!folder || !scope.current()) return { state: "cancelled" };
+        const picked = await scope.dialogs.directory("Choose a folder");
+        if (!picked || !scope.current()) return { state: "cancelled" };
+        // The worker takes a folder by its own path alone: one picked through a link is resolved here (2026-12-19).
+        const folder = await realpath(picked).catch(() => undefined);
+        if (!folder) return { state: "failed", reason: "verification" };
         return this.drives(scope, this.run, folder);
       }
       case "old-copies":
@@ -593,8 +597,10 @@ export class VaultMaintenance {
    * is no export, lacks a file, or cannot be imported here is said why, and so is a vault that certainly holds
    * something: an import never merges. */
   private async chooseImport(scope: VaultScope, run: VaultRunner): Promise<VaultResult> {
-    const folder = await scope.dialogs.directory("Choose the folder you exported");
-    if (!folder || !scope.current()) return { state: "cancelled" };
+    const picked = await scope.dialogs.directory("Choose the folder you exported");
+    if (!picked || !scope.current()) return { state: "cancelled" };
+    const folder = await realpath(picked).catch(() => undefined);
+    if (!folder) return { state: "refused", reason: "not-an-export" };
     let answer: Report;
     try {
       answer = await run(["import-check", scope.profile, folder]);
