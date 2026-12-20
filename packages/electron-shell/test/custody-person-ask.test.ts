@@ -216,7 +216,11 @@ describe("what hands a person's ask on, and who makes one (C1)", () => {
     );
     expect(main).toContain("if (fielddHandles !== null) return fielddHandles.ensure(options);");
     expect(main).not.toContain("fielddHandles!.ensure");
-    expect(main).toContain("await bundle.handles.ensure({ person: true });");
+    // the switch (2026-12-19: through `startForSwitch`, so a person whose vault keeps their pair from starting is still
+    // switched to, and their window says the pause)
+    expect(main).toContain(
+      "const up = await startForSwitch(() => bundle.handles.ensure({ person: true }));",
+    );
     expect(main).toContain("await fielddHandles?.ensure({ person: true });");
     // 2026-12-16: the status line's Reconnect and Try again, which reloaded the window to ask
     expect(main).toContain("() => ensureFieldd({ person: true }),");
