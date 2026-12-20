@@ -6158,7 +6158,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   22 22 18, the chrome's solid ground under the dialog shadow with a 0.5 ring of the strong hairline; it fades in
   200 ms on the island curve (100 under reduced motion). Title 17/600, its line under it 12.5 in tertiary ink. Then
   its three steps, **Delete**, **Confirm**, **Deleting**: three 3-tall bars, 6 apart, filled in the foreground up to
-  the step that stands, and their names under them at 10.5 in faint ink, the standing one 600 in primary.
+  the step that stands, and their names under them at 10.5 in tertiary ink, the standing one 600 in primary (words
+  that are read, so never t4, §2.4).
   *What goes* is a list ringed by the strong hairline, corners 12, rows parted by the hairline: a 12 by 10 swatch,
   corners 3, then the part at 600 with what it holds under it at 11.5 in tertiary ink, and its size in tabular
   figures: **App preferences** ("Your settings and sign-ins, and the agents' own folders", swatch the foreground at
@@ -6197,7 +6198,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *Deleting* has no button and no way out: "Deleting your data…", "VibeField opens its welcome when it's done.", a
   6-tall bar that says only that it runs (a third of its track sliding end to end, 1400 ms on the island curve; under
   reduced motion the whole track, still, at 35%) and no figure, since nothing measures a removal while it runs. Then its
-  four lines at 12, a check before each one done, a 6 ring before the others, the standing one 600 in primary ink:
+  four lines at 12, a check before each one done in secondary ink, a 6 ring before the ones to come in tertiary ink
+  (words that are read, never t4, §2.4), the standing one 600 in primary ink:
   "Stopping your agents and closing your vault", "Deleting your vault", "Deleting App preferences and the cache",
   "Opening the welcome". At its foot, from "Deleting your vault" on: "It can't be stopped now. Keep VibeField open
   until it's done." While the first line stands the foot is empty: nothing is deleted yet, and a refusal still hands
