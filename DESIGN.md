@@ -6131,12 +6131,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     something there, not the vault, which that refusal had said) · "The old copy's drive isn't connected. Connect it,
     then try again." · "The old copy changed after the move, so VibeField left it as it is." And for main's one reason
     that is no copy's: while an Eject of the vault's drive or Delete all data holds the person's services, the door
-    refuses every act but its status, and the sheet says "VibeField is busy ejecting your vault's drive or deleting your
-    data. Wait until it's done, then try again." A file main names (a file that kept changing) follows its sentence. A
-    stop where the services it paused didn't start again (`restart`) is the event Done says, and is said the same way:
-    where the operation itself had stopped first (main names that beside it), its line comes first, as a stop on it
-    would say it; then, in the attention ink, "VibeField's services didn't start again. Check the drive, then try
-    again.", with **Try again** at the foot's start as Done has it. Once they start, the sheet says what
+    refuses every act but its status and Done's closing, and the sheet says "VibeField is busy ejecting your vault's
+    drive or deleting your data. Wait until it's done, then try again." A file main names (a file that kept changing)
+    follows its sentence. A stop where the services it paused didn't start again (`restart`) is the event Done says, and
+    is said the same way: where the operation itself had stopped first (main names that beside it), its line comes
+    first, as a stop on it would say it; then, in the attention ink, "VibeField's services didn't start again. Check the
+    drive, then try again.", with **Try again** at the foot's start as Done has it. Once they start, the sheet says what
     main says of the operation then: a stop on its own reason, or a cancelled copy that closes its sheet. *(Corrected
     2026-12-19: a stop on `restart` said "Couldn't reconnect. Check the drives and retry the service." with no act, and
     what the operation had stopped on was lost in it, an unverified end's "Keep both locations intact" with it.)* Then

@@ -193,6 +193,13 @@ describe("the vault's door", () => {
     };
     expect(VaultResult.parse(down)).toEqual(down);
     expect(VaultResult.safeParse({ ...down, first: "restart" }).success).toBe(false);
+    // a refusal while another act holds the pair began nothing, so it is never what an operation stopped on
+    expect(VaultResult.safeParse({ ...down, first: "busy" }).success).toBe(false);
+    expect(VaultResult.parse({ state: "failed", action: "move", reason: "busy" })).toEqual({
+      state: "failed",
+      action: "move",
+      reason: "busy",
+    });
     // an import names the setup files it could not place beside what it counted, and says nothing of them when it
     // placed every one; one that gave no answer names what the settling could not place all the same
     const imported = {
@@ -245,6 +252,7 @@ describe("the vault's door", () => {
       "pause",
       "restart",
       "operation",
+      "busy",
     ]);
     expect(VaultImportRefusal.options).toEqual([
       "not-an-export",

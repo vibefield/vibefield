@@ -216,6 +216,7 @@ import { pagesWitnessAsked } from "./pages/broker/index";
 import { composePages, type PagesComposition, pagesEngineOf } from "./pages/compose";
 import { agentInput } from "./pages/endpoint/input";
 import { makeBridgeWss } from "./pages/endpoint/wss";
+import { deletionWaits, ejectWaits, type PairHolders, vaultDoorWaits } from "./pair-holders";
 import { readCensus, requestConsentedStop } from "./pair-stop";
 import { localDay } from "./picture-save-door";
 import { installPluginProtocol } from "./plugin-protocol";
@@ -2335,6 +2336,12 @@ async function main(
         }),
     }),
   });
+  /** Which of the three acts that hold a person's pair runs now: each waits for the other two (pair-holders.ts). */
+  const pairHolders = (): PairHolders => ({
+    vault: maintenance.busy,
+    eject: vaultEject?.busy ?? false,
+    deletion: deletion.busy,
+  });
   /** True only around the one switch a finished deletion makes itself, to the person it opens next. */
   let openingAfterDeletion = false;
   /** Item 290 — the switches and new users under way, which the quit's settle waits for (the gate port's `settle`) */
@@ -2537,7 +2544,9 @@ async function main(
     if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
     if (!vaultReads(request) && !maintenance.busy && switchesInFlight.size > 0)
       return { state: "cancelled" };
-    if (request.action !== "status" && deletion.busy) return { state: "cancelled" };
+    // an Eject or Delete all data holds the pair: one plain reason, which the sheets say
+    const waiting = vaultDoorWaits(request, pairHolders());
+    if (waiting !== null) return waiting;
     // A clean restart fences the old renderer. Only final native notices
     // may follow the same user and window across that transition.
     const sameUser = () =>
@@ -2620,7 +2629,7 @@ async function main(
           ];
         });
       },
-      blocked: () => maintenance.busy || deletion.busy || switching || quitLatch.held,
+      blocked: () => ejectWaits(pairHolders()) || switching || quitLatch.held,
       quitting: () => quitLatch.held,
       track: tracked,
       dialogs: () => boxes,
@@ -2645,10 +2654,10 @@ async function main(
     const userId = attached.userId;
     const profile = vitalsUserRoot;
     if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
-    if (request.action !== "status" && !deletion.busy) {
-      if (maintenance.busy || vaultEject?.busy || switchesInFlight.size > 0)
-        return { state: "cancelled" };
-    }
+    const waiting = deletionWaits(request, pairHolders());
+    if (waiting !== null) return waiting;
+    if (request.action !== "status" && !deletion.busy && switchesInFlight.size > 0)
+      return { state: "cancelled" };
     const sameUser = () =>
       !owner.isDestroyed() &&
       registry.primary() === owner &&

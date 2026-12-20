@@ -29,6 +29,7 @@ const errors = {
   // the event Done says on the vault's sheets: one event, one sentence (2026-12-19)
   restart: NOT_RESTARTED,
   operation: "Couldn't verify completion. Keep both locations intact until you check the vault.",
+  busy: "VibeField is busy ejecting your vault's drive or deleting your data. Wait until it's done, then try again.",
 };
 const placed = "Vault created. The original files remain in your profile.";
 

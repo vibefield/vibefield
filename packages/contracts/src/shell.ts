@@ -505,7 +505,8 @@ export const VaultRequest = z.discriminatedUnion("action", [
 ]);
 export type VaultRequest = z.infer<typeof VaultRequest>;
 
-/** How an operation ended without its result. */
+/** How an operation ended without its result. `busy` (2026-12-19): it was not begun, because an Eject of the vault's
+ * drive or Delete all data holds the person's services. */
 export const VaultFailReason = z.enum([
   "sessions",
   "confirmation",
@@ -515,6 +516,7 @@ export const VaultFailReason = z.enum([
   "pause",
   "restart",
   "operation",
+  "busy",
 ]);
 export type VaultFailReason = z.infer<typeof VaultFailReason>;
 /** Why, where the copy itself said: spark history still being cleared · a folder of the vault's own missing · a file of
@@ -643,8 +645,9 @@ export const VaultResult = z.discriminatedUnion("state", [
       reason: VaultFailReason,
       /** With `restart`: the reason the operation itself had failed on before the services it paused didn't start
        * again, its `cause` and `file` beside it; absent where it was stopped, which left everything as it was. Once
-       * they start, main answers that end itself (2026-12-19). */
-      first: VaultFailReason.exclude(["restart"]).optional(),
+       * they start, main answers that end itself (2026-12-19). Never `busy`: a refused act began nothing, so it paused
+       * nothing (2026-12-19). */
+      first: VaultFailReason.exclude(["restart", "busy"]).optional(),
       cause: VaultCause.optional(),
       /** With `writing`: the file, by its name in the person's own folders. */
       file: z.string().max(512).optional(),
