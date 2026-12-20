@@ -44,6 +44,7 @@ import { discard, type Made } from "./move";
 import { moveEvidence } from "./move-evidence";
 import { bindingDigest, checkpoint, currentBinding, receiptPath } from "./move-journal";
 import { acquireNativeLock, nativeVolume } from "./native";
+import { DATASET_AREAS, VAULT_ROOT_NAMES } from "./own-names";
 import { type Catalog, type Companions, registryPath, verifyOwners } from "./owners";
 import { makePrivateRoot } from "./privacy";
 import { profileSigner } from "./profile-key";
@@ -210,8 +211,6 @@ export async function inspectExport(profile: string, chosen: string) {
 const roomFor = (m: Exported, unit: number) =>
   m.bytes + (m.entries.length + 16 * m.catalog.datasets.length) * unit + 64 * 1024 * 1024;
 
-/** The names a dataset's folder holds of its own: what is in its `data` is its owner's to check. */
-const AREAS = ["descriptor.json", "data", "derived", "work"];
 /** What a folder holds, a file browser's litter left out: it is nothing of the person's (migration-io.ts,
  * 2026-12-19). */
 async function heldIn(dir: string) {
@@ -284,16 +283,14 @@ async function holdsNothing(profile: string, vault: Vault, tools: Companions) {
   const boards = datasets.find((d) => d.kind === "boards");
   if (boards && (await anyEntry(join(vault.root, "datasets", boards.id, "data", "library"))))
     throw full();
-  for (const name of await namesIn(vault.root))
-    if (name !== "datasets" && name !== "LOCK" && name !== ".vault-writer" && name !== "vault.json")
-      throw full();
+  for (const name of await namesIn(vault.root)) if (!VAULT_ROOT_NAMES.includes(name)) throw full();
   // Beside each owner's own `data`: only the names the vault itself makes, and no file in a cache or a work folder
   // (2026-12-19). A first start leaves folders there and nothing in them.
   const ids = new Set(datasets.map((d) => d.id));
   for (const name of await namesIn(join(vault.root, "datasets"))) if (!ids.has(name)) throw full();
   for (const { id } of datasets) {
     const dir = join(vault.root, "datasets", id);
-    for (const name of await namesIn(dir)) if (!AREAS.includes(name)) throw full();
+    for (const name of await namesIn(dir)) if (!DATASET_AREAS.includes(name)) throw full();
     for (const area of ["derived", "work"]) if (await holdsAFile(join(dir, area))) throw full();
   }
   // What the person cleared from History, and what is shared, belong to the vault that would go.

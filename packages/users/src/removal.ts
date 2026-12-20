@@ -257,6 +257,9 @@ export async function releasePerson(
 export interface RemovalOptions {
   /** Names directly inside the folder that stay, with everything in them. */
   readonly keep?: readonly string[];
+  /** Names directly inside the folder that go: every other name stays, with everything in it (2026-12-20). Absent:
+   * every name but `keep`. */
+  readonly only?: readonly string[];
   /** Asked before each entry goes. A throw stops the removal where it stands. */
   readonly check?: () => void;
 }
@@ -296,6 +299,7 @@ export async function removeTreeContents(
     throw refused("a removal's folder could not be inspected", error);
   }
   const keep = new Set(options.keep ?? []);
+  const only = options.only === undefined ? null : new Set(options.only);
   let removed = 0;
   let left = 0;
   const gone = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
@@ -314,7 +318,7 @@ export async function removeTreeContents(
       return false;
     }
     for (const name of names.sort()) {
-      if (top && keep.has(name)) continue;
+      if (top && (keep.has(name) || (only !== null && !only.has(name)))) continue;
       options.check?.();
       if (top) {
         const now = await lstat(root, { bigint: true });

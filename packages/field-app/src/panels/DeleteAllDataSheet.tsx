@@ -50,7 +50,7 @@ export const DELETE_ALL_WORDS = {
   exportFirst: "Export first…",
   cost: "Your shared links stop working. Your other computers keep their own copy, and other people on this Mac aren't touched. VibeField then opens its welcome, as on a new Mac.",
   stays:
-    "Not deleted: what every person on this Mac shares (VibeField's own settings and logs, and what each app and page stored for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your keychain.",
+    "Not deleted: what every person on this Mac shares (VibeField's own settings and logs, and what each app and page stored for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your keychain. Anything else you keep in your vault's folder stays there.",
   oldCopy: "The old copy of your vault stays where it is.",
   linked:
     "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale's admin console.",

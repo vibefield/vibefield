@@ -342,6 +342,42 @@ it("a removal stopped in the middle is finished by the next run", async () => {
   expect(readdirSync(w.drive)).toEqual(["theirs.txt"]);
 });
 
+// 2026-12-20: a vault is a plain folder, and a person may keep files of their own in it
+it("removes only what the vault itself made in its folder: the person's own files stay, and the folder with them", async () => {
+  const w = await world();
+  writeFileSync(join(w.vault, "my notes.md"), "the person's own");
+  mkdirSync(join(w.vault, "Photos"));
+  writeFileSync(join(w.vault, "Photos", "trip.jpg"), "the person's own");
+  writeFileSync(join(w.vault, ".DS_Store"), "");
+  const [dataset] = readdirSync(join(w.vault, "datasets"));
+  if (dataset === undefined) throw new Error("the vault has no dataset");
+  writeFileSync(join(w.vault, "datasets", "a stray.txt"), "the person's own");
+  writeFileSync(join(w.vault, "datasets", dataset, "beside.txt"), "the person's own");
+  await begun(w);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(listing(w.vault)).toEqual([
+    "Photos/",
+    "Photos/trip.jpg",
+    "datasets/",
+    `datasets/${dataset}/`,
+    `datasets/${dataset}/beside.txt`,
+    "datasets/a stray.txt",
+    "my notes.md",
+  ]);
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("removed");
+  expect(readdirSync(w.drive).sort()).toEqual(["VibeField Vault", "theirs.txt"]);
+});
+
+it("an emptied vault's folder that holds the person's own files is finished, and the files stay", async () => {
+  const w = await world();
+  await begun(w);
+  rmSync(join(w.vault, "datasets"), { recursive: true });
+  rmSync(join(w.vault, "vault.json"));
+  writeFileSync(join(w.vault, "my notes.md"), "the person's own");
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(readdirSync(w.vault)).toEqual(["my notes.md"]);
+});
+
 it("finishes a removal stopped before its last step, and one stopped just after it", async () => {
   const emptied = await world();
   await begun(emptied);

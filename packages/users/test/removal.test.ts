@@ -107,6 +107,21 @@ describe("the remover", () => {
     expect(existsSync(join(dir, "stay", "inner", "file"))).toBe(true);
   });
 
+  it("takes only the names it is told to take, and leaves every other with what is in it", async () => {
+    // 2026-12-20: Delete all data's vault removal takes only what the vault itself made
+    const dir = canonicalRoot(tempDir("vf-removal-only-"));
+    mkdirSync(join(dir, "go", "inner"), { recursive: true });
+    writeFileSync(join(dir, "go", "inner", "file"), "x");
+    writeFileSync(join(dir, "go.json"), "x");
+    mkdirSync(join(dir, "mine"));
+    writeFileSync(join(dir, "mine", "notes.md"), "the person's own");
+    writeFileSync(join(dir, "notes.md"), "the person's own");
+    const report = await removeTreeContents(dir, { only: ["go", "go.json", "absent"] });
+    expect(readdirSync(dir).sort()).toEqual(["mine", "notes.md"]);
+    expect(existsSync(join(dir, "mine", "notes.md"))).toBe(true);
+    expect(report).toEqual({ removed: 4, left: 0 });
+  });
+
   it("refuses a folder reached through a link, and removes nothing through it", async () => {
     const parent = canonicalRoot(tempDir("vf-removal-link-"));
     const real = join(parent, "real");

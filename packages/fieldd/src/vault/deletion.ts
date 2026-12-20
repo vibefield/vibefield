@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
-import { rmdir, unlink } from "node:fs/promises";
+import { readdir, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
@@ -7,6 +7,7 @@ import {
   assertPersonRoot,
   type DeletionVault,
   readDeletionMarker,
+  removeEmptiedFolder,
   removeTreeContents,
   rootAboveUserRoot,
   writeDeletionMarker,
@@ -18,6 +19,7 @@ import { read, syncParent } from "./metadata";
 import { desktopUser } from "./migration";
 import { isLitter } from "./migration-io";
 import { acquireNativeLock, nativeVolume } from "./native";
+import { DATASET_AREAS } from "./own-names";
 import { checkSubmission, review } from "./review";
 import { type Binding, inside, Vault } from "./storage";
 
@@ -34,6 +36,9 @@ import { type Binding, inside, Vault } from "./storage";
 //  · `finish-delete` removes the vault of a marked root. The marker is its whole authority, so it asks for no
 //    confirmation and can be run again at any later start. A vault whose drive is not connected is left and said
 //    (`away`), and is removed by the run that finds it.
+// Only what the vault itself makes in its folder goes (own-names.ts, the import's own list): its datasets' own
+// areas, its writer's files and its header. Anything else a person keeps in the folder stays, and so does the folder
+// while it holds anything (2026-12-20).
 
 /** The writer's own file in a vault's root (record-acl-native), there while a writer holds the vault. */
 const WRITER = ".vault-writer";
@@ -69,6 +74,8 @@ function personRoot(profile: string): string {
 }
 
 const present = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+/** A real folder, reached through no link. */
+const folder = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 const bound = (profile: string) =>
   [bindingName, requiredName, authorityName].some((name) => present(join(profile, name)));
 
@@ -124,10 +131,7 @@ function locate(b: Binding): Place {
     const volume = volumeOf(b.root);
     if (volume === "unread") return "unread";
     if (volume !== b.volumeId) return "away";
-    if (!present(join(b.root, HEADER)))
-      return readdirSync(b.root).every((name) => name === WRITER || isLitter(name))
-        ? "emptied"
-        : "away";
+    if (!present(join(b.root, HEADER))) return ownLeft(b) ? "away" : "emptied";
     const header = read(join(b.root, HEADER));
     return header?.version === 1 &&
       header.id === b.id &&
@@ -140,6 +144,40 @@ function locate(b: Binding): Place {
   } catch {
     return "away";
   }
+}
+
+/** Whether anything the vault itself makes, its header aside, is still in its folder: its writer's lock, or an area of
+ * one of the datasets its binding names. A folder with none of it, at the vault's own place, is an emptied vault. */
+function ownLeft(b: Binding): boolean {
+  if (present(join(b.root, "LOCK"))) return true;
+  return b.datasets.some(({ id }) =>
+    DATASET_AREAS.some((area) => present(join(b.root, "datasets", id, area))),
+  );
+}
+
+/** What the vault made in its folder, its header and its writer's file aside, from its datasets up: each dataset's own
+ * areas, then each dataset's folder and `datasets` itself while nothing else is in them, then its writer's lock. A
+ * name the vault does not make, at any of these levels, stays with everything in it. */
+async function removeOwn(b: Binding, still: () => void) {
+  const sets = join(b.root, "datasets");
+  const litter = async (dir: string) => (await readdir(dir)).filter(isLitter);
+  for (const { id } of b.datasets) {
+    const dir = join(sets, id);
+    if (!folder(dir)) continue;
+    const report = await removeTreeContents(dir, {
+      only: [...DATASET_AREAS, ...(await litter(dir))],
+      check: still,
+    });
+    if (report.left > 0) throw new Error("Something in the vault would not be removed");
+    await removeEmptiedFolder(dir);
+  }
+  if (folder(sets)) {
+    await removeTreeContents(sets, { only: await litter(sets), check: still });
+    await removeEmptiedFolder(sets);
+  }
+  still();
+  const lock = await removeTreeContents(b.root, { only: ["LOCK"], check: still });
+  if (lock.left > 0) throw new Error("Something in the vault would not be removed");
 }
 
 const facts = (profile: string, userId: string, vault: readonly string[] | null) => [
@@ -217,10 +255,9 @@ async function removeVault(b: Binding, place: "vault" | "emptied") {
     // Once more with the writer held: the look before it read the drive and the header, and only now can no other
     // writer change what stands here.
     if (locate(b) !== place) throw new Error("The vault's folder was replaced");
+    // The header goes last of what the vault holds: while anything of it is left, the folder still says whose it is.
+    await removeOwn(b, still);
     if (place === "vault") {
-      // The header goes last of what the vault holds: while anything of it is left, the folder still says whose it is.
-      const report = await removeTreeContents(b.root, { keep: [HEADER, WRITER], check: still });
-      if (report.left > 0) throw new Error("Something in the vault would not be removed");
       still();
       await unlink(join(b.root, HEADER));
       syncParent(join(b.root, HEADER));
@@ -229,13 +266,16 @@ async function removeVault(b: Binding, place: "vault" | "emptied") {
     held = false;
     guard.close();
     for (const name of readdirSync(b.root)) {
-      if (name !== WRITER && !isLitter(name)) throw new Error("The vault's folder is in use");
+      if (name !== WRITER && !isLitter(name)) continue; // the person's own: it stays
       const path = join(b.root, name);
       if (!lstatSync(path).isFile()) throw new Error("The vault's folder is in use");
       await unlink(path);
     }
-    await rmdir(b.root);
-    syncParent(b.root);
+    // The folder goes with the vault where nothing else was kept in it.
+    if (readdirSync(b.root).length === 0) {
+      await rmdir(b.root);
+      syncParent(b.root);
+    }
   } finally {
     if (held) guard.close();
   }

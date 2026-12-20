@@ -71,7 +71,7 @@ or the Mac's password in one sheet). Where the system gives the app no such chec
 
 | Removed | From | By |
 | --- | --- | --- |
-| The vault | Wherever the profile's signed binding says it is | The offline worker, [deletion.ts](../packages/fieldd/src/vault/deletion.ts) |
+| What the vault made in its folder (below) | Wherever the profile's signed binding says it is | The offline worker, [deletion.ts](../packages/fieldd/src/vault/deletion.ts) |
 | The profile: settings, sign-ins kept in it, the agents' own folders, spark folders, browser profiles, caches, registries, the account link | `<root>/users/<fuid>` | Electron main, [delete-all.ts](../packages/electron-shell/src/main/delete-all.ts) |
 | The pair's logs, where they are this data root's own (below) | `<log root>/users/<fuid>` | Electron main |
 | The person's record | `users.json`, with a new person in their place in the same write | [removal.ts](../packages/users/src/removal.ts) |
@@ -103,8 +103,11 @@ the next start sweeps the folder once more and removes it.
 
 **The vault.** It is removed only while the folder at its place is that vault: a real folder reached through no link,
 with the binding's inode on the binding's volume, holding the binding's own header, read at the look and once more
-after the writer is taken. The header is removed last of what the vault holds, so a removal stopped half way still
-proves whose folder it is. Anything else at that place, a link included, is left exactly as it is. No binding can name
+after the writer is taken. Only what the vault itself makes in its folder goes, by the same list an import uses for a
+vault that holds nothing ([own-names.ts](../packages/fieldd/src/vault/own-names.ts)): each dataset's own areas, the
+dataset folders and `datasets` while nothing else is in them, the writer's files and the header. Anything else a person
+keeps in the folder stays, and so does the folder while it holds anything, and the sheet says so (2026-12-20). The
+header is removed last of what the vault holds, so a removal stopped half way still proves whose folder it is. Anything else at that place, a link included, is left exactly as it is. No binding can name
 the vaults folder itself, a folder that holds the VibeField root, the home folder or the users folder, anything in a
 person's root, or a drive's own root. A vault whose drive is not connected after the commit waits: everything else is
 removed, the three binding files and the marker stay as the only record of where the vault is, and the start that
