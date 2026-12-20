@@ -300,7 +300,7 @@ describe("the Storage step, its words and its two choices", () => {
   it("offers both choices in a row with the drive's room under the first, and Continue keeps the vault where it is", async () => {
     const vault = fixtureVaultDoor({});
     const { fieldd, onDone } = await step({ door: vault.door });
-    expect(vault.asked.slice(0, 2)).toEqual(["drives", "status"]);
+    expect(vault.asked.slice(0, 2)).toEqual(["status", "drives"]);
     expect(card("Choose the drive").textContent).toContain("This Mac · 212 GB free");
     expect(card("Import an existing vault").textContent).toContain("Choose its folder");
     const room = at().querySelector(".vf-storage-room");
@@ -507,36 +507,41 @@ describe("a move or an import refused before anything was paused", () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith("moved");
   });
 
-  it("holds the latest list main made: an earlier one answered late is not taken", async () => {
-    let late: (result: VaultResult) => void = () => undefined;
+  it("asks main's drives once it has read where the work stands, so the list it holds is the one main keeps", async () => {
+    // real main keeps the refs of the list whose read finished last; the first list asked is slow to finish
+    let live = new Set<string>();
     let lists = 0;
-    const moved: string[] = [];
-    const listOf = (n: number): VaultResult => ({
-      state: "drives",
-      drives: [FIXTURE_THIS_MAC, FIXTURE_STUDIO_SSD].map((drive) => ({
+    let late: () => void = () => undefined;
+    const asked: string[] = [];
+    const listOf = (n: number): VaultResult => {
+      const drives = [FIXTURE_THIS_MAC, FIXTURE_STUDIO_SSD].map((drive) => ({
         ...drive,
         ref: `${drive.ref}${n}`,
-      })),
-    });
+      }));
+      live = new Set(drives.map((drive) => drive.ref));
+      return { state: "drives", drives };
+    };
     const door: Door = async (request) => {
+      asked.push(request.action === "move" ? `move ${request.drive}` : request.action);
       if (request.action === "drives") {
         lists += 1;
-        if (lists === 1) return new Promise<VaultResult>((resolve) => (late = resolve));
-        return listOf(lists);
+        const n = lists;
+        if (n === 1)
+          return new Promise<VaultResult>((resolve) => (late = () => resolve(listOf(n))));
+        return listOf(n);
       }
       if (request.action === "move") {
-        moved.push(request.drive);
-        return FIXTURE_MOVED;
+        const known = live.has(request.drive);
+        live = new Set();
+        return known ? FIXTURE_MOVED : { state: "failed", action: "move", reason: "confirmation" };
       }
       // a window made again finds a move main refused at the pause: it says it, and asks the drives again
       return request.action === "status"
         ? { state: "failed", action: "move", reason: "sessions" }
         : { state: "idle" };
     };
-    await step({ door, resumed: true });
-    expect(lists).toBe(2);
-    // the step's first list, made before the second, answers last
-    await act(async () => late(listOf(1)));
+    const { onDone } = await step({ door, resumed: true });
+    await act(async () => late());
     await settle();
     await press(card("Choose the drive"));
     await press(
@@ -545,7 +550,14 @@ describe("a move or an import refused before anything was paused", () => {
       )[1] as HTMLButtonElement,
     );
     await press(button("Continue"));
-    expect(moved).toEqual([`${FIXTURE_STUDIO_SSD.ref}2`]);
+    // the press names a ref main still keeps
+    expect(asked.filter((each) => each.startsWith("move"))).toEqual([
+      `move ${FIXTURE_STUDIO_SSD.ref}1`,
+    ]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("moved");
+    // one list, asked after main said where the work stands
+    expect(asked.slice(0, 2)).toEqual(["status", "drives"]);
+    expect(lists).toBe(1);
   });
 
   it("says services that could not be paused safely, for a move and an import alike", async () => {

@@ -28,12 +28,13 @@ import { type StorageOperation, storageOperation } from "./storage-work";
 // and `import` replaces the vault with it. Main alone decides whether a move or an import may run without its own
 // question, and says why when it won't. Where main lists no drives, no card is drawn: the step is This Mac and Continue.
 //
-// Main's list is asked when the step opens, and again once a move or an import has ended without being done: main voids
-// every ref it gave when an operation ends, so a second press would be refused. The drive picked stays picked by its
-// name and kind where the new list holds it. Whether the vault stays is the drive's to say, never a ref's: main mints
-// new refs at every list, so Continue moves the vault only to a drive of the list it holds that the vault is not on.
-// Main answers a move or an import only once it has ended, so the press itself holds and asks `status` where the work
-// stands from then on.
+// Main's list is asked when the step opens, once main has said where its work stands, and again once a move or an
+// import has ended without being done: main voids every ref it gave when an operation ends, so a second press would
+// be refused. One list at a time: main keeps the list whose read finished last, so two asked at once could leave the
+// step holding the one main voided. The drive picked stays picked by its name and kind where the new list holds it.
+// Whether the vault stays is the drive's to say, never a ref's: main mints new refs at every list, so Continue moves
+// the vault only to a drive of the list it holds that the vault is not on. Main answers a move or an import only once
+// it has ended, so the press itself holds and asks `status` where the work stands from then on.
 //
 // A move or an import restarts this person's services, and main makes the window again: nothing of the work is the
 // window's to remember. Main keeps how the last operation ended until it is told `dismiss`. A wizard entered here
@@ -254,27 +255,30 @@ export function StorageWizardPane({
   };
   const settleRef = useRef(settle);
   settleRef.current = settle;
+  const listRef = useRef(listDrives);
+  listRef.current = listDrives;
 
-  // main's drives, asked when the step opens; and where its work stands
+  // where main's work stands when the step opens, then main's drives: a kept end that was not done has asked for them
+  // already (`listDrives`), and a second list asked beside it could finish first and leave this step holding refs main
+  // has voided (2026-12-19)
   useEffect(() => {
     if (door === undefined) return;
     let stopped = false;
-    const mine = ++listing.current;
-    askDoor(door, { action: "drives" }).then(
-      (answer) => {
-        if (!stopped && mine === listing.current && answer.state === "drives")
-          setDrives(answer.drives);
-      },
-      () => undefined,
-    );
+    const asked = listing.current;
+    const thenList = (): void => {
+      if (!stopped && listing.current === asked) listRef.current();
+    };
     askDoor(door, { action: "status" }).then(
       (status) => {
         if (stopped) return;
         setReading(false);
         settleRef.current(status);
+        thenList();
       },
       () => {
-        if (!stopped) setReading(false);
+        if (stopped) return;
+        setReading(false);
+        thenList();
       },
     );
     return () => {
