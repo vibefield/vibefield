@@ -27,12 +27,29 @@ import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { Vault } from "../src/vault/storage";
 
+// 2026-12-20: a drive mounted inside a vault cannot be made in a test, so the device the vault's removal reads of one
+// folder is moved by one; every other read is the disk's own
+const mount = vi.hoisted(() => ({ at: null as string | null }));
+vi.mock("node:fs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs")>();
+  const lstatSync = ((path: Parameters<typeof real.lstatSync>[0], options?: object) => {
+    const info = real.lstatSync(path, options as never) as import("node:fs").Stats | undefined;
+    const at = mount.at;
+    if (info === undefined || at === null) return info;
+    if (String(path) !== at && !String(path).startsWith(`${at}/`)) return info;
+    const dev = typeof info.dev === "bigint" ? info.dev + 1n : info.dev + 1;
+    return Object.assign(Object.create(Object.getPrototypeOf(info)), info, { dev });
+  }) as typeof real.lstatSync;
+  return { ...real, default: { ...real, lstatSync }, lstatSync };
+});
+
 // Delete all data (2026-12-19), the vault's half. Every path is under a temp folder this file made: a VibeField root
 // with its own users.json, one person's root in it, and that person's vault on a "drive" that is a folder beside it.
 // A drive that is not connected is that folder moved aside; nothing here mounts, ejects or leaves its temp folder.
 
 const homes: string[] = [];
 afterEach(() => {
+  mount.at = null;
   vi.restoreAllMocks();
   delete process.env["VF_VAULT_CONFIRMATION"];
   delete process.env["VF_VAULT_ACTIVE_PROFILE"];
@@ -369,6 +386,25 @@ it("removes only what the vault itself made in its folder: the person's own file
   );
   expect(users.readDeletionMarker(w.profile)?.vault).toBe("removed");
   expect(readdirSync(w.drive).sort()).toEqual(["VibeField Vault", "theirs.txt"]);
+});
+
+it("never enters a drive mounted at a dataset's folder or at `datasets`: the removal stops, and nothing there goes", async () => {
+  for (const at of ["dataset", "datasets"] as const) {
+    const w = await world();
+    await begun(w);
+    const [dataset] = readdirSync(join(w.vault, "datasets"));
+    if (dataset === undefined) throw new Error("the vault has no dataset");
+    const mounted =
+      at === "dataset" ? join(w.vault, "datasets", dataset) : join(w.vault, "datasets");
+    const before = listing(w.vault);
+    mount.at = mounted;
+    await expect(finishDeletion(w.profile), at).rejects.toThrow("in use");
+    expect(listing(w.vault), at).toEqual(before);
+    expect(users.readDeletionMarker(w.profile)?.vault, at).toBe("bound");
+    // gone again, the next run removes the vault
+    mount.at = null;
+    expect(await finishDeletion(w.profile), at).toEqual({ vault: "removed" });
+  }
 });
 
 it("an emptied vault's folder that holds the person's own files is finished, and the files stay", async () => {

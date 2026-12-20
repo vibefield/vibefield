@@ -161,9 +161,18 @@ function ownLeft(b: Binding): boolean {
 async function removeOwn(b: Binding, still: () => void) {
   const sets = join(b.root, "datasets");
   const litter = async (dir: string) => (await readdir(dir)).filter(isLitter);
+  // The remover holds to the drive of the folder it is given, so each folder handed to it is first held to the vault's
+  // own: a drive mounted at `datasets` or at a dataset's folder is never entered, and the removal stops, as a walk from
+  // the vault's root stopped at it (2026-12-20).
+  const sameDrive = (dir: string) => {
+    if (lstatSync(dir).dev !== lstatSync(b.root).dev)
+      throw new Error("The vault's folder is in use");
+  };
+  if (folder(sets)) sameDrive(sets);
   for (const { id } of b.datasets) {
     const dir = join(sets, id);
     if (!folder(dir)) continue;
+    sameDrive(dir);
     const report = await removeTreeContents(dir, {
       only: [...DATASET_AREAS, ...(await litter(dir))],
       check: still,
@@ -172,6 +181,7 @@ async function removeOwn(b: Binding, still: () => void) {
     await removeEmptiedFolder(dir);
   }
   if (folder(sets)) {
+    sameDrive(sets);
     await removeTreeContents(sets, { only: await litter(sets), check: still });
     await removeEmptiedFolder(sets);
   }
