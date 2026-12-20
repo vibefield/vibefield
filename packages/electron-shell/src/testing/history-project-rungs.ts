@@ -782,10 +782,6 @@ export async function historyGoneFolderRung(
   }
 }
 
-/** How long fieldd's lists may go on saying what the index last saw of an agent's folder: the index keeps one look
- * for a minute, and only a resume asks for a new one. */
-const AGENT_COPY_LOOK_MS = 90_000;
-
 /**
  * RESUME ON A SESSION ITS AGENT NO LONGER HOLDS SAYS WHY (2026-12-19): the
  * seeded session's own transcript taken out of the agent's folder (set aside
@@ -798,8 +794,9 @@ const AGENT_COPY_LOOK_MS = 90_000;
  * (`agentSessionExists: false`), where before the press it said the agent
  * held it. The room draws the reason in the row at its next listing, which
  * nothing here causes: what the row says then is recorded, never required.
- * With the transcript back, the rung waits until the list says the agent
- * holds the session again, so the rungs after it meet the room as it was.
+ * The transcript is put back at the end and the rung goes on: no rung after
+ * it presses that row, so nothing waits for the list to say the agent holds
+ * the session again.
  */
 export async function historyGoneSessionRung(
   win: BrowserWindow,
@@ -878,21 +875,7 @@ export async function historyGoneSessionRung(
     const rowSays = await evaluate(
       `(${rowAct("resume")} ? "Resume" : (${row}?.querySelector(".vf-history-reason")?.textContent ?? "").trim())`,
     );
-    // the transcript back where the agent keeps it (nothing wrote one there meanwhile), and the list saying so again
-    if (existsSync(file))
-      throw new Error(`a transcript was written at ${file} while the session's own was set aside`);
-    renameSync(aside, file);
-    moved = false;
-    const backAt = Date.now();
-    for (;;) {
-      if ((await listed())?.agentSessionExists === true) break;
-      if (Date.now() - backAt > AGENT_COPY_LOOK_MS)
-        throw new Error(
-          `fieldd's list did not say the agent holds the seeded session again within ${AGENT_COPY_LOOK_MS}ms of its transcript's return`,
-        );
-      await sleep(1_000);
-    }
-    // nothing was started, by the stub's own record, read after that wait: no run of it since the press resumes
+    // nothing was started, by the stub's own record: no run of it since the press resumes
     const resumed = readTypedAgentCalls(staged.calls)
       .slice(callsBefore)
       .filter((call) => call.argv.includes("--resume"));
@@ -900,6 +883,11 @@ export async function historyGoneSessionRung(
       throw new Error(
         `the stub was resumed after the refusal: ${JSON.stringify(resumed[0]?.argv)}`,
       );
+    // the transcript back where the agent keeps it (nothing wrote one there meanwhile)
+    if (existsSync(file))
+      throw new Error(`a transcript was written at ${file} while the session's own was set aside`);
+    renameSync(aside, file);
+    moved = false;
     return {
       project: name,
       sessionId: session.sessionId,
@@ -907,7 +895,6 @@ export async function historyGoneSessionRung(
       note,
       view,
       rowSays,
-      heldAgainMs: Date.now() - backAt,
     };
   } finally {
     await evaluate(NOTES_OFF).catch(() => undefined);
