@@ -1,4 +1,4 @@
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   link,
   lstat,
@@ -24,6 +24,7 @@ import { volumeName } from "./drives";
 import { accountOf, type Exported, MANIFEST, validateExport } from "./export";
 import { chunks, libraryOf } from "./holdings";
 import { makeOwnerFolders, OWNER_FOLDERS, SIGNING_KEYS } from "./homes";
+import { type ImportRecord, importsIn, readImport, receiptOf, stagingOf } from "./import-receipt";
 import { marksDigest, signMarksAgain } from "./marks";
 import { persist } from "./metadata";
 import { verifyAppData } from "./migration-app-data";
@@ -39,13 +40,7 @@ import {
 } from "./migration-io";
 import { discard, type Made } from "./move";
 import { moveEvidence } from "./move-evidence";
-import {
-  bindingDigest,
-  checkpoint,
-  currentBinding,
-  receiptPath,
-  type Staged,
-} from "./move-journal";
+import { bindingDigest, checkpoint, currentBinding, receiptPath } from "./move-journal";
 import { acquireNativeLock, nativeVolume } from "./native";
 import { type Catalog, type Companions, registryPath, verifyOwners } from "./owners";
 import { makePrivateRoot } from "./privacy";
@@ -96,30 +91,6 @@ import { signSparksAgain } from "./verify-sparks";
 // own, and its records are signed as genuine. What the manifest marks as damage is never signed.
 
 const failed = () => new Refusal("unreadable", "A file of the export is missing or changed");
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
-type ImportRecord = {
-  version: 1;
-  operation: string;
-  /** The vault's, which the profile keeps. */
-  id: string;
-  profileId: string;
-  source: string;
-  sourceInstance: string;
-  sourceRevision: number;
-  destination: string;
-  destinationInstance: string;
-  /** `copying` until every check passed; `verified` just before the commit; `bound` once the binding switched. */
-  phase: "copying" | "verified" | "bound";
-  /** The digest of the list of names the new root may hold, kept in the staging folder. */
-  names?: string;
-  /** The root the import made, by what it was when it was made. */
-  staged?: Staged;
-};
-const receiptOf = (profile: string, operation: string) =>
-  join(profile, `vault-import-${operation}.json`);
-const stagingOf = (profile: string, operation: string) =>
-  join(profile, `vault-import-${operation}`);
 
 /** The profile would not take a receipt: its drive is the one in trouble, so nothing more is written, and nothing is
  * removed. The next start reads what was last written. */
@@ -140,36 +111,6 @@ function save(profile: string, record: ImportRecord, create = false) {
       create,
     ),
   );
-}
-async function load(profile: string, operation: string): Promise<ImportRecord> {
-  const body = await readSafe(receiptOf(profile, operation), 64 * 1024, true);
-  const { signature, ...record } = JSON.parse(body.toString("utf8"));
-  const expected = importSigner(profile)(JSON.stringify(record));
-  const canonical = (path: unknown) =>
-    typeof path === "string" &&
-    isAbsolute(path) &&
-    resolve(path) === path &&
-    dirname(path) !== path;
-  if (
-    typeof signature !== "string" ||
-    signature.length !== expected.length ||
-    !timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ||
-    record.version !== 1 ||
-    record.operation !== operation ||
-    !uuid.test(record.id) ||
-    !uuid.test(record.profileId) ||
-    !uuid.test(record.sourceInstance) ||
-    !uuid.test(record.destinationInstance) ||
-    !canonical(record.source) ||
-    !canonical(record.destination) ||
-    inside(profile, record.destination) ||
-    inside(record.destination, profile) ||
-    inside(record.source, record.destination) ||
-    inside(record.destination, record.source) ||
-    !["copying", "verified", "bound"].includes(record.phase)
-  )
-    throw new Error("An import's receipt changed");
-  return record as ImportRecord;
 }
 
 /** The manifest of the export in `folder`, checked whole. Nothing else of the folder is read. */
@@ -828,19 +769,17 @@ async function takeBack(profile: string, record: ImportRecord, made: Made | unde
 export async function settleImports(profile: string) {
   const settled = { finished: 0, removed: 0, left: 0 };
   let binding: ReturnType<typeof Authority.prepared>;
-  let files: string[];
+  let operations: string[];
   try {
     binding = Authority.prepared(profile);
-    files = (await readdir(profile)).sort();
+    operations = importsIn(profile);
   } catch {
     return settled;
   }
-  for (const file of files) {
-    const operation = /^vault-import-([a-f0-9-]{36})\.json$/.exec(file)?.[1];
-    if (!operation) continue;
+  for (const operation of operations) {
     let record: ImportRecord;
     try {
-      record = await load(profile, operation);
+      record = readImport(profile, operation);
       if (record.id !== binding.id || record.profileId !== binding.profileId) throw new Error();
     } catch {
       settled.left++;

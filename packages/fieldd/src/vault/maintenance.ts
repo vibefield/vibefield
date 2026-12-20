@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { assertImportsSettled } from "./import-receipt";
 import { directory } from "./migration-io";
 import { Vault } from "./storage";
 
@@ -80,6 +81,7 @@ export function enterDaemon(profile: string) {
   }
   try {
     assertStartAllowed(profile);
+    assertImportsSettled(profile);
     process.once("exit", release);
     return release;
   } catch (error) {

@@ -30,6 +30,7 @@ import { SparkStore } from "../src/tool-plane/sparks";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
 import { type Exported, exportFolder, MANIFEST } from "../src/vault/export";
 import { importFolder, inspectExport, settleImports } from "../src/vault/import";
+import { enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { verifyAppData } from "../src/vault/migration-app-data";
 import { runVault } from "../src/vault/offline";
@@ -725,6 +726,15 @@ async function killedAt(mark: Mark, saved: boolean, account = NEW) {
   }
   return { ...all, at, was };
 }
+/** What fieldd's own start says of the profile: nothing when it may start, else the word it stops with. */
+function start(profile: string) {
+  try {
+    enterDaemon(profile)();
+    return undefined;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code;
+  }
+}
 const receipt = (path: string) => path.includes("vault-import-");
 /** The profile's own binding, which the commit writes: not the one of the profile the new root is first attached by. */
 const binding = (path: string, profile: string) => path === join(profile, "storage-vault.v1.json");
@@ -750,6 +760,8 @@ it.each([
   "killed %s: the next start takes back what was made, and the vault is the one it was",
   async (_when, mark, saved) => {
     const { at, was, folder } = await killedAt(noted[mark]!, saved);
+    // the vault is still the old one: fieldd may start on it, settled or not
+    expect(start(at.profile)).toBeUndefined();
     const settled = await settleImports(at.profile);
     expect(settled.left + settled.finished).toBe(0);
     await untouched(at, was);
@@ -770,7 +782,11 @@ it.each([
     const { at, manifest, docId, board } = await killedAt(noted[mark]!, saved);
     // nothing of the setup or the vault's records is in the profile yet
     expect(existsSync(join(at.profile, "sparks", "vela", "CLAUDE.md"))).toBe(false);
+    // so fieldd itself does not start on the imported vault: a start in the same run of the app, after the worker
+    // ended, would run with the old profile's records and the next launch would write the staged ones over them
+    expect(start(at.profile)).toBe("VAULT_MAINTENANCE");
     expect(await settleImports(at.profile)).toEqual({ finished: 1, removed: 0, left: 0 });
+    expect(start(at.profile)).toBeUndefined();
     expect(readFileSync(join(at.profile, "sparks", "vela", "CLAUDE.md"), "utf8")).toBe("# Vela\n");
     expect(readdirSync(at.profile).filter((name) => name.startsWith("vault-import-"))).toEqual([]);
     const vault = attach(at.profile);
