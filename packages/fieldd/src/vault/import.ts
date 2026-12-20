@@ -33,6 +33,7 @@ import {
   directory,
   exists,
   fingerprint,
+  isLitter,
   optionalJson,
   readSafe,
   sha256,
@@ -200,9 +201,17 @@ const roomFor = (m: Exported, unit: number) =>
 
 /** The names a dataset's folder holds of its own: what is in its `data` is its owner's to check. */
 const AREAS = ["descriptor.json", "data", "derived", "work"];
-/** Whether a folder holds anything but folders, at any depth. */
+/** What a folder holds, a file browser's litter left out: it is nothing of the person's (migration-io.ts,
+ * 2026-12-19). */
+async function heldIn(dir: string) {
+  return (await readdir(dir, { withFileTypes: true })).filter(
+    (entry) => !(entry.isFile() && isLitter(entry.name)),
+  );
+}
+const namesIn = async (dir: string) => (await heldIn(dir)).map((entry) => entry.name);
+/** Whether a folder holds anything but folders and litter, at any depth. */
 async function holdsAFile(dir: string): Promise<boolean> {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
+  for (const entry of await heldIn(dir)) {
     if (!entry.isDirectory()) return true;
     if (await holdsAFile(join(dir, entry.name))) return true;
   }
@@ -216,7 +225,7 @@ const blank = (value: unknown) =>
 /** Whether a document of the boards' library holds an entry in any of its maps: a board, a project, a desktop a board
  * is kept on. A file there that does not read as a document is something too. */
 async function anyEntry(library: string): Promise<boolean> {
-  for (const name of await readdir(library).catch(() => [] as string[])) {
+  for (const name of await namesIn(library).catch(() => [] as string[])) {
     const doc = new LoroDoc();
     try {
       doc.import(await readSafe(join(library, name), 256 * 1024 * 1024));
@@ -264,16 +273,16 @@ async function holdsNothing(profile: string, vault: Vault, tools: Companions) {
   const boards = datasets.find((d) => d.kind === "boards");
   if (boards && (await anyEntry(join(vault.root, "datasets", boards.id, "data", "library"))))
     throw full();
-  for (const name of await readdir(vault.root))
+  for (const name of await namesIn(vault.root))
     if (name !== "datasets" && name !== "LOCK" && name !== ".vault-writer" && name !== "vault.json")
       throw full();
   // Beside each owner's own `data`: only the names the vault itself makes, and no file in a cache or a work folder
   // (2026-12-19). A first start leaves folders there and nothing in them.
   const ids = new Set(datasets.map((d) => d.id));
-  for (const name of await readdir(join(vault.root, "datasets"))) if (!ids.has(name)) throw full();
+  for (const name of await namesIn(join(vault.root, "datasets"))) if (!ids.has(name)) throw full();
   for (const { id } of datasets) {
     const dir = join(vault.root, "datasets", id);
-    for (const name of await readdir(dir)) if (!AREAS.includes(name)) throw full();
+    for (const name of await namesIn(dir)) if (!AREAS.includes(name)) throw full();
     for (const area of ["derived", "work"]) if (await holdsAFile(join(dir, area))) throw full();
   }
   // What the person cleared from History, and what is shared, belong to the vault that would go.

@@ -654,6 +654,30 @@ it("replaces only a vault that holds nothing of the person's", async () => {
   }
 }, 240000);
 
+it("takes a file browser's litter for nothing, wherever the vault's own folders hold it, and removes it with the vault it replaced", async () => {
+  const { home, folder } = await exported();
+  const at = await fresh(home);
+  const { datasets } = at.vault.catalog();
+  const boards = datasets.find((d) => d.kind === "boards")!;
+  const library = join(at.root, "datasets", boards.id, "data", "library");
+  mkdirSync(library, { recursive: true });
+  for (const dir of [
+    at.root,
+    join(at.root, "datasets"),
+    join(at.root, "datasets", datasets[0]!.id),
+    at.vault.dataset("boards", "local").derived,
+    library,
+  ])
+    writeFileSync(join(dir, ".DS_Store"), "Bud1");
+  const work = at.vault.dataset("sparks", "local").work;
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "Thumbs.db"), "x");
+  const answer = await importFolder(at.profile, at.vault, folder, at.destination, {});
+  expect(answer).toMatchObject({ imported: true, oldCopy: false });
+  expect(existsSync(at.root)).toBe(false);
+  expect(attach(at.profile).root).toBe(at.destination);
+}, 120000);
+
 it.skipIf(process.platform === "win32")(
   "takes History's recovery archives for something of the person's, and the lock file its first start leaves for nothing",
   async () => {
