@@ -688,7 +688,7 @@ describe("the controller", () => {
       }
       expect(sheetSize("total")).toBe(formatBytes(total));
       expect(sheet()?.textContent).toContain(
-        `Export it first: a copy of your vault’s folder, about ${formatBytes(model.exportBytes ?? -1)}, that VibeField opens on any computer.`,
+        `Export it first: a copy of your vault's folder, about ${formatBytes(model.exportBytes ?? -1)}, that VibeField opens on any computer.`,
       );
       // linked to the person's devices: the sheet says this Mac stays listed; no move left an old copy
       expect(sheet()?.textContent).toContain(

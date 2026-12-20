@@ -65,9 +65,9 @@ describe("the question", () => {
       ["All of it", "97.1 GB"],
     ]);
     expect(text()).toContain(DELETE_ALL_WORDS.title);
-    expect(text()).toContain("It can’t be undone.");
+    expect(text()).toContain("It can't be undone.");
     expect(text()).toContain("about 80.2 GB, that VibeField opens on any computer.");
-    expect(text()).toContain("other people on this Mac aren’t touched");
+    expect(text()).toContain("other people on this Mac aren't touched");
     expect(text()).toContain("Not deleted:");
     expect(text()).toContain("a sign-in it saved in your keychain");
     expect(text()).not.toContain("old copy");
@@ -82,7 +82,7 @@ describe("the question", () => {
       (node) => node.textContent,
     );
     expect(figures).toEqual(["9.5 GB", "78.1 GB", "Not measured", "Not measured"]);
-    expect(text()).toContain("a copy of your vault’s folder that VibeField opens on any computer.");
+    expect(text()).toContain("a copy of your vault's folder that VibeField opens on any computer.");
     expect(text()).not.toContain("about");
     expect(text()).not.toMatch(/\b0 bytes\b/);
   });
@@ -98,7 +98,7 @@ describe("the question", () => {
   it("says this Mac stays listed among the person's devices, when it is connected to them", async () => {
     await render(view({ step: "ask" }, { linked: true }));
     expect(container.querySelector(".vf-delall-stays")?.textContent).toContain(
-      "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
+      "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale's admin console.",
     );
   });
 
@@ -127,14 +127,14 @@ describe("the question", () => {
     await render(view({ step: "confirm" }, { onCancel, onExport, onDelete }));
     for (const label of ["Export first…", "Cancel", "Delete everything…"])
       expect(button(label).disabled, label).toBe(true);
-    expect(text()).toContain("Waiting for Touch ID or your Mac’s password…");
+    expect(text()).toContain("Waiting for Touch ID or your Mac's password…");
     expect(container.querySelector('[aria-current="step"]')?.textContent).toBe("Confirm");
   });
 
   it.each([
-    ["stop", "couldn’t stop your agents"],
-    ["drive", "Your vault’s drive isn’t connected"],
-    ["refused", "couldn’t check your data"],
+    ["stop", "couldn't stop your agents"],
+    ["drive", "Your vault's drive isn't connected"],
+    ["refused", "couldn't check your data"],
   ] as const)(
     "a refusal (%s) says nothing was deleted, and the question stands",
     async (refusal, says) => {
@@ -153,11 +153,11 @@ describe("while it deletes", () => {
     expect(document.body.querySelector('[data-state="now"]')?.textContent).toBe(
       "Stopping your agents and closing your vault",
     );
-    expect(text()).not.toContain("It can’t be stopped now");
+    expect(text()).not.toContain("It can't be stopped now");
     for (const phase of ["vault", "rest", "opening"] as const) {
       await render(view({ step: "deleting", phase }));
       expect(text(), phase).toContain(
-        "It can’t be stopped now. Keep VibeField open until it’s done.",
+        "It can't be stopped now. Keep VibeField open until it's done.",
       );
     }
   });
@@ -189,7 +189,7 @@ describe("while it deletes", () => {
       ["Opening the welcome", "next"],
     ]);
     expect(text()).toContain("Deleting your data…");
-    expect(text()).toContain("It can’t be stopped now. Keep VibeField open until it’s done.");
+    expect(text()).toContain("It can't be stopped now. Keep VibeField open until it's done.");
     expect(container.querySelectorAll("button")).toHaveLength(0);
     // no figure: nothing measures a removal while it runs
     expect(text()).not.toMatch(/\d+(\.\d+)? (GB|MB|KB|bytes)/);
@@ -298,9 +298,9 @@ describe("on main's door", () => {
   });
 
   it.each([
-    [{ state: "failed", reason: "drive" }, "Your vault’s drive isn’t connected"],
-    [{ state: "failed", reason: "stop" }, "couldn’t stop your agents"],
-    [{ state: "unavailable" }, "couldn’t check your data"],
+    [{ state: "failed", reason: "drive" }, "Your vault's drive isn't connected"],
+    [{ state: "failed", reason: "stop" }, "couldn't stop your agents"],
+    [{ state: "unavailable" }, "couldn't check your data"],
   ] as const)("a refusal from main (%j) is said as nothing deleted", async (answer, says) => {
     const door = vi.fn(
       async (request: DeleteAllRequest): Promise<DeleteAllResult> =>

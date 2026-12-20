@@ -6161,43 +6161,43 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the step that stands, and their names under them at 10.5 in faint ink, the standing one 600 in primary.
   *What goes* is a list ringed by the strong hairline, corners 12, rows parted by the hairline: a 12 by 10 swatch,
   corners 3, then the part at 600 with what it holds under it at 11.5 in tertiary ink, and its size in tabular
-  figures: **App preferences** ("Your settings and sign-ins, and the agents’ own folders", swatch the foreground at
+  figures: **App preferences** ("Your settings and sign-ins, and the agents' own folders", swatch the foreground at
   22%), **Vault** ("Your boards, sparks, History, apps and pages", swatch the vault's colour, §2.6's
   `--vf-vault-fill`), **Cache** (that grey hatched at 135°), and **All of it**, with no swatch. A size nobody
   measured reads "Not measured", in a part and in the sum, never a zero. The sizes are Settings → Storage's reading
   the row was pressed on: a part the reading counted whole gives its size, and any other says "Not measured". Under
   the list a box (the foreground at 4%, corners 12, padded 11 12): "**Want to keep your data?** Export it first: a
-  copy of your vault’s folder, about ‹size›, that VibeField opens on any computer." (‹size› the Export row's) and the
+  copy of your vault's folder, about ‹size›, that VibeField opens on any computer." (‹size› the Export row's) and the
   link **Export first…** in the info ink, which closes this sheet and opens the Export sheet (§8 "The vault's
   sheets"); where no Export sheet can be opened, the link is not drawn. Then, at 12 in
   secondary ink: "Your shared links stop working. Your other computers keep their own copy, and other people on this
-  Mac aren’t touched. VibeField then opens its welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not
-  deleted: what every person on this Mac shares (VibeField’s own settings and logs, and what each app and page stored
+  Mac aren't touched. VibeField then opens its welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not
+  deleted: what every person on this Mac shares (VibeField's own settings and logs, and what each app and page stored
   for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your
   keychain." followed, each only where it is so, by: "The old copy of your vault stays where it is." (a move or an
   import left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
-  Tailscale’s admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
+  Tailscale's admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
   since nothing of the person's runs by the time it is committed) · "The apps installed from VibeField stay in
   Applications until they are moved to the Trash." (the person has apps installed from VibeField that this run
   cannot move to the Trash; where it can, they go to the Trash with the rest and the sheet says nothing of them). At
   the foot **Cancel** (the quiet button) and **Delete everything…**, the one filled red control in the
   product: a pill 30 tall, padded 0 13, the red ground with the on-solid ink at 12/600.
   *Confirm* is the system's own sheet ("VibeField is trying to delete all your data."). Under it this sheet keeps its
-  question with every control dimmed and says "Waiting for Touch ID or your Mac’s password…" at its foot.
+  question with every control dimmed and says "Waiting for Touch ID or your Mac's password…" at its foot.
   *A refusal* returns to the question with one line in the attention ink, and each says nothing was deleted:
-  "VibeField couldn’t stop your agents and close your vault, so nothing was deleted. Try again." · "Your vault’s
-  drive isn’t connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn’t check your data,
+  "VibeField couldn't stop your agents and close your vault, so nothing was deleted. Try again." · "Your vault's
+  drive isn't connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn't check your data,
   so nothing was deleted. Try again." A cancelled system sheet says nothing.
-  *Deleting* has no button and no way out: "Deleting your data…", "VibeField opens its welcome when it’s done.", a
+  *Deleting* has no button and no way out: "Deleting your data…", "VibeField opens its welcome when it's done.", a
   6-tall bar that says only that it runs (a third of its track sliding end to end, 1400 ms on the island curve; under
   reduced motion the whole track, still, at 35%) and no figure, since nothing measures a removal while it runs. Then its
   four lines at 12, a check before each one done, a 6 ring before the others, the standing one 600 in primary ink:
   "Stopping your agents and closing your vault", "Deleting your vault", "Deleting App preferences and the cache",
-  "Opening the welcome". At its foot, from "Deleting your vault" on: "It can’t be stopped now. Keep VibeField open
-  until it’s done." While the first line stands the foot is empty: nothing is deleted yet, and a refusal still hands
+  "Opening the welcome". At its foot, from "Deleting your vault" on: "It can't be stopped now. Keep VibeField open
+  until it's done." While the first line stands the foot is empty: nothing is deleted yet, and a refusal still hands
   the person back whole.
   *When it cannot finish while VibeField is open* the sheet says so and can be closed: "Quit VibeField to finish
-  deleting your data", "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest
+  deleting your data", "VibeField couldn't finish while it is open. Quit it and open it again: it deletes the rest
   when it starts, then opens its welcome.", all three steps filled, and **Close** (the quiet button) at its foot.
   One message, never two: while the window that asked is there to draw this, main shows no box of its own.
   *What main says in a window of its own*, when something could not be removed at once. Each box names what is still

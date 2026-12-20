@@ -38,9 +38,9 @@ export type DeleteAllStage =
 export const DELETE_ALL_WORDS = {
   steps: ["Delete", "Confirm", "Deleting"],
   title: "Delete all your VibeField data?",
-  line: "Everything VibeField keeps for you goes from this Mac. It can’t be undone.",
+  line: "Everything VibeField keeps for you goes from this Mac. It can't be undone.",
   parts: {
-    prefs: ["App preferences", "Your settings and sign-ins, and the agents’ own folders"],
+    prefs: ["App preferences", "Your settings and sign-ins, and the agents' own folders"],
     vault: ["Vault", "Your boards, sparks, History, apps and pages"],
     cache: ["Cache", ""],
   },
@@ -48,35 +48,35 @@ export const DELETE_ALL_WORDS = {
   unmeasured: "Not measured",
   keep: "Want to keep your data?",
   exportFirst: "Export first…",
-  cost: "Your shared links stop working. Your other computers keep their own copy, and other people on this Mac aren’t touched. VibeField then opens its welcome, as on a new Mac.",
+  cost: "Your shared links stop working. Your other computers keep their own copy, and other people on this Mac aren't touched. VibeField then opens its welcome, as on a new Mac.",
   stays:
-    "Not deleted: what every person on this Mac shares (VibeField’s own settings and logs, and what each app and page stored for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your keychain.",
+    "Not deleted: what every person on this Mac shares (VibeField's own settings and logs, and what each app and page stored for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your keychain.",
   oldCopy: "The old copy of your vault stays where it is.",
   linked:
-    "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
+    "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale's admin console.",
   appsStay:
     "The apps installed from VibeField stay in Applications until they are moved to the Trash.",
   cancel: "Cancel",
   confirm: "Delete everything…",
-  waiting: "Waiting for Touch ID or your Mac’s password…",
+  waiting: "Waiting for Touch ID or your Mac's password…",
   refusals: {
-    stop: "VibeField couldn’t stop your agents and close your vault, so nothing was deleted. Try again.",
+    stop: "VibeField couldn't stop your agents and close your vault, so nothing was deleted. Try again.",
     drive:
-      "Your vault’s drive isn’t connected, so nothing was deleted. Connect it, then try again.",
-    refused: "VibeField couldn’t check your data, so nothing was deleted. Try again.",
+      "Your vault's drive isn't connected, so nothing was deleted. Connect it, then try again.",
+    refused: "VibeField couldn't check your data, so nothing was deleted. Try again.",
   },
   deleting: "Deleting your data…",
-  deletingLine: "VibeField opens its welcome when it’s done.",
+  deletingLine: "VibeField opens its welcome when it's done.",
   phases: {
     stopping: "Stopping your agents and closing your vault",
     vault: "Deleting your vault",
     rest: "Deleting App preferences and the cache",
     opening: "Opening the welcome",
   },
-  noStop: "It can’t be stopped now. Keep VibeField open until it’s done.",
+  noStop: "It can't be stopped now. Keep VibeField open until it's done.",
   quit: "Quit VibeField to finish deleting your data",
   quitLine:
-    "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
+    "VibeField couldn't finish while it is open. Quit it and open it again: it deletes the rest when it starts, then opens its welcome.",
   close: "Close",
 } as const;
 
@@ -87,8 +87,8 @@ const size = (bytes: number | null): string =>
 /** What an export would be, said with its size when it is known. */
 function exportWords(bytes: number | null): string {
   return bytes === null
-    ? "Export it first: a copy of your vault’s folder that VibeField opens on any computer."
-    : `Export it first: a copy of your vault’s folder, about ${formatBytes(bytes)}, that VibeField opens on any computer.`;
+    ? "Export it first: a copy of your vault's folder that VibeField opens on any computer."
+    : `Export it first: a copy of your vault's folder, about ${formatBytes(bytes)}, that VibeField opens on any computer.`;
 }
 
 export function DeleteAllDataSheetView({
