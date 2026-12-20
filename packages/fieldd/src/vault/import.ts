@@ -86,7 +86,9 @@ import { signSparksAgain } from "./verify-sparks";
 //     it stays an old copy, and Storage offers it.
 //
 // A run that fails or is stopped before the commit removes what it made (move.ts's rule: the root it created, and in it
-// only names it wrote). A run that was killed is settled before the next start (`settleImports`).
+// only names it wrote). From the commit on nothing ends it as failed: what it could not finish is named in its answer
+// (`unfinished`), and the next start finishes it. A run that was killed is settled before the next start
+// (`settleImports`).
 //
 // WHAT NO KEY CAN GIVE. A folder changed by anyone, with its manifest changed to match, is imported as the person's
 // own, and its records are signed as genuine. What the manifest marks as damage is never signed.
@@ -476,6 +478,9 @@ export type Imported = {
   unchecked: Awaited<ReturnType<typeof verifyOwners>>["unchecked"];
   /** The vault that was replaced could not be removed, and stays as an old copy. */
   oldCopy: boolean;
+  /** What the import could not finish once its vault was the profile's, which the next start's settling finishes:
+   * placing the vault's records and the setup (`setup`), checking the vault as it will be used (`check`). */
+  unfinished: ("setup" | "check")[];
 };
 
 /** Offline only, with the profile's vault held. `chosen`: the export's folder. `destination`: where the new vault is
@@ -774,45 +779,69 @@ export async function importFolder(
       at.commit(ready, publications ? [publications.id] : []);
       guard.close();
       guard = undefined;
-      record.phase = "bound";
-      save(profile, record);
 
-      const { kept, unplaced } = await place(staged, profile);
-      await syncDirectory(profile);
-      // As it will be used: attached through the profile itself, and every owner checked with the profile's own
-      // records and keys.
-      const bound = Vault.attach(profile);
-      if (!bound) throw new Error("Could not open the imported vault");
-      let found: Awaited<ReturnType<typeof verifyOwners>>;
+      // From here the vault is the imported one, whatever else happens: nothing below ends the import as failed. What
+      // could not be finished is named in the answer, and the next start's settling finishes it (2026-12-19).
+      const unfinished: ("setup" | "check")[] = [];
+      let placed: Awaited<ReturnType<typeof place>> | undefined;
       try {
-        storageFor(bound);
-        found = await verifyOwners(profile, bound.root, bound.catalog(), tools);
-      } finally {
-        bound.close();
+        record.phase = "bound";
+        save(profile, record);
+        placed = await place(staged, profile);
+        await syncDirectory(profile);
+      } catch {
+        unfinished.push("setup");
       }
-      // The vault that was replaced held nothing. It goes as a moved vault's old copy goes, or stays as one.
-      let oldCopy = false;
-      try {
-        await quietly(async () => {
+      // As it will be used: attached through the profile itself, and every owner checked with the profile's own
+      // records and keys, once they are placed.
+      let found: Awaited<ReturnType<typeof verifyOwners>> | undefined;
+      if (placed)
+        try {
+          const bound = Vault.attach(profile);
+          if (!bound) throw new Error("Could not open the imported vault");
+          try {
+            storageFor(bound);
+            found = await verifyOwners(profile, bound.root, bound.catalog(), tools);
+          } finally {
+            bound.close();
+          }
+        } catch {
+          unfinished.push("check");
+        }
+      // The vault that was replaced held nothing. It goes as a moved vault's old copy goes, or stays as one, as it does
+      // while the imported vault has not been checked as it will be used.
+      const removed =
+        !!found &&
+        (await quietly(async () => {
           const plan = await retirement(profile, operation);
           if ("confirmation" in plan) await retirement(profile, operation, plan.confirmation);
-        });
-      } catch {
-        oldCopy = true;
-      }
-      await removeStaging(staging);
-      await unlink(receiptOf(profile, operation));
-      await syncDirectory(profile);
+        }).then(
+          () => true,
+          () => false,
+        ));
+      if (placed)
+        try {
+          await removeStaging(staging);
+          await unlink(receiptOf(profile, operation));
+          await syncDirectory(profile);
+        } catch {
+          unfinished.push("setup");
+        }
       const { settings, profiles, skills, sparkFolders } = m.counts;
+      const counted = found ?? renamedCopy;
       return {
         imported: true,
         bytes: m.bytes,
-        counts: { ...found.counts, settings, profiles, skills, sparkFolders },
-        kept: { total: kept.length, items: kept.slice(0, 50) },
-        unplaced: { total: unplaced.length, items: unplaced.slice(0, 50) },
+        counts: { ...counted.counts, settings, profiles, skills, sparkFolders },
+        kept: { total: placed?.kept.length ?? 0, items: placed?.kept.slice(0, 50) ?? [] },
+        unplaced: {
+          total: placed?.unplaced.length ?? 0,
+          items: placed?.unplaced.slice(0, 50) ?? [],
+        },
         left,
-        unchecked: found.unchecked,
-        oldCopy,
+        unchecked: counted.unchecked,
+        oldCopy: !removed,
+        unfinished,
       };
     } catch (error) {
       // From the switch on the new root may be the vault: nothing of it is touched, and the next start goes on.

@@ -753,7 +753,8 @@ it("reads only the names the manifest lists: what else is in the folder is nothi
 }, 120000);
 
 /** The process dies as the import's receipt is written with `mark`. `saved`: the write reached the disk first.
- * Nothing runs after a kill, so nothing here takes anything back. */
+ * Nothing runs after a kill, so nothing here takes anything back. Past the commit a write that fails is no kill: the
+ * import goes on to answer that it is imported, writes nothing more, and leaves what a kill there leaves (`ended`). */
 type Mark = (data: Record<string, unknown>, path: string, profile: string) => boolean;
 async function killedAt(mark: Mark, saved: boolean, account = NEW) {
   const all = await exported();
@@ -769,11 +770,12 @@ async function killedAt(mark: Mark, saved: boolean, account = NEW) {
     }
     save(path, data, create);
   });
-  await expect(importFolder(at.profile, at.vault, all.folder, at.destination, {})).rejects.toThrow(
-    "simulated process exit",
+  const ended = await importFolder(at.profile, at.vault, all.folder, at.destination, {}).catch(
+    (error: Error) => error,
   );
   vi.restoreAllMocks();
   expect(hit).toBe(true);
+  if (ended instanceof Error) expect(ended.message).toBe("simulated process exit");
   // the dead process held the vault it had attached; its record of that goes as a start would take it
   held.splice(held.indexOf(at.vault), 1);
   try {
@@ -781,7 +783,7 @@ async function killedAt(mark: Mark, saved: boolean, account = NEW) {
   } catch {
     // its attachment ended with the commit
   }
-  return { ...all, at, was };
+  return { ...all, at, was, ended };
 }
 /** What fieldd's own start says of the profile: nothing when it may start, else the word it stops with. */
 function start(profile: string) {
@@ -816,7 +818,8 @@ it.each([
 ] as const)(
   "killed %s: the next start takes back what was made, and the vault is the one it was",
   async (_when, mark, saved) => {
-    const { at, was, folder } = await killedAt(noted[mark]!, saved);
+    const { at, was, folder, ended } = await killedAt(noted[mark]!, saved);
+    expect(ended).toBeInstanceOf(Error);
     // the vault is still the old one: fieldd may start on it, settled or not
     expect(start(at.profile)).toBeUndefined();
     const settled = await settleImports(at.profile);
@@ -841,7 +844,11 @@ it.each([
 ] as const)(
   "killed %s: the next start finishes it, and the vault is the imported one",
   async (_when, mark, saved) => {
-    const { at, manifest, docId, board } = await killedAt(noted[mark]!, saved);
+    const { at, manifest, docId, board, ended } = await killedAt(noted[mark]!, saved);
+    // killed inside the commit, the worker said nothing; past it, the import said it is imported, with its setup not
+    // placed, and wrote nothing more
+    if (mark === "bound") expect(ended).toMatchObject({ imported: true, unfinished: ["setup"] });
+    else expect(ended).toBeInstanceOf(Error);
     // nothing of the setup or the vault's records is in the profile yet
     expect(existsSync(join(at.profile, "sparks", "vela", "CLAUDE.md"))).toBe(false);
     // so fieldd itself does not start on the imported vault: a start in the same run of the app, after the worker
@@ -886,6 +893,50 @@ it.each([
       left: 0,
       unplaced: 0,
     });
+  },
+  120000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "from the commit on it ends as imported: what it could not finish is named, and the next start finishes it",
+  async () => {
+    const { home, folder } = await exported();
+    const at = await fresh(home, NEW);
+    // the folder the keys that sign the vault's records go in, made read-only after the import began
+    const keys = join(at.profile, "fieldd");
+    const save = metadata.persist;
+    vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+      save(path, data, create);
+      if (receipt(path) && (data as { phase?: string }).phase === "verified")
+        chmodSync(keys, 0o500);
+    });
+    let answer: Awaited<ReturnType<typeof importFolder>>;
+    try {
+      answer = await importFolder(at.profile, at.vault, folder, at.destination, {});
+    } finally {
+      vi.restoreAllMocks();
+      chmodSync(keys, 0o700);
+    }
+    expect(answer).toMatchObject({ imported: true, unfinished: ["setup"], oldCopy: true });
+    // the vault is the imported one, and nothing starts on it before what is staged is placed
+    expect(start(at.profile)).toBe("VAULT_MAINTENANCE");
+    expect(await settleImports(at.profile)).toEqual({
+      finished: 1,
+      removed: 0,
+      left: 0,
+      unplaced: 0,
+    });
+    expect(start(at.profile)).toBeUndefined();
+    expect(existsSync(join(at.profile, ...LAYOUT.SPARKS_KEY_FILE))).toBe(true);
+    expect(attach(at.profile).root).toBe(at.destination);
+    // the vault it replaced was kept while the imported one was not checked as it will be used, and goes as an old copy
+    const [copy] = (await oldCopies(at.profile)).copies;
+    expect(copy).toMatchObject({ source: at.root, connected: true });
+    const { confirmation } = (await retirement(at.profile, copy!.operation)) as {
+      confirmation: string;
+    };
+    await retirement(at.profile, copy!.operation, confirmation);
+    expect(existsSync(at.root)).toBe(false);
   },
   120000,
 );
