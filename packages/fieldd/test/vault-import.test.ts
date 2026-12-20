@@ -33,6 +33,7 @@ import { importFolder, inspectExport, settleImports } from "../src/vault/import"
 import { enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { verifyAppData } from "../src/vault/migration-app-data";
+import { acquireNativeLock } from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { verifyOwners } from "../src/vault/owners";
 import { lines, type Step, Stopped, speaking } from "../src/vault/progress";
@@ -817,6 +818,33 @@ it.each([
   },
   120000,
 );
+
+it("holds its new root from the attachment that proves it until the commit has returned, so a start's settling meanwhile leaves it", async () => {
+  const { home, folder } = await exported();
+  const at = await fresh(home);
+  const save = metadata.persist;
+  const seen: string[] = [];
+  vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+    save(path, data, create);
+    const phase = (data as { phase?: string }).phase;
+    // the moments a settling that reads the receipt would take the root back: on the eve of the commit, and in it
+    if (receipt(path) && phase === "verified") seen.push(`${phase}: ${held()}`);
+    if (binding(path, at.profile)) seen.push(`binding: ${held()}`);
+  });
+  const held = () => {
+    try {
+      acquireNativeLock(at.destination).close();
+      return "free";
+    } catch {
+      return "held";
+    }
+  };
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  vi.restoreAllMocks();
+  expect([...new Set(seen)].sort()).toEqual(["binding: held", "verified: held"]);
+  expect(held()).toBe("free");
+  expect(attach(at.profile).root).toBe(at.destination);
+}, 120000);
 
 it("leaves what it cannot prove is the import's own: a root with a name it never wrote, a receipt nobody signed", async () => {
   const { at, folder } = await killedAt(noted["verified"]!, false);

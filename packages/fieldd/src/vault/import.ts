@@ -660,6 +660,9 @@ export async function importFolder(
       } finally {
         trial.close();
       }
+      // Held again until the commit has returned: a start's settling that reads this receipt meanwhile finds the root
+      // at work, and leaves it (2026-12-19).
+      guard = lockInactive(destination);
       await removeStaging(scratch);
       const ready = at.prepare(destination, instance, final, true);
       if (bindingDigest(ready) !== bindingDigest(binding) || ready.inode !== made.inode)
@@ -692,9 +695,12 @@ export async function importFolder(
       record.phase = "verified";
       save(profile, record);
       at.check();
+      guard.check();
       switched = true;
       telling.step("switching");
       at.commit(ready, publications ? [publications.id] : []);
+      guard.close();
+      guard = undefined;
       record.phase = "bound";
       save(profile, record);
 
