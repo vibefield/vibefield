@@ -74437,6 +74437,14 @@ VS-D7 (a) without its Locate… and Import an export…, VS-D8 (a), VS-D12 (a) a
   timing rows known from M647, `users-file.test.ts`'s storm and `flows-runs.test.ts`'s R39b. The first three are mended
   (`9d73db735`, `8571fec6f`, `f11077170`), after which electron-shell's and field-app's whole suites passed, 5,070 and 7,961
   rows.
+- **After this entry was written**, the test Mac's whole verify at its commit (`1c1ce4bf0`) was red on one row, and GitHub's
+  verify the same, its macOS runner included: installed-apps-writer's count of the apps a person's record names outside
+  their root. The writer records each app's real path, and the count held those against the root as given, so a root
+  reached through a link (a temporary folder under /var/folders, where /var is /private/var) held its own app as outside.
+  This Mac's runs passed because the lane's temporary folder holds no link. Mended at the source (`78e2b70cd`): the root is
+  read real too, and a new row reaches it through a link, red without the mend on any host. electron-shell's whole suite
+  then passed under the system temporary folder, 5,070 rows. GitHub's vault-storage at `1c1ce4bf0` was green on macOS,
+  Ubuntu and Windows, the four new vault test files' first run there.
 - **The real programs** (field-native, fieldd, rosettad 0.1.16, the files worker, the sidecar and mille's engine; the daemon,
   portable and maintenance smokes), at `30df0ef1c`: green, the daemon smoke's History with them (three real sessions brought
   in, exported, imported, read whole, then brought in on the imported vault as one store, one entry per conversation,
