@@ -118,9 +118,12 @@ the environment (`FIELDD_DATA_DIR`) and the log root is the platform's shared fo
 and a packaged smoke (its platform folder under its own HOME). Main's box then names their folder, and the deletion
 waits on them as on anything else that stays (below). Everywhere else they are removed, only that person's own folder
 under the log root and never the root itself: the installed app, a smoke (`<data root>/logs`), and `pnpm dev`, whose
-`FIELD_LOG_DIR` (`<dev root>/logs`, beside its data root) was chosen for that run. The one exposure: a `FIELD_LOG_DIR`
-pointed by hand at the same folder for two data roots (it is honoured only in a development run) lets a deletion in
-one remove the other's person of the same number.
+`FIELD_LOG_DIR` (`<dev root>/logs`, beside its data root) was chosen for that run. The exposure runs in both
+directions: any two data roots that log into one folder share each person number's logs there. The rule keeps a copy
+on a data root of its own from removing the installed app's logs. It does not keep the installed app, whose logs are
+its own, from removing that copy's same-numbered person's logs in the platform's folder, open log files of a running
+pair among them; nor two `FIELD_LOG_DIR`s pointed by hand at one folder (honoured only in a development run). Telling
+them apart would need a mark of which data root wrote a person's log folder, and nothing writes one (2026-12-20).
 
 **The installed apps.** The installed-apps door holds the record of the person VibeField started as, and only that
 person installs into it: a window of anybody else, after a switch, is offered no Install as App in that run

@@ -77,8 +77,12 @@ export interface FinishPorts {
  * when the data root was set by the environment AND the log root is the platform's shared folder; otherwise they are
  * this data root's own to remove (the installed app; a smoke's `<data root>/logs`; `pnpm dev`'s `FIELD_LOG_DIR`,
  * chosen for that one run). The two log roots are compared as the disk has them; one that cannot be read is left.
- * The one exposure: a `FIELD_LOG_DIR` pointed by hand at the same folder for two data roots (it is honoured only in a
- * development run) makes each root's person N the other's, and a deletion in one removes the other's logs. */
+ * The exposure, in both directions: any two data roots that log into the same folder make each root's person N the
+ * other's. The rule above keeps a copy on a data root of its own from removing the installed app's logs; it does not
+ * keep the installed app (no `FIELDD_DATA_DIR`, so its logs are its own) from removing that copy's person N's logs in
+ * the platform's folder, open files of a running pair among them; nor two `FIELD_LOG_DIR`s pointed by hand at one
+ * folder (honoured only in a development run). Telling them apart needs a mark of which data root wrote a
+ * `users/<n>` folder, which nothing writes (2026-12-20). */
 export function logsAreOurs(input: {
   /** The log root this run writes under. */
   readonly logRoot: string;
