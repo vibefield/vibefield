@@ -27,7 +27,8 @@
     "test": "vitest run",
     "vault:smoke-daemon": "esbuild scripts/vault-daemon-smoke.mjs --bundle --platform=node --format=esm --outfile=dist/vault-daemon-smoke.mjs && node dist/vault-daemon-smoke.mjs",
     "vault": "node scripts/stage-runtime-assets.mjs && esbuild src/vault/cli.ts --platform=node --bundle --format=cjs --outfile=dist/vault.cjs && node dist/vault.cjs",
-    "typecheck": "tsc --noEmit"
+    "//typecheck": "VS (2026-12-20): tsc's heap limit, set here so every host checks this program at the SAME size (GitHub's runner gives node about 2 GB, which the program outgrew at 8444949e3; a larger Mac's default hid it). 4096 MiB is the measured need with room (Memory used 2489474K, peak RSS 2.7 GB, at f12f1d27a; 2214790K, peak RSS 2.5 GB, at 8444949e3). To re-measure: run `node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit --extendedDiagnostics` here and raise this to the next whole GiB above 1.5 times its Memory used.",
+    "typecheck": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit"
   },
   "dependencies": {
     "@noble/hashes": "2.2.0",
