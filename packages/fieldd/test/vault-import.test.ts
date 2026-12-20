@@ -40,6 +40,7 @@ import { enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { verifyAppData } from "../src/vault/migration-app-data";
 import * as io from "../src/vault/migration-io";
+import * as move from "../src/vault/move";
 import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { verifyOwners } from "../src/vault/owners";
@@ -1425,6 +1426,29 @@ it("forgets an unswitched import's root whose folder the person deleted with it,
   });
   await untouched(at, was);
 }, 120000);
+
+it.skipIf(process.platform === "win32")(
+  "a start's settling holds an unswitched import's root locked until it is gone: a run that comes back meanwhile cannot take it",
+  async () => {
+    const { at, was } = await killedAt(noted["verified"]!, false);
+    const real = move.discard;
+    const taken: boolean[] = [];
+    vi.spyOn(move, "discard").mockImplementation(async (made) => {
+      try {
+        native.acquireNativeLock(made.root).close();
+        taken.push(true);
+      } catch {
+        taken.push(false);
+      }
+      return real(made);
+    });
+    expect(await settleImports(at.profile)).toMatchObject({ removed: 1, left: 0 });
+    expect(taken).toEqual([false]);
+    vi.restoreAllMocks();
+    await untouched(at, was);
+  },
+  120000,
+);
 
 it("leaves what it cannot prove is the import's own: a root with a name it never wrote, a receipt nobody signed", async () => {
   const { at, folder } = await killedAt(noted["verified"]!, false);

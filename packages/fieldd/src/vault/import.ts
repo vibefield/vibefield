@@ -961,10 +961,18 @@ export async function settleImports(profile: string) {
         // that is there is another volume's (2026-12-19).
         else if ((await volumeAbove(root)) !== record.staged.volume) throw new Error();
       }
-      // Nobody may be at work in it. A writer's record there is the dead run's own, and goes with the rest.
-      if (made) acquireNativeLock(made.root).close();
-      if (await takeBack(profile, record, made)) settled.removed++;
-      else settled.left++;
+      // Nobody may be at work in it, and nobody may begin while it goes: its lock is held until it is gone. A writer's
+      // record there is the dead run's own, and goes with the rest. The lock is the root folder's own, which stands
+      // while the writer's record inside it is removed, so a run that comes back finds the root held, then gone
+      // (2026-12-19). Windows keeps a held writer's record from being removed: there the lock is given back first.
+      const guard = made ? acquireNativeLock(made.root) : undefined;
+      if (process.platform === "win32") guard?.close();
+      try {
+        if (await takeBack(profile, record, made)) settled.removed++;
+        else settled.left++;
+      } finally {
+        guard?.close();
+      }
     } catch {
       settled.left++;
     }

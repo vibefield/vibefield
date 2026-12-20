@@ -68,10 +68,16 @@ async function removed(move: Unfinished, binding: Binding): Promise<boolean> {
     return true;
   }
   const made: Made = { root: destination, ...staged, names: await namesOf(binding.root) };
-  // Nobody else may be at work in it: a move that is running holds this for as long as it runs.
+  // Nobody else may be at work in it: a move that is running holds this for as long as it runs, and the settling holds
+  // it until the copy is gone, as an import's settling does (import.ts, 2026-12-19). Windows keeps a held writer's
+  // record from being removed: there it is given back first.
   const guard = lockInactive(destination);
-  guard.close();
-  return discard(made);
+  if (process.platform === "win32") guard.close();
+  try {
+    return await discard(made);
+  } finally {
+    guard.close();
+  }
 }
 
 /** Settles every unfinished move of this profile. Answers how many copies it removed, how many switches it noted, and

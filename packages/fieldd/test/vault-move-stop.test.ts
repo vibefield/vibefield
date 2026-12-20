@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { initializeStorage } from "../src/vault/adapters";
 import * as metadata from "../src/vault/metadata";
+import * as move from "../src/vault/move";
 import { listMoves } from "../src/vault/move-journal";
 import * as native from "../src/vault/native";
 import { moveVerified } from "../src/vault/owners";
@@ -229,6 +230,29 @@ it("killed before the switch, its copy in a folder the person then deletes: the 
   expect(attach(profile).root).toBe(source);
   expect(tree(source)).toEqual(was);
 }, 120000);
+
+it.skipIf(process.platform === "win32")(
+  "a start's settling holds an unswitched copy locked until it is gone: a run that comes back meanwhile cannot take it",
+  async () => {
+    const { profile, source, destination } = await killedAt("verified", false);
+    const real = move.discard;
+    const taken: boolean[] = [];
+    vi.spyOn(move, "discard").mockImplementation(async (made) => {
+      try {
+        native.acquireNativeLock(made.root).close();
+        taken.push(true);
+      } catch {
+        taken.push(false);
+      }
+      return real(made);
+    });
+    expect(await settleMoves(profile)).toEqual({ removed: 1, noted: 0, left: 0 });
+    expect(taken).toEqual([false]);
+    expect(existsSync(destination)).toBe(false);
+    expect(attach(profile).root).toBe(source);
+  },
+  120000,
+);
 
 it("leaves a copy it cannot prove: its drive away, another folder at its place, a receipt nobody signed", async () => {
   const { profile, source, drive, destination } = await killedAt("verified", false);
