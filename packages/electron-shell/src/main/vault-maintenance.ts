@@ -670,7 +670,7 @@ export class VaultMaintenance {
       if (scope.settingUp?.() !== true) {
         const yes = await scope.dialogs.confirm(
           "Import this folder as your vault?",
-          `“${source.summary.name}” is copied to ${row.name} and becomes your vault on this computer. Your vault holds nothing yet, so nothing is replaced. VibeField pauses until it’s copied and checked.`,
+          `“${source.summary.name}” is copied to ${row.name} and becomes your vault on this computer, but only if your vault here holds nothing yet. VibeField pauses until it’s copied and checked.`,
           "Import",
         );
         if (!yes || !scope.current()) throw new Declined();

@@ -1137,7 +1137,8 @@ describe("vault maintenance", () => {
       expect(dialogs.confirm.mock.calls).toEqual([
         [
           "Import this folder as your vault?",
-          "“VibeField Vault, 17 Dec” is copied to Macintosh HD and becomes your vault on this computer. Your vault holds nothing yet, so nothing is replaced. VibeField pauses until it’s copied and checked.",
+          // the worker has not looked at the vault yet: the question says what is checked, never that it holds nothing
+          "“VibeField Vault, 17 Dec” is copied to Macintosh HD and becomes your vault on this computer, but only if your vault here holds nothing yet. VibeField pauses until it’s copied and checked.",
           "Import",
         ],
       ]);
