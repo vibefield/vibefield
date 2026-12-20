@@ -1,8 +1,12 @@
 import { AgentCatalogResult } from "@vibefield/contracts/agent-catalog";
-import { IndexDiscoveriesResult } from "@vibefield/contracts/agent-index";
+import {
+  IndexDiscoveriesResult,
+  IndexDiscovery,
+  IndexRollCallCounts,
+} from "@vibefield/contracts/agent-index";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type HistoryAgentRow, historyAgentRows, rollCallCount } from "./history-consent";
+import { type HistoryAgentRow, historyAgentRows } from "./history-consent";
 
 // The census behind the History pane (track AO, AO-3): which agents have
 // history on this Mac (`index.discoveries` — sizes, never content), labelled by
@@ -26,6 +30,15 @@ export type HistoryCensus =
       readonly vault: number | null;
     };
 
+/** `index.discoveries`' answer, its counts read as tolerantly as fieldd reads rosetta's (2026-12-19): each through
+ * the contracts' own mirror of the roll call's counts, so a count this build cannot read is that one count `null`
+ * ("not counted"), and a total it cannot read is no total. The rows, their sizes and the other counts stand, and
+ * History's step is never "not available" for one count. The rest is the contract's to judge. */
+const RollCallRead = IndexDiscoveriesResult.extend({
+  discoveries: IndexDiscovery.extend(IndexRollCallCounts.shape).array(),
+  vault: IndexDiscoveriesResult.shape.vault.catch(undefined),
+});
+
 /** One reading of the census: the rows worth asking about and every kind the record consents to. Throws while
  * the index does not answer. */
 export async function readHistoryCensus(
@@ -33,7 +46,7 @@ export async function readHistoryCensus(
 ): Promise<Extract<HistoryCensus, { kind: "found" }>> {
   const [catalog, found] = await Promise.all([
     client.request("agent.catalog", {}).then((answer) => AgentCatalogResult.parse(answer)),
-    client.request("index.discoveries", {}).then((answer) => IndexDiscoveriesResult.parse(answer)),
+    client.request("index.discoveries", {}).then((answer) => RollCallRead.parse(answer)),
   ]);
   // The rows that offer history (a declined row never leaves fieldd), in
   // the catalog's order: `index.enroll` refuses any other kind.
@@ -42,15 +55,11 @@ export async function readHistoryCensus(
       .filter((row) => row.offers.history === true)
       .map((row) => [row.id, row.label] as const),
   );
-  const held = found.vault;
   return {
     kind: "found",
     rows: historyAgentRows(found.discoveries, labels),
     consented: found.discoveries.filter((row) => row.consented).map((row) => row.kind),
-    vault:
-      typeof held === "object" && held !== null && "conversations" in held
-        ? rollCallCount(held.conversations)
-        : null,
+    vault: found.vault?.conversations ?? null,
   };
 }
 
