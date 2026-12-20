@@ -73,7 +73,7 @@ or the Mac's password in one sheet). Where the system gives the app no such chec
 | --- | --- | --- |
 | The vault | Wherever the profile's signed binding says it is | The offline worker, [deletion.ts](../packages/fieldd/src/vault/deletion.ts) |
 | The profile: settings, sign-ins kept in it, the agents' own folders, spark folders, browser profiles, caches, registries, the account link | `<root>/users/<fuid>` | Electron main, [delete-all.ts](../packages/electron-shell/src/main/delete-all.ts) |
-| The pair's logs, where the data root is the platform's own | `<log root>/users/<fuid>` | Electron main |
+| The pair's logs, where they are this data root's own (below) | `<log root>/users/<fuid>` | Electron main |
 | The person's record | `users.json`, with a new person in their place in the same write | [removal.ts](../packages/users/src/removal.ts) |
 | The apps the person installed from VibeField, to the Trash | `~/Applications/VibeField Apps` | The installed-apps writer's own removal, in the run that began the deletion |
 | What the product window kept of them | The window's local and session storage, and its private file system | The window that first opens for the person who stands in their place |
@@ -113,9 +113,12 @@ given. It does not hold against a program that swaps a name for a link between i
 has no call that removes relative to an open folder.
 
 **The logs.** A person's number is theirs within one data root, and the platform's log folder is shared by every data
-root this account runs VibeField on. So a pair's logs are removed only where the data root is the platform's own. With
-a data root set by the environment (`FIELDD_DATA_DIR`) they are left and counted as left: main's box names their
-folder, and the deletion waits on them as on anything else that stays (below).
+root this account runs VibeField on. So a pair's logs are removed where the data root is the platform's own, or where
+the log root lies inside the data root (a smoke's `<data root>/logs`) and is not the platform's folder. Otherwise, with
+a data root set by the environment (`FIELDD_DATA_DIR`), they are left and counted as left: main's box names their
+folder, and the deletion waits on them as on anything else that stays (below). A copy on a data root of its own that
+logs to the platform's folder, and a packaged smoke, fall there; so does `pnpm dev`, whose log root
+(`<dev root>/logs`) lies beside its data root (`<dev root>/data`), not inside it.
 
 **The installed apps.** The installed-apps door holds the record of the person VibeField started as. When that is the
 person deleted, every app the record names is closed and goes to the Trash by the writer's own rules (a bundle that

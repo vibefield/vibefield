@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import {
   type DeleteAllPhase,
   type DeleteAllRequest,
@@ -8,7 +8,7 @@ import {
   LAYOUT,
   type UserRecord,
 } from "@vibefield/contracts";
-import { type Logger, pairLogRoot } from "@vibefield/logging";
+import { type Logger, pairLogRoot, resolvePlatformLogRoot } from "@vibefield/logging";
 import {
   assertPersonRoot,
   DELETION_MARKER,
@@ -73,9 +73,32 @@ export interface FinishPorts {
 
 /** A person's number is theirs within ONE data root, and the platform's log folder is shared by every data root this
  * account runs VibeField on: a copy started on a data root of its own (`FIELDD_DATA_DIR`) logs its person 1 beside
- * the installed app's person 1. So a pair's logs are removed only where the data root is the platform's own. */
-export function logsAreOurs(env: NodeJS.ProcessEnv = process.env): boolean {
-  return !env["FIELDD_DATA_DIR"];
+ * the installed app's person 1. So a pair's logs are this data root's own to remove where the data root is the
+ * platform's own, or where the log root lies inside the data root (a smoke's `<data root>/logs`) and is not the
+ * platform's shared folder. Both roots are compared as the disk has them; a log root that cannot be read is no one's
+ * to remove. */
+export function logsAreOurs(input: {
+  /** The log root this run writes under. */
+  readonly logRoot: string;
+  /** The canonical VibeField root (users.json lies here). */
+  readonly dataRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  /** The platform's own log folder, the one every data root of this account shares. */
+  readonly platformLogRoot?: string;
+}): boolean {
+  if (!(input.env ?? process.env)["FIELDD_DATA_DIR"]) return true;
+  const real = (path: string): string | null => {
+    try {
+      return realpathSync.native(path);
+    } catch {
+      return null;
+    }
+  };
+  const logRoot = real(input.logRoot);
+  if (logRoot === null) return false;
+  if (logRoot === real(input.platformLogRoot ?? resolvePlatformLogRoot())) return false;
+  const within = relative(input.dataRoot, logRoot);
+  return within !== "" && within !== ".." && !within.startsWith(`..${sep}`) && !isAbsolute(within);
 }
 
 /** What of a deleted person still holds something after a try, and where, for the person to read. */
