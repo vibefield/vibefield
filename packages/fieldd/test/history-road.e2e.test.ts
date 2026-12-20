@@ -22,6 +22,9 @@
 //    the session is read as before; put back, the same ask starts it.
 // 8. What the daemon cannot say is never said as gone: a kind whose sessions are rows of one database carries no
 //    `agentSessionExists` at all, beside a kind whose sessions are files, each said to be held.
+// 9. An agent's folder that is not there (2026-12-19): rosetta says "not there" of every session of a root that is
+//    not there, which says nothing of what the agent cleared, so no list says its sessions are gone. A resume of one
+//    is still refused `missing-session` before anything starts: the agent cannot continue it from that root now.
 //
 // No agent id literal: the scripted agent stands in for the catalog row that reads the kind this world writes.
 
@@ -357,6 +360,67 @@ describe.skipIf(!ROAD_RUNS)("History's road, taking in — the real rosettad (pr
     expect(gone.sessionId).toBe(oldRow.sessionId);
     expect((await header(oldRow.sessionId)).agentSessionExists).toBe(false);
     expect(await turnsOf(world.win, oldRow.sessionId)).toBeGreaterThan(0);
+  }, 300_000);
+
+  it("an agent's folder that is not there: no list says its sessions are gone, and a resume of one is still refused before anything starts", async () => {
+    const world = await roadWorld({ seedKinds: [WRITTEN_KIND] });
+    await readyPid(world.daemon);
+    // rosetta's recorded session, quiet for longer than a list's two minutes (as row 7 makes it)
+    const layoutRoot = READ_ROWS.find((each) => each.kind === WRITTEN_KIND)?.layoutRoot as string;
+    const agentRoot = join(world.home, layoutRoot.replace(/^~\//, ""));
+    const projects = join(agentRoot, "projects");
+    const recorded = readdirSync(projects).flatMap((folder) =>
+      readdirSync(join(projects, folder))
+        .filter((name) => name.endsWith(".jsonl"))
+        .map((name) => join(projects, folder, name)),
+    );
+    expect(recorded).toHaveLength(1);
+    const native = basename(recorded[0] as string, ".jsonl");
+    const tenMinutesBack = new Date(Date.now() - 10 * 60_000);
+    utimesSync(recorded[0] as string, tenMinutesBack, tenMinutesBack);
+    await world.win.call("index.enroll", { kinds: [WRITTEN_KIND] });
+    const row = await waitFor(
+      "the recorded session listed as held",
+      async () => {
+        const [now] = await rowsOf(world.win, native);
+        return now?.agentSessionExists === true ? now : undefined;
+      },
+      120_000,
+    );
+
+    // the agent's whole folder taken away, as a drive that is not connected takes it
+    const away = join(world.root, "agent-root-away");
+    renameSync(agentRoot, away);
+    try {
+      // the exact ask before a resume looks again, finds no root and so no session: refused, nothing started
+      const refused = await world.win.callErr("agent.resume", {
+        provider: AGENT,
+        nativeSessionId: native,
+        cwd: world.work,
+      });
+      expect(refused.data?.kind).toBe("PRECONDITION_FAILED");
+      expect(refused.data?.details).toMatchObject({ reason: "missing-session" });
+      // that look says "not there" of the session, and the lists read it: none says it is gone
+      for (const until = Date.now() + 3_000; Date.now() < until; ) {
+        const [now] = await rowsOf(world.win, native);
+        expect(now?.sessionId).toBe(row.sessionId);
+        expect(
+          now !== undefined && "agentSessionExists" in now,
+          "a session of a root not there",
+        ).toBe(false);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      const header = (
+        (await world.win.call("index.session", { sessionId: row.sessionId })) as {
+          session: Record<string, unknown>;
+        }
+      ).session;
+      expect("agentSessionExists" in header).toBe(false);
+      // History still reads it whole
+      expect(await turnsOf(world.win, row.sessionId)).toBeGreaterThan(0);
+    } finally {
+      if (existsSync(away) && !existsSync(agentRoot)) renameSync(away, agentRoot);
+    }
   }, 300_000);
 
   it("what the daemon cannot say is never said as gone: a kind whose sessions are rows of one database carries no agentSessionExists, beside a kind of files whose every session is said to be held", async () => {

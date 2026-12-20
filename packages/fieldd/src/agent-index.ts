@@ -1,4 +1,6 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import {
   AGENT_CATALOG,
@@ -186,6 +188,7 @@ const RECENT_SCAN_LIMIT = 1_000;
 const SESSION_SOURCES_KEPT_LOOK_MS = 60_000;
 /** how long a session must have been quiet before a list believes it is gone */
 const LIST_GONE_AFTER_QUIET_MS = 2 * SESSION_SOURCES_KEPT_LOOK_MS;
+const NO_AGENTS: ReadonlySet<string> = new Set();
 
 /** The times a list's row gives for its session, whichever it carries. */
 interface SessionTimes {
@@ -331,6 +334,9 @@ export interface IndexServiceOptions {
   catalog?: readonly AgentCatalogEntry[];
   /** HD-1 — the index directory, where an older build's clear may have left a folder (`removeCleared`). */
   files?: IndexFiles;
+  /** the home the daemon's discovery scans (rosettad `--home`), where an agent's own root's `~` stands; absent:
+   * this process's own */
+  home?: string;
   logger?: Logger;
 }
 
@@ -568,6 +574,17 @@ interface RecentTable<T> {
 interface RecentRuntime {
   kind: string;
   profileId?: string;
+  /** the root on this machine: an enrolled root as it is, an agent's own with its `~` read against the home the
+   * daemon scans; absent where the daemon named none */
+  root?: string;
+}
+
+/** Whether `path` is a folder now; anything that cannot be read is not. */
+async function isFolder(path: string): Promise<boolean> {
+  return await stat(path).then(
+    (found) => found.isDirectory(),
+    () => false,
+  );
 }
 
 export class IndexService implements StoreClientPort {
@@ -1328,6 +1345,8 @@ export class IndexService implements StoreClientPort {
    * say") and a step never says "41 new" of conversations History is still taking in. `conversations` stands either
    * way: it counts the agent's own folder, not History. */
   async discoveriesAnswer(): Promise<IndexDiscoveriesResult> {
+    // the total first, then the rows: a store that finishes reading between the two reads then gives a total left
+    // out beside its rows, never a `held` counted while it read beside a total counted after
     const [answer, conversations] = await Promise.all([
       this.discoveries(),
       this.vaultConversations(),
@@ -1804,10 +1823,13 @@ export class IndexService implements StoreClientPort {
    * listing asks only for the rows this desktop holds). The ask is not fresh,
    * so a `false` is stamped only on a row whose session has been quiet for
    * `LIST_GONE_AFTER_QUIET_MS` before the ask; a newer one's `false` stamps
-   * nothing (2026-12-19). A read that fails stamps nothing, and is logged: a
-   * list is never refused for want of this fact, and a row without it reads as
-   * it always did. */
-  async withAgentSessions<Row extends { sessionId: string } & SessionTimes>(
+   * nothing (2026-12-19). Nor does the `false` of an agent one of whose roots
+   * is not there (`agentsMissingARoot`), or of a row that names no agent. A read
+   * that fails stamps nothing, and is logged: a list is never refused for want
+   * of this fact, and a row without it reads as it always did. */
+  async withAgentSessions<
+    Row extends { sessionId: string; provider?: string | undefined } & SessionTimes,
+  >(
     rows: readonly Row[],
     asked: (row: Row) => boolean = () => true,
   ): Promise<Array<Row & { agentSessionExists?: boolean }>> {
@@ -1827,13 +1849,50 @@ export class IndexService implements StoreClientPort {
       );
       return [...rows];
     }
+    // the roots are looked at only when there is a "no" to weigh
+    const missing = [...verdicts.values()].includes(false)
+      ? await this.agentsMissingARoot()
+      : NO_AGENTS;
     return rows.map((row) => {
       const held = asked(row) ? verdicts.get(row.sessionId) : undefined;
       if (held === undefined) return row;
-      // a "no" for a session begun or written since the look it was read from is "cannot say"
-      if (!held && !quietBefore(row, quietIfBefore)) return row;
+      if (!held) {
+        // a "no" for a session begun or written since the look it was read from is "cannot say"
+        if (!quietBefore(row, quietIfBefore)) return row;
+        // …and so is one read from a root that is not there, which says nothing of what the agent cleared
+        if (row.provider === undefined || missing === null || missing.has(row.provider)) return row;
+      }
       return { ...row, agentSessionExists: held };
     });
+  }
+
+  /** The agents (catalog ids) one of whose roots the index reads is not a folder on this machine now (2026-12-19):
+   * the agent's own folder or an Agent Profile's sign-in root, removed or on a drive that is not connected. rosetta
+   * answers `false` for every session of such a root, which says only that the root is not there, never that the
+   * agent cleared a session, so a list stamps no `false` for that agent's sessions. It is the agent's, not the
+   * root's: a list's row does not say which root holds its session. `null`: the daemon's roots could not be read,
+   * and no agent's roots are known to be here. */
+  private async agentsMissingARoot(): Promise<ReadonlySet<string> | null> {
+    let table: ReadonlyMap<string, RecentRuntime>;
+    try {
+      table = await this.readRuntimeTable(RECENT_TABLE_TTL_MS);
+    } catch (error) {
+      this.logger.debug(
+        "fieldd.index.runtimes_unread",
+        "The index did not say which roots it reads; a list stamps no session as gone",
+        { error: error instanceof Error ? error.message : String(error) },
+      );
+      return null;
+    }
+    const missing = new Set<string>();
+    await Promise.all(
+      [...table.values()].map(async (runtime) => {
+        if (runtime.root !== undefined && (await isFolder(runtime.root))) return;
+        const agent = this.catalog.idForKind(runtime.kind);
+        if (agent !== undefined) missing.add(agent);
+      }),
+    );
+    return missing;
   }
 
   /** The exact ask before a resume: whether the agent holds the session now,
@@ -2712,10 +2771,23 @@ export class IndexService implements StoreClientPort {
         typeof row.data_root === "string" && isEnrolledRow(row)
           ? this.lookup(row).profileId
           : undefined;
-      table.set(row.id, { kind: row.kind, ...(profileId !== undefined ? { profileId } : {}) });
+      const root =
+        typeof row.data_root === "string" ? this.onThisMachine(row.data_root) : undefined;
+      table.set(row.id, {
+        kind: row.kind,
+        ...(profileId !== undefined ? { profileId } : {}),
+        ...(root !== undefined ? { root } : {}),
+      });
     }
     this.recentRuntimes = { pid, at: Date.now(), value: table };
     return table;
+  }
+
+  /** A daemon's root as a path on this machine: the layout's `~` form read against the home the daemon scans. */
+  private onThisMachine(dataRoot: string): string {
+    const home = this.opts.home ?? homedir();
+    if (dataRoot === "~") return home;
+    return dataRoot.startsWith("~/") ? join(home, dataRoot.slice(2)) : dataRoot;
   }
 
   /** A scoped question whose live runs the index has never read. A session

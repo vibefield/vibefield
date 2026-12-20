@@ -1626,7 +1626,10 @@
                         <code>missing-session</code> before anything starts. <em>Corrected the same day:</em> a list
                         believes that "no" only of a session quiet for two minutes. rosettad answers a list from a look
                         at the agent's folder that it keeps for a minute, and the look says "no" of a session begun
-                        since it; the ask before a resume is a fresh look and needs no margin.
+                        since it; the ask before a resume is a fresh look and needs no margin. Nor does a list
+                        believe the "no" rosetta says of every session of a root that is not there (an Agent
+                        Profile's sign-in root on a drive that is not connected, a removed folder): that agent's
+                        sessions carry no <code>false</code> while one of its roots is not there.
                       </p>
                     </td>
                     <td><span class="badge tone-built">Built</span><p>AR-0 / AR-1; search at AR-5</p></td>

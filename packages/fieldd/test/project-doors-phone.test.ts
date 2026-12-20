@@ -203,7 +203,8 @@ beforeAll(async () => {
       env: { ...process.env, ...env },
     })) as unknown as typeof spawn;
   const home = join(dataDir, "home");
-  mkdirSync(home, { recursive: true });
+  // the agent's own folder is there (2026-12-19): a list says no session of an agent gone while a root of it is not
+  mkdirSync(join(home, ".claude"), { recursive: true });
   const daemon = await bootstrap({
     dataDir,
     controlPort: 0,

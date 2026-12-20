@@ -1447,6 +1447,8 @@ export async function bootstrap(
     // clear left stays.
     files: { dir: join(config.dataDir, ...LAYOUT.INDEX_DIR) },
     ...(config.agentCatalog !== undefined ? { catalog: config.agentCatalog } : {}),
+    // where an agent's own root's `~` stands, to tell whether that root is there (2026-12-19)
+    home: indexHome,
     logger: logger.child({ component: "index_service" }),
   });
   // HR-V2 (vfs-4, 2026-11-28; S15.6) — THE SETS, LIVE: every change of the marks (a session that ran here, a clear's

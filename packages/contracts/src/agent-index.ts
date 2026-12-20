@@ -933,7 +933,10 @@ export const IndexSession = z
      * withholds a resume. A list's `false` is stamped only for a session quiet
      * for two minutes before fieldd asked (2026-12-19): rosetta answers a list
      * from a look at the agent's folder up to a minute old, which says "no" of
-     * a session begun since; a newer session's `false` is "cannot say". */
+     * a session begun since; a newer session's `false` is "cannot say". Nor
+     * is a `false` stamped for an agent one of whose roots is not there now:
+     * rosetta says "no" of every session of a missing root, which says nothing
+     * of what the agent cleared. */
     agentSessionExists: z.boolean().optional(),
   })
   .passthrough();
