@@ -377,11 +377,17 @@ it("a marked profile never starts again and takes no other operation", async () 
   await expect(
     runVault(["prepare", w.profile, join(w.root, "vaults", "1")], true),
   ).rejects.toThrow();
-  // the desktop's restore names its profile in its environment
+  // the desktop's own operations: the pause screen's and the ones that move, export and import a vault
   process.env["VF_VAULT_ACTIVE_PROFILE"] = w.profile;
-  await expect(
-    runVault(["verify", join(w.home, "a.vfbackup"), join(w.home, "a.vfkey"), elsewhere], true),
-  ).rejects.toThrow("being deleted");
+  for (const args of [
+    ["away", w.profile],
+    ["plan-unshare", w.profile],
+    ["drives", w.profile],
+    ["old-copies", w.profile],
+    ["export", w.profile, elsewhere],
+    ["import-check", w.profile, elsewhere],
+  ])
+    await expect(runVault(args, true), args[0]).rejects.toThrow("being deleted");
   expect(existsSync(elsewhere)).toBe(false);
 });
 
