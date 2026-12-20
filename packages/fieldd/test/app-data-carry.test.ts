@@ -6,6 +6,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,6 +104,18 @@ it("carries nothing into a login that holds records of its own, and leaves the u
   expect(readdirSync(at.unlinked().root).sort()).toEqual(before);
   expect(await at.found(LOGIN)).toEqual([{ city: "Lima" }]);
   expect(await at.found(LOCAL)).toEqual([{ city: "Osaka" }]);
+}, 60000);
+
+it("carries nothing into a login whose index here is only its recovery copy: any file of it is the login's own", async () => {
+  const at = await profile();
+  await at.keep(LOCAL, ["Osaka"]);
+  const to = at.login(LOGIN);
+  const copy = `${appDataDocId("index", LOGIN)}.loro.last-good`;
+  writeFileSync(join(to.root, copy), "the login's own recovery copy");
+  const before = readdirSync(at.unlinked().root).sort();
+  expect(await carryUnlinkedAppData(at.unlinked(), to)).toBe(0);
+  expect(readdirSync(at.unlinked().root).sort()).toEqual(before);
+  expect(readdirSync(to.root)).toEqual([copy]);
 }, 60000);
 
 it("a second link changes nothing: the records went once, to the first login linked", async () => {

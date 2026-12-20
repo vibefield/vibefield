@@ -2585,14 +2585,16 @@ export async function bootstrap(
       if (requestedAccount !== account) return;
       // The app records this person kept before the link come with them into the login's, once (app-data-carry.ts,
       // 2026-12-19), with neither account's mounted. A carry that fails costs the carry, never the boot: the next mount
-      // carries again.
+      // carries again. Only with a vault, where each account's records have a folder of their own. Without one both
+      // accounts' documents share one folder, the unlinked account's always beside the login's, and the carry's rule
+      // moves nothing there. (Corrected 2026-12-19: it ran without a vault too, said to hold the same rule there.)
       const unlinked = systemAccount(null, config.userId);
-      if (account !== unlinked)
+      const storage = config.storage;
+      if (storage && account !== unlinked)
         try {
           await appData.store.unmount();
-          const own = join(config.dataDir, ...LAYOUT.DOCS_DIR, ".app-data");
-          const from = config.storage ? config.storage.heldAppData(unlinked) : own;
-          const to = { account, root: config.storage ? config.storage.appData(account).root : own };
+          const from = storage.heldAppData(unlinked);
+          const to = { account, root: storage.appData(account).root };
           const carried = from
             ? await carryUnlinkedAppData({ account: unlinked, root: from }, to)
             : 0;

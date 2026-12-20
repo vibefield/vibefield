@@ -12,9 +12,11 @@ import { syncDirectory } from "./vault/migration-io";
 // app document it lists take the names the login's would have: the renaming an import makes (vault/import.ts).
 //
 // Only into a login that holds no records of its own here: never over a document it has, and never twice, since the
-// records leave the unlinked account as they go. A document the index does not list stays where it is. Each file gets
-// its new name before it loses the old one, and the index goes last, so a carry that was stopped goes on where it
-// stopped at the next mount, and one that would write over anything stops before it moves a file.
+// records leave the unlinked account as they go. A login holds an index here when any file of it is there, its recovery
+// copy alone included (2026-12-19). A document the index does not list stays where it is. Every file of a document gets
+// its new name before any loses the old one, and the index goes last, so a carry that was stopped goes on where it
+// stopped at the next mount (a file still one under both names says where), and one that would write over anything
+// stops before it moves a file.
 
 const named =
   /^([0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(\.loro(?:\.last-good)?(?:\.torn-\d+)?)$/;
@@ -57,12 +59,21 @@ export async function carryUnlinkedAppData(from: AppDataSide, to: AppDataSide): 
   const toIndex = appDataDocId("index", to.account);
   const theirs = await documents(to.root);
   const ours = await documents(from.root);
-  if (current(theirs.get(toIndex))) {
-    // Carried already, or the login's own. What a carry that stopped after its index left under the old name goes.
-    for (const suffix of ours.get(fromIndex) ?? [])
+  const index = theirs.get(toIndex);
+  if (index) {
+    const left = ours.get(fromIndex) ?? [];
+    const linked: string[] = [];
+    for (const suffix of left)
       if (await same(join(from.root, fromIndex + suffix), join(to.root, toIndex + suffix)))
-        await unlink(join(from.root, fromIndex + suffix));
-    return 0;
+        linked.push(suffix);
+    // The login's own, or carried whole: nothing is one under both names.
+    if (!linked.length) return 0;
+    // Carried, and stopped before the index's old names went: they go.
+    if (current(index) && linked.length === left.length) {
+      for (const suffix of linked) await unlink(join(from.root, fromIndex + suffix));
+      return 0;
+    }
+    // Stopped while the index took its new names: the carry goes on.
   }
   if (!current(ours.get(fromIndex))) return 0;
   /** Each document's id and the id it takes, the index first. */
@@ -82,12 +93,12 @@ export async function carryUnlinkedAppData(from: AppDataSide, to: AppDataSide): 
   for (const [id, next] of [...names].reverse()) {
     const suffixes = ours.get(id);
     if (!suffixes) continue;
-    for (const suffix of suffixes) {
-      const was = join(from.root, id + suffix);
-      const now = join(to.root, next + suffix);
-      if (!(await same(was, now))) await link(was, now);
-      await unlink(was);
-    }
+    const pairs = suffixes.map((suffix): [string, string] => [
+      join(from.root, id + suffix),
+      join(to.root, next + suffix),
+    ]);
+    for (const [was, now] of pairs) if (!(await same(was, now))) await link(was, now);
+    for (const [was] of pairs) await unlink(was);
     carried++;
   }
   await syncDirectory(to.root);
