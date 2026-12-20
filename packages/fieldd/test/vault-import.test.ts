@@ -16,7 +16,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LAYOUT, SETTINGS_DOC_SECTIONS, type SparkId } from "@vibefield/contracts";
+import {
+  LAYOUT,
+  SETTINGS_DOC_SECTIONS,
+  type SessionMarkFacts,
+  type SparkId,
+} from "@vibefield/contracts";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, expect, it, vi } from "vitest";
 import { carryUnlinkedAppData } from "../src/app-data-carry";
@@ -42,6 +47,7 @@ import { lines, type Step, Stopped, speaking } from "../src/vault/progress";
 import { oldCopies, retirement } from "../src/vault/retirement";
 import { Vault } from "../src/vault/storage";
 import { beganRun, RUN_START } from "./flows-run-records";
+import { recordEnv, testRecord } from "./index-record-fixture";
 import { Renderer } from "./loro-renderer";
 import { bytesIn } from "./vault-trial";
 
@@ -91,8 +97,32 @@ const linked = (profile: string, account: string) =>
 const receipts = (profile: string) =>
   readdirSync(profile).filter((name) => /^vault-(import|move)-/.test(name));
 
-/** One of everything in one vault, written by the real stores, with a person's setup, exported to a folder. */
-async function exported() {
+/** History's program, as it reports a History that holds no session: `entries`, its own names in the dataset, and
+ * `archives` recovery archives beside its stores. A shell script: no real History is asked. */
+function historyProgram(home: string, archives: number, entries: string[]) {
+  const report = {
+    version: 1,
+    digest: "a".repeat(64),
+    contentDigest: "b".repeat(64),
+    entries,
+    files: 0,
+    bytes: 0,
+    stores: [],
+    archives,
+  };
+  const path = join(home, `rosettad-${archives}-${entries.length}`);
+  writeFileSync(path, `#!/bin/sh\necho '${JSON.stringify(report)}'\n`, { mode: 0o700 });
+  return path;
+}
+
+/** The stores a History that came holds: the Sparks', This Mac's runs of Claude, and Claude's from outside
+ * VibeField. */
+const STORES = ["sparks", "here-claude-code", "out-claude-code"];
+
+/** One of everything in one vault, written by the real stores, with a person's setup, exported to a folder. `stores`:
+ * History's stores in it, made as fieldd's own tests make them, each folder with a database file; its program is then
+ * the stand-in (`tools`). */
+async function exported(stores: readonly string[] = []) {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-import-")));
   homes.push(home);
   const profile = join(home, "old");
@@ -195,12 +225,15 @@ async function exported() {
   put(profile, "sparks/vela/CLAUDE.md", "# Vela\n");
   // this computer's History answers, which stay behind
   put(profile, LAYOUT.INDEX_ENROLLMENT_FILE.join("/"), '{"stores":["claude"]}');
+  const history = vault.dataset("history", "local").data;
+  for (const name of stores) put(history, `rosetta.db.stores/${name}/rosetta.db`, name);
+  const tools = stores.length ? { rosettad: historyProgram(home, 0, ["rosetta.db.stores"]) } : {};
 
   const folder = join(home, "VibeField Vault, 17 Dec");
-  await exportFolder(profile, vault, folder, {});
+  await exportFolder(profile, vault, folder, tools);
   close(vault);
   const manifest: Exported = JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"));
-  return { home, folder, manifest, docId, picture, old: profile, board: bytes.byteLength };
+  return { home, folder, manifest, docId, picture, old: profile, board: bytes.byteLength, tools };
 }
 type Export = Awaited<ReturnType<typeof exported>>;
 
@@ -216,6 +249,24 @@ async function fresh(home: string, account?: string, name = "new") {
   mkdirSync(drive);
   const destination = join(drive, "VibeField Vault");
   return { profile, root, drive, destination, vault: attach(profile) };
+}
+/** History's record in the profile (index-record.ts), where fieldd keeps it. */
+const recordPath = (profile: string) => join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
+/** What the record's render reads beside it, as fieldd gives it: the catalog's own roots and this profile's sparks'
+ * homes. */
+const recordEnvOf = (profile: string) => () =>
+  recordEnv({ homes: [join(profile, ...LAYOUT.SPARK_HOMES_DIR)] });
+/** History's record as a first start writes it, by fieldd's own record: the start record of a lost record, then the
+ * publish that follows the seed from a History that holds no store. `marks`: the sessions the marks record names. */
+function firstStart(profile: string, marks: readonly SessionMarkFacts[] = []) {
+  const record = testRecord(recordPath(profile), {
+    env: recordEnvOf(profile),
+    marks: { live: () => marks, tombs: () => [] },
+  });
+  record.writeStartRecord();
+  record.seedFromStores([]);
+  record.publish();
+  return record;
 }
 /** Rewrites the folder's manifest, as somebody who has the folder can. */
 function forge(folder: string, change: (manifest: Exported) => void) {
@@ -608,22 +659,8 @@ it.skipIf(process.platform === "win32")(
   "takes History's recovery archives for something of the person's, and the lock file its first start leaves for nothing",
   async () => {
     const { home, folder } = await exported();
-    /** History's program, as it reports a store that holds no session and `archives` beside it. */
-    const rosettad = (archives: number, entries: string[]) => {
-      const report = {
-        version: 1,
-        digest: "a".repeat(64),
-        contentDigest: "b".repeat(64),
-        entries,
-        files: 0,
-        bytes: 0,
-        stores: [],
-        archives,
-      };
-      const path = join(home, `rosettad-${archives}`);
-      writeFileSync(path, `#!/bin/sh\necho '${JSON.stringify(report)}'\n`, { mode: 0o700 });
-      return path;
-    };
+    const rosettad = (archives: number, entries: string[]) =>
+      historyProgram(home, archives, entries);
     const kept = await fresh(home, undefined, "archives");
     mkdirSync(join(kept.vault.dataset("history", "local").data, "recovery"));
     const was = tree(kept.root);
@@ -640,6 +677,131 @@ it.skipIf(process.platform === "win32")(
       rosettad: rosettad(0, []),
     });
     expect(attach(started.profile).root).toBe(started.destination);
+  },
+  120000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "makes History's record lost as it makes the vault the profile's: the next start names the Sparks' and This Mac's stores that came, and leaves an outside agent's to its bring-in",
+  async () => {
+    const { home, folder, tools } = await exported(STORES);
+    const at = await fresh(home, NEW);
+    // the record its first start wrote names no store
+    expect(firstStart(at.profile).record()?.stores).toEqual([]);
+    await importFolder(at.profile, at.vault, folder, at.destination, tools);
+    const vault = attach(at.profile);
+    expect(vault.root).toBe(at.destination);
+    const found = readdirSync(join(vault.dataset("history", "local").data, "rosetta.db.stores"));
+    close(vault);
+    // it is gone, and nothing is set beside it
+    expect(existsSync(recordPath(at.profile))).toBe(false);
+    expect(
+      readdirSync(join(at.profile, ...LAYOUT.INDEX_DIR)).filter((name) =>
+        name.startsWith("enrollment"),
+      ),
+    ).toEqual([]);
+
+    // the next start, as fieldd makes it: a lost record, which waits for History's list of the stores it finds
+    const next = testRecord(recordPath(at.profile), { env: recordEnvOf(at.profile) });
+    expect(next.needsSeed()).toBe(true);
+    expect(next.writeStartRecord()).toBe(true);
+    // the stores History finds are the ones that came
+    expect(found.sort()).toEqual([...STORES].sort());
+    next.seedFromStores(found);
+    const { record } = next.publish();
+    // the Sparks' and This Mac's stores that came are named at their generations: History serves them as its own, never
+    // as retired
+    expect(record.stores.map(({ name, bulk }) => ({ name, bulk }))).toEqual([
+      { name: "sparks", bulk: { of: "sparks" } },
+      { name: "here-claude-code", bulk: { of: "ran-here", kind: "claude-code" } },
+    ]);
+    expect(record.generations).toMatchObject({ sparks: 1, "here-claude-code": 1 });
+    expect(next.bulks().map(({ store }) => store)).toEqual(["sparks", "here-claude-code"]);
+    // an outside agent's store that came is neither named nor deleted, by design: which agents History reads is this
+    // computer's answer, and it stays readable, unnamed, until the person brings that agent in here
+    expect(record.delete).toEqual([]);
+    expect(record.brought_in).toEqual([]);
+    next.bringIn(["claude-code"], AT);
+    // brought in, it is that same store, named: no second one
+    expect(next.publish().record.stores.map(({ name }) => name)).toEqual([
+      "sparks",
+      "here-claude-code",
+      "out-claude-code",
+    ]);
+  },
+  120000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "refuses while History's record in the profile names anything, and leaves the record as it is",
+  async () => {
+    const { home, folder, tools } = await exported(STORES);
+    const ranHere: SessionMarkFacts = {
+      agent: "claude",
+      session: "0b6c2f6e-3d1a-4a8e-9f61-5c2d7e4b9a10",
+      set: "native",
+      cwd: "/work/app",
+      at: AT,
+      learned: "spawn",
+    };
+    const names: [string, (profile: string) => void][] = [
+      [
+        "an agent brought in",
+        (profile) => {
+          const record = firstStart(profile);
+          record.bringIn(["claude-code"], AT);
+          record.publish();
+        },
+      ],
+      [
+        "an Agent Profile's sign-in root",
+        (profile) => {
+          const record = firstStart(profile);
+          record.enrollRoot({
+            kind: "claude-code",
+            dataRoot: join(home, "work-claude"),
+            set: "work",
+          });
+          record.publish();
+        },
+      ],
+      ["a session that ran here", (profile) => firstStart(profile, [ranHere])],
+      [
+        "a record that cannot be read",
+        (profile) => put(profile, LAYOUT.INDEX_ENROLLMENT_FILE.join("/"), "{"),
+      ],
+    ];
+    for (const [what, make] of names) {
+      const at = await fresh(home, NEW, `named-${names.findIndex(([name]) => name === what)}`);
+      make(at.profile);
+      const record = readFileSync(recordPath(at.profile));
+      const was = tree(at.root);
+      const refusal = await importFolder(at.profile, at.vault, folder, at.destination, tools).catch(
+        (error) => error,
+      );
+      expect([what, refusal?.reason ?? String(refusal)]).toEqual([what, "not-empty"]);
+      expect(readFileSync(recordPath(at.profile))).toEqual(record);
+      expect(existsSync(at.destination)).toBe(false);
+      expect(receipts(at.profile)).toEqual([]);
+      at.vault.check();
+      expect(tree(at.root)).toEqual(was);
+    }
+  },
+  240000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "imports onto a profile that has no History record at all, and its next start seeds one",
+  async () => {
+    const { home, folder, tools } = await exported(STORES);
+    const at = await fresh(home, NEW);
+    expect(existsSync(recordPath(at.profile))).toBe(false);
+    await importFolder(at.profile, at.vault, folder, at.destination, tools);
+    expect(attach(at.profile).root).toBe(at.destination);
+    expect(existsSync(recordPath(at.profile))).toBe(false);
+    expect(testRecord(recordPath(at.profile), { env: recordEnvOf(at.profile) }).needsSeed()).toBe(
+      true,
+    );
   },
   120000,
 );
@@ -843,9 +1005,10 @@ it("reads only the names the manifest lists: what else is in the folder is nothi
  * Nothing runs after a kill, so nothing here takes anything back. Past the commit a write that fails is no kill: the
  * import goes on to answer that it is imported, writes nothing more, and leaves what a kill there leaves (`ended`). */
 type Mark = (data: Record<string, unknown>, path: string, profile: string) => boolean;
-async function killedAt(mark: Mark, saved: boolean, account = NEW) {
-  const all = await exported();
+async function killedAt(mark: Mark, saved: boolean, account = NEW, history = false) {
+  const all = await exported(history ? STORES : []);
   const at = await fresh(all.home, account);
+  if (history) firstStart(at.profile);
   const was = emptyVault(at.root);
   const save = metadata.persist;
   let hit = false;
@@ -857,9 +1020,13 @@ async function killedAt(mark: Mark, saved: boolean, account = NEW) {
     }
     save(path, data, create);
   });
-  const ended = await importFolder(at.profile, at.vault, all.folder, at.destination, {}).catch(
-    (error: Error) => error,
-  );
+  const ended = await importFolder(
+    at.profile,
+    at.vault,
+    all.folder,
+    at.destination,
+    all.tools,
+  ).catch((error: Error) => error);
   vi.restoreAllMocks();
   expect(hit).toBe(true);
   if (ended instanceof Error) expect(ended.message).toBe("simulated process exit");
@@ -980,6 +1147,23 @@ it.each([
       left: 0,
       unplaced: 0,
     });
+  },
+  120000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "killed once it switched, the next start's settling makes History's record lost before anything starts on the vault",
+  async () => {
+    const { at } = await killedAt(noted["bound"]!, false, NEW, true);
+    // the record its first start wrote still stands, and fieldd does not start beside it
+    expect(existsSync(recordPath(at.profile))).toBe(true);
+    expect(start(at.profile)).toBe("VAULT_MAINTENANCE");
+    expect(await settleImports(at.profile)).toMatchObject({ finished: 1, left: 0 });
+    expect(existsSync(recordPath(at.profile))).toBe(false);
+    expect(start(at.profile)).toBeUndefined();
+    expect(testRecord(recordPath(at.profile), { env: recordEnvOf(at.profile) }).needsSeed()).toBe(
+      true,
+    );
   },
   120000,
 );

@@ -22,6 +22,7 @@ import { Authority, importSigner } from "./authority";
 import { carriedCounts, cleanCopy, copied, type Left, PROFILE_FOLDERS } from "./carried";
 import { volumeName } from "./drives";
 import { accountOf, type Exported, MANIFEST, validateExport } from "./export";
+import { assertHistoryRecordNamesNothing, loseHistoryRecord } from "./history-record";
 import { chunks, libraryOf } from "./holdings";
 import { makeOwnerFolders, OWNER_FOLDERS, SIGNING_KEYS } from "./homes";
 import { type ImportRecord, importsIn, readImport, receiptOf, stagingOf } from "./import-receipt";
@@ -60,7 +61,8 @@ import { signSparksAgain } from "./verify-sparks";
 // WHEN. Only over a vault that holds nothing of the person's: no board, project, picture, spark, conversation, flow
 // run, saved plugin or app data, History session or archive, published app or page, cleared History, no file of
 // anybody's own among its folders, and beside each owner's data no name the vault does not make and no file in a cache
-// or a work folder. Anything there, and the import is refused with the word `not-empty`. It never merges.
+// or a work folder; and only while History's record in the profile names nothing (history-record.ts). Anything there,
+// and the import is refused with the word `not-empty`. It never merges.
 //
 // HOW, in this order, so that a stop or a kill at any point leaves the vault it was or the vault it becomes:
 //
@@ -79,11 +81,12 @@ import { signSparksAgain } from "./verify-sparks";
 //  5. THE COMMIT: one two-phase write of the profile's binding (authority.ts), the same a move makes. Before it the vault
 //     is the old one, after it the imported one. The pins and grants of the datasets that went are dropped in it, and
 //     the publisher of what came is left open to the first login linked here, once.
-//  6. After it: the records that go with the vault (what is published, what was cleared from History) and the keys
-//     that were made take their places; the staged setup is moved in, never over a file that is there (those are named
-//     in the answer); the vault is attached and checked as it will be used; and the vault that was replaced is removed,
-//     entry by entry against the proof taken in step 2, as a moved vault's old copy is. If that removal cannot be made
-//     it stays an old copy, and Storage offers it.
+//  6. After it: History's record in the profile, which names nothing, goes, so the next start seeds it from the stores
+//     that came (history-record.ts); the records that go with the vault (what is published, what was cleared from
+//     History) and the keys that were made take their places; the staged setup is moved in, never over a file that is
+//     there (those are named in the answer); the vault is attached and checked as it will be used; and the vault that
+//     was replaced is removed, entry by entry against the proof taken in step 2, as a moved vault's old copy is. If
+//     that removal cannot be made it stays an old copy, and Storage offers it.
 //
 // A run that fails or is stopped before the commit removes what it made (move.ts's rule: the root it created, and in it
 // only names it wrote). From the commit on nothing ends it as failed: what it could not finish is named in its answer
@@ -231,6 +234,8 @@ async function anyEntry(library: string): Promise<boolean> {
 /** Refuses unless the vault holds nothing of the person's. Answers what it was, for the receipt. */
 async function holdsNothing(profile: string, vault: Vault, tools: Companions) {
   const full = () => new Refusal("not-empty", "The vault already holds something");
+  // Which agents History reads here, and what it was told to forget, are the person's answers (2026-12-19).
+  await assertHistoryRecordNamesNothing(profile);
   const owners = await verifyOwners(profile, vault.root, vault.catalog(), tools);
   const c = owners.counts;
   if (
@@ -796,6 +801,7 @@ export async function importFolder(
       try {
         record.phase = "bound";
         save(profile, record);
+        await loseHistoryRecord(profile);
         placed = await place(staged, profile);
         await syncDirectory(profile);
       } catch {
@@ -898,9 +904,9 @@ async function takeBack(profile: string, record: ImportRecord, made: Made | unde
 }
 
 /** Settles every import of this profile that a kill left unfinished, before anything starts on its vault. One that
- * switched is finished: its records and keys take their places, which must succeed before a start, so a failure there
- * throws; a setup file that cannot be placed stays out and the start goes on. One that did not switch is taken back.
- * Answers how many of each, and how many it had to leave. */
+ * switched is finished: History's record that names nothing goes, and its records and keys take their places, which
+ * must succeed before a start, so a failure there throws; a setup file that cannot be placed stays out and the start
+ * goes on. One that did not switch is taken back. Answers how many of each, and how many it had to leave. */
 export async function settleImports(profile: string) {
   /** `unplaced`: the setup files a finishing could not place, which stay out, counted: the names are the person's. */
   const settled = { finished: 0, removed: 0, left: 0, unplaced: 0 };
@@ -923,6 +929,7 @@ export async function settleImports(profile: string) {
     }
     const staging = stagingOf(profile, operation);
     if (binding.root === record.destination && binding.instanceId === record.destinationInstance) {
+      await loseHistoryRecord(profile);
       const { unplaced } = await place(join(staging, "profile"), profile);
       settled.unplaced += unplaced.length;
       await removeStaging(staging);
