@@ -496,6 +496,9 @@ try {
   // History's own program counted the same sessions in the export and in the vault the import made
   assert(exported.counts.sessions > 0, "History's program counted the sessions it keeps");
   assert.equal(answer.counts.sessions, exported.counts.sessions);
+  // The second person's agent kept the same files on their computer, which a bring-in there reads (its home, before
+  // the start, so History's roll call finds the agent)
+  history.copyTo(two.home);
   // The real programs start on the imported vault, and a window finds the first person's work through their doors,
   // and the sessions History kept, each read whole as it was before the export, and History's stores healthy. The
   // vault then has each kind once (boot's last check): the app records that came are this account's own, and its
@@ -531,10 +534,33 @@ try {
       historySessionsReadWhole: history.facts.readWhole,
       historyTurnsReadWhole: history.facts.turnsAfterImport,
       historyStoresHealthy: history.facts.storesHealthy === true,
+      // the bundled fieldd takes no scripted agent: no Sparks conversation and no run of This Mac's is made here
+      historySparksConversationMade: false,
+      historyRanHereRunMade: false,
+      historyStoresNamedAfterImport: !history.facts.red.some(
+        (each) => each.check === "storesNamedAfterImport",
+      ),
       historyRetiredStoresAfterImport: history.facts.retiredStores,
       historyKeptBytesAfterImport: history.facts.keptBytes,
+      historySparksBulkAfterImport: history.facts.sparksBulk,
+      historyBringInSessions: history.facts.bringInSessions,
+      historyBringInOneEntryPerConversation: history.facts.bringInOneEntryPerConversation,
+      historyBringInReadWhole: history.facts.bringInReadWhole,
+      historyBringInNoSecondStore: !history.facts.red.some(
+        (each) => each.check === "bringInNoSecondStore",
+      ),
+      historyBringInRetiredStores: history.facts.bringInRetiredStores,
+      historyKeptBytesAfterBringIn: history.facts.keptBytesAfterBringIn,
+      historyRed: history.facts.red.map((each) => each.check),
     }),
   );
+  // What the import owes History, said above, fails the smoke here: never softened into the summary alone
+  if (history.facts.red.length > 0) {
+    console.log(`HISTORY_RED ${JSON.stringify(history.facts.red)}`);
+    assert.fail(
+      `History after the import: ${history.facts.red.map((each) => each.check).join(", ")}`,
+    );
+  }
 } finally {
   image?.close();
   const left = removeRunAliasParent(aliasParent);

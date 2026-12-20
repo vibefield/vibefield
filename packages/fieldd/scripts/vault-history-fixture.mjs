@@ -2,12 +2,16 @@
 // goes through them. The agent's home is a folder of the smoke's own, seeded with real transcripts: rosetta's recorded
 // ground truth, from the pinned rosetta checkout beside this tree, never anybody's home. The window brings that agent
 // in, waits until History has read the store and lists every session, and reads each session whole by its turns. On a
-// vault an import made of it, a window finds the same sessions and the same turns, and History's stores healthy.
+// vault an import made of it, a window finds the same sessions and the same turns, and History's stores healthy. Then
+// two things the import owes are asked and said, each a verdict the smoke fails on after its summary: every store that
+// came is named on the new computer (History measures what it keeps, and a Sparks store that came is not
+// `unavailable`), and a bring-in there of the same agent home keeps one entry per conversation.
 import { strict as assert } from "node:assert";
 import { cpSync, readdirSync } from "node:fs";
-import { basename, join, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { AGENT_CATALOG } from "@vibefield/contracts";
 import { FielddClient } from "@vibefield/fieldd-client";
 
@@ -18,7 +22,7 @@ const GROUNDTRUTH = fileURLToPath(new URL("../../../../rosetta-pin/groundtruth/"
 const WAIT_MS = 120_000;
 
 /** Copies every recorded scenario of the kind's newest version into `home`, where the agent keeps its own (the catalog
- * row's `layoutRoot`). Answers the native id of each transcript copied, one per session. */
+ * row's `layoutRoot`). Answers that folder and the native id of each transcript copied, one per session. */
 function seed(home) {
   const row = AGENT_CATALOG.find((each) => each.seams.rosetta?.kind === KIND);
   assert(row?.layoutRoot, `no catalog row reads ${KIND}`);
@@ -41,7 +45,7 @@ function seed(home) {
     .map((name) => basename(name, ".jsonl"))
     .sort();
   assert(natives.length > 1, `${to}: expected several transcripts, found ${natives.length}`);
-  return natives;
+  return { folder: to, natives };
 }
 
 /** Act as the desktop's window in the fieldd at `port`, with History's scopes. */
@@ -66,8 +70,9 @@ async function asWindow(port, shellToken, act) {
   }
 }
 
-/** Asks `read` until `done` holds of its answer; a door that refuses meanwhile is an answer too. Fails with the last. */
-async function until(what, read, done) {
+/** Asks `read` until `done` holds of its answer or the wait is out, and answers the last. A door that refuses meanwhile
+ * is an answer too. */
+async function settle(read, done) {
   const deadline = Date.now() + WAIT_MS;
   for (;;) {
     let last;
@@ -76,13 +81,19 @@ async function until(what, read, done) {
     } catch (error) {
       last = { refused: error instanceof Error ? error.message : String(error) };
     }
-    if (done(last)) return last;
-    if (Date.now() > deadline)
-      assert.fail(
-        `${what}: not in ${WAIT_MS / 1000} s. History last answered ${JSON.stringify(last)}`,
-      );
+    if (done(last) || Date.now() > deadline) return last;
     await wait(500);
   }
+}
+
+/** `settle`, failing with the last answer when `done` never held. */
+async function until(what, read, done) {
+  const last = await settle(read, done);
+  if (!done(last))
+    assert.fail(
+      `${what}: not in ${WAIT_MS / 1000} s. History last answered ${JSON.stringify(last)}`,
+    );
+  return last;
 }
 
 /** Every top-level session History lists, every page. */
@@ -180,12 +191,26 @@ async function standing(window) {
   };
 }
 
+/** The state of the Sparks bulk in a standing, or undefined when it lists none. */
+const sparksOf = (now) => now.bulks?.find((bulk) => bulk.id === "sparks")?.state;
+/** The bulks of the agent brought in, in a standing. */
+const outOf = (now) => now.bulks?.filter((bulk) => bulk.id === `out:${KIND}`) ?? [];
+const retiredIn = (now) => now.retired?.stores ?? 0;
+const measured = (now) => typeof now.keptBytes === "number";
+
 /** One person's History: an agent's home under `home` with real transcripts. `bringIn` brings that agent in and reads
- * every session; `find`, on another computer's start, finds each again as it was read. `facts` is what both saw. */
+ * every session; `copyTo` puts the same transcripts in another computer's home; `find`, on that computer's start, finds
+ * each session again as it was read, then asks what the import owes. `facts` is what was seen, and `facts.red` each
+ * verdict that did not hold, with what the doors answered. */
 export function personsHistory(home) {
-  const natives = seed(home);
+  const { folder, natives } = seed(home);
   let before;
-  const facts = { sessions: natives.length };
+  const red = [];
+  const facts = { sessions: natives.length, red };
+  const verdict = (check, held, answered) => {
+    if (!held) red.push({ check, answered });
+    return held;
+  };
   return {
     facts,
     bringIn: (port, shellToken) =>
@@ -209,6 +234,8 @@ export function personsHistory(home) {
           `HISTORY_BROUGHT_IN ${JSON.stringify({ natives, turns: facts.turns, ...kept })}`,
         );
       }),
+    /** The same agent home on another computer, under its own `home`: the person's agent there kept the same files. */
+    copyTo: (other) => cpSync(folder, join(other, relative(home, folder)), { recursive: true }),
     find: (port, shellToken) =>
       asWindow(port, shellToken, async (window) => {
         assert(before, "History was never brought in");
@@ -229,10 +256,9 @@ export function personsHistory(home) {
           0,
         );
         // Healthy: no bulk that History cannot answer for, is still reading or is clearing, the store that came
-        // History's still (kept by a bulk, or served retired: the record of this computer does not name it), and the
-        // daemon ready and searching. Two things are said and not asked. What History keeps is `null` while a store is
-        // unmeasured, and rosetta 0.1.15 serves a retired store with no measure of its size. And with no store it
-        // serves reading anything, rosetta's status has no daemon block, which fieldd folds to the phase `unknown`.
+        // History's still (kept by a bulk, or served retired), and the daemon ready and searching. With no store it
+        // serves reading anything, rosetta's status has no daemon block, which fieldd folds to the phase `unknown`: the
+        // phase is asked only not to be failed or stopped.
         const now = await until(
           "History settled on the store that came",
           () => standing(window),
@@ -240,15 +266,97 @@ export function personsHistory(home) {
             Array.isArray(now.bulks) &&
             now.bulks.every((bulk) => ["waiting", "kept"].includes(bulk.state)) &&
             (now.bulks.some((bulk) => bulk.state === "kept" && bulk.sessions >= natives.length) ||
-              (now.retired?.stores ?? 0) > 0),
+              retiredIn(now) > 0),
         );
         console.log(`HISTORY_AFTER_IMPORT ${JSON.stringify(now)}`);
         assert.equal(now.daemon, "ready");
         assert(!["failed", "stopped"].includes(now.phase), `History's phase ${now.phase}`);
         assert.notEqual(now.search, false, "History's search unreachable");
         facts.storesHealthy = true;
-        facts.retiredStores = now.retired?.stores ?? 0;
-        facts.keptBytes = now.keptBytes;
+
+        // Owed 1: every store that came is named on this computer, none served retired. History then measures what it
+        // keeps (rosetta 0.1.15 measures no retired store), and a Sparks store that came is the Sparks bulk's, never
+        // `unavailable`. This smoke brings no Sparks store, so its Sparks bulk says nothing of one.
+        const named = await settle(
+          () => standing(window),
+          (now) => measured(now) && retiredIn(now) === 0 && sparksOf(now) !== "unavailable",
+        );
+        facts.retiredStores = retiredIn(named);
+        facts.keptBytes = measured(named) ? named.keptBytes : null;
+        facts.sparksBulk = sparksOf(named) ?? null;
+        verdict("storesNamedAfterImport", measured(named) && retiredIn(named) === 0, named);
+        verdict(
+          "sparksBulkAvailableAfterImport",
+          sparksOf(named) !== undefined && sparksOf(named) !== "unavailable",
+          named,
+        );
+
+        // Owed 2: a bring-in here of the same agent home (`copyTo`, before this start) keeps ONE entry per
+        // conversation. The sessions stay as many, under the ids they had, each read whole with the same turns, and
+        // the bring-in reads into the store that came: one bulk of the agent's, and no store left retired beside it.
+        let brought;
+        try {
+          await window.request("index.enroll", { kinds: [KIND] });
+          brought = await settle(
+            () => standing(window),
+            (now) =>
+              outOf(now).length === 1 &&
+              outOf(now)[0].state === "kept" &&
+              outOf(now)[0].sessions === natives.length &&
+              retiredIn(now) === 0 &&
+              measured(now),
+          );
+        } catch (error) {
+          brought = { refused: error instanceof Error ? error.message : String(error) };
+        }
+        console.log(`HISTORY_BROUGHT_IN_AFTER_IMPORT ${JSON.stringify(brought)}`);
+        const out = outOf(brought);
+        facts.bringInSessions = out.length === 1 ? out[0].sessions : null;
+        facts.bringInRetiredStores = retiredIn(brought);
+        facts.keptBytesAfterBringIn = measured(brought) ? brought.keptBytes : null;
+        verdict(
+          "bringInKeptOnce",
+          out.length === 1 && out[0].state === "kept" && out[0].sessions === natives.length,
+          brought,
+        );
+        verdict("bringInNoSecondStore", out.length === 1 && retiredIn(brought) === 0, brought);
+        let rows;
+        try {
+          rows = await listed(window);
+        } catch (error) {
+          rows = { refused: error instanceof Error ? error.message : String(error) };
+        }
+        const entries = (native) =>
+          Array.isArray(rows) ? rows.filter((row) => row.nativeSessionId === native) : [];
+        facts.bringInOneEntryPerConversation = verdict(
+          "bringInOneEntryPerConversation",
+          natives.every(
+            (native) =>
+              entries(native).length === 1 &&
+              entries(native)[0].sessionId === before.get(native).row.sessionId,
+          ),
+          Array.isArray(rows) ? rows.map(identity) : rows,
+        );
+        let whole = 0;
+        for (const [native, was] of before) {
+          const read = await settle(
+            () => turnsOf(window, was.row.sessionId),
+            (answer) => answer.withheld === false && answer.turns?.length > 0,
+          );
+          const same = read.withheld === false && isDeepStrictEqual(read.turns, was.turns);
+          if (same) whole++;
+          else
+            red.push({
+              check: `bringInReadWhole ${native}`,
+              answered: read.refused ?? {
+                withheld: read.withheld,
+                turns: read.turns?.length,
+                before: was.turns.length,
+                same,
+              },
+            });
+        }
+        facts.bringInReadWhole = whole;
       }),
   };
 }
