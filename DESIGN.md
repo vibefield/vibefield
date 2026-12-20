@@ -8507,8 +8507,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   and leaves it with main for the window main makes again for the new services, which says it too and dismisses it
   (Continue dismisses it where no window is made again); one that was stopped leaves the step standing. Until then
   the step writes nothing and does not go on by itself; after work that was done it draws no card, and Continue
-  records what was done. *(Corrected 2026-12-19: it said a stop's line goes once they start, which lost what the work
-  had stopped on.)*
+  records what was done. While main keeps an outcome the step shows and has not dismissed, the step's Back waits (off,
+  as while an act is on its way): the step a person came back to would know nothing of it. *(Corrected 2026-12-19: it
+  said a stop's line goes once they start, which lost what the work had stopped on.)*
   **When it fails** (attention ink, one line under the choices, plain words, and what is still true only where main
   knows it): "Couldn't move your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose
   stays as it is."; for too little room on the drive picked, "There isn't room for your vault on {drive}. It's still

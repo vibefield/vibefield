@@ -77,6 +77,9 @@ export interface StoragePaneParts {
   readonly done?: boolean;
   /** main is asked to start the services again */
   readonly retrying?: boolean;
+  /** main keeps the outcome the step shows and the step has not dismissed it: Back waits, since a step come back to
+   * would know nothing of it */
+  readonly held?: boolean;
 }
 
 /** A drive as the step names it: the internal one is always This Mac. */
@@ -290,7 +293,7 @@ export function StorageWizardPaneView({
       voice={STORAGE_WORDS.voice}
       later={STORAGE_WORDS.later}
       onSubmit={onContinue}
-      back={<BackAction onBack={onBack} disabled={parts.busy} />}
+      back={<BackAction onBack={onBack} disabled={parts.busy || parts.held === true} />}
       actions={
         <button type="submit" className={primaryCls} disabled={parts.busy}>
           {STORAGE_WORDS.continueOn}

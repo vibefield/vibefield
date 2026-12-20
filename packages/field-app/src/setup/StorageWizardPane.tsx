@@ -426,6 +426,7 @@ export function StorageWizardPane({
         short,
         done: landed !== null,
         retrying,
+        held,
       }}
       onPick={(drive) => {
         setFailure(null);

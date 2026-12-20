@@ -867,6 +867,32 @@ describe("where main says the services did not come back", () => {
     expect(kept.asked).not.toContain("dismiss");
   });
 
+  it("keeps Back waiting while main keeps the outcome, so a step left and come back to never forgets it", async () => {
+    const cases: readonly VaultResult[] = [
+      { state: "finished", action: "import", restarted: false },
+      { state: "failed", action: "import", reason: "restart", first: "operation" },
+    ];
+    for (const kept of cases) {
+      const vault = fixtureVaultDoor({ statuses: [{ state: "idle" }, kept] });
+      await step({ door: vault.door });
+      expect(button("Back").disabled).toBe(false);
+      await press(card("Import an existing vault"));
+      await press(button("Import"));
+      expect(failure()).toContain(NOT_RESTARTED);
+      expect(button("Back").disabled).toBe(true);
+      unmount();
+    }
+    // a failure main no longer keeps lets Back go
+    const said = fixtureVaultDoor({
+      statuses: [{ state: "idle" }, { state: "failed", action: "import", reason: "verification" }],
+    });
+    await step({ door: said.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(said.asked.at(-1)).toBe("dismiss");
+    expect(button("Back").disabled).toBe(false);
+  });
+
   it("stands again for another Try again where main could not start them, and without the act says the words alone", async () => {
     const statuses: VaultResult[] = [
       { state: "idle" },
