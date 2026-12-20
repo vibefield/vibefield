@@ -239,8 +239,13 @@ describe("DS-5c — a lost answer is asked for again; a record past the send wat
       try {
         await put(a.docs, docId, "update", wa.edit("more", "while B's drive was full"));
         await until(() => b.docs.health().state === "failed", "B's drive to refuse it");
-        await until(() => !settled(), "B to say it lacks something");
-        expect(b.sync.statuses()).toMatchObject([{ state: "pending", pendingRecords: 1 }]);
+        // B's standing is "syncing" while it works on what came, and "pending" once it knows a record is missing. So
+        // the row waits for the standing it is about, not for the first moment B is out of step (2026-12-19: read
+        // at that moment it was "syncing", with no record pending yet, 5 times in 12 on a quiet machine).
+        await until(() => {
+          const now = b.sync.statuses();
+          return now.length === 1 && now[0]?.state === "pending" && now[0]?.pendingRecords === 1;
+        }, "B to say it lacks one record");
         // asked for again while it is still refused, and refused again
         const asked = mesh.carried.filter((r) => r.from === "A").length;
         await until(
