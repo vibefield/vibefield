@@ -68,13 +68,19 @@ const GIVE_UP_MS = 15_000;
 /** How often a census with no total is read again while it is wanted settled (2026-12-19): calm, since History is
  * still taking conversations in and the total comes when it has. */
 const SETTLE_EVERY_MS = 5_000;
+/** How long a census with no total is read again, at most (2026-12-19): two minutes, 24 reads. Right after an import
+ * History opens the stores that came, so the total comes when they are open; a store still being read past two
+ * minutes is a long read the step does not wait out, and the step goes on saying what it knows (the vault came, its
+ * count not yet). A person who is still there decides on that. */
+const SETTLE_FOR_MS = 120_000;
 
 export function useHistoryCensus(
   client: FielddClient,
   options: {
     /** A census whose total is left out (History still taking conversations in) is read again every
      * `SETTLE_EVERY_MS` until it has one, then never again: for a step that draws the total. A read that still
-     * finds none changes nothing on the screen. Nothing is read while the hook's owner is not mounted. */
+     * finds none changes nothing on the screen; after `SETTLE_FOR_MS` the last such reading is kept and nothing more
+     * is read. Nothing is read while the hook's owner is not mounted. */
     readonly untilSettled?: boolean | undefined;
   } = {},
 ): {
@@ -120,14 +126,24 @@ export function useHistoryCensus(
     if (!settling) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const began = Date.now();
+    let last: HistoryCensus | undefined;
     const again = (): void => {
+      // the bound reached with no total: the last reading stands, and nothing more is asked
+      if (Date.now() - began + SETTLE_EVERY_MS > SETTLE_FOR_MS) {
+        if (last !== undefined) setCensus(last);
+        return;
+      }
       timer = setTimeout(() => {
         void readHistoryCensus(client).then(
           (found) => {
             if (stopped) return;
             // still no total: nothing on the screen moves, and the next read waits its turn
-            if (found.vault === null) again();
-            else setCensus(found);
+            if (found.vault !== null) setCensus(found);
+            else {
+              last = found;
+              again();
+            }
           },
           () => {
             if (!stopped) again();

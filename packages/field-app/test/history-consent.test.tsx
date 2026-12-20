@@ -9,6 +9,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WizardShellView, type WizardSize } from "../src/boot/onboarding/wizard-ui";
+import { formatBytes } from "../src/format/bytes";
 import { HistoryCard } from "../src/history/HistoryCard";
 import { type FieldHost, setHost } from "../src/host";
 import { enrollmentFor } from "../src/setup/consent-act";
@@ -760,13 +761,16 @@ describe("History after an import, while History is still taking conversations i
     vi.useRealTimers();
   });
 
-  /** A daemon whose History is still reading until `settle()`: no total and no `held`, then both. */
-  const settling = (ledger: unknown) => {
+  /** A daemon whose History is still reading until `settle()`: no total and no `held`, then both. With `growing`,
+   * each unsettled read finds Claude Code's folder a gigabyte bigger than the one before. */
+  const settling = (ledger: unknown, growing = false) => {
     let settled = false;
+    let reads = 0;
     const client = fieldd(undefined, ledger);
     vi.mocked(client.request).mockImplementation(async (method: string) => {
       if (method === "agent.catalog") return CATALOG;
-      if (method === "index.discoveries")
+      if (method === "index.discoveries") {
+        reads += 1;
         return settled
           ? counted([
               ["claude-code", "claude", 353, 312],
@@ -775,7 +779,9 @@ describe("History after an import, while History is still taking conversations i
           : {
               discoveries: [
                 {
-                  ...discovery("claude-code", "claude", 1_000_000_000, { conversations: 353 }),
+                  ...discovery("claude-code", "claude", (growing ? reads : 1) * 1_000_000_000, {
+                    conversations: 353,
+                  }),
                   held: null,
                 },
                 {
@@ -784,6 +790,7 @@ describe("History after an import, while History is still taking conversations i
                 },
               ],
             };
+      }
       return { ok: true };
     });
     const asked = (): number =>
@@ -826,6 +833,27 @@ describe("History after an import, while History is still taking conversations i
     // settled: nothing is asked again
     await later(60_000);
     expect(daemon.asked()).toBe(3);
+  });
+
+  it("reads again for two minutes at most: with no total by then it keeps its last reading, asks nothing more, and says what it knows", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const daemon = settling(IMPORTED, true);
+    await mountPane(daemon.client, vi.fn(), "glass");
+    expect(facts()[0]).toContain(formatBytes(1_000_000_000));
+    await later(125_000);
+    const asked = daemon.asked();
+    // a read every five seconds for two minutes, the first at the visit
+    expect(asked).toBeGreaterThan(20);
+    expect(asked).toBeLessThanOrEqual(25);
+    await later(120_000);
+    expect(daemon.asked()).toBe(asked);
+    // the last reading stands: Claude Code's folder as the last read found it
+    expect(facts()[0]).toContain(formatBytes(asked * 1_000_000_000));
+    // what the step knows: the vault came, its count not yet; no circles, and the rows still offered
+    expect(container?.querySelector("h1")?.textContent).toBe("Your history came with you.");
+    expect(container?.textContent).toContain("Bring in this Mac's too; nothing is added twice.");
+    expect(venn()).toBeNull();
+    expect(button("Bring in history")).toBeDefined();
   });
 
   it("reads nothing again where no vault came, and nothing once the pane is gone", async () => {
