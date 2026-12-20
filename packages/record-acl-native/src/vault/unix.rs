@@ -271,8 +271,16 @@ pub(super) fn filesystem(path: &str) -> io::Result<String> {
     } else {
         name.to_string()
     };
-    // ST_RDONLY is the first bit of the mount flags statfs reports.
-    Ok(described(&named, local, info.f_flags as u64 & 1 == 0, ""))
+    // Linux's statfs, as the libc crate gives it, carries no mount flags: whether the mount takes writes is statvfs's
+    // `f_flag` (2026-12-20).
+    let mut flags = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
+    // SAFETY: the full output buffer and descriptor remain live.
+    if unsafe { libc::fstatvfs(root.as_raw_fd(), flags.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fstatvfs succeeded.
+    let writable = unsafe { flags.assume_init() }.f_flag & libc::ST_RDONLY == 0;
+    Ok(described(&named, local, writable, ""))
 }
 
 fn described(name: &str, local: bool, writable: bool, mounted: &str) -> String {
