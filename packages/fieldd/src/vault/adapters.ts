@@ -109,6 +109,15 @@ export function storageFor(vault: Vault) {
         reserve: (bytes: number) => admit(session, bytes),
       };
     },
+    /** The folder of an account's app records where the vault has them, without making it: what a link carries from
+     * (app-data-carry.ts). */
+    heldAppData: (account: string) => {
+      try {
+        return vault.dataset("app-data", account).data;
+      } catch {
+        return undefined;
+      }
+    },
     publications: {
       releases,
       check: checkPublications,

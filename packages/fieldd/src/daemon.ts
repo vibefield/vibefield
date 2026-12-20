@@ -307,6 +307,7 @@ import { AgentRuntimeService, type AgentRuntimeServiceOptions } from "./agent-ru
 import { type AgentScreens, createAgentScreens } from "./agent-screens";
 import { type AccountUsagePollOptions, AccountUsageService } from "./agent-usage";
 import { AgentWaker, isIdleRow } from "./agent-waker";
+import { carryUnlinkedAppData } from "./app-data-carry";
 import { createAppDataPlane, servedAppDataApps } from "./app-data-plane";
 import {
   COMMUNITY_SWITCH_DRAWN,
@@ -2579,6 +2580,29 @@ export async function bootstrap(
     const mountSystemDocs = async (account: string): Promise<void> => {
       if (requestedAccount !== account) return;
       await mountSystemLibrary(account);
+      if (requestedAccount !== account) return;
+      // The app records this person kept before the link come with them into the login's, once (app-data-carry.ts,
+      // 2026-12-19), with neither account's mounted. A carry that fails costs the carry, never the boot: the next mount
+      // carries again.
+      const unlinked = systemAccount(null, config.userId);
+      if (account !== unlinked)
+        try {
+          await appData.store.unmount();
+          const own = join(config.dataDir, ...LAYOUT.DOCS_DIR, ".app-data");
+          const from = config.storage ? config.storage.heldAppData(unlinked) : own;
+          const to = { account, root: config.storage ? config.storage.appData(account).root : own };
+          const carried = from
+            ? await carryUnlinkedAppData({ account: unlinked, root: from }, to)
+            : 0;
+          if (carried > 0)
+            logger.info("fieldd.app_data.records_carried", "App records carried into the link", {
+              documents: carried,
+            });
+        } catch (error) {
+          logger.warn("fieldd.app_data.records_not_carried", "App records were not carried", {
+            error: error instanceof Error ? error.message.slice(0, 200) : String(error),
+          });
+        }
       if (requestedAccount !== account) return;
       // PB-3 — the account's app data: its index and every app document it lists. A failure costs the apps' data
       // calls (they answer `starting`), never the boot.

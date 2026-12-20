@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { LAYOUT, SETTINGS_DOC_SECTIONS, type SparkId } from "@vibefield/contracts";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, expect, it, vi } from "vitest";
+import { carryUnlinkedAppData } from "../src/app-data-carry";
 import { AppDataStore } from "../src/app-data-store";
 import { BoardPictures } from "../src/board-pictures";
 import { DocumentService } from "../src/doc-service";
@@ -390,6 +391,69 @@ it("makes the exporting account's app records dataset this account's while it ho
   // the importing account's start asks for its own, finds this one, and makes none
   vault.dataset("app-data", NEW, true);
   expect(records()).toHaveLength(1);
+}, 120000);
+
+it("brings the app records past the login linked after an import at setup: the link carries them into that login's", async () => {
+  // the exporting computer was linked: its app records are its login's
+  const { home, folder } = await exported();
+  // a person at setup on this computer, on the desktop's roster, with no login linked yet
+  const machine = join(home, "machine");
+  const profile = join(machine, "users", "1");
+  mkdirSync(profile, { recursive: true });
+  const userId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const person = {
+    fuid: 1,
+    userId,
+    name: "test",
+    resident: true,
+    onboarded: false,
+    createdAt: AT,
+  };
+  writeFileSync(
+    join(machine, ...LAYOUT.USERS_FILE),
+    JSON.stringify({ version: 1, nextFuid: 2, lastAttached: userId, users: [person] }),
+  );
+  await initializeStorage(profile, join(home, "vault-1"));
+  mkdirSync(join(home, "drive-1"));
+  await importFolder(
+    profile,
+    attach(profile),
+    folder,
+    join(home, "drive-1", "VibeField Vault"),
+    {},
+  );
+  const local = `local:${userId}`;
+  const storage = storageFor(attach(profile));
+  const trips = async (account: string) => {
+    const apps = new AppDataStore({
+      dataDir: profile,
+      storage: storage.appData,
+      register: () => () => {},
+    });
+    try {
+      await apps.mount(account);
+      return (
+        apps
+          .find("trip")
+          ?.list("trips")
+          .map((row) => row.fields) ?? []
+      );
+    } finally {
+      await apps.dispose();
+    }
+  };
+  // the import named them for the account a start at setup mounts
+  expect(await trips(local)).toEqual([{ city: "Osaka" }]);
+  // at Devices the person links the login they had there: its records hold nothing here, and the link carries them
+  linked(profile, OLD);
+  expect(
+    await carryUnlinkedAppData(
+      { account: local, root: storage.heldAppData(local)! },
+      { account: OLD, root: storage.appData(OLD).root },
+    ),
+  ).toBe(2);
+  expect(await trips(OLD)).toEqual([{ city: "Osaka" }]);
+  expect(await trips(local)).toEqual([]);
 }, 120000);
 
 it("never writes over a setup file that is there, and names the ones it kept", async () => {

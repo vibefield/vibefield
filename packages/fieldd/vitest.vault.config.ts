@@ -53,6 +53,7 @@ export default defineConfig({
       "test/vault-publication-limits.test.ts",
       "test/vault-recovery.test.ts",
       "test/app-data-vault.test.ts",
+      "test/app-data-carry.test.ts",
       "test/app-data-store.test.ts",
       "test/app-data-door.test.ts",
       "test/app-data-library.test.ts",
