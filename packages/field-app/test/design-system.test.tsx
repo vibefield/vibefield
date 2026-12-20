@@ -1424,9 +1424,9 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
         (b) => b.textContent === "Try again",
       ),
     ).toBe(true);
-    expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
+    expect(frame("storage").querySelector(".vf-storage-choice")).toBeNull();
     await choose("storage", "no doors");
-    expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
+    expect(frame("storage").querySelector(".vf-storage-choice")).toBeNull();
     // VS — History after an import, in its three cases (a new Mac's step passes by itself)
     await choose("history", "after migration assistant");
     expect(frame("history").textContent).toContain("Your history came with you.");

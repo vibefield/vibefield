@@ -459,12 +459,12 @@ function ChoiceCard({
     <button
       ref={ref}
       type="button"
-      className="vf-storage-card"
+      className="vf-storage-choice"
       disabled={disabled}
       onClick={onPress}
     >
-      <span className="vf-storage-card-title">{title}</span>
-      <span className="vf-storage-card-value">{children}</span>
+      <span className="vf-storage-choice-title">{title}</span>
+      <span className="vf-storage-choice-value">{children}</span>
       <FieldGlyph name="chevron" size={14} />
     </button>
   );
@@ -547,7 +547,7 @@ function DriveRows({
                 </span>
                 <span className="vf-storage-fact">{STORAGE_WORDS.free(sizeWords(drive.free))}</span>
               </span>
-              <span className="vf-storage-bar" aria-hidden="true">
+              <span className="vf-storage-room-bar" aria-hidden="true">
                 <span style={{ width: share(drive.total - drive.free, drive.total) }} />
               </span>
               {line !== null && <span className="vf-storage-why">{line}</span>}
@@ -578,7 +578,7 @@ function RoomLine({
           {STORAGE_WORDS.takes(sizeWords(bytes), sizeWords(drive.free))}
         </span>
       </span>
-      <span className="vf-storage-bar" data-room="" aria-hidden="true">
+      <span className="vf-storage-room-bar" data-room="" aria-hidden="true">
         <span style={{ width: share(drive.total - drive.free, drive.total) }} />
         <span data-vault="" style={{ width: share(Math.min(bytes, drive.free), drive.total) }} />
       </span>

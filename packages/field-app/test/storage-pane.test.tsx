@@ -256,8 +256,8 @@ function button(label: string): HTMLButtonElement {
   return found;
 }
 const card = (title: string): HTMLButtonElement => {
-  const found = Array.from(at().querySelectorAll<HTMLButtonElement>(".vf-storage-card")).find(
-    (candidate) => candidate.querySelector(".vf-storage-card-title")?.textContent === title,
+  const found = Array.from(at().querySelectorAll<HTMLButtonElement>(".vf-storage-choice")).find(
+    (candidate) => candidate.querySelector(".vf-storage-choice-title")?.textContent === title,
   );
   if (found === undefined) throw new Error(`no card "${title}"`);
   return found;
@@ -288,7 +288,7 @@ describe("the Storage step, its words and its two choices", () => {
       );
       expect(at().textContent).toContain("You can move it later in Settings → Storage.");
       expect(at().querySelector(".vf-pour-plate")?.textContent).toBe("This Mac");
-      expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
+      expect(at().querySelectorAll(".vf-storage-choice")).toHaveLength(0);
       expect(at().textContent).not.toMatch(/\bboards?\b|\bsparks?\b|your work/iu);
       await press(button("Continue"));
       expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
@@ -350,7 +350,7 @@ describe("Choose the drive, and the move", () => {
       "Can't hold a vault: it's formatted for moving files between computers.",
     );
     // the bar says how full: This Mac's 282 of 494 GB in use
-    const used = rows[0]?.querySelector<HTMLElement>(".vf-storage-bar > span")?.style.width;
+    const used = rows[0]?.querySelector<HTMLElement>(".vf-storage-room-bar > span")?.style.width;
     expect(Number.parseFloat(used ?? "")).toBeCloseTo((282 / 494) * 100);
     await press(rows[1] as HTMLButtonElement);
     expect(rows[1]?.getAttribute("aria-checked")).toBe("true");
@@ -966,7 +966,7 @@ describe("where main says the services did not come back", () => {
     expect(onDone).not.toHaveBeenCalled();
     expect(vault.asked).not.toContain("dismiss");
     // what was done is done: no card offers to move or import again
-    expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
+    expect(at().querySelectorAll(".vf-storage-choice")).toHaveLength(0);
     // Try again is the status line's act: main starts the services for the person
     await press(button("Try again"));
     expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
@@ -1151,7 +1151,7 @@ describe("an import that left setup files out", () => {
       "They stay in the folder you chose.",
     ]);
     // the work is done: no card offers it again, nothing is written yet, and Back waits
-    expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
+    expect(at().querySelectorAll(".vf-storage-choice")).toHaveLength(0);
     expect(failure()).toBeNull();
     expect(button("Back").disabled).toBe(true);
     expect(answered(fieldd)).toEqual([]);

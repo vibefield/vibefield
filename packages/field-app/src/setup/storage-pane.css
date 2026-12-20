@@ -1,7 +1,9 @@
 /* The Storage step (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"). The picture takes the
    room between the head and the choices, and the choices stand just above the foot: two cards sharing the column, in
    the Profiles pane's card material, their words 14 in, and under the drive's the room it needs, set in to where its
-   words start. Every colour is a token; a state word wears the glass's attention ink (§2.5, §5). */
+   words start. Every colour is a token; a state word wears the glass's attention ink (§2.5, §5). The step's classes are
+   its own (`.vf-storage-choice`, `.vf-storage-room-bar`): Settings → Storage's sheet owns `.vf-storage-card` and
+   `.vf-storage-bar`, and the two sheets stand in one document (2026-12-20). */
 .vf-storage-step {
   display: flex;
   flex: 1;
@@ -20,7 +22,7 @@
   gap: 8px 16px;
 }
 
-.vf-storage-card {
+.vf-storage-choice {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 14px;
   align-items: center;
@@ -37,23 +39,23 @@
   transition: background-color 180ms var(--vf-ease-island);
 }
 
-.vf-storage-card:hover:not(:disabled) {
+.vf-storage-choice:hover:not(:disabled) {
   background: var(--vf-fill-hover);
 }
 
-.vf-storage-card:focus-visible,
+.vf-storage-choice:focus-visible,
 .vf-storage-drive:focus-visible {
   outline: 2px solid var(--vf-select);
   outline-offset: 2px;
 }
 
-.vf-storage-card > svg {
+.vf-storage-choice > svg {
   grid-row: 1 / 3;
   grid-column: 2;
   color: var(--vf-text-secondary);
 }
 
-.vf-storage-card-title,
+.vf-storage-choice-title,
 .vf-storage-name {
   color: var(--vf-foreground);
   font-size: 13px;
@@ -61,7 +63,7 @@
   line-height: 18px;
 }
 
-.vf-storage-card-value,
+.vf-storage-choice-value,
 .vf-storage-fact {
   color: var(--vf-text-secondary);
   font-size: 12px;
@@ -202,7 +204,7 @@
   font-weight: 400;
 }
 
-.vf-storage-bar {
+.vf-storage-room-bar {
   display: flex;
   height: 4px;
   margin-top: 8px;
@@ -212,7 +214,7 @@
   background: var(--vf-hairline-strong);
 }
 
-.vf-storage-bar > span {
+.vf-storage-room-bar > span {
   display: block;
   flex: none;
   height: 100%;
@@ -311,28 +313,28 @@
   flex-direction: column;
 }
 
-.vf-storage-bar[data-room] {
+.vf-storage-room-bar[data-room] {
   height: 6px;
   border-radius: 3px;
 }
 
-.vf-storage-bar[data-room] > span:first-child {
+.vf-storage-room-bar[data-room] > span:first-child {
   opacity: 0.4;
 }
 
-.vf-storage-bar > span[data-vault] {
+.vf-storage-room-bar > span[data-vault] {
   background: var(--vf-vault-fill);
 }
 
 /* A drive that can't hold a vault is off (§7), and stays in reach of the keyboard so its reason is read. */
 .vf-storage-drive[aria-disabled="true"] .vf-storage-tick,
 .vf-storage-drive[aria-disabled="true"] .vf-storage-drive-line,
-.vf-storage-drive[aria-disabled="true"] .vf-storage-bar {
+.vf-storage-drive[aria-disabled="true"] .vf-storage-room-bar {
   opacity: 0.45;
 }
 
 /* A state word wears the glass's attention ink (§2.5, §5): little room, too little room for the import, what failed. */
-.vf-storage-card-value [data-attention],
+.vf-storage-choice-value [data-attention],
 .vf-storage-room[data-attention],
 .vf-storage-room[data-attention] b,
 .vf-storage-room-line[data-attention] .vf-storage-fact,
