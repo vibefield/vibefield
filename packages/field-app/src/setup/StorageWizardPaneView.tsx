@@ -381,12 +381,12 @@ export function StorageWizardPaneView({
   );
 }
 
-/** What an import left out, in the form the vault's sheets say what an export left out: the count and where each
- * stays, then each by its name and why, the first shown and the rest behind Show. */
+/** What an import left out, in the form the vault's sheets say what an export left out: how many, then each by its
+ * name, the first shown and the rest behind Show, then where they stay. */
 function LeftOutNote({ leftOut }: { leftOut: StorageLeftOut }): ReactElement {
   const [shown, setShown] = useState(false);
   const [first, ...rest] = [
-    ...leftOut.items.map(STORAGE_WORDS.leftOutLine),
+    ...leftOut.items,
     ...(leftOut.total > leftOut.items.length
       ? [STORAGE_WORDS.more(leftOut.total - leftOut.items.length)]
       : []),
@@ -394,7 +394,7 @@ function LeftOutNote({ leftOut }: { leftOut: StorageLeftOut }): ReactElement {
   return (
     <div className="vf-storage-left">
       <p>
-        <b>{STORAGE_WORDS.leftOut(leftOut.total)}</b> {STORAGE_WORDS.leftOutRest}
+        <b>{STORAGE_WORDS.leftOut(leftOut.total)}</b>
       </p>
       {first !== undefined && <p>{first}</p>}
       {shown && rest.map((line) => <p key={line}>{line}</p>)}
@@ -407,6 +407,7 @@ function LeftOutNote({ leftOut }: { leftOut: StorageLeftOut }): ReactElement {
           {STORAGE_WORDS.show}
         </button>
       )}
+      <p>{STORAGE_WORDS.leftOutStays(leftOut.total)}</p>
     </div>
   );
 }

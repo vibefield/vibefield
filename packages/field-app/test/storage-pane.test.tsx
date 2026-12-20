@@ -1044,22 +1044,24 @@ describe("an import that left setup files out", () => {
   const note = (): string[] =>
     Array.from(at().querySelectorAll(".vf-storage-left p")).map((line) => line.textContent ?? "");
 
-  it("holds, names each file with why and where it stays, and Continue records it", async () => {
+  it("holds on the step's Done face, names each file and where they stay, and Continue records it", async () => {
     const vault = fixtureVaultDoor({ statuses: [{ state: "idle" }, FIXTURE_IMPORTED_LEFT_OUT] });
     const { fieldd, onDone } = await step({ door: vault.door });
     await press(card("Import an existing vault"));
     await press(button("Import"));
     expect(title()).toBe("Your data, in one local vault.");
     expect(note()).toEqual([
-      "Left out: 3 files. Each stays in the folder you chose.",
-      "sparks/vela couldn't be put in place on this Mac.",
+      "3 files weren't brought in.",
+      "sparks/vela",
+      "They stay in the folder you chose.",
     ]);
     await press(button("Show"));
     expect(note()).toEqual([
-      "Left out: 3 files. Each stays in the folder you chose.",
-      "sparks/vela couldn't be put in place on this Mac.",
-      "skills/default/tidy couldn't be put in place on this Mac.",
+      "3 files weren't brought in.",
+      "sparks/vela",
+      "skills/default/tidy",
       "and 1 more",
+      "They stay in the folder you chose.",
     ]);
     // the work is done: no card offers it again, nothing is written yet, and Back waits
     expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
@@ -1077,7 +1079,7 @@ describe("an import that left setup files out", () => {
   it("holds the same in a window made again, and beside services that didn't start again", async () => {
     const kept = fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED_LEFT_OUT] });
     const { onDone } = await step({ door: kept.door, resumed: true });
-    expect(note()[0]).toBe("Left out: 3 files. Each stays in the folder you chose.");
+    expect(note()[0]).toBe("3 files weren't brought in.");
     expect(onDone).not.toHaveBeenCalled();
     expect(kept.asked).not.toContain("dismiss");
     unmount();
@@ -1086,7 +1088,29 @@ describe("an import that left setup files out", () => {
     });
     await step({ door: down.door, resumed: true });
     expect(failure()).toBe(NOT_RESTARTED);
-    expect(note()[0]).toBe("Left out: 3 files. Each stays in the folder you chose.");
+    expect(note()[0]).toBe("3 files weren't brought in.");
+    unmount();
+    // one file is said as one
+    const one = fixtureVaultDoor({
+      statuses: [
+        {
+          ...FIXTURE_IMPORTED_LEFT_OUT,
+          imported: {
+            ...(FIXTURE_IMPORTED_LEFT_OUT as { imported: object }).imported,
+            unplaced: { total: 1, items: ["agents/profiles.json"] },
+          },
+        } as VaultResult,
+      ],
+    });
+    await step({ door: one.door, resumed: true });
+    expect(note()).toEqual([
+      "1 file wasn't brought in.",
+      "agents/profiles.json",
+      "It stays in the folder you chose.",
+    ]);
+    expect(Array.from(at().querySelectorAll("button")).map((b) => b.textContent)).not.toContain(
+      "Show",
+    );
   });
 });
 

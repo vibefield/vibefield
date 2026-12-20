@@ -8517,16 +8517,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   records what was done. While main keeps an outcome the step shows and has not dismissed, the step's Back waits (off,
   as while an act is on its way): the step a person came back to would know nothing of it. *(Corrected 2026-12-19: it
   said a stop's line goes once they start, which lost what the work had stopped on.)*
-  **Where an import left files out** (2026-12-19). Main names the setup files an import could not put in place on this
-  Mac (in a folder made read-only, or where another drive stands), and only then does the step hold after the import
-  rather than go on: in place of the two cards, under the picture, a note in the room line's type across the column
-  (12/18, set in 14), in the form the vault's sheets use for what an export left out: "**Left out: ‹N› file(s).** Each
-  stays in the folder you chose." (the lead 500 in ink, the rest t2), then each by its name and why, "‹name› couldn't
-  be put in place on this Mac.", the first shown and **Show** (the step's small quiet button) for the rest, and "and
-  ‹N› more" where main named fewer than it counted. Continue records the step with its `imported` mark, dismisses
-  main's outcome and goes on; Back waits, as above. A window made again holds the same way, and where the services did
-  not come back the note stands beside the sentence and its Try again. An import that placed every file goes on at
-  once, as before.
+  **Where an import left files out** (2026-12-19; the one exception to "Storage is not shown again"). Main names the
+  setup files an import could not put in place on this Mac (in a folder made read-only, or where another drive
+  stands), and only then does the step hold after the import rather than go on, in the window that asked and in a
+  window made again alike: the step's one Done face, its picture with, in place of the two cards, a note in the room
+  line's type across the column (12/18, set in 14), in the form the vault's sheets use for what an export left out:
+  "**‹N› files weren't brought in.**" ("**1 file wasn't brought in.**"; 500 in ink), then each by its name (t2), the
+  first shown and **Show** (the step's small quiet button) for the rest, and "and ‹N› more" where main named fewer
+  than it counted, then "They stay in the folder you chose." ("It stays …" for one). Continue records the step with
+  its `imported` mark, dismisses main's outcome and goes on; Back waits, as above. Where the services did not come
+  back the note stands beside the sentence and its Try again. An import that placed every file goes on at once, as
+  before.
   **When it fails** (attention ink, one line under the choices, plain words, and what is still true only where main
   knows it): "Couldn't move your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose
   stays as it is."; for too little room on the drive picked, "There isn't room for your vault on {drive}. It's still
