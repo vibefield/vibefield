@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,11 +22,13 @@ import { testRecord } from "./index-record-fixture";
 // `GET /api/session-sources`. What is under test is the ONE rule the fact is read by: rosetta's plain `false` is the
 // only answer that is ever acted on. "Cannot say" (rosetta's `null`, a session it does not hold, a daemon from before
 // the route, a body that cannot be read, a daemon that does not answer) leaves a row unstamped and a resume started.
-// The daemon is a scripted `fetchFn`, like the neighbouring suites; no agent's folder is read here or anywhere in
-// fieldd. A list asks without a fresh look, and rosettad answers it from a look it keeps for a minute, so a list
-// believes `false` only of a session quiet for two minutes before it asked: a newer one's `false` is "cannot say".
-// rosetta also says `false` of every session of a root that is not there, so a list believes no `false` of an agent
-// one of whose roots is not a folder now, nor of a row that names no agent.
+// The daemon is a scripted `fetchFn`, like the neighbouring suites; no agent's file is read here or anywhere in
+// fieldd, which only looks whether the roots the daemon names are folders. A list asks without a fresh look, and
+// rosettad answers it from a look it keeps for a minute, so a list believes `false` only of a session quiet for two
+// minutes before it asked: a newer one's `false` is "cannot say". rosetta also says `false` of every session of a
+// root that is not there: a list believes it where the root is gone from a place that is there, and not of an agent
+// one of whose roots may be on a drive that is away (its parent folder gone too, or a link to nothing), nor of a row
+// that names no agent.
 
 const PROTOCOL = 30;
 const ORIGIN = "http://127.0.0.1:65000";
@@ -337,13 +347,14 @@ describe("withAgentSessions — a list's no, and the minute rosettad keeps its l
   });
 });
 
-describe("withAgentSessions — a root that is not there says nothing of what the agent cleared (2026-12-19)", () => {
-  it("an agent one of whose roots is not a folder now is stamped no false, an Agent Profile's sign-in root or its own folder; its true stands, and another agent's false stands", async () => {
+describe("withAgentSessions — a root gone is gone, a root on a drive that is away says nothing (2026-12-19)", () => {
+  it("an agent one of whose roots may be on a drive that is away (its parent folder gone too) is stamped no false; its true stands, and another agent's false stands", async () => {
     const { index, script, dir } = service();
     const codexRoot = join(dir, "codex-root");
     mkdirSync(codexRoot);
     script.runtimes = [
-      // the agent's own folder is here, its Agent Profile's sign-in root is on a drive that is not connected
+      // the agent's own folder is here, its Agent Profile's sign-in root is on a drive that is not connected: the
+      // folder above it is gone with the drive
       { id: "rt-claude", kind: "claude-code", data_root: "~/.claude" },
       { id: "rt-claude-work", kind: "claude-code", data_root: join(dir, "unplugged", ".claude") },
       { id: "rt-codex", kind: "codex", data_root: codexRoot, provenance: "enrolled" },
@@ -357,14 +368,35 @@ describe("withAgentSessions — a root that is not there says nothing of what th
     ]);
   });
 
-  it("the agent's own folder removed: its `~` is read against the home the daemon scans", async () => {
+  it("the agent's own folder removed from a home that is there is gone, and its false stands; with the home gone too it may be away", async () => {
     const { index, script, home } = service();
     script.verdicts = { gone: false };
-    expect(await index.withAgentSessions([row("gone")])).toEqual([
+    const said = { ...row("gone"), agentSessionExists: false };
+    expect(await index.withAgentSessions([row("gone")])).toEqual([said]);
+    // deleted (the person reset the agent, or it never ran on this computer): its `~` read against the daemon's home
+    rmSync(join(home, ".claude"), { recursive: true });
+    expect(await index.withAgentSessions([row("gone")])).toEqual([said]);
+    // the folder above it gone too, as a drive that is not connected leaves it
+    rmSync(home, { recursive: true });
+    expect(await index.withAgentSessions([row("gone")])).toEqual([row("gone")]);
+  });
+
+  it("a link to a folder that is not there may name a drive that is away; a file in the root's place is gone", async () => {
+    const { index, script, dir } = service();
+    script.verdicts = { gone: false };
+    const linked = join(dir, "linked-root");
+    symlinkSync(join(dir, "drive", "claude"), linked);
+    script.runtimes = [{ id: "rt-claude", kind: "claude-code", data_root: linked }];
+    expect(await index.withAgentSessions([row("gone")])).toEqual([row("gone")]);
+    // the daemon's roots are kept a while: another service for another root
+    const other = service();
+    other.script.verdicts = { gone: false };
+    const file = join(other.dir, "file-root");
+    writeFileSync(file, "not a folder");
+    other.script.runtimes = [{ id: "rt-claude", kind: "claude-code", data_root: file }];
+    expect(await other.index.withAgentSessions([row("gone")])).toEqual([
       { ...row("gone"), agentSessionExists: false },
     ]);
-    rmSync(join(home, ".claude"), { recursive: true });
-    expect(await index.withAgentSessions([row("gone")])).toEqual([row("gone")]);
   });
 
   it("roots that cannot be read, or a row that names no agent, stamp no false; a true still stands", async () => {

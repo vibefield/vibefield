@@ -934,9 +934,11 @@ export const IndexSession = z
      * for two minutes before fieldd asked (2026-12-19): rosetta answers a list
      * from a look at the agent's folder up to a minute old, which says "no" of
      * a session begun since; a newer session's `false` is "cannot say". Nor
-     * is a `false` stamped for an agent one of whose roots is not there now:
-     * rosetta says "no" of every session of a missing root, which says nothing
-     * of what the agent cleared. */
+     * is a `false` stamped for an agent one of whose roots may be on a drive
+     * that is away (its parent folder not there either, or a link to nothing):
+     * rosetta says "no" of every session of a missing root, which then says
+     * nothing of what the agent cleared. A root missing under a parent folder
+     * that is there is gone, and its `false` stands (2026-12-20). */
     agentSessionExists: z.boolean().optional(),
   })
   .passthrough();

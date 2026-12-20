@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import {
@@ -579,11 +579,31 @@ interface RecentRuntime {
   root?: string;
 }
 
-/** Whether `path` is a folder now; anything that cannot be read is not. */
-async function isFolder(path: string): Promise<boolean> {
-  return await stat(path).then(
-    (found) => found.isDirectory(),
-    () => false,
+/** Where a root the index reads stands now (2026-12-19). `here`: a folder. `gone`: no folder there, under a parent
+ * folder that is there (deleted or renamed, never made, a file in its place), so rosetta's "not there" is the truth.
+ * `away`: its parent folder is not there either, which is what a drive that is not connected leaves, or it is a link
+ * whose target is not there, or it could not be looked at: "cannot say". */
+type RootStanding = "here" | "gone" | "away";
+
+/** One look at a root: `stat` and `lstat` of it and its parent, no file opened. */
+async function lookAtRoot(root: string): Promise<RootStanding> {
+  try {
+    return (await stat(root)).isDirectory() ? "here" : "gone";
+  } catch (error) {
+    // a root that cannot be read for another reason than not being there cannot be told
+    if ((error as { code?: unknown } | null)?.code !== "ENOENT") return "away";
+  }
+  // a link that stands while what it names does not: the drive it names may be the one away
+  if (
+    await lstat(root).then(
+      () => true,
+      () => false,
+    )
+  )
+    return "away";
+  return await stat(dirname(root)).then(
+    (parent) => (parent.isDirectory() ? "gone" : "away"),
+    () => "away",
   );
 }
 
@@ -1822,7 +1842,8 @@ export class IndexService implements StoreClientPort {
    * so a `false` is stamped only on a row whose session has been quiet for
    * `LIST_GONE_AFTER_QUIET_MS` before the ask; a newer one's `false` stamps
    * nothing (2026-12-19). Nor does the `false` of an agent one of whose roots
-   * is not there (`agentsMissingARoot`), or of a row that names no agent. A read
+   * may be on a drive that is away (`agentsWithARootAway`), or of a row that
+   * names no agent. A read
    * that fails stamps nothing, and is logged: a list is never refused for want
    * of this fact, and a row without it reads as it always did. */
   async withAgentSessions<
@@ -1848,8 +1869,8 @@ export class IndexService implements StoreClientPort {
       return [...rows];
     }
     // the roots are looked at only when there is a "no" to weigh
-    const missing = [...verdicts.values()].includes(false)
-      ? await this.agentsMissingARoot()
+    const away = [...verdicts.values()].includes(false)
+      ? await this.agentsWithARootAway()
       : NO_AGENTS;
     return rows.map((row) => {
       const held = asked(row) ? verdicts.get(row.sessionId) : undefined;
@@ -1857,20 +1878,21 @@ export class IndexService implements StoreClientPort {
       if (!held) {
         // a "no" for a session begun or written since the look it was read from is "cannot say"
         if (!quietBefore(row, quietIfBefore)) return row;
-        // …and so is one read from a root that is not there, which says nothing of what the agent cleared
-        if (row.provider === undefined || missing === null || missing.has(row.provider)) return row;
+        // …and so is one that may be read from a drive that is away, which says nothing of what the agent cleared
+        if (row.provider === undefined || away === null || away.has(row.provider)) return row;
       }
       return { ...row, agentSessionExists: held };
     });
   }
 
-  /** The agents (catalog ids) one of whose roots the index reads is not a folder on this machine now (2026-12-19):
-   * the agent's own folder or an Agent Profile's sign-in root, removed or on a drive that is not connected. rosetta
-   * answers `false` for every session of such a root, which says only that the root is not there, never that the
-   * agent cleared a session, so a list stamps no `false` for that agent's sessions. It is the agent's, not the
-   * root's: a list's row does not say which root holds its session. `null`: the daemon's roots could not be read,
-   * and no agent's roots are known to be here. */
-  private async agentsMissingARoot(): Promise<ReadonlySet<string> | null> {
+  /** The agents (catalog ids) one of whose roots the index reads may be on a drive that is away now (2026-12-19):
+   * the agent's own folder or an Agent Profile's sign-in root, `away` by `lookAtRoot`. rosetta answers `false` for
+   * every session of a root that is not there; where the root may be on a drive that is not connected that says only
+   * that the drive is not here, so a list stamps no `false` for that agent's sessions. A root that is `gone` (no
+   * folder under a parent that is there: deleted, never made, a new computer the agent has not run on) is gone, and
+   * its `false` stands. It is the agent's, not the root's: a list's row does not say which root holds its session.
+   * `null`: the daemon's roots could not be read, and no agent's roots are known to be here. */
+  private async agentsWithARootAway(): Promise<ReadonlySet<string> | null> {
     let table: ReadonlyMap<string, RecentRuntime>;
     try {
       table = await this.readRuntimeTable(RECENT_TABLE_TTL_MS);
@@ -1882,15 +1904,15 @@ export class IndexService implements StoreClientPort {
       );
       return null;
     }
-    const missing = new Set<string>();
+    const away = new Set<string>();
     await Promise.all(
       [...table.values()].map(async (runtime) => {
-        if (runtime.root !== undefined && (await isFolder(runtime.root))) return;
+        if (runtime.root !== undefined && (await lookAtRoot(runtime.root)) !== "away") return;
         const agent = this.catalog.idForKind(runtime.kind);
-        if (agent !== undefined) missing.add(agent);
+        if (agent !== undefined) away.add(agent);
       }),
     );
-    return missing;
+    return away;
   }
 
   /** The exact ask before a resume: whether the agent holds the session now,

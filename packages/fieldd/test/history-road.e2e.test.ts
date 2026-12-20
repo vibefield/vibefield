@@ -23,8 +23,10 @@
 // 8. What the daemon cannot say is never said as gone: a kind whose sessions are rows of one database carries no
 //    `agentSessionExists` at all, beside a kind whose sessions are files, each said to be held.
 // 9. An agent's folder that is not there (2026-12-19): rosetta says "not there" of every session of a root that is
-//    not there, which says nothing of what the agent cleared, so no list says its sessions are gone. A resume of one
-//    is still refused `missing-session` before anything starts: the agent cannot continue it from that root now.
+//    not there. Removed from a place that is there, the root is gone, and the lists say its sessions are; with the
+//    folder above it gone too (what a drive that is not connected leaves), that says nothing of what the agent
+//    cleared, so no list says it. Either way a resume of one is refused `missing-session` before anything starts:
+//    the agent cannot continue it from that root now.
 //
 // No agent id literal: the scripted agent stands in for the catalog row that reads the kind this world writes.
 
@@ -44,6 +46,7 @@ import {
   listed,
   READ_ROWS,
   ROAD_RUNS,
+  type RoadWorld,
   readyPid,
   roadWorld,
   rowsOf,
@@ -75,6 +78,53 @@ async function bulkOnce(
     },
     ms,
   );
+}
+
+/** rosetta's one recorded session of the kind this world writes, quiet for longer than a list's two minutes: its
+ * records are from when it was recorded, and its file's own time, which the copy made now, is set ten minutes back
+ * before the kind is brought in. Answers its id, the agent's root, and its row once listed as held. */
+async function quietRecorded(world: RoadWorld) {
+  const layoutRoot = READ_ROWS.find((each) => each.kind === WRITTEN_KIND)?.layoutRoot as string;
+  const agentRoot = join(world.home, layoutRoot.replace(/^~\//, ""));
+  const projects = join(agentRoot, "projects");
+  const recorded = readdirSync(projects).flatMap((folder) =>
+    readdirSync(join(projects, folder))
+      .filter((name) => name.endsWith(".jsonl"))
+      .map((name) => join(projects, folder, name)),
+  );
+  expect(recorded).toHaveLength(1);
+  const native = basename(recorded[0] as string, ".jsonl");
+  const tenMinutesBack = new Date(Date.now() - 10 * 60_000);
+  utimesSync(recorded[0] as string, tenMinutesBack, tenMinutesBack);
+  await world.win.call("index.enroll", { kinds: [WRITTEN_KIND] });
+  const row = await waitFor(
+    "the recorded session listed as held",
+    async () => {
+      const [now] = await rowsOf(world.win, native);
+      return now?.agentSessionExists === true ? now : undefined;
+    },
+    120_000,
+  );
+  return { native, agentRoot, row };
+}
+
+/** A resume of `native` by its id, refused `missing-session` by the exact ask before the birth (a fresh look), with
+ * nothing started. Its folder is never on this computer, so it names one that is. */
+async function refusedFreshly(world: RoadWorld, native: string): Promise<void> {
+  const refused = await world.win.callErr("agent.resume", {
+    provider: AGENT,
+    nativeSessionId: native,
+    cwd: world.work,
+  });
+  expect(refused.data?.kind).toBe("PRECONDITION_FAILED");
+  expect(refused.data?.details).toMatchObject({ reason: "missing-session" });
+}
+
+/** One session's header as `index.session` answers it. */
+async function headerOf(world: RoadWorld, sessionId: string): Promise<Record<string, unknown>> {
+  return (
+    (await world.win.call("index.session", { sessionId })) as { session: Record<string, unknown> }
+  ).session;
 }
 
 describe.skipIf(!ROAD_RUNS)("History's road, taking in — the real rosettad (prf-5)", () => {
@@ -362,64 +412,51 @@ describe.skipIf(!ROAD_RUNS)("History's road, taking in — the real rosettad (pr
     expect(await turnsOf(world.win, oldRow.sessionId)).toBeGreaterThan(0);
   }, 300_000);
 
-  it("an agent's folder that is not there: no list says its sessions are gone, and a resume of one is still refused before anything starts", async () => {
+  it("an agent's folder removed from a home that is there: a resume of its session is refused before anything starts, and the lists say the session is gone", async () => {
     const world = await roadWorld({ seedKinds: [WRITTEN_KIND] });
     await readyPid(world.daemon);
-    // rosetta's recorded session, quiet for longer than a list's two minutes (as row 7 makes it)
-    const layoutRoot = READ_ROWS.find((each) => each.kind === WRITTEN_KIND)?.layoutRoot as string;
-    const agentRoot = join(world.home, layoutRoot.replace(/^~\//, ""));
-    const projects = join(agentRoot, "projects");
-    const recorded = readdirSync(projects).flatMap((folder) =>
-      readdirSync(join(projects, folder))
-        .filter((name) => name.endsWith(".jsonl"))
-        .map((name) => join(projects, folder, name)),
-    );
-    expect(recorded).toHaveLength(1);
-    const native = basename(recorded[0] as string, ".jsonl");
-    const tenMinutesBack = new Date(Date.now() - 10 * 60_000);
-    utimesSync(recorded[0] as string, tenMinutesBack, tenMinutesBack);
-    await world.win.call("index.enroll", { kinds: [WRITTEN_KIND] });
-    const row = await waitFor(
-      "the recorded session listed as held",
+    const { native, agentRoot, row } = await quietRecorded(world);
+    // the agent's whole folder deleted (renamed out of the home, which stays)
+    renameSync(agentRoot, join(world.root, "agent-root-deleted"));
+    await refusedFreshly(world, native);
+    // that look was fresh and says "not there"; the root is gone from a place that is there, so the lists say so
+    const gone = await waitFor(
+      "the session listed as gone",
       async () => {
         const [now] = await rowsOf(world.win, native);
-        return now?.agentSessionExists === true ? now : undefined;
+        return now?.agentSessionExists === false ? now : undefined;
       },
-      120_000,
+      10_000,
     );
+    expect(gone.sessionId).toBe(row.sessionId);
+    expect((await headerOf(world, row.sessionId)).agentSessionExists).toBe(false);
+    expect(await turnsOf(world.win, row.sessionId)).toBeGreaterThan(0);
+  }, 300_000);
 
-    // the agent's whole folder taken away, as a drive that is not connected takes it
-    const away = join(world.root, "agent-root-away");
-    renameSync(agentRoot, away);
+  it("an agent's folder whose parent folder is gone too, as a drive that is not connected leaves it: no list says its session is gone, and a resume of it is still refused before anything starts", async () => {
+    const world = await roadWorld({ seedKinds: [WRITTEN_KIND] });
+    await readyPid(world.daemon);
+    const { native, row } = await quietRecorded(world);
+    // the folder above the agent's (the home the daemon scans) taken away with it
+    const away = join(world.root, "home-away");
+    renameSync(world.home, away);
     try {
-      // the exact ask before a resume looks again, finds no root and so no session: refused, nothing started
-      const refused = await world.win.callErr("agent.resume", {
-        provider: AGENT,
-        nativeSessionId: native,
-        cwd: world.work,
-      });
-      expect(refused.data?.kind).toBe("PRECONDITION_FAILED");
-      expect(refused.data?.details).toMatchObject({ reason: "missing-session" });
+      await refusedFreshly(world, native);
       // that look says "not there" of the session, and the lists read it: none says it is gone
       for (const until = Date.now() + 3_000; Date.now() < until; ) {
         const [now] = await rowsOf(world.win, native);
         expect(now?.sessionId).toBe(row.sessionId);
         expect(
           now !== undefined && "agentSessionExists" in now,
-          "a session of a root not there",
+          "a session of a root whose drive may be away",
         ).toBe(false);
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      const header = (
-        (await world.win.call("index.session", { sessionId: row.sessionId })) as {
-          session: Record<string, unknown>;
-        }
-      ).session;
-      expect("agentSessionExists" in header).toBe(false);
+      expect("agentSessionExists" in (await headerOf(world, row.sessionId))).toBe(false);
       // History still reads it whole
       expect(await turnsOf(world.win, row.sessionId)).toBeGreaterThan(0);
     } finally {
-      if (existsSync(away) && !existsSync(agentRoot)) renameSync(away, agentRoot);
+      if (existsSync(away) && !existsSync(world.home)) renameSync(away, world.home);
     }
   }, 300_000);
 
