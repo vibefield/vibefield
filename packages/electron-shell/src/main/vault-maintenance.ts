@@ -26,6 +26,8 @@ export interface VaultDialogs {
 }
 
 type Running = Extract<VaultResult, { state: "running" }>;
+/** How an operation a window asked for ended. */
+type Ended = Extract<VaultResult, { state: "finished" | "failed" | "cancelled" }>;
 type Phase = Running["phase"];
 type Reason = Extract<VaultResult, { state: "failed" }>["reason"];
 type Report = Record<string, unknown>;
@@ -267,6 +269,12 @@ const reasons: Record<Reason, string> = {
   restart:
     "The service did not reconnect. Reconnect the original drive and retry the service before making other changes.",
 };
+/** An operation's end as it is said while the services it paused are down: a finished one stands and says so, and any
+ * other end is that they did not start again. */
+function whileDown(end: Ended): VaultResult {
+  if (end.state === "finished") return { ...end, restarted: false };
+  return { state: "failed", ...(end.action ? { action: end.action } : {}), reason: "restart" };
+}
 /** A placement that stopped half way also says what to do with its two places. */
 function explain(reason: Reason, cause?: string) {
   const outcome = reasons[reason];
@@ -280,13 +288,21 @@ function explain(reason: Reason, cause?: string) {
  * restart makes it again. The native wizards tell their own end in a native notice and keep nothing. */
 export class VaultMaintenance {
   private running: { profile: string; result: Running; stop: AbortController } | null = null;
-  private readonly kept = new Map<string, VaultResult>();
+  /** How each person's last operation ended, and whether the services it paused are still down: they did not start
+   * again when it ended, and no fieldd of this person's has started since. */
+  private readonly kept = new Map<string, { end: Ended; down: boolean }>();
   constructor(
     private readonly run: VaultRunner | null,
     private readonly now: () => number = Date.now,
   ) {}
   get busy() {
     return this.running !== null;
+  }
+  /** This person's fieldd has started: services an operation of theirs left down are up again, and what main keeps of
+   * that operation says so from now on, to the window that asked and to any made again (2026-12-19). */
+  started(profile: string) {
+    const kept = this.kept.get(profile);
+    if (kept) kept.down = false;
   }
   /** The app is quitting. An operation that can still be stopped is stopped as its own Cancel stops it, and leaves
    * everything as it was. One that is switching cannot be: the quit waits for it. */
@@ -295,7 +311,9 @@ export class VaultMaintenance {
   }
   private status(profile: string): VaultResult {
     if (this.running) return this.running.result;
-    return this.kept.get(profile) ?? { state: "idle" };
+    const kept = this.kept.get(profile);
+    if (!kept) return { state: "idle" };
+    return kept.down ? whileDown(kept.end) : kept.end;
   }
   /** The worker's `options` for the running operation: its steps reach `status`, and Cancel reaches the worker. */
   private watched(cancellable: boolean, pace = new Pace()): Pick<VaultRun, "said" | "stop"> {
@@ -397,7 +415,7 @@ export class VaultMaintenance {
     };
     phase("review", false);
     try {
-      let result: VaultResult;
+      let result: Ended;
       try {
         result = await work({ phase, stopped, pause });
       } catch (error) {
@@ -418,17 +436,14 @@ export class VaultMaintenance {
             reason: this.running?.result.phase === "writing" ? "operation" : "verification",
           };
       }
+      // The services not back is said until this person's fieldd starts (`started`); the end itself is kept as it was.
+      let down = false;
       if (paused) {
         phase("restarting", false);
-        // The services are not back: a finished operation stands and says so, and any other end is that they are not.
-        if (!(await scope.resume().catch(() => false)))
-          result =
-            result.state === "finished"
-              ? { ...result, restarted: false }
-              : { state: "failed", action, reason: "restart" };
+        down = !(await scope.resume().catch(() => false));
       }
-      this.kept.set(scope.profile, result);
-      return result;
+      this.kept.set(scope.profile, { end: result, down });
+      return down ? whileDown(result) : result;
     } finally {
       this.running = null;
       for (const [ref, place] of this.places)

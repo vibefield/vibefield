@@ -33,19 +33,16 @@ interface SheetModel {
   readonly said: string | null;
   /** main's last word on this sheet's operation: running, finished, failed */
   readonly main: VaultResult | null;
-  /** where main said the services didn't start again: this window's Try again brought them back */
-  readonly back: boolean;
-  /** this window's Try again is asking main to start them */
+  /** this window's Try again is asking main to start the services */
   readonly retrying: boolean;
 }
 
-/** Done's restart, where main says VibeField's services didn't start again and this window hasn't brought them back. */
+/** Done's restart, where main says VibeField's services didn't start again. */
 const restartOf = (
   restarted: boolean,
   model: SheetModel,
   retry: (() => void) | undefined,
-): DoneRestart | null =>
-  restarted || model.back ? null : { retrying: model.retrying, onRetry: retry };
+): DoneRestart | null => (restarted ? null : { retrying: model.retrying, onRetry: retry });
 
 export interface MoveModel extends SheetModel {
   /** what the move copies: the vault's whole folder, its cache areas included, as Settings → Storage measured it */

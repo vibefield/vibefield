@@ -1558,6 +1558,9 @@ async function main(
   // first attachment, never again until the next start (a profile deleted while VibeField runs keeps its Electron session
   // until the app quits, so its folder waits for the next start's sweep)
   const sweptBrowserProfileRoots = new Set<string>();
+  // VS (2026-12-19) — the vault's operations, one at a time for each person; made before the first attachment, which
+  // tells it when that person's fieldd starts
+  const maintenance = new VaultMaintenance(vaultRunner(resources));
   const wireAttachment = (
     bundle: PairBundle,
     userRoot: string,
@@ -1675,6 +1678,9 @@ async function main(
         { ...transition, ...replacement },
       );
     });
+    // VS (2026-12-19): a fieldd of this person's started, so services a vault operation left down are up again: what
+    // main keeps of it says so to the window made again
+    const stopVaultServices = bundle.handles.onHandle(() => maintenance.started(userRoot));
     // BP-S3 (2026-11-27) — the attached user's browser profiles on this Mac, main's to keep, beside their folders: Clear
     // plans on the list, the mint reads it, and each change is told to every window of the user (the whole list). A
     // change that lands after a switch replaced this list tells nobody: the windows are the next user's then.
@@ -2069,6 +2075,7 @@ async function main(
         if (soundObserver === voice) soundObserver = null;
         shellProvider.dispose();
         stopDaemonBootFence();
+        stopVaultServices();
         stopPluginModuleClient();
         pluginModuleClient = null;
         stopVitalsClient();
@@ -2284,7 +2291,6 @@ async function main(
    * not, and the window reloads: the renderer bootstrap generation re-mints
    * against the new pair for free. */
   let switching = false;
-  const maintenance = new VaultMaintenance(vaultRunner(resources));
   /** Item 290 — the switches and new users under way, which the quit's settle waits for (the gate port's `settle`) */
   const switchesInFlight = new Set<Promise<unknown>>();
   const tracked = <T>(pending: Promise<T>): Promise<T> => {

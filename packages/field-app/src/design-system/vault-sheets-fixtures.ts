@@ -217,7 +217,6 @@ const MOVE_BASE: MoveModel = {
   folders: true,
   said: null,
   main: null,
-  back: false,
   retrying: false,
   from: "Macintosh HD",
   to: "Studio SSD",
@@ -253,7 +252,6 @@ const EXPORT_BASE: ExportModel = {
   cancelling: false,
   said: null,
   main: null,
-  back: false,
   retrying: false,
   drive: "Archive Disk",
 };

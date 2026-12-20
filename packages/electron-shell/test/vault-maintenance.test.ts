@@ -707,6 +707,52 @@ describe("vault maintenance", () => {
         reason: "sessions",
       });
     });
+    it("says the services started again once this person's fieldd has, whatever the move's own end", async () => {
+      const status = (at: Awaited<ReturnType<typeof listed>>) =>
+        at.app.request({ action: "status" }, at.scope);
+      // a move that finished: it stands, and says the services are down until this person's fieldd starts
+      const done = await listed();
+      done.run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
+      done.scope.resume.mockResolvedValueOnce(false);
+      await done.app.request({ action: "move", drive: done.ssd.ref }, done.scope);
+      done.app.started("/root/users/8");
+      expect(await status(done)).toMatchObject({ state: "finished", restarted: false });
+      done.app.started(done.scope.profile);
+      expect(await status(done)).toMatchObject({
+        state: "finished",
+        restarted: true,
+        moved: { to: "Studio SSD" },
+      });
+      // a move that failed: the services first, then how the move itself ended
+      const failed = await listed();
+      failed.run
+        .mockResolvedValueOnce(plan)
+        .mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "operation"));
+      failed.scope.resume.mockResolvedValueOnce(false);
+      expect(
+        await failed.app.request({ action: "move", drive: failed.ssd.ref }, failed.scope),
+      ).toMatchObject({ state: "failed", action: "move", reason: "restart" });
+      failed.app.started(failed.scope.profile);
+      expect(await status(failed)).toEqual({
+        state: "failed",
+        action: "move",
+        reason: "operation",
+        cause: "history",
+      });
+      // a move that was stopped left everything as it was
+      const stopped = await listed();
+      stopped.run.mockResolvedValueOnce(plan).mockRejectedValueOnce(new VaultStopped());
+      stopped.scope.resume.mockResolvedValueOnce(false);
+      expect(
+        await stopped.app.request({ action: "move", drive: stopped.ssd.ref }, stopped.scope),
+      ).toMatchObject({ state: "failed", action: "move", reason: "restart" });
+      stopped.app.started(stopped.scope.profile);
+      expect(await status(stopped)).toEqual({ state: "cancelled", action: "move" });
+      // a result shown and dismissed stays gone
+      await stopped.app.request({ action: "dismiss" }, stopped.scope);
+      stopped.app.started(stopped.scope.profile);
+      expect(await status(stopped)).toEqual({ state: "idle" });
+    });
   });
   describe("an export, from the window's sheet", () => {
     const rows = [

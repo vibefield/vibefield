@@ -158,28 +158,31 @@ function useOperation(door: VaultDoor, kind: VaultSheetKind, resumed: VaultResul
     setCancelling(true);
     void ask(door, { action: "cancel" });
   }, [door]);
-  return { main, starting, cancelling, gone, said, setSaid, start, cancel };
+  /** Main's word on the operation again: how it ended, as main keeps it now. */
+  const reread = useCallback(async (): Promise<void> => {
+    adopt(await ask(door, { action: "status" }), false);
+  }, [door, adopt]);
+  return { main, starting, cancelling, gone, said, setSaid, start, cancel, reread };
 }
 
 /** Try again, where main says VibeField's services didn't start again after an operation: main starts them for the
- * person through the status line's own door (`replaceRenderer("field-service")`); its answer that they started brings
- * Done's own line back, and a refusal leaves the act to be taken again. Absent in a window with no such door. */
-function useRestart(): { back: boolean; retrying: boolean; retry: (() => void) | undefined } {
+ * person through the status line's own door (`replaceRenderer("field-service")`), and the sheet then asks main again how
+ * the operation stands, so what it shows is main's word, never this window's memory. A refusal leaves the act to be
+ * taken again. Absent in a window with no such door. */
+function useRestart(reread: () => Promise<void>): {
+  retrying: boolean;
+  retry: (() => void) | undefined;
+} {
   const replace = peekHost()?.replaceRenderer;
-  const [back, setBack] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const retry = useCallback((): void => {
     if (replace === undefined) return;
     setRetrying(true);
-    void replace("field-service").then(
-      () => {
-        setRetrying(false);
-        setBack(true);
-      },
-      () => setRetrying(false),
-    );
-  }, [replace]);
-  return { back, retrying, retry: replace === undefined ? undefined : retry };
+    void replace("field-service")
+      .then(reread, () => undefined)
+      .finally(() => setRetrying(false));
+  }, [replace, reread]);
+  return { retrying, retry: replace === undefined ? undefined : retry };
 }
 
 interface SheetProps extends SheetPlace {
@@ -266,11 +269,10 @@ function MoveSheet({
     to: null,
   });
   const close = useClose(door, op.main, op.gone, onClose);
-  const restart = useRestart();
+  const restart = useRestart(op.reread);
   const drive = list.drives?.find((entry) => entry.ref === list.picked);
   const face = moveFaceOf(
     {
-      back: restart.back,
       retrying: restart.retrying,
       drives: list.drives,
       picked: list.picked,
@@ -352,10 +354,9 @@ function ExportSheet({
   );
   const [drive, setDrive] = useState<string | null>(null);
   const close = useClose(door, op.main, op.gone, onClose);
-  const restart = useRestart();
+  const restart = useRestart(op.reread);
   const face = exportFaceOf(
     {
-      back: restart.back,
       retrying: restart.retrying,
       drives: list.drives,
       picked: list.picked,

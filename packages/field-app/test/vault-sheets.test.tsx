@@ -371,9 +371,11 @@ describe("Done, where VibeField's services didn't start again", () => {
   it("a move: says what was done and that they didn't start, and Try again has main start them", async () => {
     const replaceRenderer = vi.fn(async () => ({ replacing: true }));
     setHost({ replaceRenderer } as never);
-    const { door } = scripted({
+    const { door, asked } = scripted({
       drives: { state: "drives", drives: [...FIXTURE_DRIVES] },
       move: { ...FIXTURE_MOVED, restarted: false } as VaultResult,
+      // main's word once its services have started: what it keeps of the move says so
+      status: [{ state: "idle" }, FIXTURE_MOVED],
       dismiss: { state: "idle" },
     });
     await mount(door);
@@ -389,10 +391,24 @@ describe("Done, where VibeField's services didn't start again", () => {
     );
     await press("Try again");
     expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
-    // they started: Done says its own line, and the attention line goes
+    // they started, as main now says: Done says its own line, and the attention line goes
+    expect(asked.at(-1)).toEqual({ action: "status" });
     expect(line()).toBe("Every file was checked, and VibeField is using it now.");
     expect(alert()).toBeUndefined();
     expect(sheet()?.textContent).toContain("The old copy is still on Macintosh HD: 78.1 GB.");
+  });
+
+  it("after Try again, says what main says: services main still holds down stay said", async () => {
+    setHost({ replaceRenderer: vi.fn(async () => ({ replacing: true })) } as never);
+    const down = { ...FIXTURE_MOVED, restarted: false } as VaultResult;
+    const { door } = scripted({ status: down, dismiss: { state: "idle" } });
+    await mount(door);
+    expect(line()).toBe("Every file was checked.");
+    await press("Try again");
+    expect(line()).toBe("Every file was checked.");
+    expect(alert()).toBe(
+      "VibeField’s services didn’t start again. Check the drive, then try again.",
+    );
   });
 
   it("an export a window made again finds: Try again that doesn't start them stands to be taken again", async () => {
