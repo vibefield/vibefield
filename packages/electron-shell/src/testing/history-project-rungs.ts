@@ -804,6 +804,10 @@ export async function historyGoneFolderRung(
   }
 }
 
+/** How long the agent-session rung waits for fieldd's list to say the agent holds the seeded session before it
+ * takes the transcript: one ask of the index that outlasts its own bound says nothing that once. */
+const HELD_LISTED_MS = 30_000;
+
 /**
  * RESUME ON A SESSION ITS AGENT NO LONGER HOLDS SAYS WHY (2026-12-19): the
  * seeded session's own transcript taken out of the agent's folder (set aside
@@ -840,11 +844,19 @@ export async function historyGoneSessionRung(
     IndexSessionsResult.parse(
       await opts.handle.client.request("index.sessions", { scope: "local", limit: 500 }),
     ).rows.find((candidate) => candidate.nativeSessionId === staged.history.nativeSessionId);
-  const session = await listed();
+  // the seeded session listed as its agent's own, waited for (bounded) as the folder rung waits for its row's Resume
+  let session = await listed();
+  for (
+    const until = Date.now() + HELD_LISTED_MS;
+    session?.agentSessionExists !== true && Date.now() < until;
+  ) {
+    await sleep(500);
+    session = await listed();
+  }
   if (session === undefined) throw new Error("the seeded session is not listed");
   if (session.agentSessionExists !== true)
     throw new Error(
-      `before its transcript is taken, fieldd's list says agentSessionExists ${String(session.agentSessionExists)} of the seeded session`,
+      `before its transcript is taken, fieldd's list says agentSessionExists ${String(session.agentSessionExists)} of the seeded session, after ${HELD_LISTED_MS}ms`,
     );
   const file = typedAgentConversationFile(staged, staged.history.nativeSessionId);
   if (!existsSync(file)) throw new Error(`the seeded session's transcript is not at ${file}`);
