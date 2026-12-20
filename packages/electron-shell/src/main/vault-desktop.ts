@@ -4,6 +4,7 @@ import type { BrowserWindow, Dialog, Shell } from "electron";
 import type { FielddHandleCoordinator } from "./fieldd-handle-coordinator";
 import { readCensus, readPlainCensus, requestConsentedStop } from "./pair-stop";
 import type { DesktopResources } from "./resources";
+import { prepareBeforeNextStart } from "./vault-compatibility";
 import {
   type VaultDialogs,
   VaultRefusal,
@@ -222,6 +223,8 @@ export function vaultScope(options: {
       if (stop.native !== "closed") throw new VaultRefusal("pause");
     },
     async resume() {
+      // Whatever the operation's worker left, the next start of this pair settles first (vault-compatibility.ts).
+      if (release) prepareBeforeNextStart(profile);
       release?.();
       release = null;
       if (!asked || quitting() || handles.isHeld) return true;

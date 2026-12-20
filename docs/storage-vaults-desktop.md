@@ -2,7 +2,7 @@
 
 ## What happens on first launch
 
-The packaged desktop prepares storage for each local account the first time it starts that account. No enable switch is required. For a new account the default is `vaults/<user-id>` beside the machine's `users` directory. For an existing account, quit older copies of VibeField and its background services before starting the upgrade. Leave space for a verified copy. The small profile and the original managed data stay in place. New writes go to the vault after the binding commits.
+The packaged desktop prepares storage for each local account the first time it starts that account. It prepares again at the first start after a storage operation of that person's held their services (a move, an export, an import), so whatever the operation's worker left, a switched import's placing above all, is settled before anything opens the vault. No enable switch is required. For a new account the default is `vaults/<user-id>` beside the machine's `users` directory. For an existing account, quit older copies of VibeField and its background services before starting the upgrade. Leave space for a verified copy. The small profile and the original managed data stay in place. New writes go to the vault after the binding commits.
 
 To start directly on a separate disk, set `VF_VAULT_PARENT` for the first launch to an existing, absolute, private directory outside the machine data root. Each user gets a separate numeric subdirectory. The desktop never creates a missing external parent. A previously bound account keeps its recorded location. Use **Move vault** to change it. Reconnect the original drive if the account is offline.
 

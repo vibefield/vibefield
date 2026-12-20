@@ -39,6 +39,16 @@ export function updateCompatible(profiles: () => readonly string[], verifiedVaul
   }
 }
 
+/** The people whose next start prepares again, by their profile. */
+const unsettled = new Set<string>();
+/** A vault operation held this person's services, and its worker may have ended part way: one that switched the vault
+ * and did not finish its placing, or a copy it could not take back. The next start of their pair prepares first, as
+ * the first start of a run of the app does, so that whatever it left is settled before anything opens the vault
+ * (2026-12-19). */
+export function prepareBeforeNextStart(profile: string) {
+  unsettled.add(profile);
+}
+
 export function guardVaultSupervisor(
   upstream: FielddSupervisor,
   profile: string,
@@ -86,6 +96,7 @@ export function guardVaultSupervisor(
     const moves = outcome["moves"];
     if (typeof moves === "object" && moves !== null)
       setup.settled?.(moves as Record<string, unknown>);
+    unsettled.delete(profile);
     ready = true;
   }
   return {
@@ -100,6 +111,7 @@ export function guardVaultSupervisor(
           throw refused();
         }
         try {
+          if (unsettled.has(profile)) ready = false;
           if (!ready) {
             preparing ??= prepare().finally(() => {
               preparing = undefined;

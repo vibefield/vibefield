@@ -7,6 +7,7 @@ import { createFielddSupervisor, SupervisorError } from "@vibefield/fieldd-super
 import { createNoopLogger } from "@vibefield/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSupervisor } from "../src/main/fieldd";
+import type { FielddHandleCoordinator } from "../src/main/fieldd-handle-coordinator";
 import * as resources from "../src/main/resources";
 import { createElectronApplyPort } from "../src/main/updates/install";
 import {
@@ -14,7 +15,9 @@ import {
   requiresVault,
   updateCompatible,
 } from "../src/main/vault-compatibility";
+import { vaultScope } from "../src/main/vault-desktop";
 import { vaultLayout } from "../src/main/vault-layout.mjs";
+import type { VaultDialogs } from "../src/main/vault-maintenance";
 import {
   describeVaultPairing,
   pairingFile,
@@ -138,6 +141,63 @@ describe("desktop vault downgrade protection", () => {
     expect(run).toHaveBeenCalledTimes(4);
     rmSync(join(profile, "storage-vault.v1.json"));
     await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-incompatible" });
+    await shell.dispose();
+  });
+  it("prepares again at the next start once a vault operation has held the pair, so whatever its worker left is settled first", async () => {
+    const profile = join(dir, "users", "17");
+    mkdirSync(profile, { recursive: true });
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const stage = pinnedStage(dir, pin);
+    const daemon = supervisor();
+    const order: string[] = [];
+    const run = vi.fn(async (args: readonly string[]) => {
+      order.push(args[0]!);
+      if (args[0] === "capabilities")
+        return { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
+      writeFileSync(join(profile, "storage-vault.v1.json"), "installed");
+      return { prepared: true };
+    });
+    daemon.ensure.mockImplementation(async () => {
+      order.push("start");
+      return {};
+    });
+    const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
+    await shell.ensure();
+    await shell.ensure();
+    expect(order).toEqual(["capabilities", "prepare", "start", "start"]);
+    // An operation holds this person's pair, and its hold is released whatever the end: here the pause itself refused.
+    const handles = {
+      holdForMaintenance: () => () => {},
+      settled: async () => {},
+      currentHandle: null,
+      isHeld: false,
+      ensure: () => shell.ensure(),
+    };
+    const scope = vaultScope({
+      profile,
+      userId: "u-17",
+      dialogs: {} as VaultDialogs,
+      current: () => true,
+      quitting: () => false,
+      handles: handles as unknown as FielddHandleCoordinator,
+    });
+    await expect(scope.pause()).rejects.toMatchObject({ reason: "pause" });
+    await scope.resume();
+    // the next start of the pair, whoever asks for it, prepares before it starts, and only once
+    await shell.ensure();
+    await shell.ensure();
+    expect(order).toEqual([
+      "capabilities",
+      "prepare",
+      "start",
+      "start",
+      "capabilities",
+      "prepare",
+      "start",
+      "start",
+    ]);
     await shell.dispose();
   });
   it("honors the first-run destination while blocking old and incomplete workers", async () => {
