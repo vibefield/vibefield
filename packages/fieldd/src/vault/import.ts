@@ -19,7 +19,7 @@ import { appDataDocId } from "../app-data-store";
 import { systemDocId } from "../library-doc";
 import { storageFor } from "./adapters";
 import { Authority, importSigner } from "./authority";
-import { cleanCopy, copied, type Left, PROFILE_FOLDERS } from "./carried";
+import { carriedCounts, cleanCopy, copied, type Left, PROFILE_FOLDERS } from "./carried";
 import { volumeName } from "./drives";
 import { accountOf, type Exported, MANIFEST, validateExport } from "./export";
 import { chunks, libraryOf } from "./holdings";
@@ -827,12 +827,28 @@ export async function importFolder(
         } catch {
           unfinished.push("setup");
         }
+      // The setup that came is what was placed: a file that was there stays, one that could not be placed stays out.
+      // Until the placing is done, what the folder holds is what the next start places.
       const { settings, profiles, skills, sparkFolders } = m.counts;
+      const notPlaced = [...(placed?.kept ?? []), ...(placed?.unplaced ?? [])].map(
+        (name) => `profile/${name}`,
+      );
+      const out = (name: string) =>
+        notPlaced.some((each) => name === each || name.startsWith(`${each}/`));
+      const setup = placed
+        ? {
+            ...carriedCounts(
+              m.entries.filter((entry) => !out(entry.name)),
+              () => undefined,
+            ),
+            profiles: out(["profile", ...LAYOUT.AGENT_PROFILES_FILE].join("/")) ? 0 : profiles,
+          }
+        : { settings, profiles, skills, sparkFolders };
       const counted = found ?? renamedCopy;
       return {
         imported: true,
         bytes: m.bytes,
-        counts: { ...counted.counts, settings, profiles, skills, sparkFolders },
+        counts: { ...counted.counts, ...setup },
         kept: { total: placed?.kept.length ?? 0, items: placed?.kept.slice(0, 50) ?? [] },
         unplaced: {
           total: placed?.unplaced.length ?? 0,

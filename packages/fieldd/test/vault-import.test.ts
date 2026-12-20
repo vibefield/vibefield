@@ -424,6 +424,28 @@ it("never writes over a setup file that is there, and names the ones it kept", a
   expect(owners.digest).toBe(manifest.owners.digest);
 }, 120000);
 
+it("counts the setup that came: a file that was there and was kept, or a folder that leads elsewhere, did not come", async () => {
+  const { home, folder, manifest } = await exported();
+  const at = await fresh(home);
+  put(at.profile, LAYOUT.SETTINGS_DOC.join("/"), "the settings this profile has");
+  const elsewhere = join(home, "elsewhere");
+  mkdirSync(elsewhere);
+  mkdirSync(join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default"), { recursive: true });
+  if (process.platform !== "win32")
+    symlinkSync(elsewhere, join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default", "tidy"));
+  const answer = await importFolder(at.profile, at.vault, folder, at.destination, {});
+  // the folder holds a settings document, one skill and one spark's folder
+  expect(manifest.counts).toMatchObject({ settings: true, skills: 1, sparkFolders: 1 });
+  expect(answer.counts).toMatchObject({
+    settings: false,
+    skills: process.platform === "win32" ? 1 : 0,
+    sparkFolders: 1,
+  });
+  expect(readFileSync(join(at.profile, ...LAYOUT.SETTINGS_DOC), "utf8")).toBe(
+    "the settings this profile has",
+  );
+}, 120000);
+
 it("signs with the keys this profile has, makes the ones it lacks, and refuses a key it may not use", async () => {
   const { home, folder } = await exported();
   const at = await fresh(home);
