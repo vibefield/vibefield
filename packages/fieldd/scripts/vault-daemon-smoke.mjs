@@ -1,7 +1,7 @@
 // Local integration fixture. Only launch the supplied development binaries.
 // No installed profile, mesh enrollment, signing keys or inherited daemon env.
 import { strict as assert } from "node:assert";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   cpSync,
@@ -28,6 +28,7 @@ import {
   removeRunAliasParent,
 } from "../../../scripts/run-alias-parent.mjs";
 import { disposableAPFS } from "./vault-apfs-fixture.mjs";
+import { personsHistory } from "./vault-history-fixture.mjs";
 import { personsWork, stagePlugin } from "./vault-work-fixture.mjs";
 
 const [bin, addon] = process.argv.slice(2);
@@ -108,13 +109,16 @@ const desk = (who, ...args) =>
   );
 /** A person on a computer of their own, as the desktop lays one out: `<computer>/users/1` under a roster that names
  * them, and a vault the desktop's worker prepares beside it at `<computer>/vaults/1`. A pair of that layout logs under
- * `users/1` of the computer's log root (logging's `pairLogRoot`). */
+ * `users/1` of the computer's log root (logging's `pairLogRoot`). The computer has its own home folder, where its
+ * agents keep their own and History looks for them. */
 function desktopPerson(computer, userId) {
   const home = join(root, computer);
   const person = join(home, "users", "1");
   const logs = join(home, "logs");
+  const agents = join(home, "home");
   mkdirSync(person, { recursive: true });
   mkdirSync(logs);
+  mkdirSync(agents);
   const row = {
     fuid: 1,
     userId,
@@ -131,8 +135,42 @@ function desktopPerson(computer, userId) {
     profile: person,
     vaults: join(home, "vaults"),
     logs: join(logs, "users", "1"),
-    env: { ...env, FIELDD_USER_ROOT: person, FIELDD_USER_ID: userId, FIELD_LOG_DIR: logs },
+    home: agents,
+    env: {
+      ...env,
+      HOME: agents,
+      ...(windows ? { USERPROFILE: agents } : {}),
+      FIELDD_ROSETTAD_HOME: agents,
+      FIELDD_AGENT_SEARCH_PATH: agents,
+      FIELDD_USER_ROOT: person,
+      FIELDD_USER_ID: userId,
+      FIELD_LOG_DIR: logs,
+    },
   };
+}
+/** What the bundled rosettad answers when asked itself. The desktop's worker keeps History's own words to itself, so
+ * beside a refusal the smoke asks rosettad the same question of the same files. */
+function rosettadSays(...args) {
+  const ran = spawnSync(join(bin, executable("rosettad")), args, {
+    encoding: "utf8",
+    timeout: 120000,
+  });
+  const said = `${ran.stderr ?? ""}${ran.stdout ?? ""}`.trim().slice(0, 4000);
+  return `rosettad ${args[0]} answered (exit ${ran.status ?? ran.signal}): ${said}`;
+}
+/** A step of the desktop's worker. When it refuses, the smoke fails with the worker's words and what `ask` learns. */
+function orAsk(step, ask) {
+  try {
+    return step();
+  } catch (error) {
+    let asked;
+    try {
+      asked = ask();
+    } catch (failed) {
+      asked = `(rosettad could not be asked: ${failed instanceof Error ? failed.message : failed})`;
+    }
+    assert.fail(`${error.stderr?.toString().trim() || error.message}\n${asked}`);
+  }
 }
 /** Every file under a folder, by its path there and its size: what a vault holds, said when an import refuses it. */
 const filesIn = (dir) =>
@@ -171,16 +209,25 @@ async function stop(p, ended, port, who = first) {
     clearTimeout(timer);
   }
 }
-function historyBoots(who = first) {
+/** Every row fieldd logged of History's program changing state, oldest first. */
+function historyStates(who = first) {
   const log = join(who.logs, `${LOG_STREAMS.SYSTEM_FIELDD}.ndjson`);
-  if (!existsSync(log)) return 0;
+  if (!existsSync(log)) return [];
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .slice(0, -1)
+    .map((line) => JSON.parse(line))
+    .filter((row) => row.event === "fieldd.rosettad.state");
+}
+function historyBoots(who = first) {
   const starts = new Set();
-  for (const line of readFileSync(log, "utf8").split("\n").slice(0, -1)) {
-    const row = JSON.parse(line);
-    if (row.event === "fieldd.rosettad.state" && row.attrs?.phase === "ready")
-      starts.add(row.bootId);
-  }
+  for (const row of historyStates(who)) if (row.attrs?.phase === "ready") starts.add(row.bootId);
   return starts.size;
+}
+/** What History's program last said, as fieldd logged it. */
+function historySaid(who = first) {
+  const last = historyStates(who).at(-1)?.attrs;
+  return last ? `${last.phase}${last.detail ? `: ${last.detail}` : ""}` : "nothing";
 }
 const sentinel = join(cwd, executable("native-sentinel"));
 // A missing sentinel also fails to spawn on Windows. Require the specific
@@ -253,7 +300,7 @@ async function boot(name, act, interrupt = false, who = first, at = location(nam
         live(daemon) && live(native) && ready(),
         `Expected a new fieldd and History writer: fieldd ${live(daemon) ? "runs" : "ended"} and ${
           up() ? "said it is ready" : "never said it is ready"
-        }, and its log ${historyBoots(who) > initial ? "has" : "has not"} History's ready row`,
+        }, and its log ${historyBoots(who) > initial ? "has" : "has not"} History's ready row (History last said ${historySaid(who)})`,
       );
       assert(existsSync(join(at, "LOCK")));
       const said = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
@@ -356,14 +403,39 @@ try {
   assert.deepEqual(work.files(imported), work.files(cli("status", profile)));
 
   // The same between two computers laid out as the desktop lays them out, by the desktop's own worker. One person's
-  // vault is prepared, the real programs save their work in it, and it is exported.
+  // vault is prepared, the real programs save their work in it, and it is exported. Their computer's agent has real
+  // transcripts in its own folder, and before the export History brings them in through the window's consent: the
+  // store is read and every session listed and read whole.
   const made = personsWork();
   const one = desktopPerson("one", "01BX5ZZKBKACTAV9WEVGEMMVRZ");
+  const history = personsHistory(one.home);
   const kept = join(one.vaults, "1");
   assert.equal(desk(one, "prepare", one.profile, kept).created, true);
-  await boot("one", made.save, false, one, kept);
+  await boot(
+    "one",
+    async (port, token) => {
+      await made.save(port, token);
+      await history.bringIn(port, token);
+    },
+    false,
+    one,
+    kept,
+  );
   const carried = join(root, "carried");
-  assert.equal(desk(one, "export", one.profile, carried).exported, true);
+  // History's proof of a store that holds sessions, without this computer's answers (the worker's own question)
+  const exported = orAsk(
+    () => desk(one, "export", one.profile, carried),
+    () => {
+      const { id } = cli("status", one.profile).datasets.find((d) => d.kind === "history");
+      return rosettadSays(
+        "verify-family",
+        "--db",
+        join(kept, "datasets", id, "data", "rosetta.db"),
+        "--json",
+      );
+    },
+  );
+  assert.equal(exported.exported, true);
 
   // Another person stands where setup's Storage step finds them: their vault prepared, the real programs started on
   // it once and stopped, nothing of theirs saved. What that start wrote by itself counts as nothing: the export
@@ -392,16 +464,52 @@ try {
   try {
     answer = desk(two, "import", two.profile, carried, arrived);
   } catch (error) {
-    refused(error.stderr?.toString().trim() || error.message);
+    // History's receipts are bound to their new place on a copy of the export's files. Asked of such a copy here.
+    const said = error.stderr?.toString().trim() || error.message;
+    const asked = join(root, "asked");
+    let rosettad;
+    try {
+      const m = JSON.parse(readFileSync(join(carried, "vibefield-export.json"), "utf8"));
+      const { id } = m.catalog.datasets.find((d) => d.kind === "history");
+      cpSync(join(carried, "vault", "datasets", id, "data"), asked, { recursive: true });
+      const db = join(asked, "rosetta.db");
+      rosettad = [
+        rosettadSays("verify-family", "--db", db, "--json"),
+        rosettadSays(
+          "rebind-family",
+          "--db",
+          db,
+          "--expect-digest",
+          m.owners.history?.digest,
+          "--json",
+        ),
+      ].join("\n");
+    } catch (failed) {
+      rosettad = `(rosettad could not be asked: ${failed instanceof Error ? failed.message : failed})`;
+    }
+    refused(`${said}\n${rosettad}`);
   }
   assert.equal(answer.imported, true);
   // the vault that held nothing went with the import: it is no old copy
   assert.equal(answer.oldCopy, false);
   assert(!existsSync(bare));
-  // The real programs start on the imported vault, and a window finds the first person's work through their doors.
-  // The vault then has each kind once (boot's last check): the app records that came are this account's own, and its
+  // History's own program counted the same sessions in the export and in the vault the import made
+  assert(exported.counts.sessions > 0, "History's program counted the sessions it keeps");
+  assert.equal(answer.counts.sessions, exported.counts.sessions);
+  // The real programs start on the imported vault, and a window finds the first person's work through their doors,
+  // and the sessions History kept, each read whole as it was before the export, and History's stores healthy. The
+  // vault then has each kind once (boot's last check): the app records that came are this account's own, and its
   // start made no second set beside them.
-  await boot("two", made.find, false, two, arrived);
+  await boot(
+    "two",
+    async (port, token) => {
+      await made.find(port, token);
+      await history.find(port, token);
+    },
+    false,
+    two,
+    arrived,
+  );
   console.log(
     JSON.stringify({
       boots: 7,
@@ -416,6 +524,13 @@ try {
       workFoundAfterMoveLossAndImport: true,
       importedAfterBareFirstStart: true,
       workFoundByDaemonOnImportedVault: true,
+      historySessionsBroughtIn: history.facts.broughtIn,
+      historySessionsExported: exported.counts.sessions,
+      historySessionsImported: answer.counts.sessions,
+      historySessionsListedAfterImport: history.facts.listedAfterImport,
+      historySessionsReadWhole: history.facts.readWhole,
+      historyTurnsReadWhole: history.facts.turnsAfterImport,
+      historyStoresHealthy: history.facts.storesHealthy === true,
     }),
   );
 } finally {
