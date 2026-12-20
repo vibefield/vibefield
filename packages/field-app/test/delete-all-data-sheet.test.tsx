@@ -137,6 +137,7 @@ describe("the question", () => {
     ["refused", "couldn't check your data"],
     ["busy", "VibeField is busy with your vault"],
     ["switching", "VibeField is switching people"],
+    ["unread", "VibeField couldn't read your vault's drive"],
   ] as const)(
     "a refusal (%s) says nothing was deleted, and the question stands",
     async (refusal, says) => {
@@ -306,6 +307,7 @@ describe("on main's door", () => {
     // 2026-12-20: where the sheet said nothing
     [{ state: "failed", reason: "busy" }, "VibeField is busy with your vault"],
     [{ state: "failed", reason: "switching" }, "VibeField is switching people"],
+    [{ state: "failed", reason: "unread" }, "VibeField couldn't read your vault's drive"],
   ] as const)("a refusal from main (%j) is said as nothing deleted", async (answer, says) => {
     const door = vi.fn(
       async (request: DeleteAllRequest): Promise<DeleteAllResult> =>

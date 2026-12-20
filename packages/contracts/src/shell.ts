@@ -678,6 +678,7 @@ export type DeleteAllPhase = z.infer<typeof DeleteAllPhase>;
 /** Every `failed` means NOTHING was deleted and the person is as they were:
  *  · `stop`: their agents, terminals or vault could not be stopped cleanly;
  *  · `drive`: the vault is not where its record says (its drive is not connected, or another folder stands there);
+ *  · `unread` (2026-12-20): the vault's drive is there and could not be read now;
  *  · `refused`: the deletion could not be checked or begun for any other reason;
  *  · `busy` (2026-12-20): a vault operation or an Eject of the vault's drive holds the person's services, so it was not
  *    begun; `switching`: a switch of people is under way, so it was not begun.
@@ -697,7 +698,7 @@ export const DeleteAllResult = z.discriminatedUnion("state", [
   z
     .object({
       state: z.literal("failed"),
-      reason: z.enum(["stop", "drive", "refused", "busy", "switching"]),
+      reason: z.enum(["stop", "drive", "unread", "refused", "busy", "switching"]),
     })
     .strict(),
 ]);

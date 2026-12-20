@@ -37,6 +37,7 @@ describe("the Delete all data door", () => {
       // 2026-12-20: not begun while the vault is busy, or while people are being switched
       { state: "failed", reason: "busy" },
       { state: "failed", reason: "switching" },
+      { state: "failed", reason: "unread" },
     ])
       expect(DeleteAllResult.parse(result)).toEqual(result);
     for (const bad of [

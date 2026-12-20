@@ -279,9 +279,10 @@ export async function removeMarked(
       if (ports.run === null) throw new Error("this build has no storage worker");
       const answer = await ports.run(["finish-delete", profile], { activeProfile: profile });
       const said = answer["vault"];
-      if (said !== "removed" && said !== "none" && said !== "away")
+      if (said !== "removed" && said !== "none" && said !== "away" && said !== "unread")
         throw new Error("the storage worker gave no answer");
-      vault = said;
+      // a drive that is there and could not be read now: the vault stays, and the next start tries it again
+      vault = said === "unread" ? "bound" : said;
     } catch (error) {
       log.warn("desktop.delete.vault_unfinished", "A vault could not be removed yet", {
         fuid,
@@ -670,11 +671,13 @@ export class DeleteAllData {
 
       // The look, then the commit. Whatever either says, the marker on the disk is what happened: a worker stopped
       // after it wrote the marker never answered, and its deletion is finished all the same.
-      let reason: "drive" | "refused" = "refused";
+      let reason: "drive" | "unread" | "refused" = "refused";
       try {
         const plan = await run(["plan-delete", profile]);
         const confirmation = plan["confirmation"];
         if (plan["vault"] === "away") reason = "drive";
+        // its drive is there and could not be read: never said as a drive that is not connected (2026-12-20)
+        else if (plan["vault"] === "unread") reason = "unread";
         else if (typeof confirmation === "string") await run(["delete", profile], { confirmation });
       } catch (error) {
         log.warn("desktop.delete.begin_refused", "The deletion could not be begun", {

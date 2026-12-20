@@ -48,7 +48,18 @@ type Place =
   /** no folder, on the drive the binding names: the removal's last step was done */
   | "gone"
   /** the drive is not there, or what stands at the place is not this vault */
-  | "away";
+  | "away"
+  /** the drive is there and its volume could not be read now (2026-12-20): a try a moment later can tell */
+  | "unread";
+
+/** The volume of a folder that is there, or `unread`: a failed read says nothing of whether it is the binding's. */
+function volumeOf(path: string): string | "unread" {
+  try {
+    return nativeVolume(path);
+  } catch {
+    return "unread";
+  }
+}
 
 function personRoot(profile: string): string {
   const root = rootAboveUserRoot(profile);
@@ -92,8 +103,10 @@ function locate(b: Binding): Place {
     try {
       const parent = dirname(b.root);
       const held = lstatSync(parent, { throwIfNoEntry: false });
-      if (held?.isDirectory() && realpathSync.native(parent) === parent)
-        return nativeVolume(parent) === b.volumeId ? "gone" : "away";
+      if (held?.isDirectory() && realpathSync.native(parent) === parent) {
+        const volume = volumeOf(parent);
+        return volume === "unread" ? "unread" : volume === b.volumeId ? "gone" : "away";
+      }
     } catch {
       /* a parent that cannot be read is a drive that is not there */
     }
@@ -105,10 +118,12 @@ function locate(b: Binding): Place {
       !info.isDirectory() ||
       realpathSync.native(b.root) !== b.root ||
       info.ino.toString() !== b.inode ||
-      info.dev !== parent.dev ||
-      nativeVolume(b.root) !== b.volumeId
+      info.dev !== parent.dev
     )
       return "away";
+    const volume = volumeOf(b.root);
+    if (volume === "unread") return "unread";
+    if (volume !== b.volumeId) return "away";
     if (!present(join(b.root, HEADER)))
       return readdirSync(b.root).every((name) => name === WRITER || isLitter(name))
         ? "emptied"
@@ -133,7 +148,8 @@ const facts = (profile: string, userId: string, vault: readonly string[] | null)
   vault,
 ];
 
-/** Look, and change nothing. `away`: the vault is not where its record says, so a deletion would leave it behind. */
+/** Look, and change nothing. `away`: the vault is not where its record says, so a deletion would leave it behind.
+ * `unread`: its drive is there and could not be read now, so nothing can be said of it yet. */
 export async function planDeletion(profile: string) {
   const root = personRoot(profile);
   const userId = await desktopUser(profile);
@@ -142,7 +158,9 @@ export async function planDeletion(profile: string) {
     return { vault: "none", confirmation: review("delete", facts(profile, userId, null)) };
   const binding = Authority.prepared(profile);
   assertVaultPlace(root, binding.root);
-  if (locate(binding) !== "vault") return { vault: "away" };
+  const place = locate(binding);
+  if (place === "unread") return { vault: "unread" };
+  if (place !== "vault") return { vault: "away" };
   return {
     vault: "bound",
     confirmation: review(
@@ -224,7 +242,9 @@ async function removeVault(b: Binding, place: "vault" | "emptied") {
 }
 
 /** Remove the vault of a root whose deletion has begun. Run again, it goes on from where the last run stopped. */
-export async function finishDeletion(profile: string): Promise<{ vault: DeletionVault | "away" }> {
+export async function finishDeletion(
+  profile: string,
+): Promise<{ vault: DeletionVault | "away" | "unread" }> {
   const root = personRoot(profile);
   const marker = readDeletionMarker(profile);
   if (marker === null) throw new Error("No deletion has begun for this profile");
@@ -233,7 +253,7 @@ export async function finishDeletion(profile: string): Promise<{ vault: Deletion
   const binding = Authority.prepared(profile);
   assertVaultPlace(root, binding.root);
   const place = locate(binding);
-  if (place === "away") return { vault: "away" };
+  if (place === "away" || place === "unread") return { vault: place };
   if (place !== "gone") await removeVault(binding, place);
   writeDeletionMarker(profile, { ...marker, vault: "removed" });
   return { vault: "removed" };

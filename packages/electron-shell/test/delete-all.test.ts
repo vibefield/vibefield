@@ -95,14 +95,19 @@ async function neighbour(w: ReturnType<typeof world>) {
 /** The worker, as main sees it: three answers and what each leaves on the disk. */
 function worker(
   w: ReturnType<typeof world>,
-  how: { look?: "away" | "throws"; commit?: "throws" | "silent"; drive?: "away" | "throws" } = {},
+  how: {
+    look?: "away" | "unread" | "throws";
+    commit?: "throws" | "silent";
+    drive?: "away" | "unread" | "throws";
+  } = {},
 ) {
   return vi.fn<VaultRunner>(async (args) => {
     const [action, profile] = args;
     if (profile !== w.profile) throw new Error(`another profile was named: ${profile}`);
     if (action === "plan-delete") {
       if (how.look === "throws") throw new Error("verification");
-      return how.look === "away" ? { vault: "away" } : { vault: "bound", confirmation: token };
+      if (how.look === "away" || how.look === "unread") return { vault: how.look };
+      return { vault: "bound", confirmation: token };
     }
     if (action === "delete") {
       if (how.commit === "throws") throw new Error("operation");
@@ -112,7 +117,7 @@ function worker(
     }
     if (action === "finish-delete") {
       if (how.drive === "throws") throw new Error("operation");
-      if (how.drive === "away") return { vault: "away" };
+      if (how.drive === "away" || how.drive === "unread") return { vault: how.drive };
       rmSync(w.vault, { recursive: true });
       users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "removed" });
       return { vault: "removed" };
@@ -267,6 +272,40 @@ describe("before the commit, a refusal leaves the person whole", () => {
     expect(scope.uninstallApps).not.toHaveBeenCalled();
     expect(scope.open).not.toHaveBeenCalled();
     whole(w);
+  });
+
+  it("a vault whose drive is there but could not be read: refused as unread, never as a drive not connected", async () => {
+    // 2026-12-20
+    const w = world();
+    const run = worker(w, { look: "unread" });
+    const { app, scope } = rig(w, run);
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "failed",
+      reason: "unread",
+    });
+    expect(run.mock.calls.map((call) => call[0][0])).toEqual(["plan-delete"]);
+    expect(scope.resume).toHaveBeenCalledOnce();
+    whole(w);
+  });
+
+  it("a drive that could not be read after the commit: the vault waits as one that would not go, never said away", async () => {
+    // 2026-12-20
+    const w = world();
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    const outcomes = await finished(ports(w, worker(w, { drive: "unread" })));
+    expect(outcomes[0]).toMatchObject({
+      state: "waiting",
+      holds: [{ what: "vault", where: w.vault }],
+    });
+    expect(unfinishedWords(outcomes[0] as FinishOutcome)?.message).toBe(
+      "VibeField couldn’t delete everything yet",
+    );
+    expect(existsSync(join(w.vault, "datasets", "board"))).toBe(true);
+    expect(log.warn).not.toHaveBeenCalledWith(
+      "desktop.delete.vault_unfinished",
+      expect.anything(),
+      expect.objectContaining({ error: expect.stringContaining("gave no answer") }),
+    );
   });
 
   it.each([

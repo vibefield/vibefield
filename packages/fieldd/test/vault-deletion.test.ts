@@ -182,6 +182,27 @@ it("a vault whose drive is not connected: the look says away, the commit refuses
   expect(users.readDeletionMarker(w.profile)).toBeNull();
 });
 
+// 2026-12-20: a failed read of the drive's volume says nothing of whether the drive is there
+it("a drive that is there and cannot be read now: unread, never away, at the look and after the commit", async () => {
+  const w = await world();
+  const plan = await planDeletion(w.profile);
+  const read = vi.spyOn(native, "nativeVolume").mockImplementation(() => {
+    throw new Error("the volume's identity could not be read");
+  });
+  expect(await planDeletion(w.profile)).toEqual({ vault: "unread" });
+  read.mockRestore();
+  await beginDeletion(w.profile, plan.confirmation);
+  const before = listing(w.vault);
+  vi.spyOn(native, "nativeVolume").mockImplementationOnce(() => {
+    throw new Error("the volume's identity could not be read");
+  });
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "unread" });
+  expect(listing(w.vault)).toEqual(before);
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("bound");
+  // a moment later it can tell
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+});
+
 it("a drive that goes after the commit: the vault waits, and is removed by the run that finds it again", async () => {
   const w = await world();
   await begun(w);
