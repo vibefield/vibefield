@@ -1184,6 +1184,42 @@ describe("vault maintenance", () => {
         reason: "confirmation",
       });
     });
+    it("ends as imported where the worker failed after the switch: the binding names the vault it made", async () => {
+      const destination = join("/Volumes/Studio SSD", "VibeField Vault");
+      // a throw inside the commit after the binding's rename, or a worker that died after it: no answer, and the
+      // binding the worker's status reads names the new vault
+      const switched = await chosen(true);
+      switched.run
+        .mockRejectedValueOnce(new VaultRefusal("operation"))
+        .mockResolvedValueOnce({ root: destination, datasets: [] });
+      const imported = { state: "finished", action: "import", restarted: true };
+      expect(
+        await switched.app.request(
+          { action: "import", source: switched.source, drive: switched.ssd },
+          switched.scope,
+        ),
+      ).toEqual(imported);
+      expect(switched.run.mock.calls.at(-1)).toEqual([["status", "/root/users/7"]]);
+      expect(VaultResult.parse(imported)).toEqual(imported);
+      expect(await switched.app.request({ action: "status" }, switched.scope)).toEqual(imported);
+      expect(switched.scope.resume).toHaveBeenCalledOnce();
+      // a binding that still names the vault it had, or a status that can't be read: the failure stands
+      for (const status of [
+        () => Promise.resolve({ root: "/root/users/7/vault" }),
+        () => Promise.reject(new VaultRefusal("verification")),
+      ]) {
+        const stayed = await chosen(true);
+        stayed.run
+          .mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "operation"))
+          .mockImplementationOnce(status);
+        expect(
+          await stayed.app.request(
+            { action: "import", source: stayed.source, drive: stayed.ssd },
+            stayed.scope,
+          ),
+        ).toEqual({ state: "failed", action: "import", reason: "operation", cause: "history" });
+      }
+    });
     it("names the setup files the import could not place, which stay in the folder chosen, and nothing when it placed every one", async () => {
       const { app, run, scope, source, ssd } = await chosen(true);
       run.mockResolvedValueOnce({

@@ -712,10 +712,20 @@ export class VaultMaintenance {
       await pause();
       phase("writing", true);
       const pace = new Pace();
-      const answer = await run(["import", scope.profile, source.folder, destination], {
-        outcome: "operation",
-        ...this.watched(true, pace),
-      });
+      let answer: Report;
+      try {
+        answer = await run(["import", scope.profile, source.folder, destination], {
+          outcome: "operation",
+          ...this.watched(true, pace),
+        });
+      } catch (error) {
+        // A worker that failed past the switch (a throw inside the commit after the binding was renamed, or a worker
+        // that died after it) gave no answer, yet the folder is this person's vault now: where the binding names the
+        // vault it made, the import ends as imported, with nothing more known of it (2026-12-19).
+        if (!(await this.boundTo(scope.profile, destination, run))) throw error;
+        this.sources.delete(sourceRef);
+        return { state: "finished", action, restarted: true };
+      }
       const counts = VaultCounts.safeParse(answer["counts"]);
       if (answer["imported"] !== true || !counts.success) throw new VaultRefusal("operation");
       if (place.volume && pace.copied) this.rates.set(place.volume, pace.copied);
@@ -737,6 +747,15 @@ export class VaultMaintenance {
         },
       };
     });
+  }
+  /** Whether this person's vault is bound to `root` now, by the worker's own read of the binding (`status`); no where
+   * it can't say. */
+  private async boundTo(profile: string, root: string, run: VaultRunner): Promise<boolean> {
+    try {
+      return (await run(["status", profile]))["root"] === root;
+    } catch {
+      return false;
+    }
   }
   /** The refs this person's old copies were last listed under. A ref is void once its copy has gone, and at the next
    * listing. */
