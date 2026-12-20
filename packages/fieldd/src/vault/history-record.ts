@@ -20,7 +20,12 @@ import { Refusal } from "./refusal";
 // Only a record that names nothing goes: what a first start writes before anything is brought in. One that names
 // anything (a store, an agent brought in, a profile's root, a retired root, a deletion, a clear), or that cannot be
 // read as a record, is the person's: the import is refused rather than drop it. The setup's order brings no agent in
-// before its Storage step, but nothing here depends on it.
+// before its Storage step, but a person can go back to it from History once they have brought one in, so nothing here
+// depends on it.
+//
+// The refusal has a cause of its own, `history-set-up`, never the vault's `not-empty`: it is History on this computer,
+// not the vault, that holds something (2026-12-19). The look at a chosen folder (`import-check`) asks it too, so the
+// person is told when they choose, before anything is paused; the import asks it again, as the first of its checks.
 
 const recordOf = (profile: string) => join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
 
@@ -68,7 +73,7 @@ async function standing(profile: string): Promise<"none" | "nothing" | "named"> 
 /** Refuses an import while History's record in the profile names anything: it is never dropped. */
 export async function assertHistoryRecordNamesNothing(profile: string) {
   if ((await standing(profile)) === "named")
-    throw new Refusal("not-empty", "History's record here names something of the person's");
+    throw new Refusal("history-set-up", "History's record here names something of the person's");
 }
 
 /** History's record goes when it names nothing, so the next start takes the road of a lost record. One that names

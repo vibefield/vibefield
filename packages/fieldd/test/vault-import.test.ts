@@ -333,7 +333,8 @@ it("says what an export holds before anything changes, and whether the vault cer
     },
   });
   expect(summary.required).toBeGreaterThan(manifest.bytes);
-  // asked of the profile the export came from, which holds all of it
+  // asked of the profile the export came from, which holds all of it; its History record names something too, and
+  // the vault that holds something is what is said
   expect((await inspectExport(join(home, "old"), folder)).holds).toBe(true);
   expect(await runVault(["import-check", profile, folder], true)).toMatchObject({ holds: false });
 }, 120000);
@@ -757,7 +758,7 @@ it.skipIf(process.platform === "win32")(
 );
 
 it.skipIf(process.platform === "win32")(
-  "refuses while History's record in the profile names anything, and leaves the record as it is",
+  "refuses while History's record in the profile names anything, as History set up here, when the folder is chosen and again at the import, and leaves the record as it is",
   async () => {
     const { home, folder, tools } = await exported(STORES);
     const ranHere: SessionMarkFacts = {
@@ -800,10 +801,16 @@ it.skipIf(process.platform === "win32")(
       make(at.profile);
       const record = readFileSync(recordPath(at.profile));
       const was = tree(at.root);
+      // the look at the folder chosen says it, before anything is paused: History here holds it, not the vault
+      const look = await inspectExport(at.profile, folder).catch((error) => error);
+      expect([what, look?.reason ?? String(look)]).toEqual([what, "history-set-up"]);
+      await expect(runVault(["import-check", at.profile, folder], true)).rejects.toMatchObject({
+        reason: "history-set-up",
+      });
       const refusal = await importFolder(at.profile, at.vault, folder, at.destination, tools).catch(
         (error) => error,
       );
-      expect([what, refusal?.reason ?? String(refusal)]).toEqual([what, "not-empty"]);
+      expect([what, refusal?.reason ?? String(refusal)]).toEqual([what, "history-set-up"]);
       expect(readFileSync(recordPath(at.profile))).toEqual(record);
       expect(existsSync(at.destination)).toBe(false);
       expect(receipts(at.profile)).toEqual([]);

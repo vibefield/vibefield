@@ -172,6 +172,7 @@ describe("the vault's door", () => {
         },
       },
       { state: "refused", reason: "not-an-export" },
+      { state: "refused", reason: "history-set-up" },
       { state: "cancelled" },
       { state: "cancelled", action: "move" },
       { state: "failed", action: "export", reason: "operation", cause: "writing", file: "a.log" },
@@ -239,6 +240,7 @@ describe("the vault's door", () => {
       "newer",
       "other-system",
       "not-empty",
+      "history-set-up",
     ]);
     expect(VaultCause.options).toEqual([
       "clearing",
@@ -257,6 +259,7 @@ describe("the vault's door", () => {
       "newer",
       "other-system",
       "not-empty",
+      "history-set-up",
       "away",
       "changed",
     ]);

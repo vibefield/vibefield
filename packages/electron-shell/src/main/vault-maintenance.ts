@@ -663,8 +663,9 @@ export class VaultMaintenance {
     { profile: string; folder: string; summary: VaultImportSummary; bytes: number }
   >();
   /** Main's own folder picker, then the worker's look at what was chosen: nothing is paused or changed. A folder that
-   * is no export, lacks a file, or cannot be imported here is said why, and so is a vault that certainly holds
-   * something: an import never merges. */
+   * is no export, lacks a file, or cannot be imported here (another kind of computer's, or History on this computer
+   * already set up for this person) is said why, and so is a vault that certainly holds something: an import never
+   * merges. */
   private async chooseImport(scope: VaultScope, run: VaultRunner): Promise<VaultResult> {
     const picked = await scope.dialogs.directory("Choose the folder you exported");
     if (!picked || !scope.current()) return { state: "cancelled" };

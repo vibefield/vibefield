@@ -238,7 +238,7 @@ describe("vault maintenance", () => {
     };
     // Every cause is a word a window is told, with the one file name a cause can carry made safe to show.
     const causes = words("refusal.ts", "export type Cause =", ";");
-    expect(causes).toHaveLength(17);
+    expect(causes).toHaveLength(18);
     for (const word of causes) {
       const refusal = vaultRefusal(`Vault operation failed [${word}]`, "operation", "a\nb.log");
       expect(refusal.cause).toBe(word);
@@ -1110,6 +1110,8 @@ describe("vault maintenance", () => {
       ["unreadable", { state: "refused", reason: "unreadable" }],
       ["newer", { state: "refused", reason: "newer" }],
       ["other-system", { state: "refused", reason: "other-system" }],
+      // History on this computer already set up: said when the folder is chosen, never as the vault holding something
+      ["history-set-up", { state: "refused", reason: "history-set-up" }],
       ["history", { state: "failed", reason: "verification" }],
     ])(
       "says why a folder is not taken (%s), and that a vault which holds something takes none",
@@ -1341,6 +1343,16 @@ describe("vault maintenance", () => {
         failed({ reason: "operation", cause: "not-empty" }),
       );
       expect(scope.resume).toHaveBeenCalledOnce();
+      // History set up here since the folder was chosen: the copy refuses with its own cause
+      run.mockResolvedValueOnce({ drives: rows });
+      const again = await app.request({ action: "drives" }, scope);
+      if (again.state !== "drives") throw new Error("no list");
+      run.mockRejectedValueOnce(
+        vaultRefusal("Vault operation failed [history-set-up]", "operation"),
+      );
+      expect(
+        await app.request({ action: "import", source, drive: again.drives[1]!.ref }, scope),
+      ).toEqual(failed({ reason: "operation", cause: "history-set-up" }));
     });
   });
   describe("a moved vault's old copy", () => {

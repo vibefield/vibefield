@@ -155,6 +155,7 @@ const CAUSES: Record<VaultCause, string> = {
   newer: "A newer VibeField made this export. Update VibeField, then try again.",
   "other-system": "Another kind of computer made this export, so it can't be imported here.",
   "not-empty": "Your vault already holds something, so an export can't be brought into it.",
+  "history-set-up": "History is already set up on this Mac, so an export can't be brought in.",
   away: "The old copy's drive isn't connected. Connect it, then try again.",
   changed: "The old copy changed after the move, so VibeField left it as it is.",
 };

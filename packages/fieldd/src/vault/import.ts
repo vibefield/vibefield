@@ -176,7 +176,9 @@ async function certainlyHolds(profile: string): Promise<boolean> {
   return false;
 }
 
-/** What an export says it holds, before anything changes: every file it lists is there, at its size. Read only. */
+/** What an export says it holds, before anything changes: every file it lists is there, at its size. Refused where
+ * History on this computer is already set up for this person, as the import itself would be, unless the vault is seen
+ * to hold something (`holds`, which main refuses as that). Read only. */
 export async function inspectExport(profile: string, chosen: string) {
   if (!isAbsolute(chosen)) throw new Error("Choose the export's folder by an absolute path");
   const folder = await realpath(chosen).catch(() => {
@@ -190,6 +192,10 @@ export async function inspectExport(profile: string, chosen: string) {
     const info = await lstat(within(folder, entry.name), { bigint: true }).catch(() => undefined);
     if (!info?.isFile() || info.size !== BigInt(entry.size)) throw failed();
   }
+  // History already set up here is said when the folder is chosen, before anything is paused, unless the vault is
+  // already seen to hold something, which is said first (2026-12-19)
+  const holds = await certainlyHolds(profile);
+  if (!holds) await assertHistoryRecordNamesNothing(profile);
   return {
     name: basename(folder),
     drive: await volumeName(folder),
@@ -198,7 +204,7 @@ export async function inspectExport(profile: string, chosen: string) {
     counts: manifest.counts,
     /** The room the new vault takes, with what its folders take beside their files. */
     required: roomFor(manifest, 8192),
-    holds: await certainlyHolds(profile),
+    holds,
   };
 }
 const roomFor = (m: Exported, unit: number) =>

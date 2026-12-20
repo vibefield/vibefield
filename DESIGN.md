@@ -6116,8 +6116,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     import gives, which the contract names and the sheets therefore say too: "This folder isn't one VibeField exported.
     Choose the folder you exported." · "A newer VibeField made this export. Update VibeField, then try again." ·
     "Another kind of computer made this export, so it can't be imported here." · "Your vault already holds something, so
-    an export can't be brought into it." · "The old copy's drive isn't connected. Connect it, then try again." · "The
-    old copy changed after the move, so VibeField left it as it is." A file main names (a file that kept changing)
+    an export can't be brought into it." · "History is already set up on this Mac, so an export can't be brought in."
+    (*2026-12-19:* History's own answers on this computer, an agent brought in or a profile's sign-in, are what hold
+    something there, not the vault, which that refusal had said) · "The old copy's drive isn't connected. Connect it,
+    then try again." · "The old copy changed after the move, so VibeField left it as it is." A file main names (a file that kept changing)
     follows its sentence. A stop where the services it paused didn't start again (`restart`) is the event Done says,
     and is said the same way: where the operation itself had stopped first (main names that beside it), its line comes
     first, as a stop on it would say it; then, in the attention ink, "VibeField's services didn't start again. Check the
@@ -8539,9 +8541,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   above; a folder refused when it is chosen says the vault's sheets' sentence for the same fact (one fact, one
   sentence): "This folder isn't one VibeField exported. Choose the folder you exported.", "The drive didn't give
   VibeField one of the files. Check the drive, then try again.", "A newer VibeField made this export. Update
-  VibeField, then try again.", "Another kind of computer made this export, so it can't be imported here.", and a vault
-  no longer empty, "Your vault already holds something, so an export can't be brought into it."; a folder main could
-  not check: "Couldn't read that folder."; a main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
+  VibeField, then try again.", "Another kind of computer made this export, so it can't be imported here.", a vault
+  no longer empty, "Your vault already holds something, so an export can't be brought into it.", and History already
+  set up on this Mac (a person who went back to Storage after bringing their history in), "History is already set up
+  on this Mac, so an export can't be brought in.", said when the folder is chosen, before anything pauses
+  (*corrected 2026-12-19*: that road was found only by the import, after VibeField had paused, and said "Your vault
+  already holds something", which was false); a folder main could not check: "Couldn't read that folder."; a main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
   "Moving your vault isn't available right now." (said where the press was, never dropped). A move or an import that
   stopped on a cause main names says what failed and what is still true (nothing still where main could not tell
   whether the work was done), then the vault's sheets' own sentence for that cause (§8 "The vault's sheets", When one

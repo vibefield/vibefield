@@ -37,7 +37,10 @@ export type Cause =
   /** It was made on another kind of computer: History and what is published open only on the kind that wrote them. */
   | "other-system"
   /** The vault an import would take the place of already holds something of the person's. */
-  | "not-empty";
+  | "not-empty"
+  /** History's record in the importing profile names something of the person's (history-record.ts): History on this
+   * computer is already set up for them, and an import would drop it. The vault is not what holds it (2026-12-19). */
+  | "history-set-up";
 
 export class Refusal extends Error {
   constructor(

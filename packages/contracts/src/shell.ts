@@ -388,14 +388,18 @@ export const VaultImportSummary = z
   })
   .strict();
 export type VaultImportSummary = z.infer<typeof VaultImportSummary>;
-/** Why a chosen folder is not imported: it is no export; a file of it is missing or is not what the folder says; a
- * newer VibeField made it; another kind of computer made it; this person's vault already holds something. */
+/** Why a chosen folder is not imported: it is no export; a file of it is missing or is not what the folder says, or
+ * this account may not read the folder; a newer VibeField made it; another kind of computer made it; this person's
+ * vault already holds something; History on this computer is already set up for this person (its record names
+ * something of theirs: an agent brought in, a profile's sign-in, a session that ran here), which an import would
+ * have to drop (2026-12-19). */
 export const VaultImportRefusal = z.enum([
   "not-an-export",
   "unreadable",
   "newer",
   "other-system",
   "not-empty",
+  "history-set-up",
 ]);
 export type VaultImportRefusal = z.infer<typeof VaultImportRefusal>;
 
@@ -510,8 +514,9 @@ export type VaultFailReason = z.infer<typeof VaultFailReason>;
  * or one of an imported folder that is missing or is not what the folder says · a file of the person's (`file`) that
  * kept changing · History, the apps' records or what is published not checking out · a name already there on the drive
  * chosen · a name in the vault that not every computer can hold · a drive that cannot hold a vault · a folder that is no
- * export, a newer VibeField's, or another kind of computer's · this person's vault already holding something · the old
- * copy's drive not connected · the old copy no longer what the move left. */
+ * export, a newer VibeField's, or another kind of computer's · this person's vault already holding something ·
+ * History on this computer already set up for this person · the old copy's drive not connected · the old copy no
+ * longer what the move left. */
 export const VaultCause = z.enum([
   "clearing",
   "folders",
@@ -529,6 +534,7 @@ export const VaultCause = z.enum([
   "newer",
   "other-system",
   "not-empty",
+  "history-set-up",
   "away",
   "changed",
 ]);

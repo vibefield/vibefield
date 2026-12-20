@@ -696,6 +696,31 @@ describe("Import an existing vault, and the import", () => {
       unmount();
     }
   });
+
+  it("says History already set up on this Mac when the folder is chosen, before anything pauses, and as the import it stops", async () => {
+    const history = "History is already set up on this Mac, so an export can't be brought in.";
+    // a person who brought their history in, then went back to Storage: the folder is refused as it is chosen
+    const chosen = fixtureVaultDoor({ choice: { state: "refused", reason: "history-set-up" } });
+    await step({ door: chosen.door });
+    await press(card("Import an existing vault"));
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBe(history);
+    expect(chosen.asked.some((asked) => asked.startsWith("import"))).toBe(false);
+    unmount();
+    // set up between the choice and the import: the copy refuses with the same cause, never the vault's
+    const stopped = fixtureVaultDoor({
+      statuses: [
+        { state: "idle" },
+        { state: "failed", action: "import", reason: "operation", cause: "history-set-up" },
+      ],
+    });
+    await step({ door: stopped.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(failure()).toBe(
+      `Couldn't bring in your vault. The folder you chose stays as it is. ${history}`,
+    );
+  });
 });
 
 describe("a window made again after the work (W6)", () => {
