@@ -1,17 +1,22 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  forgetWindowLeftovers,
+  FORGOTTEN_FOR_MAX,
+  FORGOTTEN_FOR_NAME,
+  forgetPersonBefore,
+  forgetWindowNames,
   PERSON_LOCAL_NAMES,
   PERSON_LOCAL_PREFIXES,
   PERSON_SESSION_NAMES,
   PERSON_SESSION_PREFIXES,
 } from "../src/window-leftovers";
 
-// WHAT THE WINDOW'S OWN STORAGE KEEPS OF ONE PERSON (2026-12-19; src/window-leftovers.ts). Three holds:
+// WHAT THE WINDOW'S OWN STORAGE KEEPS OF ONE PERSON (2026-12-19; src/window-leftovers.ts). Four holds:
 //  · forgetting takes exactly the names that are a person's, and leaves the computer's look;
+//  · it is done ONCE for a new person, with every picture on the shelf, and never again at a later start of theirs,
+//    when the window's names can be another person's;
 //  · every name is still spelled by the module that owns it (a renamed one fails here, not in a deleted person's
 //    successor's window);
 //  · every file of the product that touches the window's storage is said to be a person's or the computer's, so a new
@@ -29,6 +34,10 @@ function store(entries: Record<string, string>) {
       return held.size;
     },
     key: (index: number) => [...held.keys()][index] ?? null,
+    getItem: (name: string) => held.get(name) ?? null,
+    setItem: (name: string, value: string) => {
+      held.set(name, value);
+    },
     removeItem: (name: string) => {
       held.delete(name);
     },
@@ -44,6 +53,7 @@ const COMPUTERS_LOCAL = {
   "vf-godview-prewarm-v1": "off",
   "vf-frame-stats-visible-v1": "true",
   "vf-dark": "1",
+  [FORGOTTEN_FOR_NAME]: '["someone-earlier"]',
   // close to a person's name, and not one
   "vf-last-doc-of-nobody": "x",
   "vf.historyish": "x",
@@ -71,17 +81,17 @@ describe("forgetting what the window kept of one person", () => {
       "vf-plugins-carry": "{}",
       "vf-made-pane\u0000board\u0000pane": "made-1",
     });
-    expect(forgetWindowLeftovers({ local, session })).toBe(13);
+    expect(forgetWindowNames({ local, session })).toBe(13);
     expect(Object.fromEntries(local.held)).toEqual(COMPUTERS_LOCAL);
     expect(Object.fromEntries(session.held)).toEqual(COMPUTERS_SESSION);
     // again is nothing
-    expect(forgetWindowLeftovers({ local, session })).toBe(0);
+    expect(forgetWindowNames({ local, session })).toBe(0);
   });
 
   it("a session name is never taken from local storage, nor a local one from the session", () => {
     const local = store({ "vf-window-doc": "x", "vf-godview-filters-v1": "x" });
     const session = store({ "vf-last-doc": "x", "vf.history.search.recent": "x" });
-    expect(forgetWindowLeftovers({ local, session })).toBe(0);
+    expect(forgetWindowNames({ local, session })).toBe(0);
     expect(local.held.size + session.held.size).toBe(4);
   });
 
@@ -94,9 +104,97 @@ describe("forgetting what the window kept of one person", () => {
       },
       removeItem: () => undefined,
     };
-    expect(forgetWindowLeftovers({ local: refusing, session })).toBe(1);
-    expect(forgetWindowLeftovers({ local: undefined, session: undefined })).toBe(0);
+    expect(forgetWindowNames({ local: refusing, session })).toBe(1);
+    expect(forgetWindowNames({ local: undefined, session: undefined })).toBe(0);
     expect(session.held.size).toBe(0);
+  });
+});
+
+describe("once for a new person, and never again", () => {
+  const theirs = () => ({
+    "vf-last-doc": "a-board",
+    "vf-godview-deck-v1": '{"root":{"sessionId":"s1"}}',
+    "vf-terminal-release-v1:s1:exited": "{}",
+    "vf.history.search.recent": '["what they looked for"]',
+  });
+  const shelf = () => ({ forgetAll: vi.fn(async () => 3) });
+
+  it("the first window forgets the names and every picture on the shelf, and remembers whom it did it for", async () => {
+    const local = store({ ...theirs(), "vf-godview-appearance-v1": "{}" });
+    const session = store({ "vf-window-doc": "a-board" });
+    const pictures = shelf();
+    expect(await forgetPersonBefore("C", { local, session, pictures })).toBe(true);
+    expect(Object.fromEntries(local.held)).toEqual({
+      "vf-godview-appearance-v1": "{}",
+      [FORGOTTEN_FOR_NAME]: '["C"]',
+    });
+    expect(session.held.size).toBe(0);
+    expect(pictures.forgetAll).toHaveBeenCalledOnce();
+  });
+
+  it("a later start of that person forgets nothing: the names are another person's by then", async () => {
+    const local = store(theirs());
+    const session = store({});
+    const pictures = shelf();
+    await forgetPersonBefore("C", { local, session, pictures });
+    // the person at the keyboard went back to somebody else, who worked: the names are theirs now
+    for (const [name, value] of Object.entries(theirs())) local.setItem(name, `B's ${value}`);
+    session.setItem("vf-window-doc", "B's board");
+    // and the window opens for C again, still before they finished setup
+    expect(await forgetPersonBefore("C", { local, session, pictures })).toBe(false);
+    expect(local.getItem("vf-last-doc")).toBe("B's a-board");
+    expect(local.getItem("vf.history.search.recent")).toContain("B's");
+    expect(session.getItem("vf-window-doc")).toBe("B's board");
+    expect(pictures.forgetAll).toHaveBeenCalledOnce();
+  });
+
+  it("each new person is one more id: two of them never undo each other's remembering", async () => {
+    const local = store(theirs());
+    const session = store({});
+    const pictures = shelf();
+    await forgetPersonBefore("C", { local, session, pictures });
+    await forgetPersonBefore("E", { local, session, pictures });
+    expect(pictures.forgetAll).toHaveBeenCalledTimes(2);
+    local.setItem("vf-last-doc", "somebody's");
+    expect(await forgetPersonBefore("C", { local, session, pictures })).toBe(false);
+    expect(await forgetPersonBefore("E", { local, session, pictures })).toBe(false);
+    expect(local.getItem("vf-last-doc")).toBe("somebody's");
+    expect(JSON.parse(local.getItem(FORGOTTEN_FOR_NAME) ?? "")).toEqual(["C", "E"]);
+  });
+
+  it("keeps the newest ids and no more", async () => {
+    const local = store({});
+    const pictures = shelf();
+    for (let n = 0; n < FORGOTTEN_FOR_MAX + 3; n += 1)
+      await forgetPersonBefore(`person-${n}`, { local, session: store({}), pictures });
+    const kept = JSON.parse(local.getItem(FORGOTTEN_FOR_NAME) ?? "") as string[];
+    expect(kept).toHaveLength(FORGOTTEN_FOR_MAX);
+    expect(kept.at(-1)).toBe(`person-${FORGOTTEN_FOR_MAX + 2}`);
+    expect(kept[0]).toBe("person-3");
+  });
+
+  it("a window stopped before the pictures went does it all again at its next start", async () => {
+    const local = store(theirs());
+    const pictures = {
+      forgetAll: vi.fn<() => Promise<number>>().mockRejectedValueOnce(new Error("the window went")),
+    };
+    await expect(forgetPersonBefore("C", { local, session: store({}), pictures })).rejects.toThrow(
+      "the window went",
+    );
+    expect(local.getItem(FORGOTTEN_FOR_NAME)).toBeNull();
+    pictures.forgetAll.mockResolvedValueOnce(2);
+    expect(await forgetPersonBefore("C", { local, session: store({}), pictures })).toBe(true);
+    expect(pictures.forgetAll).toHaveBeenCalledTimes(2);
+    expect(local.getItem(FORGOTTEN_FOR_NAME)).toBe('["C"]');
+  });
+
+  it("a list it cannot read is no list: it forgets, and writes a good one", async () => {
+    const local = store({ ...theirs(), [FORGOTTEN_FOR_NAME]: "not json" });
+    expect(await forgetPersonBefore("C", { local, session: store({}), pictures: shelf() })).toBe(
+      true,
+    );
+    expect(local.getItem(FORGOTTEN_FOR_NAME)).toBe('["C"]');
+    expect(local.getItem("vf-last-doc")).toBeNull();
   });
 });
 

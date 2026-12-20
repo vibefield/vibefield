@@ -35,10 +35,9 @@ import type { VaultRunner } from "./vault-maintenance";
 //  · their root, `<VibeField root>/users/<fuid>`: settings, sign-ins kept in it, the agents' own folders, the sparks'
 //    folders, browser profiles, previews, caches, registries, the link to their account;
 //  · their daemons' logs, `<log root>/users/<fuid>`;
-//  · their record in users.json;
-//  · the pictures the product window kept of their boards and pages, by that window itself, asked once after the
-//    commit (`DeletionScope.forget`). The names its storage kept of them go at the next window's own start
-//    (field-app's window-leftovers.ts, for the person who stands in their place).
+//  · their record in users.json.
+// What the product window's own storage kept of them goes at the next window's start (field-app's
+// window-leftovers.ts, for the person who stands in their place).
 // WHAT STAYS, and the sheet says so: other people on this computer and what all of them share (the keychain's one
 // VibeField item, this computer's own settings, the storage each app's and page's window keeps, which is keyed by the
 // app and not by a person); what an agent's own program keeps outside VibeField (its folder in the home directory, a
@@ -232,9 +231,6 @@ export interface DeletionScope {
   stop(): Promise<void>;
   /** Start the pair again. Only ever asked before the commit. */
   resume(): Promise<void>;
-  /** The window forgets the pictures it alone kept of this person's boards and pages. Only ever asked after the
-   * commit, once, and bounded by its own time: a window that does not answer costs those pictures, nothing else. */
-  forget(): Promise<unknown>;
   /** Open VibeField as `successor`: attach them, let go of the deleted person's pair, reload the window. */
   open(successor: UserRecord): Promise<void>;
   notice(message: string, detail: string): Promise<void>;
@@ -315,10 +311,6 @@ export class DeleteAllData {
 
       // ---- begun: nothing below returns the person ----
       log.info("desktop.delete.begun", "One person's deletion has begun", { fuid });
-      // Beside the removal, never before it: the window is given until its document is replaced.
-      const forgetting = Promise.resolve()
-        .then(() => scope.forget())
-        .catch(() => undefined);
       const outcome = await finishDeletion({ fuid, userRoot: profile, marker }, this.ports, {
         final: false,
         onPhase: phase,
@@ -333,7 +325,6 @@ export class DeleteAllData {
         );
         return { state: "refused" };
       });
-      await forgetting;
       phase("opening");
       // Their record could not be taken out now, or the new person could not be opened. A start does both, before
       // anybody is attached.

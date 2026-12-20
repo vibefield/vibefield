@@ -79,32 +79,6 @@ describe("a window asked to save because fieldd restarted (2026-12-16)", () => {
   });
 });
 
-describe("a window told its person deleted all their data (2026-12-19)", () => {
-  it("answers at once when it has no board yet, and saves nothing", async () => {
-    let ask: Parameters<FieldHost["onPrepareClose"]>[0] = () => undefined;
-    const completeClose = vi.fn();
-    const getConnection = vi.fn(host.getConnection);
-    mountFieldApp({
-      container,
-      host: {
-        ...host,
-        getConnection,
-        completeClose,
-        onPrepareClose: (handler) => {
-          ask = handler;
-          return () => undefined;
-        },
-      },
-    });
-    ask("1:2", "deleted");
-    await vi.waitFor(() =>
-      expect(completeClose).toHaveBeenCalledWith({ requestId: "1:2", ok: true }),
-    );
-    expect(completeClose).toHaveBeenCalledOnce();
-    expect(getConnection).not.toHaveBeenCalled();
-  });
-});
-
 describe("the first frame", () => {
   it("is the splash, drawn before mountFieldApp returns, in the stored theme", () => {
     localStorage.setItem("vf-dark", "true");

@@ -402,9 +402,22 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
         const profile = await onboardingProfile();
         if (profile !== null) {
           // 2026-12-19: this person stands where one who deleted all their data stood. What the window's own storage
-          // kept of that person goes here: before the assistant shows, and before the document, Godview or History
-          // can read any of it. Optional chaining keeps an older or a browser workspace harness compatible.
-          if (profile.afterDeletion === true) mod.forgetWindowLeftovers?.();
+          // kept of that person goes here, once: before the assistant shows, and before the document, Godview or
+          // History can read any of it. It never holds the assistant back: a window that could not forget says so in
+          // the log. Optional chaining keeps an older or a browser workspace harness compatible.
+          if (profile.afterDeletion === true) {
+            try {
+              await mod.forgetPersonBefore?.(profile.userId);
+            } catch (error) {
+              deps.host.logger
+                .child({ component: "boot" })
+                .warn(
+                  "renderer.boot.leftovers_kept",
+                  "The window could not forget what it kept of the person before",
+                  { reason: error instanceof Error ? error.message : String(error) },
+                );
+            }
+          }
           onboarding = { profile };
           patch({ phase: "onboarding", stage: "", progress: null });
           await new Promise<void>((resolve) => {

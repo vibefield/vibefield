@@ -66,13 +66,6 @@ export function mountFieldApp(opts: {
           opts.host.completeClose({ requestId, ok: true });
           return;
         }
-        if (reason === "deleted") {
-          // 2026-12-19: this window's person deleted all their data, and main replaces this document next. Nothing is
-          // saved. The pictures this window kept of their boards and pages go: only it can name them
-          await machine.ready?.manager.forgetPictures();
-          opts.host.completeClose({ requestId, ok: true });
-          return;
-        }
         // PRC-3d: seal every plugin/window authority before document/engine and product-client
         // teardown. Cleanup may still need those host doors, so the exact renderer targets go first.
         await machine.closePlugins();

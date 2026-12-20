@@ -904,42 +904,76 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     expect(fresh.machine.view().phase).toBe("requesting-bootstrap");
   });
 
-  // 2026-12-19 — Delete all data: the person minted where a deleted one stood carries `afterDeletion`, and the window
-  // that opens for them forgets what its own storage kept of the person before (window-leftovers.ts).
-  const bootWith = async (profile: Record<string, unknown>, forceOnboarding?: boolean) => {
-    const forgetWindowLeftovers = vi.fn(() => 0);
+  // 2026-12-19 — Delete all data: the person minted where a deleted one stood carries `afterDeletion`, and the first
+  // window that opens for them forgets what its own storage kept of the person before (window-leftovers.ts, which
+  // also holds it to once).
+  const bootWith = async (
+    profile: Record<string, unknown>,
+    over: { forceOnboarding?: boolean; forget?: () => Promise<boolean> } = {},
+  ) => {
+    const forgetPersonBefore = vi.fn(over.forget ?? (async () => true));
     const h = harness({
       usersUpdate: vi.fn(async () => profile) as never,
-      ...(forceOnboarding === undefined ? {} : { forceOnboarding }),
+      ...(over.forceOnboarding === undefined ? {} : { forceOnboarding: over.forceOnboarding }),
     });
     h.getConnection.mockResolvedValue({ port: 4242, token: "abc" });
-    h.importWorkspace.mockResolvedValue({ ...workspaceModule, forgetWindowLeftovers });
+    h.importWorkspace.mockResolvedValue({ ...workspaceModule, forgetPersonBefore });
     h.machine.start();
     await flush();
-    return { h, forgetWindowLeftovers };
+    return { h, forgetPersonBefore };
   };
 
-  it("forgets the window's leftovers at the gate for a person who stands where a deleted one stood", async () => {
-    const { h, forgetWindowLeftovers } = await bootWith({ ...NEW_USER, afterDeletion: true });
+  it("forgets the person before at the gate, for the one who stands where a deleted person stood", async () => {
+    const { h, forgetPersonBefore } = await bootWith({ ...NEW_USER, afterDeletion: true });
     expect(h.machine.view().phase).toBe("onboarding");
-    // once, before the assistant is handed its profile's window and before any document exists to read a name
-    expect(forgetWindowLeftovers).toHaveBeenCalledExactlyOnceWith();
+    // by this person's own id, before the assistant is handed its window and before any document exists
+    expect(forgetPersonBefore).toHaveBeenCalledExactlyOnceWith(NEW_USER.userId);
     expect(FakeManager.instances).toHaveLength(0);
     h.machine.completeOnboarding();
     await flush();
     expect(FakeManager.instances).toHaveLength(1);
-    expect(forgetWindowLeftovers).toHaveBeenCalledOnce();
+    expect(forgetPersonBefore).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the forgetting before the assistant shows", async () => {
+    const gate = deferred<boolean>();
+    const { h } = await bootWith(
+      { ...NEW_USER, afterDeletion: true },
+      { forget: () => gate.promise },
+    );
+    expect(h.machine.view().phase).not.toBe("onboarding");
+    expect(h.machine.onboarding).toBeNull();
+    gate.resolve(true);
+    await flush();
+    expect(h.machine.view().phase).toBe("onboarding");
+  });
+
+  it("a window that could not forget still shows the assistant, and says so in the log", async () => {
+    const { h } = await bootWith(
+      { ...NEW_USER, afterDeletion: true },
+      {
+        forget: async () => {
+          throw new Error("storage refused");
+        },
+      },
+    );
+    expect(h.machine.view().phase).toBe("onboarding");
+    expect(h.warn).toHaveBeenCalledWith(
+      "renderer.boot.leftovers_kept",
+      expect.any(String),
+      expect.objectContaining({ reason: "storage refused" }),
+    );
   });
 
   it("forgets nothing for anyone else: a new person, one who finished setup, a forced preview", async () => {
-    expect((await bootWith(NEW_USER)).forgetWindowLeftovers).not.toHaveBeenCalled();
+    expect((await bootWith(NEW_USER)).forgetPersonBefore).not.toHaveBeenCalled();
     FakeManager.instances = [];
     const finished = { ...NEW_USER, afterDeletion: true, onboarded: true };
-    expect((await bootWith(finished)).forgetWindowLeftovers).not.toHaveBeenCalled();
+    expect((await bootWith(finished)).forgetPersonBefore).not.toHaveBeenCalled();
     FakeManager.instances = [];
-    const preview = await bootWith(finished, true);
+    const preview = await bootWith(finished, { forceOnboarding: true });
     expect(preview.h.machine.view().phase).toBe("onboarding");
-    expect(preview.forgetWindowLeftovers).not.toHaveBeenCalled();
+    expect(preview.forgetPersonBefore).not.toHaveBeenCalled();
   });
 
   it("holds the gate for an older workspace that has no such door", async () => {

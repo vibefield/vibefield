@@ -47,6 +47,13 @@ function memoryOpfs(): {
     async removeEntry(name: string) {
       if (!files.delete(`${prefix}${name}`)) throw notFound();
     },
+    async *entries() {
+      for (const path of [...files.keys()]) {
+        if (!path.startsWith(prefix)) continue;
+        const name = path.slice(prefix.length);
+        if (!name.includes("/")) yield [name, { kind: "file" as const, ...file(path) }] as const;
+      }
+    },
   });
   return { root: dir("") as unknown as FileSystemDirectoryHandle, files };
 }
@@ -112,5 +119,29 @@ describe("the desk's keyed shelf", () => {
     const kept = await store.kept("still-doc-b");
     expect(kept?.type).toBe("image/png");
     expect(new TextDecoder().decode(kept?.bytes)).toBe("held for the page");
+  });
+
+  it("forgets everything it keeps at one ask, whatever its name: files, their types, and what it held in memory", async () => {
+    // 2026-12-19: a window that opens for a person who stands where a deleted one stood leaves no picture behind
+    const opfs = memoryOpfs();
+    const store = createDeskBlobStore({ root: async () => opfs.root });
+    await store.keep("still-doc-a", bytesOf("a board"), "image/png");
+    await store.keep("still-doc-b", bytesOf("another person's board"), "image/png");
+    await store.keep("page.doc-a.pane-1", bytesOf("a page"), "application/x-vibefield-page-still");
+    expect(opfs.files.size).toBe(6);
+    expect(await store.forgetAll()).toBe(6);
+    expect(opfs.files.size).toBe(0);
+    for (const key of ["still-doc-a", "still-doc-b", "page.doc-a.pane-1"])
+      expect(await store.kept(key), key).toBeUndefined();
+    // and nothing is left to forget
+    expect(await store.forgetAll()).toBe(0);
+    // a shelf that is memory only holds nothing after it either
+    const memoryOnly = createDeskBlobStore({ root: async () => undefined });
+    await memoryOnly.keep("still-doc-a", bytesOf("a board"), "image/png");
+    expect(await memoryOnly.forgetAll()).toBe(0);
+    expect(await memoryOnly.kept("still-doc-a")).toBeUndefined();
+    // the shelf goes on keeping afterwards
+    await store.keep("still-doc-c", bytesOf("the next person's board"), "image/png");
+    expect((await store.kept("still-doc-c"))?.type).toBe("image/png");
   });
 });

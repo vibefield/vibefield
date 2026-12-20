@@ -43,6 +43,11 @@ export interface DeskBlobStore {
   /** PT-5b — the shelf's index: everything kept under a key that begins with `prefix` (this page's and former launches'),
    * read off the directory itself. A prefix that is not the start of a plain name throws. */
   list(prefix: string): Promise<readonly KeptEntry[]>;
+  /** 2026-12-19 — forget EVERYTHING the shelf keeps, in memory and in the file system, whatever its name. Each picture
+   * here can be taken again, so the cost is a blank tile or pane until its next still. It is how a window that opens
+   * for a person who stands where a deleted one stood leaves none of that person's pictures behind: no name on the
+   * shelf says whose a picture is. Answers how many files went; one that would not go is said in the log and left. */
+  forgetAll(): Promise<number>;
 }
 
 type DirectorySource = () => Promise<FileSystemDirectoryHandle | undefined>;
@@ -176,6 +181,38 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
         if (name.startsWith(prefix))
           found.set(name, { key: name, bytes: held.bytes.byteLength, modified: held.modified });
       return [...found.values()];
+    },
+    async forgetAll() {
+      shelf.clear();
+      const at = await keyedDir();
+      if (at === undefined) return 0;
+      const names: string[] = [];
+      try {
+        for await (const [name, handle] of (
+          at as unknown as {
+            entries(): AsyncIterable<[string, FileSystemHandle]>;
+          }
+        ).entries())
+          if (handle.kind === "file") names.push(name);
+      } catch (error) {
+        log.warn("renderer.desk.blob_list_failed", "The keyed shelf could not be listed", {
+          error: String(error),
+        });
+      }
+      let gone = 0;
+      for (const name of names) {
+        try {
+          await at.removeEntry(name);
+          gone += 1;
+        } catch (error) {
+          if ((error as { name?: string }).name === "NotFoundError") continue;
+          log.warn("renderer.desk.blob_forget_failed", "A kept picture could not be removed", {
+            key: name,
+            error: String(error),
+          });
+        }
+      }
+      return gone;
     },
     async forget(key) {
       const name = keyOf(key);

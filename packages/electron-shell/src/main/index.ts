@@ -84,7 +84,7 @@ import { type AppWindowHost, createAppWindowHost } from "./app-windows";
 import { ArtifactPreviewCapture, isArtifactPreviewSession } from "./artifact-preview-capture";
 import { electronArtifactPreviewNative } from "./artifact-preview-native";
 import { runAuditedSupportExport } from "./audited-support-export";
-import { installDurableClose, prepareRendererClose, rendererForgets } from "./close";
+import { installDurableClose, prepareRendererClose } from "./close";
 import { ConnectAsks, workingAgents } from "./connect-asks";
 import { CrashArtifactManager, startLocalCrashReporter } from "./crash-artifacts";
 import { createShellCustody } from "./custody/custody";
@@ -2666,7 +2666,6 @@ async function main(
       current: () => sameUser() && current(),
       stop: pair.stop,
       resume: pair.resume,
-      forget: () => rendererForgets(owner.webContents),
       notice: (message, detail) => dialogs.notice(message, detail),
       open: async (successor) => {
         trayController?.update({ users: rosterFor() });

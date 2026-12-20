@@ -19,9 +19,9 @@ export { prepareFieldPlugins } from "./field-engine";
 // TP-S3/G23: bootstrap config is applied only after this heavy chunk lands, so
 // the splash bundle does not pull the terminal worker/runtime into first paint.
 export { configureTerminalPool } from "./terminal/pool";
-// 2026-12-19: what the window's own storage keeps of one person, forgotten at the Setup Assistant's gate for a person
-// who stands where a deleted one stood. Behind this seam so the splash bundle carries none of it.
-export { forgetWindowLeftovers } from "./window-leftovers";
+// 2026-12-19: what the window's own storage keeps of one person, forgotten once at the Setup Assistant's gate for a
+// person who stands where a deleted one stood. Behind this seam so the splash bundle carries none of it.
+export { forgetPersonBefore } from "./window-leftovers";
 
 // GP-5b (2026-12-03): the spark faces say here, once, why they are the flat star — no WebGPU, the worker or its pipeline
 // refused, the device lost twice within ten seconds (DESIGN.md §2.10). The faces render behind this chunk, so the door

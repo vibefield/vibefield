@@ -129,10 +129,8 @@ export const WindowConnection = z
 export type WindowConnection = z.infer<typeof WindowConnection>;
 
 /** Why main asks a window to save (`CloseRequest`): `window`, it is closing; `restart` (2026-12-16), fieldd restarted and
- * main replaces this window's document next, so the open board is saved first; `deleted` (2026-12-19), the person this
- * window showed has deleted all their data and main replaces its document next: nothing is saved, and the window
- * forgets the pictures it alone kept of their boards and pages. */
-export const CloseReason = z.enum(["window", "app-quit", "restart", "update", "deleted"]);
+ * main replaces this window's document next, so the open board is saved first. */
+export const CloseReason = z.enum(["window", "app-quit", "restart", "update"]);
 export type CloseReason = z.infer<typeof CloseReason>;
 
 /** main → renderer: drain the document session for a durable close. One attempt

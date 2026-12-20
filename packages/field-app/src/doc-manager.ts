@@ -228,8 +228,6 @@ export class DocManager {
   private activeReopen: { generation: number; reopen: DocReopen } | null = null;
   private lettingGo: Promise<void> | null = null;
   private redialing: Promise<void> | null = null;
-  /** The person's pictures were forgotten (`forgetPictures`): this document keeps no still from then on. */
-  private picturesForgotten = false;
 
   constructor(
     /** The window's, until fieldd restarts under it (`letGoToNext`). */
@@ -440,13 +438,8 @@ export class DocManager {
       if (next !== undefined) await this.switchTo(next.docId);
       else await this.createDoc();
     }
-    await this.forgetStills(docId);
-  }
-
-  /** A board that is gone: its still leaves the explorer and the shelf, and (PT-5b) the last stills of its panes'
-   * pages go with it (this device's shelf; never said to anything else). */
-  private async forgetStills(docId: string): Promise<void> {
     await this.stills.forget(docId);
+    // PT-5b: the last stills of its panes' pages go with it (this device's shelf; never said to anything else)
     try {
       await this.pageStills().forgetDocument(docId);
     } catch (error) {
@@ -459,30 +452,6 @@ export class DocManager {
             error: error instanceof Error ? error.message : String(error),
           },
         );
-    }
-  }
-
-  /** 2026-12-19: the person this window showed has deleted all their data, and main replaces this document next
-   * (`CloseReason` `deleted`). Every board this window lists was theirs: the pictures this device kept of each, and
-   * of their panes' pages, leave the shelf. Only this window can name them: the shelf is shared by every person on
-   * this computer, and a picture's name is its board's id. One that would not go is said in the log and left. */
-  async forgetPictures(): Promise<void> {
-    // a board's desk may still owe a still (its close, its rest): none is kept after this
-    this.picturesForgotten = true;
-    for (const { docId } of this.state.docs) {
-      try {
-        await this.forgetStills(docId);
-      } catch (error) {
-        getRendererLogger()
-          .child({ component: "docs.stills", docId })
-          .warn(
-            "renderer.docs.still_forget_failed",
-            "A deleted person's board still was not forgotten",
-            {
-              error: error instanceof Error ? error.message : String(error),
-            },
-          );
-      }
     }
   }
 
@@ -532,7 +501,6 @@ export class DocManager {
 
   /** A still of `docId`, taken by its desk: kept on the shelf, the explorer's tile shown it. */
   keepStill(docId: string, png: Uint8Array<ArrayBuffer>): Promise<void> {
-    if (this.picturesForgotten) return Promise.resolve();
     return this.stills.keep(docId, png);
   }
 
