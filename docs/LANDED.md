@@ -74208,3 +74208,130 @@ screens follow (M647, M648).
   and never cleared; the shell's crash folder is counted under Logs and cleared by nothing; a publishing that is shut has no way
   out inside the product; a keep that is recorded by nothing after a crash still leaves a folder the vault's own check refuses;
   the window's storage is shared by every person on a Mac.
+
+## VS — where your data lives, the second land: an export is a plain folder, setup imports one, a stale conversation says why (M647)
+
+**`vs/land2m` on `527f78f2a` · 138 commits and this entry's, 2026-12-20 (UTC).** James, 2026-12-19, on the page *Where your data
+lives* (VS-D2…VS-D20, every mark picked): "all ruled, now plan and start implement, fan out fable and opus subagents to work on it
+in parallel, land it nice and solid"; and, the same day, that the vault is "simply a folder, it is not encrypted", that an export
+"does not need to carry the machine identity", and that a conversation missing its folder or its agent session is stale, "read
+only, not able to resume or locate". The second of three lands; the drive away, after a crash, Eject and Delete all data follow
+(M648).
+
+- **The vault's worker and its one door.** A window's sheets and setup's step ask main one door (`vaultMaintenance`; contracts
+  first, `VaultRequest` and `VaultResult`): an operation names a drive, a folder, an export or an old copy by a ref main minted,
+  never a path. The worker says its step and its bytes as it works (reading, copying, checking, switching) and stops between two
+  files at one word; main turns that into progress, a time only from a rate it measured, and Cancel until the switch. What main
+  keeps of an operation outlives the window being made again, until it is dismissed. The list of drives says why each one can't
+  hold a vault (the drive it is on, formatted for moving files between computers, on the network, read only, too little room)
+  before anything pauses.
+- **Move** is asked for by a drive's ref and run by main with no native question: Move's Review is the move's one consent (from,
+  to, what is copied, the pause, the old copy). A move that does not switch leaves nothing behind, and a kill is settled at the
+  next start. **The old copy** a move leaves can be removed after any amount of use, beside the open vault, behind main's one
+  native question ("Remove the old copy?"): the binding names the other copy, and the old tree is byte for byte what the move
+  proved. A copy whose folder is gone from a place that is there is forgotten, never "drive not connected" for ever.
+- **An export is a plain folder** (VS-D6 (a), VS-D13 (b)): the vault's files at their own names, the setup beside them, and
+  `vibefield-export.json` written last by one rename. No password, key, vault id, binding, cache, computer name or History answer
+  (VS-D18); its top folder is its owner's alone on a drive that keeps permissions. The Export sheet says up front that VibeField
+  pauses while it is copied and checked, with its minutes only from a measured rate (VS-D11 (a)), and that "It's an ordinary
+  folder, not locked: anyone who has it can open it."
+- **An import makes a new vault from an export** and makes it this profile's, only over a vault that holds nothing: it never
+  merges, and "holds nothing" takes what a bare first start leaves and a file browser's litter, and nothing else. Records are
+  signed again with this profile's keys and every owner is checked against the manifest; the switch is the two-phase write a
+  move makes, and every stop or kill ends at the old vault or the new. fieldd's own start refuses while an import that switched
+  is unfinished, and the start after any vault operation first settles what the worker left. A setup file already here is kept,
+  never written over; one that cannot be placed stays out and is named. The importing profile's History record, which names
+  nothing, is made lost, so its next start names the Sparks' and This Mac's stores that came; an outside agent's store waits for
+  its own bring-in (VS-D18). App records kept before a login was linked move into that login's once, when it holds none here, so
+  an import made at setup is still reachable after a login is linked.
+- **The sealed archive, its key and the private copy are gone**: an export is the one way out of a vault. Settings → Storage's
+  Encrypted backup and Restore a private copy went with them, and the offline screen's Restore privately; nothing reads an
+  archive an earlier build made, and a private copy an earlier build restored no longer opens. `age-encryption` left fieldd and
+  the lockfile, with the packages only it brought.
+- **Setup's Storage step** stands right after You (VS-D20 (a): You, Storage, Agents, Profiles, History, Devices, Setting up), for
+  every new person (VS-D2 (a)): "Your data, in one local vault." over the picture Poured in (VS-D16 (b): a box in the solid
+  chrome, ten kinds falling in down its light, a key under it), This Mac chosen so Continue passes it, and two choices in a row,
+  **Choose the drive** and **Import an existing vault**, each with its aside. A hold says "Moving your vault to ‹drive›…" or
+  "Bringing in your vault…", with the bytes while it copies; a stop says what failed, what is still true, and its cause in the
+  vault's sheets' sentence for it (a move keeps a plain line for the two causes that would name History or Sparks). After an
+  import, Profiles says which profile came "without its sign-in" and signs it in where it is, and History shows two circles, the
+  vault's conversations and this Mac's (VS-D17 (a)), or asks as for anyone where the vault came with no history.
+- **A stale conversation says why, and is read only** (James's note; VS-D19, VS-D23). Where the agent no longer holds a session,
+  History's row says "agent session missing" where Resume stood and the conversation's foot "Agent session missing", beside
+  M646's "folder missing"; no Resume, no Locate. fieldd stamps each listed session with whether its agent still holds it
+  (`agentSessionExists`) and asks again, fresh, before a native resume, refusing `missing-session`. Only a plain "no" withholds
+  Resume. A list never says a session begun in the last two minutes is gone (rosettad answers a list from a look up to a minute
+  old); an agent with a root whose drive may be away is "cannot say"; a root's look waits half a second at most. A Resume refused
+  for either reason says so in its row at once.
+- **EL8 to rosetta 0.1.16** (`ad8258adf`), two commits: npm and rosettad, then the kit's Swift row, so the three planes name one
+  revision; no Swift path moved, and protocol 30 stays. 0.1.16 adds `GET /api/session-sources` and the roll call's counts
+  (`conversations`, `held`), both additive and read only. fieldd carries the counts on `index.discoveries` with what History holds
+  in all (`vault.conversations`, from the stores list, read first); setup's History step reads them, again for two minutes at most
+  after an import. The agent plane's two pages restate both routes at the pin, and `smoke:godview` gains the rung
+  `historyGoneSession` beside `historyGoneFolder`.
+- **Settings → Storage's last rows** (DESIGN.md §8, written first): Move your vault opens the Move sheet, Export all your data the
+  Export sheet, and after a move Remove your vault's old copy stands in Move's place, its press main's own question. No backup, no
+  restore. The Move row's "Frees" and Review's To copy are one figure: the vault's whole folder, its cache with it.
+- **The words, one way each.** Setup, the sheets and Settings → Storage write straight apostrophes; a folder refused as it is
+  chosen says the sheets' sentence for the same fact; services that didn't come back after an operation are one sentence
+  everywhere, "VibeField's services didn't start again. Check the drive, then try again.", with Try again. Every new sentence is
+  in DESIGN.md first (§8 "Settings → Storage", "The vault's sheets", "The Setup Assistant's Storage step", "History"; §5's
+  picture); James has seen none of them in the product.
+- **Reviewed.** Five reviews in three rounds, each by readers who had not written what they read, the later rounds reading the
+  mends of the one before: 9 must-mend, 21 should-mend and 57 notes. All 9 must-mend and 20 of the 21 should-mend findings are
+  mended, each code mend with a test that failed before it; the 21st, the phone's Resume on a stale conversation, waits for the
+  phone's own pass (Left). The notes taken were mended the same way. The first round read the old copy's removal, the clean-up of
+  a move, an export or an import that did not finish, and the commit as sound: a clean-up removes only what its own run made, and
+  the next start cannot remove the vault in use, an export or an import's source.
+- **Ran**, at `080049f07` (the commit before this entry's), on the Mac it was written on: every stage of `pnpm verify`, each
+  alone (the lane's log). Green: preflight, the walls, the five checks, the types, the lint, rustfmt and clippy, the bundle, the
+  census (no drift, once the land's census commit taught it four new renderer files: setup's Storage step and its stylesheet,
+  the sheets' readings, and the setup words split out beside them; their imports were read first, and none brings in the desk or
+  ICE), the bundled plugins, the Rust suites (734 rows, 15 ignored) and the generated files. `pnpm test`: 25,278 TypeScript rows
+  passed and one failed, in no file this land touches: `users-file.test.ts`'s 500-mutation storm timed out at its 30 s, under a
+  load of 11 to 15. Nx took 26 of the 29 projects' test tasks from its local cache of the run before, at `65f957a3c`, their
+  inputs unchanged; electron-shell, fieldd and users ran again. That run, the land's whole verify before the last commit, was red
+  on the same storm and on `flows-runs.test.ts`'s R39b (a run with 256 steps open), which read `full: []` after 20.5 s; each
+  file then passed alone 3 times in 3 at `65f957a3c`, and both had been red the same way at the land's first whole verify
+  (`8dc68a802`). That first verify was also red on the census and on field-app's `css-class-rules`, where setup's step and
+  Settings → Storage gave two classes two meanings; both are mended (`b2374af6c`, `65f957a3c`).
+- **The real programs** (field-native, fieldd, rosettad 0.1.16, the files worker, the sidecar and mille's engine; the daemon,
+  portable and maintenance smokes) are green at `65f957a3c` and at `8dc68a802` (the lane's log); the last commit changes only
+  the first run's smoke and is not in them. (A) A bare first start, then an export imported over it; (B) a start on the
+  imported vault, its board, picture and plugin data found through the daemon's doors; (C) three real Claude Code sessions
+  brought in before the export, exported and imported as 3, listed on the imported vault and read whole with the same 5 turns.
+  After the import the outside agent's store is served retired, listed and readable but unmeasured; brought in there, it is one
+  store, one entry per conversation, 446,464 bytes. The smoke makes no Sparks conversation and no run of This Mac's, so its
+  check that such a store that came is named asked nothing; fieldd's vault rows hold that half.
+- **The landing gates** (`pnpm gate:landing`: the smokes and the stills) were not run here: they are VF-PM's, on the test Mac.
+  Rows this land changes there: row 32's catalog walk expects the Setup Assistant's 14 frames, 74 faces a theme
+  (`docs/desk-gates.md`; counted from the catalog's controls, not from a run); `smoke:godview` has `historyGoneSession` beside
+  `historyGoneFolder` (it needs rosettad 0.1.16); and row 32's three live walks press Storage's Continue (`080049f07`). They
+  had gone from You's Continue straight to waiting for Agents, so each would have stopped at the new step: found by reading
+  while this entry was written, and checked by the smoke's own test and both of electron-shell's type checks, never by a walk.
+- **Not tested:** the app by hand. Nothing of this was seen drawn: no window, no Electron, no catalog plate. Not tried for real:
+  main's folder picker and its two native questions; a kill of the worker's own process (every kill row ends the run inside one
+  process); Quit during a move, an export or an import; a real outside drive (an export to exFAT or FAT32, a drive pulled or full
+  during a copy, a read-only or network drive in the list, a move to a second drive); a first start with setup's window open up
+  to Storage (the smoke's bare start has no window); a Sparks conversation or a run of This Mac's through an import; a published
+  app with its index through an import, and Electron's own vault script, neither run; the kit's build and tests at the Swift EL8
+  (they need a simulator); Linux, and Windows, where the list names no drive's format, so a drive that can't hold a vault is
+  refused only by the copy, after the pause.
+- **What it does not do yet,** by the rulings of the build (`DECISIONS` VS): an import is offered only as VibeField first starts,
+  at setup's Storage step, since after setup a vault holds its first board; Settings draws no Import. An import with the vault's
+  drive away (VS-D7 (a)'s Import an export…) is not built: with the drive away nothing proves the vault it would replace holds
+  nothing, and a drive that is away is not yet told from the other refusals (M648). Locate… will not be built (James's note: a
+  stale conversation is read only). No time is said before a copy but the rate of the last copy to that drive in this session,
+  and an export that doesn't fit doesn't say what takes the most room. History is cleared by agent, not by age; one spark's or
+  one app's data cannot be cleared alone; pictures no board shows are not collected.
+- **Left** (ROADMAP §6): the phone still offers Resume on a stale conversation and, pressed, says fieldd's own refusal; the
+  record form of resume (the deck's Resume, Chat's wake, the last run's Restore) asks neither folder nor session, so after an
+  import Restore can offer agents whose sessions stayed on the other computer; a transcript with an old time (copied, restored,
+  or moved out and back) can read "agent session missing" for up to a minute, since rosettad answers a list from a look up to a
+  minute old, and a mend at the source is written up for rosetta, not yet sent; an agent root that is a drive's own top
+  folder reads as gone while that drive is away; after an import an outside agent's store is unmeasured, and History's phase
+  reads unknown, until that agent is brought in; an old copy whose chosen folder was renamed or put in the Trash is forgotten
+  and stays on disk unoffered; a move made in setup leaves an old copy on This Mac that setup does not mention (Settings offers
+  its removal).
+- **After the land:** VF-PM moves the main checkout's `../rosetta-pin` to `ad8258adf` and builds rosettad there; 0.1.16's two
+  `minimumReleaseAgeExclude` rows leave in a yaml-only commit after 2026-12-20T20:22Z.
