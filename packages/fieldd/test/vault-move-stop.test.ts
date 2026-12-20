@@ -204,6 +204,22 @@ it("killed after the switch: the next start notes it, and the vault is the copy"
   expect(await settleMoves(profile)).toEqual({ removed: 0, noted: 0, left: 0 });
 }, 120000);
 
+it("killed after the switch and moved again before any start: the later move's old copy is never taken for the first move's copy", async () => {
+  const { home, profile, source, destination } = await killedAt("retained", false);
+  // No start of the desktop's came between (the operator's own command line): the first receipt still says verified.
+  const third = join(home, "third");
+  await moveVerified(attach(profile), profile, third, {});
+  const now = attach(profile);
+  expect(now.root).toBe(third);
+  const left = tree(destination);
+  // The binding names neither the first move's copy nor the vault it left: nothing of the first move's is settled.
+  expect(await settleMoves(profile)).toEqual({ removed: 0, noted: 0, left: 1 });
+  expect(tree(destination)).toEqual(left);
+  expect((await oldCopies(profile)).copies.map((copy) => copy.source)).toEqual([destination]);
+  expect(existsSync(source)).toBe(true);
+  now.check();
+}, 120000);
+
 it("leaves a copy it cannot prove: its drive away, another folder at its place, a receipt nobody signed", async () => {
   const { profile, source, drive, destination } = await killedAt("verified", false);
   const [receipt] = receipts(profile);

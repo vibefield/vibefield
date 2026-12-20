@@ -107,6 +107,10 @@ export async function settleMoves(profile: string) {
           throw new Error();
         checkpoint(receipt, { ...move, phase: "retained" });
         settled.noted++;
+      } else if (binding.root !== move.source || binding.instanceId !== move.sourceInstance) {
+        // Neither the copy nor the vault it left is the one in use: another move came since, and the folder at this
+        // move's destination may be that move's old copy. It stays.
+        settled.left++;
       } else if (await removed(move, binding)) {
         await assertCurrent(receipt);
         await unlink(receipt.path);
