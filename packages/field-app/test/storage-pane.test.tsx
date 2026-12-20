@@ -1029,6 +1029,32 @@ describe("where main says the services did not come back", () => {
     expect(kept.asked).not.toContain("dismiss");
   });
 
+  it("records the step on Continue while the line is the services', and asks no second move of the drive still picked", async () => {
+    for (const first of [undefined, "operation", "sessions"] as const) {
+      const kept: VaultResult = {
+        state: "failed",
+        action: "move",
+        reason: "restart",
+        ...(first === undefined ? {} : { first }),
+      };
+      const vault = fixtureVaultDoor({ mint: true, statuses: [{ state: "idle" }, kept] });
+      const { fieldd, onDone } = await step({ door: vault.door });
+      await moveToStudio();
+      expect(failure()).toContain(NOT_RESTARTED);
+      // the drive picked stays picked in main's new list
+      expect(card("Choose the drive").textContent).toContain("Studio SSD");
+      await press(button("Continue"));
+      expect([first, vault.asked.filter((asked) => asked.startsWith("move"))]).toEqual([
+        first,
+        [`move ${FIXTURE_STUDIO_SSD.ref}1`],
+      ]);
+      expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+      expect(onDone).toHaveBeenCalledExactlyOnceWith("answered");
+      expect(vault.asked.at(-1)).toBe("dismiss");
+      unmount();
+    }
+  });
+
   it("keeps Back waiting while main keeps the outcome, so a step left and come back to never forgets it", async () => {
     const cases: readonly VaultResult[] = [
       { state: "finished", action: "import", restarted: false },

@@ -8516,7 +8516,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   which says it too and dismisses it (Continue dismisses it where no window is made again); one that was stopped
   leaves the step standing. Until then
   the step writes nothing and does not go on by itself; after work that was done it draws no card, and Continue
-  records what was done. While main keeps an outcome the step shows and has not dismissed, the step's Back waits (off,
+  records what was done; after work that stopped, Continue records the step as answered and asks no second move of the
+  drive still picked, which main would refuse at the pause in place of the outcome it keeps (2026-12-19). While main keeps an outcome the step shows and has not dismissed, the step's Back waits (off,
   as while an act is on its way): the step a person came back to would know nothing of it. *(Corrected 2026-12-19: it
   said a stop's line goes once they start, which lost what the work had stopped on.)*
   **Where an import left files out** (2026-12-19; the one exception to "Storage is not shown again"). Main names the

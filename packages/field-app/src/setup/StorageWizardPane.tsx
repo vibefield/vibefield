@@ -45,7 +45,9 @@ import { type StorageOperation, storageOperation } from "./storage-work";
 // step says the vault's sheets' sentence, writes nothing and dismisses nothing: main keeps the outcome until they
 // start. Try again beside it is the status line's act (`replaceRenderer("field-service")`); once main has started them
 // the step reads main's outcome again and says it, and what it says then is left with main for the window main makes
-// again for the new services (Continue dismisses it where none is made). Continue records what was done either way.
+// again for the new services (Continue dismisses it where none is made). Continue records what was done either way,
+// and after work that stopped it records the step as answered: while the line is the services', the drive still
+// picked asks no second move.
 // An import that could not put some setup files in place on this Mac (main names them) holds the same way, naming them
 // before Continue records it; one that placed every file goes on at once.
 
@@ -352,8 +354,14 @@ export function StorageWizardPane({
       end(landed, dismiss);
       return;
     }
-    // the vault stays unless the person picked another drive of this list, one it is not on
-    if (door === undefined || target === null || target === home || target.vault) {
+    // the vault stays unless the person picked another drive of this list, one it is not on; and while the line is
+    // the services' that didn't start again, the drive still picked asks no second move: main would refuse it at the
+    // pause, and its end would take the place of the one main keeps (2026-12-19)
+    const down =
+      failure !== null &&
+      (failure.kind === "move" || failure.kind === "import") &&
+      failure.reason === "restart";
+    if (door === undefined || down || target === null || target === home || target.vault) {
       end("answered", held ? dismiss : undefined);
       return;
     }
