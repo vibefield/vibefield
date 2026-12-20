@@ -1915,7 +1915,20 @@ export async function firstRunRows(
     await type({ selector: 'input[aria-label="Your name"]' }, "Ada", "the name's field");
     await press(PRIMARY, "You's Continue");
 
-    // 3 · Agents: More open, its list scrolled within itself, or said to fit its body
+    // 3 · Storage (track VS, 2026-12-20): its own pane come (its code loads when a first run reaches it; the face
+    // stands before it, the same face), then Continue with no other drive picked, which records the step where the
+    // vault was made and moves nothing
+    step("storage");
+    await standing("storage");
+    await until(
+      "Storage's own pane",
+      FIRST_RUN.paneMs,
+      async () => (await count(".vf-storage-step")) > 0,
+    );
+    await captureWords("storage");
+    await press(PRIMARY, "Storage's Continue");
+
+    // 4 · Agents: More open, its list scrolled within itself, or said to fit its body
     step("agents");
     await standing("agents");
     const ready = await count(".vf-agents-pane-ready");
@@ -1951,7 +1964,7 @@ export async function firstRunRows(
     problems.push(...judgeFrame("Agents", agents, scrolled));
     await press(PRIMARY, "Agents' Continue");
 
-    // 4 · Profiles: This Mac's card, then a profile added, its login standing in its terminal, then cancelled
+    // 5 · Profiles: This Mac's card, then a profile added, its login standing in its terminal, then cancelled
     step("profiles");
     await standing("profiles");
     await captureWords("profiles");
@@ -1992,7 +2005,7 @@ export async function firstRunRows(
     );
     await press(PRIMARY, "Profiles' Continue");
 
-    // 5 · History: the typed agent's one row, its tick on (its primary says so). HR-V3 (2026-11-27): the pane's rows
+    // 6 · History: the typed agent's one row, its tick on (its primary says so). HR-V3 (2026-11-27): the pane's rows
     //      are the agents not brought in, each on a round tick, and this stage keeps no transcripts, so the row is the
     //      census's one agent: counted as the pane's rows, never as sessions
     step("history");
@@ -2008,7 +2021,7 @@ export async function firstRunRows(
       "Bring in history",
     );
 
-    // 6 · Connect: put off, by whatever this Mac's link said — never a sign-in
+    // 7 · Connect: put off, by whatever this Mac's link said — never a sign-in
     step("connect");
     const way = await until("Connect, or its asking's way out", FIRST_RUN.paneMs, async () => {
       const face = await page<string | null>("standing()");
@@ -2030,7 +2043,7 @@ export async function firstRunRows(
       );
     }
 
-    // 7 · Setting up: its line through the work to the welcome, then the desk
+    // 8 · Setting up: its line through the work to the welcome, then the desk
     step("setting-up");
     await standing("setting-up:line");
     await captureWords("setting-up");
