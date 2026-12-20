@@ -382,6 +382,13 @@ function namesFor(m: Exported, moves: ReadonlyMap<string, string>): Made["names"
   return names;
 }
 
+/** Flushes a folder the import made and every folder in it, children first (2026-12-19). */
+async function flushed(dir: string): Promise<void> {
+  for (const entry of await readdir(dir, { withFileTypes: true }))
+    if (entry.isDirectory()) await flushed(join(dir, entry.name));
+  await syncDirectory(dir);
+}
+
 /** Removes a folder the import made inside the profile, children first. A link is removed, never followed. */
 async function removeStaging(dir: string) {
   const top = await lstat(dir, { bigint: true }).catch(() => undefined);
@@ -724,6 +731,8 @@ export async function importFolder(
 
       // The new root attached once as a start attaches it, through a profile of its own: whatever would keep the
       // imported vault from opening is found here, while the old one is still the vault.
+      // Every folder of the new root on the drive, children first, as a move leaves its copy, before anything names it.
+      await flushed(destination);
       const binding = at.prepare(destination, instance, final, false);
       await syncDirectory(destination);
       guard.close();

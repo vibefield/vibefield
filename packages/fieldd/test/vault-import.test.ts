@@ -33,6 +33,7 @@ import { importFolder, inspectExport, settleImports } from "../src/vault/import"
 import { enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { verifyAppData } from "../src/vault/migration-app-data";
+import * as io from "../src/vault/migration-io";
 import { acquireNativeLock } from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { verifyOwners } from "../src/vault/owners";
@@ -1035,6 +1036,33 @@ it("holds its new root from the attachment that proves it until the commit has r
   expect([...new Set(seen)].sort()).toEqual(["binding: held", "verified: held"]);
   expect(held()).toBe("free");
   expect(attach(at.profile).root).toBe(at.destination);
+}, 120000);
+
+it("flushes every folder of the vault it builds before the commit names it", async () => {
+  const { home, folder } = await exported();
+  const at = await fresh(home);
+  const flush = io.syncDirectory;
+  const synced = new Set<string>();
+  let atCommit: string[] | undefined;
+  vi.spyOn(io, "syncDirectory").mockImplementation(async (path) => {
+    if (!atCommit) synced.add(path);
+    return flush(path);
+  });
+  const save = metadata.persist;
+  vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+    // the folders of the new root as the commit finds them
+    if (!atCommit && binding(path, at.profile)) {
+      atCommit = [at.destination];
+      for (const name of readdirSync(at.destination, { recursive: true }) as string[])
+        if (lstatSync(join(at.destination, name)).isDirectory())
+          atCommit.push(join(at.destination, name));
+    }
+    save(path, data, create);
+  });
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  vi.restoreAllMocks();
+  expect(atCommit!.length).toBeGreaterThan(20);
+  expect(atCommit!.filter((dir) => !synced.has(dir))).toEqual([]);
 }, 120000);
 
 it("leaves what it cannot prove is the import's own: a root with a name it never wrote, a receipt nobody signed", async () => {
