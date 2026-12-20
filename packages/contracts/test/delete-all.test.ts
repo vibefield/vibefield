@@ -25,6 +25,7 @@ describe("the Delete all data door", () => {
   it("answers a fixed state, and a failure by one of three words: never a path, a size or a reason of the system's", () => {
     for (const result of [
       { state: "idle" },
+      { state: "idle", appsStay: true },
       { state: "running", phase: "vault" },
       { state: "finished", opened: true },
       { state: "finished", opened: false },
@@ -43,6 +44,8 @@ describe("the Delete all data door", () => {
       // a finished deletion always says whether the welcome opened: the sheet must not guess
       { state: "finished" },
       { state: "idle", drive: "Studio SSD" },
+      { state: "idle", appsStay: 3 },
+      { state: "idle", apps: ["Trip Planner"] },
       { state: "deleted" },
     ])
       expect(DeleteAllResult.safeParse(bad).success, JSON.stringify(bad)).toBe(false);

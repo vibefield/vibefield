@@ -6153,19 +6153,21 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   figures: **App preferences** ("Your settings and sign-ins, and the agents’ own folders", swatch the foreground at
   22%), **Vault** ("Your boards, sparks, History, apps and pages", swatch the vault's colour, §2.6's
   `--vf-vault-fill`), **Cache** (that grey hatched at 135°), and **All of it**, with no swatch. A size nobody
-  measured reads "Not measured", in a part and in the sum, never a zero. Under the list a box (the foreground at 4%, corners 12, padded 11 12): "**Want to keep
-  your data?** Export it first: a copy of your vault’s folder, about ‹size›, that VibeField opens on any computer."
-  and the link **Export first…** in the info ink. Then, at 12 in secondary ink: "Your shared links stop working.
-  Your other computers keep their own copy, and other people on this Mac aren’t touched. VibeField then opens its
-  welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not deleted: what every person on this Mac
-  shares (VibeField’s own settings and logs, and what each app and page stored for itself), and what an agent keeps
-  outside VibeField, such as its own folder and a sign-in it saved in your keychain." followed, when a move left one,
-  by "The old copy of your vault that a move left behind stays where it is." and, when this Mac is connected to the
-  person's devices, by "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
-  Tailscale’s admin console." (a deletion cannot sign the Mac out there: nothing of the person's runs by the time it
-  is committed). At the foot **Cancel** (the quiet
-  button) and **Delete everything…**, the one filled red control in the product: a pill 30 tall, padded 0 13, the
-  red ground with the on-solid ink at 12/600.
+  measured reads "Not measured", in a part and in the sum, never a zero. Under the list a box (the foreground at
+  4%, corners 12, padded 11 12): "**Want to keep your data?** Export it first: a copy of your vault’s folder, about
+  ‹size›, that VibeField opens on any computer." and the link **Export first…** in the info ink. Then, at 12 in
+  secondary ink: "Your shared links stop working. Your other computers keep their own copy, and other people on this
+  Mac aren’t touched. VibeField then opens its welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not
+  deleted: what every person on this Mac shares (VibeField’s own settings and logs, and what each app and page stored
+  for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your
+  keychain." followed, each only where it is so, by: "The old copy of your vault that a move left behind stays where
+  it is." (a move left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
+  Tailscale’s admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
+  since nothing of the person's runs by the time it is committed) · "The apps installed from VibeField stay in
+  Applications until they are moved to the Trash." (the person has apps installed from VibeField that this run
+  cannot move to the Trash; where it can, they go to the Trash with the rest and the sheet says nothing of them). At
+  the foot **Cancel** (the quiet button) and **Delete everything…**, the one filled red control in the
+  product: a pill 30 tall, padded 0 13, the red ground with the on-solid ink at 12/600.
   *Confirm* is the system's own sheet ("VibeField is trying to delete all your data."). Under it this sheet keeps its
   question with every control dimmed and says "Waiting for Touch ID or your Mac’s password…" at its foot.
   *A refusal* returns to the question with one line in the attention ink, and each says nothing was deleted:
@@ -6192,9 +6194,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   and **Stop Trying**: the first says "The drive still isn’t connected. VibeField can stop trying. The vault then
   stays where it is until you delete its folder yourself.", then "The vault:" and its folder; the second becomes
   **VibeField can’t delete these files**: "They are still there after more than one try. Remove them yourself, in the
-  Finder.", the folders, "VibeField can stop trying. It then forgets where they are." **Quit VibeField to finish
-  deleting your data**: "VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest
-  when it starts, then opens its welcome."
+  Finder.", the folders, "VibeField can stop trying. It then forgets where they are." **Some apps are still in
+  Applications**: "VibeField couldn’t move them to the Trash. The apps installed from VibeField stay in Applications
+  until they are moved to the Trash."; where another box stands, that last sentence ends it instead. **Quit
+  VibeField to finish deleting your data**: "VibeField couldn’t finish while it is open. Quit it and open it again:
+  it deletes the rest when it starts, then opens its welcome."
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

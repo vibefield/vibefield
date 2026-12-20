@@ -43,6 +43,7 @@ const view = (stage: DeleteAllStage, over: Record<string, unknown> = {}) =>
     exportBytes: 80_200_000_000,
     oldCopy: false,
     linked: false,
+    appsStay: false,
     stage,
     onCancel: () => undefined,
     onExport: () => undefined,
@@ -71,6 +72,7 @@ describe("the question", () => {
     expect(text()).toContain("a sign-in it saved in your keychain");
     expect(text()).not.toContain("old copy");
     expect(text()).not.toContain("Tailscale");
+    expect(text()).not.toContain("Applications");
     expect(container.querySelector('[aria-current="step"]')?.textContent).toBe("Delete");
   });
 
@@ -94,6 +96,13 @@ describe("the question", () => {
     await render(view({ step: "ask" }, { linked: true }));
     expect(container.querySelector(".vf-delall-stays")?.textContent).toContain(
       "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
+    );
+  });
+
+  it("says the apps installed from VibeField stay in Applications, when this run cannot move them to the Trash", async () => {
+    await render(view({ step: "ask" }, { appsStay: true }));
+    expect(container.querySelector(".vf-delall-stays")?.textContent).toContain(
+      "The apps installed from VibeField stay in Applications until they are moved to the Trash.",
     );
   });
 
@@ -253,6 +262,19 @@ describe("on main's door", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads from main, as it opens, whether the installed apps stay, and says it", async () => {
+    const stays = vi.fn(async (): Promise<DeleteAllResult> => ({ state: "idle", appsStay: true }));
+    await mount(stays);
+    await settle();
+    expect(stays.mock.calls).toEqual([[{ action: "status" }]]);
+    expect(text()).toContain("The apps installed from VibeField stay in Applications");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount(vi.fn(async (): Promise<DeleteAllResult> => ({ state: "idle" })));
+    await settle();
+    expect(text()).not.toContain("Applications");
   });
 
   it("a cancelled owner check returns to the question with nothing said, and Escape then closes", async () => {

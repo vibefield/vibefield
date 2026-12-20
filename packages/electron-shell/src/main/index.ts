@@ -123,6 +123,7 @@ import {
 } from "./installed-apps";
 import { startInstalledApps } from "./installed-apps/electron";
 import type { AppIconPort } from "./installed-apps/ports";
+import { appsStandingOutside } from "./installed-apps/record";
 import type { InstalledAppSeal } from "./installed-apps/seal";
 import {
   registerAppQuit,
@@ -2667,6 +2668,19 @@ async function main(
       current: () => sameUser() && current(),
       stop: pair.stop,
       resume: pair.resume,
+      // The installed apps' door holds the record of the person VibeField started as. For anybody else this run has
+      // no writer of theirs: what their record names in Applications stays, and the sheet is told so beforehand.
+      appsStay: async () =>
+        !installedApps.holdsRecordOf(profile) && (await appsStandingOutside(profile)) > 0,
+      uninstallApps: async () => {
+        const answer = await installedApps.uninstallAll(profile);
+        if (answer === null) return await appsStandingOutside(profile);
+        // That door's record lies in the root being removed: it writes nothing more in this run. Install as App
+        // comes back at the next start, for the person VibeField then starts as.
+        installedApps.dispose();
+        installedApps = unavailableInstalledApps("build");
+        return answer.left;
+      },
       notice: (message, detail) => dialogs.notice(message, detail),
       open: async (successor) => {
         trayController?.update({ users: rosterFor() });

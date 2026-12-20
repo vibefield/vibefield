@@ -54,6 +54,8 @@ export const DELETE_ALL_WORDS = {
   oldCopy: "The old copy of your vault that a move left behind stays where it is.",
   linked:
     "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
+  appsStay:
+    "The apps installed from VibeField stay in Applications until they are moved to the Trash.",
   cancel: "Cancel",
   confirm: "Delete everything…",
   waiting: "Waiting for Touch ID or your Mac’s password…",
@@ -94,6 +96,7 @@ export function DeleteAllDataSheetView({
   exportBytes,
   oldCopy,
   linked,
+  appsStay,
   stage,
   onCancel,
   onExport,
@@ -107,6 +110,9 @@ export function DeleteAllDataSheetView({
   /** This Mac is connected to the person's devices. A deletion cannot sign it out there (nothing of the person's is
    * running by the time it is committed), so the Mac stays listed, and the sheet says so. */
   linked: boolean;
+  /** The person has apps installed from VibeField that this run cannot move to the Trash (main's `status` says so).
+   * Where it can, they go to the Trash with the rest, and the sheet says nothing of them. */
+  appsStay: boolean;
   stage: DeleteAllStage;
   /** Cancel, and Close once main has said VibeField must be quit: the sheet goes, and nothing else is asked. */
   onCancel: () => void;
@@ -222,6 +228,7 @@ export function DeleteAllDataSheetView({
         {words.stays}
         {oldCopy && ` ${words.oldCopy}`}
         {linked && ` ${words.linked}`}
+        {appsStay && ` ${words.appsStay}`}
       </p>
       {refusal !== undefined && (
         <p className="vf-delall-refusal" role="alert">
@@ -281,6 +288,8 @@ export function DeleteAllDataSheet({
 }): ReactElement {
   const [result, setResult] = useState<DeleteAllResult | null>(null);
   const [refusal, setRefusal] = useState<DeleteAllRefusal | undefined>(undefined);
+  // What main said when the sheet first asked where things stand: whether apps installed from VibeField stay.
+  const [appsStay, setAppsStay] = useState(false);
   const running = result?.state === "running";
   const initial = result === null;
   const generation = useRef(0);
@@ -294,6 +303,7 @@ export function DeleteAllDataSheet({
         .then((value) => DeleteAllResult.parse(value))
         .catch(() => null);
       if (seq !== generation.current || status === null) return;
+      if (status.state === "idle") setAppsStay(status.appsStay === true);
       if (status.state === "running") {
         setResult(status);
         timer = setTimeout(poll, 600);
@@ -375,6 +385,7 @@ export function DeleteAllDataSheet({
         exportBytes={exportBytes}
         oldCopy={oldCopy}
         linked={linked}
+        appsStay={appsStay}
         stage={stage}
         onCancel={onClose}
         {...(onExport !== undefined ? { onExport } : {})}

@@ -13,6 +13,7 @@ import type { DeleteAllResult, UserRecord } from "@vibefield/contracts";
 import * as users from "@vibefield/users";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  APPS_STAY,
   abandonDeletion,
   DeleteAllData,
   type DeletionScope,
@@ -25,6 +26,7 @@ import {
   type UnfinishedBox,
   unfinishedWords,
 } from "../src/main/delete-all";
+import * as record from "../src/main/installed-apps/record";
 import type { VaultRunner } from "../src/main/vault-maintenance";
 import { tempDir } from "./temp-dir";
 
@@ -66,6 +68,8 @@ function world() {
   const vault = join(home, "drive", "VibeField Vault");
   for (const name of users.VAULT_BINDING_FILES)
     writeFileSync(join(profile, name), JSON.stringify({ root: vault }));
+  mkdirSync(join(profile, "apps"));
+  writeFileSync(record.recordFileOf(profile), JSON.stringify({ v: 1, apps: [] }));
   mkdirSync(join(logRoot, "users", "1"), { recursive: true });
   writeFileSync(join(logRoot, "users", "1", "fieldd.log"), "ada's");
   writeFileSync(join(logRoot, "desktop.log"), "everybody's");
@@ -132,6 +136,7 @@ function rig(w: ReturnType<typeof world>, run: VaultRunner | null, allowed = tru
     run,
     log,
     ownerCheck,
+    appsUninstallMs: 200,
   });
   let opened: UserRecord | null = null;
   const scope = {
@@ -141,6 +146,15 @@ function rig(w: ReturnType<typeof world>, run: VaultRunner | null, allowed = tru
       seen.push(`stop:${phaseOf(app)}`);
     }),
     resume: vi.fn(async () => undefined),
+    appsStay: vi.fn(async () => false),
+    uninstallApps: vi.fn(async () => {
+      const marked = users.readDeletionMarker(w.profile) !== null;
+      const kept = existsSync(record.recordFileOf(w.profile));
+      seen.push(
+        `apps:${phaseOf(app)}:${marked ? "marked" : "no marker"}:${kept ? "record" : "no record"}`,
+      );
+      return 0;
+    }),
     open: vi.fn(async (successor: UserRecord) => {
       seen.push(`open:${phaseOf(app)}`);
       opened = successor;
@@ -205,6 +219,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "cancelled" });
     expect(ownerCheck.ask).toHaveBeenCalledExactlyOnceWith(OWNER_CHECK_REASON);
     expect(scope.stop).not.toHaveBeenCalled();
+    expect(scope.uninstallApps).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     expect(app.busy).toBe(false);
     whole(w);
@@ -217,6 +232,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     scope.current.mockReturnValue(false);
     expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "cancelled" });
     expect(scope.stop).not.toHaveBeenCalled();
+    expect(scope.uninstallApps).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     whole(w);
   });
@@ -232,6 +248,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     });
     expect(run).not.toHaveBeenCalled();
     expect(scope.resume).toHaveBeenCalledOnce();
+    expect(scope.uninstallApps).not.toHaveBeenCalled();
     expect(scope.open).not.toHaveBeenCalled();
     whole(w);
   });
@@ -246,6 +263,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     });
     expect(run.mock.calls.map((call) => call[0][0])).toEqual(["plan-delete"]);
     expect(scope.resume).toHaveBeenCalledOnce();
+    expect(scope.uninstallApps).not.toHaveBeenCalled();
     expect(scope.open).not.toHaveBeenCalled();
     whole(w);
   });
@@ -263,6 +281,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
         reason: "refused",
       });
       expect(scope.resume).toHaveBeenCalledOnce();
+      expect(scope.uninstallApps).not.toHaveBeenCalled();
       expect(scope.open).not.toHaveBeenCalled();
       whole(w);
     },
@@ -288,7 +307,13 @@ describe("the deletion", () => {
       opened: true,
     });
 
-    expect(seen).toEqual(["ask:confirming", "stop:stopping", "open:opening"]);
+    // the apps are uninstalled once the marker is on the disk, never before, and while their record is still there
+    expect(seen).toEqual([
+      "ask:confirming",
+      "stop:stopping",
+      "apps:stopping:marked:record",
+      "open:opening",
+    ]);
     expect(phases).toEqual(["plan-delete:stopping", "delete:stopping", "finish-delete:vault"]);
     expect(run.mock.calls).toEqual([
       [["plan-delete", w.profile]],
@@ -316,7 +341,7 @@ describe("the deletion", () => {
     expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
 
     // the next start sweeps the root once more and removes it with its marker
-    expect(await finished(ports(w, run))).toEqual([{ state: "done", successor: next }]);
+    expect(await finished(ports(w, run))).toEqual([{ state: "done", successor: next, apps: 0 }]);
     expect(existsSync(w.profile)).toBe(false);
     expect(run).toHaveBeenCalledTimes(3);
   });
@@ -380,13 +405,16 @@ describe("the deletion", () => {
       {
         state: "waiting",
         successor: opened(),
+        apps: 0,
         holds: [{ what: "drive", where: w.vault }],
         stalled: 1,
         root: { fuid: 1, userRoot: w.profile },
       },
     ]);
     expect(existsSync(join(w.vault, "datasets", "board"))).toBe(true);
-    expect(await finished(ports(w, worker(w)))).toEqual([{ state: "done", successor: opened() }]);
+    expect(await finished(ports(w, worker(w)))).toEqual([
+      { state: "done", successor: opened(), apps: 0 },
+    ]);
     expect(existsSync(w.vault)).toBe(false);
     expect(existsSync(w.profile)).toBe(false);
   });
@@ -411,6 +439,99 @@ describe("the deletion", () => {
     const outcomes = await finished(ports(w, null));
     expect(outcomes.map((each) => each.state)).toEqual(["done"]);
     expect(existsSync(w.profile)).toBe(false);
+  });
+});
+
+describe("the apps the person installed from VibeField", () => {
+  it("says beforehand when this run cannot move them to the Trash, and nothing when it can", async () => {
+    const w = world();
+    const { app, scope } = rig(w, worker(w));
+    expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
+    scope.appsStay.mockResolvedValue(true);
+    expect(await app.request({ action: "status" }, scope)).toEqual({
+      state: "idle",
+      appsStay: true,
+    });
+    scope.appsStay.mockRejectedValue(new Error("the record could not be read"));
+    expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
+    // a read: nothing was asked of the installer
+    expect(scope.uninstallApps).not.toHaveBeenCalled();
+  });
+
+  it("go to the Trash beside the removal, and the ones that would not are said", async () => {
+    const w = world();
+    const { app, scope } = rig(w, worker(w));
+    scope.uninstallApps.mockResolvedValueOnce(2);
+    expect(await app.request({ action: "delete" }, scope)).toEqual({
+      state: "finished",
+      opened: true,
+    });
+    expect(scope.uninstallApps).toHaveBeenCalledOnce();
+    expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
+      "Some apps are still in Applications",
+      `VibeField couldn’t move them to the Trash. ${APPS_STAY}`,
+    );
+    // everything else went all the same
+    expect(existsSync(w.vault)).toBe(false);
+    expect(readdirSync(w.profile)).toEqual([users.DELETION_MARKER]);
+    expect(scope.open).toHaveBeenCalledOnce();
+  });
+
+  it("an installer that fails, or never answers, holds the removal its own time and no longer", async () => {
+    for (const how of ["throws", "hangs"] as const) {
+      const w = world();
+      const { app, scope } = rig(w, worker(w));
+      // what the record still names outside the root, read while the record is still there
+      const counted = vi.spyOn(record, "appsStandingOutside").mockImplementation(async (root) => {
+        expect(existsSync(record.recordFileOf(root)), "the record, at the count").toBe(true);
+        return 1;
+      });
+      scope.uninstallApps.mockImplementationOnce(() =>
+        how === "throws" ? Promise.reject(new Error("the Trash refused")) : new Promise(() => {}),
+      );
+      expect(await app.request({ action: "delete" }, scope), how).toEqual({
+        state: "finished",
+        opened: true,
+      });
+      expect(counted).toHaveBeenCalledWith(w.profile);
+      expect(scope.notice, how).toHaveBeenCalledExactlyOnceWith(
+        "Some apps are still in Applications",
+        expect.stringContaining(APPS_STAY),
+      );
+      expect(readdirSync(w.profile), how).toEqual([users.DELETION_MARKER]);
+      counted.mockRestore();
+    }
+  });
+
+  it("a deletion a later start finishes has no installer: it counts what the record names before the root goes, and says they stay", async () => {
+    const w = world();
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    const counted = vi.spyOn(record, "appsStandingOutside").mockImplementation(async (root) => {
+      expect(existsSync(record.recordFileOf(root)), "the record, at the count").toBe(true);
+      return 3;
+    });
+    const outcomes = await finished(ports(w, worker(w)));
+    expect(outcomes).toMatchObject([{ state: "done", apps: 3 }]);
+    expect(counted).toHaveBeenCalledExactlyOnceWith(w.profile);
+    expect(outcomes.map(unfinishedWords)).toEqual([
+      {
+        message: "Some apps are still in Applications",
+        detail: `VibeField couldn’t move them to the Trash. ${APPS_STAY}`,
+        offerStop: false,
+      },
+    ]);
+    expect(existsSync(w.profile)).toBe(false);
+  });
+
+  it("is said in whichever box there is, when something else is left too", async () => {
+    const w = world();
+    const { app, scope } = rig(w, worker(w, { drive: "away" }));
+    scope.uninstallApps.mockResolvedValueOnce(1);
+    await app.request({ action: "delete" }, scope);
+    expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
+      "A deleted vault is still on its drive",
+      expect.stringMatching(new RegExp(`Connect the drive[^]*The vault:[^]*${APPS_STAY}$`)),
+    );
   });
 });
 

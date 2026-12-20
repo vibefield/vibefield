@@ -25,6 +25,7 @@ import {
   VAULT_BINDING_FILES,
   writeDeletionMarker,
 } from "@vibefield/users";
+import { appsStandingOutside } from "./installed-apps/record";
 import type { OwnerCheck } from "./owner-check";
 import type { VaultRunner } from "./vault-maintenance";
 
@@ -37,7 +38,9 @@ import type { VaultRunner } from "./vault-maintenance";
 //  · their root, `<VibeField root>/users/<fuid>`: settings, sign-ins kept in it, the agents' own folders, the sparks'
 //    folders, browser profiles, previews, caches, registries, the link to their account;
 //  · their daemons' logs, `<log root>/users/<fuid>`, where that folder is this data root's own (`logsAreOurs`);
-//  · their record in users.json.
+//  · their record in users.json;
+//  · the apps they installed from VibeField, to the Trash, by the installed-apps writer's own removal, in the run that
+//    began the deletion (`DeletionScope.uninstallApps`). What that cannot move stays, and is said.
 // What the product window's own storage kept of them goes at the next window's start (field-app's
 // window-leftovers.ts, for the person who stands in their place).
 // WHAT STAYS, and the sheet says so: other people on this computer and what all of them share (the keychain's one
@@ -88,6 +91,8 @@ export type Holding =
 
 interface Removed {
   readonly successor: UserRecord;
+  /** How many apps installed from VibeField still stand in Applications: nothing later can move them. */
+  readonly apps: number;
 }
 
 export type FinishOutcome =
@@ -186,13 +191,17 @@ async function removeLogs(
 
 /** Step two: the vault, the root, the logs, from wherever an earlier try stopped, and (`final`) the marker and the
  * emptied root. `final` is false only for the run that began the deletion: this process may still hold files of the
- * root open, so the marker stays until a start that never opened anything of that person's sweeps the root once more. */
+ * root open, so the marker stays until a start that never opened anything of that person's sweeps the root once more.
+ *
+ * `apps`: awaited after the vault and before the root goes, since the installed apps' record lies in the root. The
+ * run that began the deletion hands its uninstall here; a start counts what the record still names. */
 export async function removeMarked(
   released: Released,
   ports: FinishPorts,
   options: {
     readonly final: boolean;
     readonly onPhase?: (phase: "vault" | "rest") => void;
+    readonly apps?: () => Promise<number>;
   },
 ): Promise<FinishOutcome> {
   const { log } = ports;
@@ -222,6 +231,8 @@ export async function removeMarked(
   const vaultGone = vault === "removed" || vault === "none";
   const holds: Holding[] = [];
   if (!vaultGone) holds.push({ what: vault === "away" ? "drive" : "vault", where: place });
+
+  const apps = await (options.apps ?? (() => appsStandingOutside(profile)))().catch(() => 0);
 
   options.onPhase?.("rest");
   let left = vaultGone ? 0 : 1;
@@ -269,8 +280,9 @@ export async function removeMarked(
     log.info("desktop.delete.finished", "Everything of one person was removed from this computer", {
       fuid,
       final: options.final,
+      apps,
     });
-    return { state: "done", successor };
+    return { state: "done", successor, apps };
   }
 
   // What this try left is kept on the marker, so the next is measured against it. A start that leaves as much as the
@@ -303,6 +315,7 @@ export async function removeMarked(
   return {
     state: "waiting",
     successor,
+    apps,
     holds,
     stalled,
     root: { fuid, userRoot: profile },
@@ -392,10 +405,24 @@ export interface UnfinishedBox {
   readonly offerStop: boolean;
 }
 
+/** What `apps` adds to any box, and what its own box says (DESIGN.md §8 "Settings → Storage: Delete all data"). */
+export const APPS_STAY =
+  "The apps installed from VibeField stay in Applications until they are moved to the Trash.";
+
 /** What main says, in a window of its own, of a deletion that could not finish at once. Null when there is nothing to
  * say. Every sentence is DESIGN.md §8's ("Settings → Storage: Delete all data"). */
 export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
-  if (outcome.state !== "waiting") return null;
+  if (outcome.state === "refused") return null;
+  const apps = outcome.apps > 0 ? [APPS_STAY] : [];
+  if (outcome.state === "done") {
+    return outcome.apps === 0
+      ? null
+      : {
+          message: "Some apps are still in Applications",
+          detail: `VibeField couldn’t move them to the Trash. ${APPS_STAY}`,
+          offerStop: false,
+        };
+  }
   const offerStop = outcome.stalled >= 2;
   const places = outcome.holds
     .map((each) => each.where)
@@ -409,6 +436,7 @@ export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
           ? "The drive still isn’t connected. VibeField can stop trying. The vault then stays where it is until you delete its folder yourself."
           : "The drive isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open VibeField again: it deletes the vault when it starts.",
         ...(places.length > 0 ? [`The vault:\n${places.join("\n")}`] : []),
+        ...apps,
       ].join("\n\n"),
       offerStop,
     };
@@ -420,6 +448,7 @@ export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
           "They are still there after more than one try. Remove them yourself, in the Finder.",
           ...(places.length > 0 ? [places.join("\n")] : []),
           "VibeField can stop trying. It then forgets where they are.",
+          ...apps,
         ].join("\n\n"),
         offerStop,
       }
@@ -428,6 +457,7 @@ export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
         detail: [
           "Some files wouldn’t go. VibeField tries again the next time it starts.",
           ...(places.length > 0 ? [`Still there:\n${places.join("\n")}`] : []),
+          ...apps,
         ].join("\n\n"),
         offerStop,
       };
@@ -459,6 +489,11 @@ export interface DeletionScope {
   stop(): Promise<void>;
   /** Start the pair again. Only ever asked before the commit. */
   resume(): Promise<void>;
+  /** Whether this person has apps installed from VibeField that this run cannot move to the Trash. Read only. */
+  appsStay(): Promise<boolean>;
+  /** The apps this person installed from VibeField go to the Trash, by the installed-apps writer's own removal. Only
+   * ever asked after the commit. Answers how many still stand in Applications. */
+  uninstallApps(): Promise<number>;
   /** Open VibeField as `successor`: attach them, let go of the deleted person's pair, reload the window. */
   open(successor: UserRecord): Promise<void>;
   notice(message: string, detail: string): Promise<void>;
@@ -467,9 +502,18 @@ export interface DeletionScope {
 /** The system's sentence is "VibeField is trying to delete all your data." (DESIGN.md §8 "Delete all data"). */
 export const OWNER_CHECK_REASON = "delete all your data";
 
+/** How long the root's removal waits for the installed apps to reach the Trash. Past it they are counted as they
+ * stand, and the deletion goes on. */
+export const APPS_UNINSTALL_MS = 20_000;
+
 export class DeleteAllData {
   private progress: DeleteAllResult = { state: "idle" };
-  constructor(private readonly ports: FinishPorts & { readonly ownerCheck: OwnerCheck }) {}
+  constructor(
+    private readonly ports: FinishPorts & {
+      readonly ownerCheck: OwnerCheck;
+      readonly appsUninstallMs?: number;
+    },
+  ) {}
 
   get busy(): boolean {
     return this.progress.state === "running";
@@ -484,7 +528,7 @@ export class DeleteAllData {
   async request(request: DeleteAllRequest, scope: DeletionScope): Promise<DeleteAllResult> {
     const { run, ownerCheck, rootReal, log } = this.ports;
     if (run === null || !this.offered) return { state: "unavailable" };
-    if (request.action === "status" || this.busy) return this.progress;
+    if (this.busy) return this.progress;
     const profile = scope.profile;
     let fuid: number;
     try {
@@ -492,6 +536,10 @@ export class DeleteAllData {
     } catch {
       // A root of another shape (an injected one) has no record to delete by.
       return { state: "unavailable" };
+    }
+    if (request.action === "status") {
+      const appsStay = await scope.appsStay().catch(() => false);
+      return this.busy ? this.progress : { state: "idle", ...(appsStay ? { appsStay } : {}) };
     }
     const phase = (value: DeleteAllPhase) => {
       this.progress = { state: "running", phase: value };
@@ -539,6 +587,8 @@ export class DeleteAllData {
 
       // ---- begun: nothing below returns the person ----
       log.info("desktop.delete.begun", "One person's deletion has begun", { fuid });
+      // Beside the vault's removal, never before the commit, and never longer than its own time.
+      const uninstalling = this.uninstall(scope, profile);
       // Their record could not be taken out now, or the new person could not be opened. A start does both, before
       // anybody is attached.
       const quit = async (): Promise<DeleteAllResult> => {
@@ -555,6 +605,7 @@ export class DeleteAllData {
       const outcome = await removeMarked(released, this.ports, {
         final: false,
         onPhase: phase,
+        apps: () => uninstalling,
       }).catch((error: unknown): FinishOutcome => {
         log.warn(
           "desktop.delete.unfinished",
@@ -578,5 +629,29 @@ export class DeleteAllData {
     } finally {
       this.progress = { state: "idle" };
     }
+  }
+
+  /** The uninstall, bounded: an installer that does not answer in its time is left to it, and the apps are counted as
+   * the record still names them. Never rejects. */
+  private uninstall(scope: DeletionScope, profile: string): Promise<number> {
+    const standing = () => appsStandingOutside(profile).catch(() => 0);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<number>((resolve) => {
+      timer = setTimeout(
+        () => void standing().then(resolve),
+        this.ports.appsUninstallMs ?? APPS_UNINSTALL_MS,
+      );
+    });
+    const asked = Promise.resolve()
+      .then(() => scope.uninstallApps())
+      .catch((error: unknown) => {
+        this.ports.log.warn(
+          "desktop.delete.apps_unfinished",
+          "The installed apps could not be moved to the Trash",
+          { error: String(error) },
+        );
+        return standing();
+      });
+    return Promise.race([asked, late]).finally(() => clearTimeout(timer));
   }
 }

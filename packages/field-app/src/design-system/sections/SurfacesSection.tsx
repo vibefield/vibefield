@@ -927,11 +927,12 @@ function DeleteAllDataSpecimen(): ReactElement {
     onCancel: () => undefined,
     onExport: () => undefined,
     onDelete: () => undefined,
+    appsStay: false,
   };
   return (
     <div className="grid gap-6">
       <DeleteAllDataSheetView {...fixture} oldCopy={false} linked={false} stage={{ step: "ask" }} />
-      <DeleteAllDataSheetView {...fixture} oldCopy linked stage={{ step: "confirm" }} />
+      <DeleteAllDataSheetView {...fixture} oldCopy linked appsStay stage={{ step: "confirm" }} />
       <DeleteAllDataSheetView
         {...fixture}
         sizes={{ ...fixture.sizes, cache: null }}
