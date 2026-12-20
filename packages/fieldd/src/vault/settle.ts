@@ -1,6 +1,7 @@
 import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Authority, moveSigner } from "./authority";
+import { volumeAbove } from "./drives";
 import { exists, syncDirectory } from "./migration-io";
 import { discard, type Made } from "./move";
 import { isWriterFile } from "./move-evidence";
@@ -12,7 +13,6 @@ import {
   readMove,
   type Staged,
 } from "./move-journal";
-import { nativeVolume } from "./native";
 import { type Binding, lockInactive } from "./storage";
 
 // WHAT A MOVE THAT WAS KILLED LEFT, SETTLED AT THE NEXT START (2026-12-19). A run that stops by itself takes back what
@@ -56,11 +56,12 @@ async function removed(move: Unfinished, binding: Binding): Promise<boolean> {
     "replacement" in move
       ? { inode: move.replacement.inode, volume: move.destinationVolume }
       : move.staged;
-  const parent = dirname(destination);
-  // A drive that is away has the copy with it. The receipt waits for the drive.
-  if (!(await exists(parent))) return false;
   if (!(await exists(destination)))
-    return staged === undefined || nativeVolume(parent) === staged.volume;
+    // Gone only from its own volume, by the nearest folder above its place that is there: a drive that is away has
+    // the copy with it, and the receipt waits for the drive (2026-12-19). One never noted waits for its parent.
+    return staged === undefined
+      ? await exists(dirname(destination))
+      : (await volumeAbove(destination)) === staged.volume;
   // Killed between making the folder and noting it: an empty folder, or not this move's to say.
   if (!staged) {
     await rmdir(destination);

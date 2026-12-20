@@ -24,6 +24,23 @@ async function mountedAt(path: string) {
   }
 }
 
+/** The volume of the nearest folder above a place that is there: what stands where a folder that is gone stood
+ * (2026-12-19). A drive that is away takes its mount point with it, or leaves a bare folder on the computer's own
+ * drive, so for a place that was on it the answer is another volume. Undefined where no volume can be read. */
+export async function volumeAbove(path: string): Promise<string | undefined> {
+  let at = dirname(path);
+  while (!(await exists(at))) {
+    const up = dirname(at);
+    if (up === at) return undefined;
+    at = up;
+  }
+  try {
+    return nativeVolume(at);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The name of the volume a path is on, as the system shows it. Null where it shows none that can be told from here. */
 export async function volumeName(path: string, volumes = VOLUMES): Promise<string | null> {
   if (process.platform === "win32") return parse(path).root.replace(/[\\/]+$/, "") || null;

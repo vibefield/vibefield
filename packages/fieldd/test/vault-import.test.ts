@@ -1390,6 +1390,18 @@ it("forgets an unswitched import's root only where its own drive is: another dri
   expect(attach(at.profile).root).toBe(at.root);
 }, 120000);
 
+it("forgets an unswitched import's root whose folder the person deleted with it, by the nearest folder still there on its drive", async () => {
+  const { at, was } = await killedAt(noted["verified"]!, false);
+  rmSync(at.drive, { recursive: true });
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 1,
+    left: 0,
+    unplaced: [],
+  });
+  await untouched(at, was);
+}, 120000);
+
 it("leaves what it cannot prove is the import's own: a root with a name it never wrote, a receipt nobody signed", async () => {
   const { at, folder } = await killedAt(noted["verified"]!, false);
   const stray = join(at.destination, "datasets", "somebody's");
@@ -1415,8 +1427,13 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
   });
   expect(existsSync(join(at.root, "vault.json"))).toBe(true);
   writeFileSync(path, signed);
-  // its drive is away, and the root with it: the receipt waits for the drive
+  // its drive is away, and the root with it: the nearest folder above its place is the computer's own, and the
+  // receipt waits for the drive
   unlinkSync(stray);
+  const real = native.nativeVolume;
+  vi.spyOn(native, "nativeVolume").mockImplementation((path) =>
+    path === dirname(at.drive) ? "the computer's own drive" : real(path),
+  );
   renameSync(at.drive, `${at.drive}.away`);
   expect(await settleImports(at.profile)).toEqual({
     finished: 0,
@@ -1424,6 +1441,7 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
     left: 1,
     unplaced: [],
   });
+  vi.restoreAllMocks();
   renameSync(`${at.drive}.away`, at.drive);
   expect(await settleImports(at.profile)).toEqual({
     finished: 0,

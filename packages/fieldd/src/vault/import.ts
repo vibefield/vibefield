@@ -20,7 +20,7 @@ import { systemDocId } from "../library-doc";
 import { storageFor } from "./adapters";
 import { Authority, importSigner } from "./authority";
 import { carriedCounts, cleanCopy, copied, type Left, PROFILE_FOLDERS } from "./carried";
-import { volumeName } from "./drives";
+import { volumeAbove, volumeName } from "./drives";
 import { accountOf, type Exported, MANIFEST, validateExport } from "./export";
 import { assertHistoryRecordNamesNothing, loseHistoryRecord } from "./history-record";
 import { chunks, libraryOf } from "./holdings";
@@ -948,12 +948,9 @@ export async function settleImports(profile: string) {
         const { destination: root } = record;
         if (await exists(root))
           made = { root, ...record.staged, names: new Map(JSON.parse(list.toString("utf8"))) };
-        // Its drive is away, and the root with it; or another drive stands at its place (2026-12-19).
-        else if (
-          !(await exists(dirname(root))) ||
-          nativeVolume(dirname(root)) !== record.staged.volume
-        )
-          throw new Error();
+        // Its drive is away, and the root with it; or another drive stands at its place: the nearest folder above it
+        // that is there is another volume's (2026-12-19).
+        else if ((await volumeAbove(root)) !== record.staged.volume) throw new Error();
       }
       // Nobody may be at work in it. A writer's record there is the dead run's own, and goes with the rest.
       if (made) acquireNativeLock(made.root).close();

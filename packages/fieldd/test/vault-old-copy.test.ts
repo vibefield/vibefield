@@ -46,7 +46,8 @@ function close(vault: Vault) {
 }
 
 /** A vault with something in it, moved once: the old copy is at `source`, and the vault in use is open. `drive`: the
- * folder the old copy stands in, as a drive's own folder of the system's holds it where the drive is mounted. */
+ * folder the old copy stands in, as a drive's own folder of the system's holds it where the drive is mounted, or a
+ * folder the person chose on it. */
 async function moved(drive?: string) {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-old-")));
   homes.push(home);
@@ -54,7 +55,7 @@ async function moved(drive?: string) {
     source = drive ? join(home, drive, "VibeField Vault") : join(home, "source"),
     destination = join(home, "destination");
   mkdirSync(profile);
-  if (drive) mkdirSync(join(home, drive));
+  if (drive) mkdirSync(join(home, drive), { recursive: true });
   await initializeStorage(profile, source);
   const first = attach(profile);
   const made = first.dataset("publications", "local").derived;
@@ -154,12 +155,17 @@ it("waits while its own drive is away, and is never looked for at a place that i
     await expect(retirement(profile, operation)).rejects.toMatchObject({ reason: "away" });
     expect(existsSync(receiptPath(profile, operation))).toBe(true);
   };
-  // The drive is not connected: nothing is mounted at its place, so the place itself is not there.
+  // The drive is not connected: nothing is mounted at its place, so the place itself is not there, and the nearest
+  // folder above it that is there is the computer's own.
+  const real = native.nativeVolume;
+  vi.spyOn(native, "nativeVolume").mockImplementation((path) =>
+    path === home ? "the computer's own drive" : real(path),
+  );
   renameSync(mount, join(home, "elsewhere"));
   await away();
+  vi.restoreAllMocks();
   renameSync(join(home, "elsewhere"), mount);
   // Another drive stands at its place: the folder there is another volume's, and the copy is not in it.
-  const real = native.nativeVolume;
   vi.spyOn(native, "nativeVolume").mockImplementation((path) =>
     path === mount ? "another drive" : real(path),
   );
@@ -202,6 +208,25 @@ it("is forgotten once its folder is gone from a drive that is here, and only the
   expect(existsSync(receiptPath(third.profile, third.operation))).toBe(true);
   expect((await oldCopies(third.profile)).copies).toEqual([]);
   expect(existsSync(receiptPath(third.profile, third.operation))).toBe(false);
+}, 240000);
+
+it("is forgotten once the folder the person chose for it goes with it, from a drive that is here or this computer", async () => {
+  // Moved into a folder chosen on the drive, then moved again: the old copy is in that folder, and the person deletes
+  // the folder. The nearest folder above it that is there is on the copy's own drive.
+  const first = await moved("Old/Chosen");
+  rmSync(dirname(first.source), { recursive: true });
+  expect((await oldCopies(first.profile)).copies).toEqual([]);
+  expect(existsSync(receiptPath(first.profile, first.operation))).toBe(false);
+  // Listed before it went, and Remove pressed after
+  const second = await moved("Old/Chosen");
+  expect((await oldCopies(second.profile)).copies).toHaveLength(1);
+  rmSync(join(second.home, "Old"), { recursive: true });
+  expect(await retirement(second.profile, second.operation)).toEqual({
+    removed: true,
+    uniqueBytes: 0,
+    freeSpaceChange: 0,
+  });
+  expect(existsSync(receiptPath(second.profile, second.operation))).toBe(false);
 }, 240000);
 
 it("stays while somebody holds it", async () => {

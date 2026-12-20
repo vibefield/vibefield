@@ -10,11 +10,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { initializeStorage } from "../src/vault/adapters";
 import * as metadata from "../src/vault/metadata";
 import { listMoves } from "../src/vault/move-journal";
+import * as native from "../src/vault/native";
 import { moveVerified } from "../src/vault/owners";
 import * as privacy from "../src/vault/privacy";
 import { lines, type Progress, type Step, Stopped, speaking } from "../src/vault/progress";
@@ -220,12 +221,27 @@ it("killed after the switch and moved again before any start: the later move's o
   now.check();
 }, 120000);
 
+it("killed before the switch, its copy in a folder the person then deletes: the next start forgets it, by the nearest folder still there on its drive", async () => {
+  const { profile, source, drive, was } = await killedAt("verified", false);
+  rmSync(drive, { recursive: true });
+  expect(await settleMoves(profile)).toEqual({ removed: 1, noted: 0, left: 0 });
+  expect(receipts(profile)).toEqual([]);
+  expect(attach(profile).root).toBe(source);
+  expect(tree(source)).toEqual(was);
+}, 120000);
+
 it("leaves a copy it cannot prove: its drive away, another folder at its place, a receipt nobody signed", async () => {
   const { profile, source, drive, destination } = await killedAt("verified", false);
   const [receipt] = receipts(profile);
-  // the drive is away: the copy is on it, and the receipt waits
+  // the drive is away: the copy is on it, the nearest folder above its place is the computer's own, and the receipt
+  // waits
+  const real = native.nativeVolume;
+  vi.spyOn(native, "nativeVolume").mockImplementation((path) =>
+    path === dirname(drive) ? "the computer's own drive" : real(path),
+  );
   renameSync(drive, `${drive}.away`);
   expect(await settleMoves(profile)).toEqual({ removed: 0, noted: 0, left: 1 });
+  vi.restoreAllMocks();
   // another folder stands where the copy was
   mkdirSync(join(drive, "VibeField Vault"), { recursive: true, mode: 0o700 });
   writeFileSync(join(destination, "vault.json"), "{}");

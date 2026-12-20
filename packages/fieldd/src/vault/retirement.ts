@@ -1,12 +1,11 @@
 import { lstat, readdir, rmdir, statfs, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Authority, moveSigner } from "./authority";
-import { volumeName } from "./drives";
+import { volumeAbove, volumeName } from "./drives";
 import { directory, exists, sha256, syncDirectory } from "./migration-io";
 import { checkInactive, sameProof } from "./move";
 import { changed, type Entry, payloadBytes, walk } from "./move-evidence";
 import { assertCurrent, checkpoint, type Receipt, readMove, type Verified } from "./move-journal";
-import { nativeVolume } from "./native";
 import { Stopped, said } from "./progress";
 import { Refusal } from "./refusal";
 import { type Binding, checkCatalog, lockInactive } from "./storage";
@@ -72,19 +71,15 @@ function movedOn(move: Verified, binding: Binding) {
 const removable = (move: { phase: string; ownerDigest?: string | null }): move is Verified =>
   (move.phase === "retained" || move.phase === "retiring") && !!move.ownerDigest;
 
-/** An old copy whose folder is not at its place while its drive is: the place's parent is there, on the volume the copy
- * was on. The person removed the folder, or a removal that was cut short had removed all of it. Its receipt is
- * forgotten, and nothing else is touched (2026-12-19). False where that cannot be said: no parent is there (the drive
- * is not connected), another volume stands at its place, or the copy is there. */
+/** An old copy whose folder is not at its place while its drive is: the nearest folder above its place that is there is
+ * on the volume the copy was on. The person removed the folder, or the folder they chose for it with it, or a removal
+ * that was cut short had removed all of it. Its receipt is forgotten, and nothing else is touched (2026-12-19). False
+ * where that cannot be said: the nearest folder there is another volume's (the drive is not connected, or another
+ * stands at its place), or the copy is there. */
 async function forgotten(receipt: Receipt): Promise<boolean> {
   const { source, sourceVolume } = receipt.record;
-  const parent = dirname(source);
-  if ((await exists(source)) || !(await exists(parent))) return false;
-  try {
-    if (nativeVolume(parent) !== sourceVolume) return false;
-  } catch {
-    return false;
-  }
+  if (await exists(source)) return false;
+  if ((await volumeAbove(source)) !== sourceVolume) return false;
   await assertCurrent(receipt);
   await unlink(receipt.path);
   await syncDirectory(dirname(receipt.path));
