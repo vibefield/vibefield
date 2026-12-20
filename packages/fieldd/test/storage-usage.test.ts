@@ -522,8 +522,11 @@ it("a clear overtakes a walk already running: it is handed to nobody who asks af
           reserved: 0,
           recoveryRequired: false,
         },
-        // each walk finds more, so a kept reading says which walk it was
-        datasets: [{ kind: "history", id: "one", logical: walk, allocated: 4096 * walk, areas }],
+        // each walk finds more, so a kept reading says which walk it was; its length and its size on disk are the
+        // same figure, so the row holds where a file is counted by its length (Windows) as where it is by its blocks
+        datasets: [
+          { kind: "history", id: "one", logical: 4096 * walk, allocated: 4096 * walk, areas },
+        ],
       };
     },
   };
