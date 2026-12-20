@@ -65,7 +65,7 @@ export const DELETE_ALL_WORDS = {
       "Your vault's drive isn't connected, so nothing was deleted. Connect it, then try again.",
     unread: "VibeField couldn't read your vault's drive, so nothing was deleted. Try again.",
     refused: "VibeField couldn't check your data, so nothing was deleted. Try again.",
-    busy: "VibeField is busy with your vault, so nothing was deleted. Wait until it's done, then try again.",
+    busy: "VibeField is busy with a vault or a drive, so nothing was deleted. Wait until it's done, then try again.",
     switching:
       "VibeField is switching people, so nothing was deleted. Wait until it's done, then try again.",
   },

@@ -139,7 +139,7 @@ describe("the question", () => {
     ["stop", "couldn't stop your agents"],
     ["drive", "Your vault's drive isn't connected"],
     ["refused", "couldn't check your data"],
-    ["busy", "VibeField is busy with your vault"],
+    ["busy", "VibeField is busy with a vault or a drive"],
     ["switching", "VibeField is switching people"],
     ["unread", "VibeField couldn't read your vault's drive"],
   ] as const)(
@@ -309,7 +309,7 @@ describe("on main's door", () => {
     [{ state: "failed", reason: "stop" }, "couldn't stop your agents"],
     [{ state: "unavailable" }, "couldn't check your data"],
     // 2026-12-20: where the sheet said nothing
-    [{ state: "failed", reason: "busy" }, "VibeField is busy with your vault"],
+    [{ state: "failed", reason: "busy" }, "VibeField is busy with a vault or a drive"],
     [{ state: "failed", reason: "switching" }, "VibeField is switching people"],
     [{ state: "failed", reason: "unread" }, "VibeField couldn't read your vault's drive"],
   ] as const)("a refusal from main (%j) is said as nothing deleted", async (answer, says) => {

@@ -292,7 +292,7 @@ const reasons: Record<Reason, string> = {
     "The operation did not return a verified result. Keep both locations intact and check the vault before retrying.",
   restart:
     "The service did not reconnect. Reconnect the original drive and retry the service before making other changes.",
-  busy: "VibeField is busy ejecting your vault’s drive or deleting your data. Wait until it’s done, then try again.",
+  busy: "VibeField is busy ejecting a drive or deleting data. Wait until it’s done, then try again.",
 };
 /** An operation's end as it is said while the services it paused are down: a finished one stands and says so, and any
  * other end is that they did not start again, with what the operation itself had failed on beside it. */

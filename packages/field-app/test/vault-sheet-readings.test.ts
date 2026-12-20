@@ -31,7 +31,7 @@ const REASONS: Record<VaultFailReason, string> = {
     "VibeField couldn't check your storage, so it stopped. Check that the drive is connected, then try again.",
   operation: "Couldn't verify completion. Keep both locations intact until you check the vault.",
   restart: "VibeField's services didn't start again. Check the drive, then try again.",
-  busy: "VibeField is busy ejecting your vault's drive or deleting your data. Wait until it's done, then try again.",
+  busy: "VibeField is busy ejecting a drive or deleting data. Wait until it's done, then try again.",
 };
 const CAUSES: Record<VaultCause, string> = {
   clearing:
