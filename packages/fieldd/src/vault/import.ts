@@ -941,7 +941,12 @@ export async function settleImports(profile: string) {
         const { destination: root } = record;
         if (await exists(root))
           made = { root, ...record.staged, names: new Map(JSON.parse(list.toString("utf8"))) };
-        else if (!(await exists(dirname(root)))) throw new Error(); // its drive is away, and the root with it
+        // Its drive is away, and the root with it; or another drive stands at its place (2026-12-19).
+        else if (
+          !(await exists(dirname(root))) ||
+          nativeVolume(dirname(root)) !== record.staged.volume
+        )
+          throw new Error();
       }
       // Nobody may be at work in it. A writer's record there is the dead run's own, and goes with the rest.
       if (made) acquireNativeLock(made.root).close();

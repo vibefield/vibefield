@@ -34,7 +34,7 @@ import { enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { verifyAppData } from "../src/vault/migration-app-data";
 import * as io from "../src/vault/migration-io";
-import { acquireNativeLock } from "../src/vault/native";
+import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { verifyOwners } from "../src/vault/owners";
 import { lines, type Step, Stopped, speaking } from "../src/vault/progress";
@@ -1025,7 +1025,7 @@ it("holds its new root from the attachment that proves it until the commit has r
   });
   const held = () => {
     try {
-      acquireNativeLock(at.destination).close();
+      native.acquireNativeLock(at.destination).close();
       return "free";
     } catch {
       return "held";
@@ -1063,6 +1063,37 @@ it("flushes every folder of the vault it builds before the commit names it", asy
   vi.restoreAllMocks();
   expect(atCommit!.length).toBeGreaterThan(20);
   expect(atCommit!.filter((dir) => !synced.has(dir))).toEqual([]);
+}, 120000);
+
+it("forgets an unswitched import's root only where its own drive is: another drive at its place keeps the receipt", async () => {
+  const { at } = await killedAt(noted["verified"]!, false);
+  // the drive is away, and another stands where it was mounted: the root is not there, the place it stood in is
+  const kept = join(at.drive, "..", "the root, on the drive that is away");
+  renameSync(at.destination, kept);
+  const real = native.nativeVolume;
+  vi.spyOn(native, "nativeVolume").mockImplementation((path) =>
+    path === at.drive ? "another drive" : real(path),
+  );
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 0,
+    left: 1,
+    unplaced: 0,
+  });
+  vi.restoreAllMocks();
+  expect(
+    readdirSync(at.profile).filter((name) => /^vault-import-.*\.json$/.test(name)),
+  ).toHaveLength(1);
+  // its own drive back at its place: the root is proven the import's and goes, with its receipt
+  renameSync(kept, at.destination);
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 1,
+    left: 0,
+    unplaced: 0,
+  });
+  expect(existsSync(at.destination)).toBe(false);
+  expect(attach(at.profile).root).toBe(at.root);
 }, 120000);
 
 it("leaves what it cannot prove is the import's own: a root with a name it never wrote, a receipt nobody signed", async () => {
