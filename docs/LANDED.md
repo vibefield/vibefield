@@ -74444,7 +74444,12 @@ VS-D7 (a) without its Locate… and Import an export…, VS-D8 (a), VS-D12 (a) a
   This Mac's runs passed because the lane's temporary folder holds no link. Mended at the source (`78e2b70cd`): the root is
   read real too, and a new row reaches it through a link, red without the mend on any host. electron-shell's whole suite
   then passed under the system temporary folder, 5,070 rows. GitHub's vault-storage at `1c1ce4bf0` was green on macOS,
-  Ubuntu and Windows, the four new vault test files' first run there.
+  Ubuntu and Windows, the four new vault test files' first run there. GitHub's verify at that mend's tip (`20b1c8227`)
+  then hung one row of fieldd's `freeway-daemon.test.ts` at its 60 s bound, a different one in each of two attempts. The
+  race is the test's, and main has it: the sweep that follows a refused phone's new node closes that node's open sockets,
+  a hello answered or not yet, and the row's call waited for an answer on a socket the sweep had closed. A throwaway copy
+  that waits 0.7 s before its hello hangs the same two rows at main. Mended in the test (`e070a29ab`): a hello the door
+  closed with no answer is dialled again, as the kit does. No product code moved.
 - **The real programs** (field-native, fieldd, rosettad 0.1.16, the files worker, the sidecar and mille's engine; the daemon,
   portable and maintenance smokes), at `30df0ef1c`: green, the daemon smoke's History with them (three real sessions brought
   in, exported, imported, read whole, then brought in on the imported vault as one store, one entry per conversation,
