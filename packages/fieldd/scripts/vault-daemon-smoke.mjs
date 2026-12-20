@@ -436,6 +436,7 @@ try {
     },
   );
   assert.equal(exported.exported, true);
+  history.carried(carried);
 
   // Another person stands where setup's Storage step finds them: their vault prepared, the real programs started on
   // it once and stopped, nothing of theirs saved. What that start wrote by itself counts as nothing: the export
@@ -537,9 +538,8 @@ try {
       // the bundled fieldd takes no scripted agent: no Sparks conversation and no run of This Mac's is made here
       historySparksConversationMade: false,
       historyRanHereRunMade: false,
-      historyStoresNamedAfterImport: !history.facts.red.some(
-        (each) => each.check === "storesNamedAfterImport",
-      ),
+      historyStoresThatCame: history.facts.storesThatCame,
+      historySparksAndRanHereNamedAfterImport: history.facts.sparksAndRanHereNamed,
       historyRetiredStoresAfterImport: history.facts.retiredStores,
       historyKeptBytesAfterImport: history.facts.keptBytes,
       historySparksBulkAfterImport: history.facts.sparksBulk,

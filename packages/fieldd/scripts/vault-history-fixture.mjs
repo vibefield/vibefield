@@ -3,11 +3,12 @@
 // ground truth, from the pinned rosetta checkout beside this tree, never anybody's home. The window brings that agent
 // in, waits until History has read the store and lists every session, and reads each session whole by its turns. On a
 // vault an import made of it, a window finds the same sessions and the same turns, and History's stores healthy. Then
-// two things the import owes are asked and said, each a verdict the smoke fails on after its summary: every store that
-// came is named on the new computer (History measures what it keeps, and a Sparks store that came is not
-// `unavailable`), and a bring-in there of the same agent home keeps one entry per conversation.
+// two things the import owes are asked, each a verdict the smoke fails on after its summary: a Sparks or This Mac's
+// store that came is named on the new computer (an outside store is not, until its agent is brought in there, and what
+// it keeps stays unmeasured until then: said, never failed), and a bring-in there of the same agent home keeps one
+// entry per conversation and names the store that came.
 import { strict as assert } from "node:assert";
-import { cpSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -191,6 +192,8 @@ async function standing(window) {
   };
 }
 
+/** A store of the Sparks or of This Mac's runs, by the name rosetta keeps it under (`sparks`, `here-<kind>`). */
+const namedByImport = (store) => /^(sparks|here-)/.test(store);
 /** The state of the Sparks bulk in a standing, or undefined when it lists none. */
 const sparksOf = (now) => now.bulks?.find((bulk) => bulk.id === "sparks")?.state;
 /** The bulks of the agent brought in, in a standing. */
@@ -207,6 +210,8 @@ export function personsHistory(home) {
   let before;
   const red = [];
   const facts = { sessions: natives.length, red };
+  /** The stores of History the export carried, by name. */
+  let came = [];
   const verdict = (check, held, answered) => {
     if (!held) red.push({ check, answered });
     return held;
@@ -234,6 +239,24 @@ export function personsHistory(home) {
           `HISTORY_BROUGHT_IN ${JSON.stringify({ natives, turns: facts.turns, ...kept })}`,
         );
       }),
+    /** Reads which of History's stores an export's folder carries: the store folders rosetta keeps beside its
+     * projection (`rosetta.db.stores/<name>`), in the History dataset the manifest names. */
+    carried: (folder) => {
+      const m = JSON.parse(readFileSync(join(folder, "vibefield-export.json"), "utf8"));
+      const { id } = m.catalog.datasets.find((d) => d.kind === "history");
+      const stores = join(folder, "vault", "datasets", id, "data", "rosetta.db.stores");
+      came = existsSync(stores)
+        ? readdirSync(stores, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort()
+        : [];
+      assert(
+        came.some((store) => store.startsWith(`out-${KIND}`)),
+        `the export carries the store History read: found ${JSON.stringify(came)}`,
+      );
+      facts.storesThatCame = came;
+    },
     /** The same agent home on another computer, under its own `home`: the person's agent there kept the same files. */
     copyTo: (other) => cpSync(folder, join(other, relative(home, folder)), { recursive: true }),
     find: (port, shellToken) =>
@@ -274,22 +297,33 @@ export function personsHistory(home) {
         assert.notEqual(now.search, false, "History's search unreachable");
         facts.storesHealthy = true;
 
-        // Owed 1: every store that came is named on this computer, none served retired. History then measures what it
-        // keeps (rosetta 0.1.15 measures no retired store), and a Sparks store that came is the Sparks bulk's, never
-        // `unavailable`. This smoke brings no Sparks store, so its Sparks bulk says nothing of one.
-        const named = await settle(
+        // Owed 1: a Sparks or This Mac's store that came is named on this computer: only the other stores that came
+        // may be served retired, and the Sparks bulk is never `unavailable`. An outside store is named by its bring-in
+        // (owed 2), so before it the store is listed and read whole (above) and what History keeps is unmeasured
+        // (rosetta 0.1.15 measures no retired store): said, never failed. With no Sparks or This Mac's store among
+        // those that came, the check has nothing to ask, and says so.
+        const named = came.filter(namedByImport);
+        const mayStayRetired = came.length - named.length;
+        const now1 = await settle(
           () => standing(window),
-          (now) => measured(now) && retiredIn(now) === 0 && sparksOf(now) !== "unavailable",
+          (now) =>
+            Array.isArray(now.bulks) &&
+            retiredIn(now) <= mayStayRetired &&
+            sparksOf(now) !== "unavailable",
         );
-        facts.retiredStores = retiredIn(named);
-        facts.keptBytes = measured(named) ? named.keptBytes : null;
-        facts.sparksBulk = sparksOf(named) ?? null;
-        verdict("storesNamedAfterImport", measured(named) && retiredIn(named) === 0, named);
-        verdict(
-          "sparksBulkAvailableAfterImport",
-          sparksOf(named) !== undefined && sparksOf(named) !== "unavailable",
-          named,
-        );
+        facts.retiredStores = retiredIn(now1);
+        facts.keptBytes = measured(now1) ? now1.keptBytes : null;
+        facts.sparksBulk = sparksOf(now1) ?? null;
+        facts.sparksAndRanHereNamed =
+          named.length === 0
+            ? "vacuous"
+            : verdict(
+                "sparksAndRanHereNamedAfterImport",
+                retiredIn(now1) <= mayStayRetired &&
+                  sparksOf(now1) !== undefined &&
+                  sparksOf(now1) !== "unavailable",
+                { came, ...now1 },
+              );
 
         // Owed 2: a bring-in here of the same agent home (`copyTo`, before this start) keeps ONE entry per
         // conversation. The sessions stay as many, under the ids they had, each read whole with the same turns, and
