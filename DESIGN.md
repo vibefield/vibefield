@@ -374,13 +374,14 @@ withheld for `--vf-select`.
 **The vault wears one quiet colour** (*added 2026-12-19, track VS; VS-D10 (a)*): indigo, the set's first accent
 (`#6366F1`), drawn lighter so a large block of it stays quiet. It says one thing, *your data in VibeField*, wherever
 the vault is drawn: its block in Settings → Storage's bar and its row's bar, the tiles of its page, the drive on
-setup's Storage step, and the screen that says its drive is away. Nothing else in Storage has a hue: App preferences
-are grey, the cache grey and hatched (§8 "Settings → Storage"). It never says a state: a drive running low says so in
-`--vf-ink-attention` (§2.5), and the vault's block keeps its colour beside it.
+setup's Storage step, and the screen that says its drive is away *(corrected 2026-12-19: that screen adds no colour
+to the splash, §8 "The vault's pause screen"; Delete all data's sheet draws its vault swatch in it)*. Nothing else in
+Storage has a hue: App preferences are grey, the cache grey and hatched (§8 "Settings → Storage"). It never says a
+state: a drive running low says so in `--vf-ink-attention` (§2.5), and the vault's block keeps its colour beside it.
 
 | Token | Day | Night | Where |
 |---|---|---|---|
-| `--vf-vault-fill` | `#9A9CF4` | `#5F62DA` | the vault's block, its row's bar, its page's tiles and its chips' swatches, setup's drive, the away screen |
+| `--vf-vault-fill` | `#9A9CF4` | `#5F62DA` | the vault's block, its row's bar, its page's tiles and its chips' swatches, setup's drive, Delete all data's swatch (*corrected 2026-12-19: this named the away screen, which adds no colour to the splash, §8 "The vault's pause screen"*) |
 | `--vf-vault-stroke` | `#5B5EF0` | `#9799FB` | the vault as last known, while its drive is away: a dashed outline in place of the fill |
 | `--vf-vault-old-ground` | `#B9BBF9` | `#4A4D96` | a moved vault's old copy: the ground under its hatch |
 | `--vf-vault-old-hatch` | `rgb(79 82 236 / 90%)` | `rgb(165 167 252 / 80%)` | the old copy's hatch, 1.5 px lines every 5 px at 135°: what can go, in the vault's colour |
