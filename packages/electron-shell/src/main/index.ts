@@ -2620,7 +2620,7 @@ async function main(
           ];
         });
       },
-      blocked: () => maintenance.busy || switching || quitLatch.held,
+      blocked: () => maintenance.busy || deletion.busy || switching || quitLatch.held,
       quitting: () => quitLatch.held,
       track: tracked,
       dialogs: () => boxes,
@@ -2646,7 +2646,8 @@ async function main(
     const profile = vitalsUserRoot;
     if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
     if (request.action !== "status" && !deletion.busy) {
-      if (maintenance.busy || switchesInFlight.size > 0) return { state: "cancelled" };
+      if (maintenance.busy || vaultEject?.busy || switchesInFlight.size > 0)
+        return { state: "cancelled" };
     }
     const sameUser = () =>
       !owner.isDestroyed() &&
