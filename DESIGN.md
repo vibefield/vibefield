@@ -6055,7 +6055,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Move your vault.** *Choose:* "Move your vault" · "Pick a drive with room for all of it. VibeField copies, checks
     every file, then switches." Main's drives, each with its line ("This Mac", "External · ‹format›", "Network drive";
     the vault's own adds " · your vault is here now"). The foot: **Choose a folder…** (main's own picker; the folder
-    joins the list, its name after its drive's line, and is picked where it can take the vault; one that can't stands
+    joins the list in place of a folder chosen before, which main forgets once another is chosen, its name after its
+    drive's line, and is picked where it can take the vault; one that can't stands
     with its reason as any drive that can't does and is not picked, so Continue waits for a drive that can and Review is
     never offered for it), Cancel, **Continue**. *Review:* "Move ‹size› to ‹drive›?" (‹size› is what a move copies: the
     vault's whole folder, its cache areas with it, as Settings → Storage's reading measured the vault's side, every

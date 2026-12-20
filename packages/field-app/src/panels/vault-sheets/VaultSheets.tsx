@@ -243,10 +243,11 @@ function useDrives(
       live = false;
     };
   }, [door, wanted, drives]);
-  /** A drive main's picker gave (a folder chosen on it) joins the list; it is picked only where it can take what the
-   * sheet would put there. One that can't stands with its reason, and nothing is picked, so Continue waits. */
+  /** A drive main's picker gave (a folder chosen on it) joins the list in place of the folder chosen before, whose ref
+   * main voids (each person holds one folder chosen); it is picked only where it can take what the sheet would put
+   * there. One that can't stands with its reason, and nothing is picked, so Continue waits. */
   const add = useCallback((drive: VaultDrive, can: boolean): void => {
-    setDrives((was) => [...(was ?? []).filter((entry) => entry.ref !== drive.ref), drive]);
+    setDrives((was) => [...(was ?? []).filter((entry) => entry.folder === undefined), drive]);
     setPicked(can ? drive.ref : null);
   }, []);
   return { drives, picked, setPicked, add, said };

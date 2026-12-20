@@ -293,6 +293,42 @@ describe("Choose a folder…", () => {
   });
 });
 
+describe("a folder chosen again", () => {
+  it("drops the folder chosen before, whose ref main has voided, so no pick ends in a refusal", async () => {
+    const folder = (ref: string, name: string) => ({
+      ref,
+      name,
+      internal: false,
+      free: 412_000_000_000,
+      total: 1_000_000_000_000,
+      vault: false,
+      format: "APFS",
+      folder: "Vaults",
+    });
+    const { door } = scripted({
+      drives: { state: "drives", drives: [...FIXTURE_DRIVES] },
+      "choose-folder": [
+        VaultResult.parse({ state: "drives", drives: [folder("d0fldaaa", "Studio SSD")] }),
+        VaultResult.parse({ state: "drives", drives: [folder("d0fldbbb", "Pocket SSD")] }),
+      ],
+    });
+    await mount(door);
+    await act(async () => props.onMove?.());
+    await flush();
+    const folders = (): (string | null)[] =>
+      [...(sheet()?.querySelectorAll(".vf-vault-sheet__drive") ?? [])]
+        .filter((row) => row.textContent?.includes("Vaults"))
+        .map((row) => row.querySelector(".vf-vault-sheet__drive-name")?.textContent ?? null);
+    await press("Choose a folder…");
+    expect(folders()).toEqual(["Studio SSD"]);
+    await press("Choose a folder…");
+    expect(folders()).toEqual(["Pocket SSD"]);
+    expect([...(sheet()?.querySelectorAll(".vf-vault-sheet__drive") ?? [])].length).toBe(
+      FIXTURE_DRIVES.length + 1,
+    );
+  });
+});
+
 describe("a window made again", () => {
   it("opens the running export's sheet at its step, without the drive it can't know, and its result after", async () => {
     const { door, asked } = scripted({
