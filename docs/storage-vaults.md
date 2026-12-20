@@ -83,7 +83,7 @@ installed programs, the keychain's one VibeField item and its wrapped key, Elect
 computer's own look in the product window's storage, and the storage each app's and page's window keeps, which is
 keyed by the app and not by a person. What an agent's own program keeps outside VibeField: its folder in the home
 directory, and a sign-in it saved in the keychain. An old copy a move left behind, and a partial copy of a cancelled
-move. Archives, recovery keys and private recovery copies the person made. This computer's entry in the person's
+move. An export the person made, wherever it was saved. This computer's entry in the person's
 Tailscale account, which goes offline and stays listed there.
 
 **The order.** The pair is stopped by its own consented stop, naming the live terminals as a person's quit does. The
