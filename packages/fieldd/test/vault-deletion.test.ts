@@ -15,9 +15,15 @@ import { join } from "node:path";
 import * as users from "@vibefield/users";
 import { afterEach, expect, it, vi } from "vitest";
 import { authorityName, bindingName, requiredName } from "../src/vault/authority";
-import { beginDeletion, finishDeletion, planDeletion } from "../src/vault/deletion";
+import {
+  assertVaultPlace,
+  beginDeletion,
+  finishDeletion,
+  planDeletion,
+} from "../src/vault/deletion";
 import { assertStartAllowed, enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
+import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { Vault } from "../src/vault/storage";
 
@@ -231,6 +237,49 @@ it("a vault placed inside another person's root is refused before anything is lo
   );
   await expect(finishDeletion(w.profile)).rejects.toThrow("not one a vault can have");
   expect(listing(theirs)).toEqual(before);
+});
+
+it("no vault can be the folder that holds every person's root, or the one that holds every person's vault", async () => {
+  const w = await world("unbound");
+  for (const place of [join(w.root, "users"), join(w.root, "vaults"), w.root, w.home])
+    expect(() => assertVaultPlace(w.root, place), place).toThrow("not one a vault can have");
+  // a vault's own folder inside the vaults folder, and one on a drive, are places a vault can have
+  expect(() => assertVaultPlace(w.root, join(w.root, "vaults", "1"))).not.toThrow();
+  expect(() => assertVaultPlace(w.root, w.vault)).not.toThrow();
+
+  // and a binding that names the vaults folder itself is refused before anything is looked at
+  rmSync(join(w.root, "vaults"), { recursive: true });
+  const everyones = join(w.root, "vaults");
+  await Vault.create(w.profile, everyones, [{ kind: "history", subject: "local" }], async () => {});
+  const before = listing(everyones);
+  await expect(planDeletion(w.profile)).rejects.toThrow("not one a vault can have");
+  writeFileSync(
+    join(w.profile, users.DELETION_MARKER),
+    JSON.stringify({ version: 1, userId: w.userId, vault: "bound" }),
+  );
+  await expect(finishDeletion(w.profile)).rejects.toThrow("not one a vault can have");
+  expect(listing(everyones)).toEqual(before);
+});
+
+it("holds the folder to its drive and its header once more after the writer is taken", async () => {
+  const w = await world();
+  await begun(w);
+  const take = native.acquireNativeLock;
+  vi.spyOn(native, "acquireNativeLock").mockImplementationOnce((root) => {
+    const guard = take(root);
+    // between the look and the lock, the header at this place became another vault's
+    const file = join(w.vault, "vault.json");
+    const header = metadata.read(file);
+    metadata.persist(file, { ...header, instanceId: "00000000-0000-4000-8000-000000000000" });
+    return guard;
+  });
+  const before = listing(w.vault);
+  await expect(finishDeletion(w.profile)).rejects.toThrow("replaced");
+  expect(listing(w.vault)).toEqual(before);
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("bound");
+  // the writer was given back: the next look finds another vault here, and leaves it
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "away" });
+  expect(listing(w.vault)).toEqual(before);
 });
 
 it("a binding that was changed by hand authorizes nothing", async () => {

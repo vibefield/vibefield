@@ -68,15 +68,18 @@ async function assertStopped(profile: string) {
 }
 
 /** A vault lies in a folder made for it: never a folder that holds VibeField's own root or the person's home, never
- * anything inside a person's root, never a drive's own root. The identity read from the disk is what proves a folder
- * is the vault. This only refuses the places no vault can be, whatever a binding says. */
-function assertVaultPlace(vibefieldRoot: string, root: string) {
+ * the folder that holds every person's root or the one that holds every person's vault, never anything inside a
+ * person's root, never a drive's own root. The identity read from the disk is what proves a folder is the vault. This
+ * only refuses the places no vault can be, whatever a binding says. */
+export function assertVaultPlace(vibefieldRoot: string, root: string) {
   const users = join(vibefieldRoot, ...LAYOUT.USERS_DIR);
   const under = relative(users, root).split(sep)[0] ?? "";
   if (
     dirname(root) === root ||
     inside(root, vibefieldRoot) ||
     inside(root, realpathSync.native(homedir())) ||
+    inside(root, users) ||
+    root === join(vibefieldRoot, "vaults") ||
     (inside(users, root) && /^[1-9][0-9]*$/.test(under))
   )
     throw new Error("The vault's place is not one a vault can have");
@@ -193,6 +196,9 @@ async function removeVault(b: Binding, place: "vault" | "emptied") {
   };
   try {
     still();
+    // Once more with the writer held: the look before it read the drive and the header, and only now can no other
+    // writer change what stands here.
+    if (locate(b) !== place) throw new Error("The vault's folder was replaced");
     if (place === "vault") {
       // The header goes last of what the vault holds: while anything of it is left, the folder still says whose it is.
       const report = await removeTreeContents(b.root, { keep: [HEADER, WRITER], check: still });
