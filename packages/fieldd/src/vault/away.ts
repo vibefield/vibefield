@@ -1,5 +1,5 @@
 import { lstatSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 import type { FielddVaultState } from "@vibefield/contracts";
 import { Authority } from "./authority";
 import { lastVaultSize } from "./last-size";
@@ -32,8 +32,10 @@ const system: DriveProbe = {
   volume: nativeVolume,
 };
 
-/** Where macOS mounts a drive, under the name it shows for it. */
+/** Where macOS mounts a drive, under the name it shows for it. A Mac's path, so it is joined as one on every host: a
+ * probe may stand a Mac on another system, whose own separator is not a Mac's (2026-12-20). */
 const MOUNTS = "/Volumes";
+const mountOf = (name: string) => posix.join(MOUNTS, name);
 
 /** What stands where the vault's drive was: nothing (`away`), another drive (`other`), or the drive itself (`here`:
  * whatever stopped the start is about the vault's folder). `name` is the drive's as the system shows it, null for a
@@ -56,7 +58,7 @@ export function driveOf(
     (probe.platform === "darwin" ? /^\/Volumes\/([^/]+)\//.exec(root)?.[1] : null) ?? null;
   const there = probe.folder(root) !== undefined;
   if (name !== null) {
-    const mount = join(MOUNTS, name);
+    const mount = mountOf(name);
     const at = probe.folder(mount);
     // A folder a drive left behind under its name is no drive: a mount point is on another device than its parent.
     if (at === undefined || at === probe.folder(MOUNTS)) return { name, standing: "away" };
@@ -124,6 +126,6 @@ export async function awayFacts(profile: string, probe: DriveProbe = system) {
     bytes: last?.bytes ?? null,
     checkedAt: last?.time ?? null,
     volume: binding.volumeId,
-    mount: name === null ? null : join(MOUNTS, name),
+    mount: name === null ? null : mountOf(name),
   };
 }
