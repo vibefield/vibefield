@@ -355,15 +355,18 @@ it("removes only what the vault itself made in its folder: the person's own file
   writeFileSync(join(w.vault, "datasets", dataset, "beside.txt"), "the person's own");
   await begun(w);
   expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
-  expect(listing(w.vault)).toEqual([
-    "Photos/",
-    "Photos/trip.jpg",
-    "datasets/",
-    `datasets/${dataset}/`,
-    `datasets/${dataset}/beside.txt`,
-    "datasets/a stray.txt",
-    "my notes.md",
-  ]);
+  // `listing` sorts, and the dataset's id is random: the expected names are sorted the same way
+  expect(listing(w.vault)).toEqual(
+    [
+      "Photos/",
+      "Photos/trip.jpg",
+      "datasets/",
+      `datasets/${dataset}/`,
+      `datasets/${dataset}/beside.txt`,
+      "datasets/a stray.txt",
+      "my notes.md",
+    ].sort(),
+  );
   expect(users.readDeletionMarker(w.profile)?.vault).toBe("removed");
   expect(readdirSync(w.drive).sort()).toEqual(["VibeField Vault", "theirs.txt"]);
 });
