@@ -79,7 +79,7 @@
   margin: 0 0 14px;
   padding: 0;
   list-style: none;
-  color: var(--vf-text-faint);
+  color: var(--vf-text-tertiary);
   font-size: 10.5px;
 }
 
@@ -281,7 +281,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--vf-text-faint);
+  color: var(--vf-text-tertiary);
 }
 
 .vf-delall-phases li[data-state="done"] {
