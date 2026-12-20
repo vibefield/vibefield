@@ -13,6 +13,8 @@ type Family = {
   files: number;
   bytes: number;
   stores: unknown[];
+  /** History's own recovery archives, beside its stores. */
+  archives?: unknown;
 };
 const failed = () =>
   new Error(

@@ -472,6 +472,22 @@ it("replaces only a vault that holds nothing of the person's", async () => {
     ],
     ["a file beside the vault's folders", ({ root }) => writeFileSync(join(root, "mine.txt"), "x")],
     [
+      "a project on the boards' list",
+      async ({ vault }) => {
+        const library = new LibraryDocService({
+          home: storageFor(vault).boards,
+          docId: systemDocId("library", NEW),
+        });
+        await library.writeProjects([{ kind: "name", record: "rec-1", name: "Field" }], "test");
+        await library.dispose();
+      },
+    ],
+    [
+      "a file in a dataset's cache",
+      ({ vault }) => writeFileSync(join(vault.dataset("boards", "local").derived, "thumb"), "x"),
+    ],
+    ["a folder beside the datasets", ({ root }) => mkdirSync(join(root, "datasets", "somebody's"))],
+    [
       "a published app on record",
       ({ profile }) => {
         put(
@@ -500,6 +516,46 @@ it("replaces only a vault that holds nothing of the person's", async () => {
     expect(tree(at.root)).toEqual(was);
   }
 }, 240000);
+
+it.skipIf(process.platform === "win32")(
+  "takes History's recovery archives for something of the person's, and the lock file its first start leaves for nothing",
+  async () => {
+    const { home, folder } = await exported();
+    /** History's program, as it reports a store that holds no session and `archives` beside it. */
+    const rosettad = (archives: number, entries: string[]) => {
+      const report = {
+        version: 1,
+        digest: "a".repeat(64),
+        contentDigest: "b".repeat(64),
+        entries,
+        files: 0,
+        bytes: 0,
+        stores: [],
+        archives,
+      };
+      const path = join(home, `rosettad-${archives}`);
+      writeFileSync(path, `#!/bin/sh\necho '${JSON.stringify(report)}'\n`, { mode: 0o700 });
+      return path;
+    };
+    const kept = await fresh(home, undefined, "archives");
+    mkdirSync(join(kept.vault.dataset("history", "local").data, "recovery"));
+    const was = tree(kept.root);
+    const refusal = await importFolder(kept.profile, kept.vault, folder, kept.destination, {
+      rosettad: rosettad(1, ["recovery"]),
+    }).catch((error) => error);
+    expect(refusal?.reason).toBe("not-empty");
+    expect(existsSync(kept.destination)).toBe(false);
+    expect(tree(kept.root)).toEqual(was);
+    // a first start's History: its lock file, and nothing it holds
+    const started = await fresh(home, undefined, "started");
+    writeFileSync(join(started.vault.dataset("history", "local").data, "rosetta.db.lock"), "");
+    await importFolder(started.profile, started.vault, folder, started.destination, {
+      rosettad: rosettad(0, []),
+    });
+    expect(attach(started.profile).root).toBe(started.destination);
+  },
+  120000,
+);
 
 it.each(["reading", "copying", "checking"] as const)(
   "stopped while %s, the vault is the one it was and nothing of the import is left",

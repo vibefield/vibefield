@@ -63,6 +63,7 @@ async function history(
     digest: String(result.digest),
     contentDigest: String(result.contentDigest),
     sessions,
+    archives: Number.isSafeInteger(result.archives) ? (result.archives as number) : null,
   };
 }
 
@@ -134,6 +135,8 @@ export async function verifyOwners(
   const reports: object[] = [];
   const held = new Map<string, Holdings[]>();
   let proof = null as HistoryProof | null;
+  /** History's recovery archives: none where it holds nothing, null where its program did not say. */
+  let archives: number | null = 0;
   let boardsListed = 0;
   const counts: Counted = {
     boards: 0,
@@ -155,7 +158,10 @@ export async function verifyOwners(
       case "history": {
         const found = await history(profile, data, tools.rosettad, prior ?? undefined, answers);
         proof = found && { digest: found.digest, contentDigest: found.contentDigest };
-        if (found) counts.sessions = found.sessions;
+        if (found) {
+          counts.sessions = found.sessions;
+          archives = found.archives;
+        }
         reports.push({ id: d.id, kind: d.kind, content: proof?.contentDigest ?? null });
         break;
       }
@@ -260,6 +266,7 @@ export async function verifyOwners(
     counts,
     /** The rows of the boards' list, deleted ones included: an empty vault has none. */
     boardsListed,
+    archives,
   };
 }
 
