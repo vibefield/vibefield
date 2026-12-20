@@ -118,7 +118,7 @@ describe("every day", () => {
     );
     expect(text()).toContain("All your dataExport it first if you might want it again.");
     expect(row("export")?.textContent).toContain(
-      "A copy of your vault’s folder, with your setup, about 52.8 GB, to keep or to open on another computer.",
+      "A copy of your vault's folder, with your setup, about 52.8 GB, to keep or to open on another computer.",
     );
     // nothing is low, nothing was moved, and an act not given is not drawn
     expect(container.querySelector(".vf-storage-low")).toBeNull();
@@ -214,7 +214,7 @@ describe("a clear on the page", () => {
 
   it("a clear that cleared nothing is never said cleared and shows no check: why, in the attention ink, and the press stays", async () => {
     const why =
-      "Couldn’t clear the browser cache, previews, pages from History, temporary files and logs and reports now.";
+      "Couldn't clear the browser cache, previews, pages from History, temporary files and logs and reports now.";
     await render(
       view(EVERYDAY, {
         clear: cleared({ freed: 0, said: [why], anything: false, complete: false }),
@@ -229,11 +229,11 @@ describe("a clear on the page", () => {
   it("a clear that left something keeps the press beside its words; one that cleared all of it shows the check", async () => {
     await render(
       view(EVERYDAY, {
-        clear: cleared({ said: ["Couldn’t clear temporary files now."], complete: false }),
+        clear: cleared({ said: ["Couldn't clear temporary files now."], complete: false }),
       }),
     );
     expect(row("cache")?.textContent).toContain(
-      "Cleared just now: 9.5 GB back. Couldn’t clear temporary files now.",
+      "Cleared just now: 9.5 GB back. Couldn't clear temporary files now.",
     );
     expect(button("Clear cache").disabled).toBe(false);
     await render(view(EVERYDAY, { clear: cleared() }));
@@ -330,7 +330,7 @@ describe("after a move", () => {
     await render(page(MOVED, { onMove: noop, onRemoveOldCopy: noop }));
     expect(row("move")).toBeNull();
     expect(row("old")?.textContent).toBe(
-      "Remove your vault’s old copyFrees 51.8 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.Remove…",
+      "Remove your vault's old copyFrees 51.8 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.Remove…",
     );
     expect(
       container.querySelector('[data-storage-block="old"]')?.getAttribute("aria-label"),
@@ -360,7 +360,7 @@ describe("the vault's drive is not connected", () => {
   it("says so once at the head, keeps the vault as last known, dashed, and counts this Mac's cache", async () => {
     await render(page(AWAY, { onManage: noop, onMove: noop, onExport: noop }));
     expect(container.querySelector(".vf-storage-away")?.textContent).toMatch(
-      /^Studio SSD isn’t connected\. Your vault is on it: your boards, sparks, History and apps open again when it’s back\. Its size here is as last checked, .+\.$/u,
+      /^Studio SSD isn't connected\. Your vault is on it: your boards, sparks, History and apps open again when it's back\. Its size here is as last checked, .+\.$/u,
     );
     expect(text()).toContain("This Mac checked");
     expect(text()).toContain("With your vault as last checked.");
@@ -368,11 +368,11 @@ describe("the vault's drive is not connected", () => {
       "last",
     );
     expect(part("vault")).toContain("52.0 GBlast known");
-    expect(part("vault")).toContain("On Studio SSD, which isn’t connected.");
+    expect(part("vault")).toContain("On Studio SSD, which isn't connected.");
     expect(part("cache")).toContain("8.7 GB");
     expect(part("cache")).not.toContain("at least");
     expect(row("move")?.textContent).toContain(
-      "Your vault is on Studio SSD, which isn’t connected.",
+      "Your vault is on Studio SSD, which isn't connected.",
     );
     expect(button("Move…").disabled).toBe(true);
     expect(button("Export…").disabled).toBe(true);
@@ -380,7 +380,7 @@ describe("the vault's drive is not connected", () => {
 
   it("with no last reading kept, says it couldn't measure the vault, never nothing", async () => {
     await render(page(StorageUsageResult.parse({ ...AWAY, vaultLast: null })));
-    expect(part("vault")).toContain("Couldn’t measure");
+    expect(part("vault")).toContain("Couldn't measure");
     expect(part("vault")).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
     expect(container.querySelector('[data-storage-block="vault"]')).toBeNull();
   });
@@ -401,7 +401,7 @@ describe("measuring, and readings never shown as nothing", () => {
   it("an unanswered reading says it is unavailable, and couldn't measure, never 0", async () => {
     await render(page(null));
     expect(text()).toContain("Storage information is unavailable");
-    expect(part("prefs")).toContain("Couldn’t measure");
+    expect(part("prefs")).toContain("Couldn't measure");
     expect(text()).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
   });
 
@@ -418,7 +418,7 @@ describe("measuring, and readings never shown as nothing", () => {
       profile: { ...EVERYDAY.profile!, partial: true, bytes: 0, categories: [] },
     });
     await render(page(nothing));
-    expect(part("prefs")).toContain("Couldn’t measure");
+    expect(part("prefs")).toContain("Couldn't measure");
     expect(text()).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
   });
 
@@ -478,7 +478,7 @@ describe("the controller", () => {
       ),
     );
     expect(row("export")?.textContent).toContain(
-      "A copy of your vault’s folder, with your setup, about 52.8 GB, to keep or to open on another computer.",
+      "A copy of your vault's folder, with your setup, about 52.8 GB, to keep or to open on another computer.",
     );
     await act(async () => button("Move…").click());
     expect(document.querySelector(".vf-vault-sheet__heading")?.textContent).toBe("Move your vault");
@@ -670,7 +670,7 @@ it("selects Storage from the shipping settings rail, with the page's own line", 
   const nav = container.querySelector<HTMLButtonElement>('button[aria-label="Storage settings"]');
   expect(nav?.getAttribute("aria-current")).toBe("page");
   expect(container.querySelector("h1")?.textContent).toBe("Storage");
-  expect(text()).toContain("How much room VibeField takes, and what it’s for.");
+  expect(text()).toContain("How much room VibeField takes, and what it's for.");
   await act(async () => nav?.click());
   expect(onSelectPage).toHaveBeenCalledWith("storage");
 });
@@ -692,10 +692,10 @@ it("the catalog's plates stand every state on the shipping views, a part's page 
   expect(said["after a move"]).toContain("+ 78.1 GB old copy");
   // the after-a-move face draws the old copy's row, in Move's place
   expect(said["after a move"]).toContain(
-    "Remove your vault’s old copyFrees 78.1 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.",
+    "Remove your vault's old copyFrees 78.1 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.",
   );
   for (const face of Object.values(said)) expect(face).not.toMatch(/Back up…|Restore privately…/u);
-  expect(said["drive away"]).toContain("Studio SSD isn’t connected.");
+  expect(said["drive away"]).toContain("Studio SSD isn't connected.");
   expect(said.measuring).toContain("Measuring…");
   expect(said["app preferences"]).toContain("Claude Code");
   // the vault's largest tile, History, as its tile draws it: by agent, the foot asking for a tick

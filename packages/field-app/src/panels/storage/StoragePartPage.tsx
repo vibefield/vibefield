@@ -70,7 +70,7 @@ function OlderVersionsRow({ older }: { older: OlderVersions }): ReactElement {
           label={`Remove ${OLDER.toLowerCase()}`}
           lines={[
             `Remove ${OLDER.toLowerCase()}?`,
-            `From ${older.apps === 1 ? "1 app or page" : `${older.apps.toLocaleString("en-US")} apps and pages`}. Each keeps the version on show and its newest version, so its link keeps working. A version removed can’t be shown again.`,
+            `From ${older.apps === 1 ? "1 app or page" : `${older.apps.toLocaleString("en-US")} apps and pages`}. Each keeps the version on show and its newest version, so its link keeps working. A version removed can't be shown again.`,
           ]}
           confirm="Remove"
           act="remove"
@@ -173,7 +173,7 @@ export function StoragePartPageView({
       ? `On ${model.profileDrive?.name ?? "this Mac"}. It stays here when your vault moves; your setup goes with an export.`
       : part === "vault"
         ? model.away
-          ? `On ${vaultDrive}, which isn’t connected: as last checked`
+          ? `On ${vaultDrive}, which isn't connected: as last checked`
           : [
               model.bound && model.vaultDrive?.name ? `On ${model.vaultDrive.name}` : null,
               model.vaultChange === null ? null : changeWords(model.vaultChange),

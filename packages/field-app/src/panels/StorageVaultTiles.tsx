@@ -224,7 +224,7 @@ export function useOlderVersions(
     if (!mounted.current) return;
     setRunning(false);
     setAsking(false);
-    setRefused(kept === 0 ? null : `Couldn’t remove the old versions of ${appsWords(kept)} now.`);
+    setRefused(kept === 0 ? null : `Couldn't remove the old versions of ${appsWords(kept)} now.`);
     setPending(
       still === 0
         ? null

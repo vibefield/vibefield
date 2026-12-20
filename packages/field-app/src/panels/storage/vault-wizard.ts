@@ -15,7 +15,7 @@ const phases = {
   checking: "Checking the files and available space…",
   review: "Review the estimate in the confirmation window.",
   writing: "Copying and verifying files. Keep both drives connected.",
-  restarting: "Reconnecting this user’s services…",
+  restarting: "Reconnecting this user's services…",
 };
 const errors = {
   sessions: "Finish agent runs and close terminals, then try again.",
@@ -23,10 +23,10 @@ const errors = {
   space: "Make room on the profile or destination drive before trying again.",
   destination: "Choose a fresh location outside your profile and vault.",
   verification:
-    "Couldn’t check the storage. Check the drive and the folder you chose, then try again.",
-  pause: "Couldn’t pause services safely. Wait for a connection and try again.",
-  restart: "Couldn’t reconnect. Check the drives and retry the service.",
-  operation: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
+    "Couldn't check the storage. Check the drive and the folder you chose, then try again.",
+  pause: "Couldn't pause services safely. Wait for a connection and try again.",
+  restart: "Couldn't reconnect. Check the drives and retry the service.",
+  operation: "Couldn't verify completion. Keep both locations intact until you check the vault.",
 };
 const placed = "Vault created. The original files remain in your profile.";
 

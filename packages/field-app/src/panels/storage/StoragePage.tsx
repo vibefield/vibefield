@@ -185,13 +185,13 @@ export function StoragePageView({
   const where = {
     prefs: model.profileDrive?.name ? `On ${model.profileDrive.name}` : "On this Mac",
     vault: away
-      ? `On ${vaultDrive}, which isn’t connected: as last checked`
+      ? `On ${vaultDrive}, which isn't connected: as last checked`
       : model.vaultDrive?.name
         ? `On ${model.vaultDrive.name}`
         : onThisMac
           ? "On this Mac"
           : `On ${vaultDrive}`,
-    cache: away ? `On this Mac; ${vaultDrive}’s part waits for it` : "Safe to clear",
+    cache: away ? `On this Mac; ${vaultDrive}'s part waits for it` : "Safe to clear",
     // until removing it is offered, nothing on the page frees it
     old: acts.onRemoveOldCopy === undefined ? "Nothing uses it" : "Free up space removes it",
   };
@@ -244,7 +244,7 @@ export function StoragePageView({
     block(
       "old",
       "old",
-      "Your vault’s old copy",
+      "Your vault's old copy",
       { kind: "measured", bytes: old.bytes, partial: false },
       acts.onRemoveOldCopy === undefined
         ? `Left on ${old.drive ?? profileDrive} when your vault moved.`
@@ -318,7 +318,7 @@ export function StoragePageView({
   const vaultLine = !model.bound
     ? PART_WORDS.vault.line
     : away
-      ? `${PART_WORDS.vault.line} On ${vaultDrive}, which isn’t connected.`
+      ? `${PART_WORDS.vault.line} On ${vaultDrive}, which isn't connected.`
       : model.vaultDrive?.name
         ? `${PART_WORDS.vault.line} On ${model.vaultDrive.name}.`
         : PART_WORDS.vault.line;
@@ -388,7 +388,7 @@ export function StoragePageView({
       <ActRow
         row="old"
         glyph="duplicate"
-        title="Remove your vault’s old copy"
+        title="Remove your vault's old copy"
         line={
           // what main answered where the removal isn't done, in the attention ink
           oldCopy.said !== null ? (
@@ -468,7 +468,7 @@ export function StoragePageView({
         line={
           away
             ? STORAGE_WORDS.notConnected(vaultDrive)
-            : `A copy of your vault’s folder, with your setup${exportBytes === null ? "" : `, about ${formatBytes(exportBytes)}`}, to keep or to open on another computer.`
+            : `A copy of your vault's folder, with your setup${exportBytes === null ? "" : `, about ${formatBytes(exportBytes)}`}, to keep or to open on another computer.`
         }
         act={
           <UiButton disabled={away} onClick={acts.onExport}>
@@ -555,7 +555,7 @@ export function StoragePageView({
         <StorageBar
           blocks={blocks}
           measuring={counting}
-          label={`All of it in one bar: App preferences, Vault and Cache, in the order of the rows below${old !== null ? ", then the vault’s old copy" : ""}.`}
+          label={`All of it in one bar: App preferences, Vault and Cache, in the order of the rows below${old !== null ? ", then the vault's old copy" : ""}.`}
           onPick={pick}
         />
       </section>

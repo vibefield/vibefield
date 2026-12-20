@@ -76,7 +76,7 @@ describe("History's tile, its model", () => {
         ["Claude Code", "Brought in from before VibeField · 1,842 sessions", 4_402_341_478, true],
         ["Work", "Agent Profile · Claude Code and Codex · 88 sessions", 440_401_920, true],
         [
-          "Your sparks’ sessions",
+          "Your sparks' sessions",
           "212 sessions · they clear with their sparks",
           671_088_640,
           false,
@@ -147,7 +147,7 @@ describe("History's tile, drawn", () => {
     expect(row("ran:claude-code")?.querySelector(".vf-storage-panel__row-bar > i")).not.toBeNull();
     expect(tick("sparks")).toBeNull();
     expect(text()).toContain(
-      "Clearing takes those sessions out of History for good. The agents’ own files stay, and a session you run again comes back.",
+      "Clearing takes those sessions out of History for good. The agents' own files stay, and a session you run again comes back.",
     );
     expect(text()).toContain("Tick what to clear");
     expect(button("Clear").disabled).toBe(true);
@@ -488,7 +488,7 @@ describe("Published apps and pages: the versions old enough, wired", () => {
     await act(async () => button("Remove…").click());
     await act(async () => button("Remove").click());
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "Couldn’t remove the old versions of 1 app now.",
+      "Couldn't remove the old versions of 1 app now.",
     );
   });
 

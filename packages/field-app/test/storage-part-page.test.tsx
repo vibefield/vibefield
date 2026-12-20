@@ -76,17 +76,17 @@ describe("the three pages", () => {
       "On Macintosh HD. It stays here when your vault moves; your setup goes with an export.",
     );
     expect(chips()).toEqual([
-      "Agents’ folders9.4 GB",
+      "Agents' folders9.4 GB",
       "Browser data1.3 GB",
       "Your setup840 MB",
-      "VibeField’s files370 MB",
+      "VibeField's files370 MB",
     ]);
     expect(container.querySelector('[aria-pressed="true"]')?.textContent).toBe(
-      "Agents’ folders9.4 GB",
+      "Agents' folders9.4 GB",
     );
-    expect(panel()?.textContent).toContain("Agents’ own folders9.4 GB");
+    expect(panel()?.textContent).toContain("Agents' own folders9.4 GB");
     expect(panel()?.textContent).toContain(
-      "Each agent’s sign-in, its settings, and the session files it keeps for itself.",
+      "Each agent's sign-in, its settings, and the session files it keeps for itself.",
     );
     const rows = [...container.querySelectorAll(".vf-storage-panel__row")].map(
       (row) => row.textContent,
@@ -97,7 +97,7 @@ describe("the three pages", () => {
       "Claude CodePersonal · Sign-in, settings and session files1.1 GB",
     ]);
     expect(panel()?.textContent).toContain(
-      "They’re the agents’ own. VibeField reads their sessions into History and leaves the folders to them.",
+      "They're the agents' own. VibeField reads their sessions into History and leaves the folders to them.",
     );
   });
 
@@ -112,7 +112,7 @@ describe("the three pages", () => {
       }),
     );
     expect(panel()?.textContent).toBe(
-      "VibeField’s own files370 MBWhat VibeField keeps to run here, and files left over from before your vault or an earlier version.Not cleared from this page.",
+      "VibeField's own files370 MBWhat VibeField keeps to run here, and files left over from before your vault or an earlier version.Not cleared from this page.",
     );
   });
 
@@ -223,7 +223,7 @@ describe("the three pages", () => {
       createElement(StoragePartPageView, { ...props, older: { ...older, asking: true } }),
     );
     expect(container.querySelector('[role="alertdialog"]')?.textContent).toBe(
-      "Remove versions older than 30 days?From 12 apps and pages. Each keeps the version on show and its newest version, so its link keeps working. A version removed can’t be shown again.RemoveCancel",
+      "Remove versions older than 30 days?From 12 apps and pages. Each keeps the version on show and its newest version, so its link keeps working. A version removed can't be shown again.RemoveCancel",
     );
     await act(async () => button("Remove").click());
     expect(older.onConfirm).toHaveBeenCalledOnce();
@@ -283,7 +283,7 @@ describe("the three pages", () => {
       "Temporary320 MB",
     ]);
     expect(panel()?.textContent).toContain(
-      "Browser cache6.2 GBPages, scripts and pictures your panes’ browsers keep to open sites faster. Sign-ins stay.",
+      "Browser cache6.2 GBPages, scripts and pictures your panes' browsers keep to open sites faster. Sign-ins stay.",
     );
     // the two tiles' lines say what each holds now that History's copies count with the pages made from them
     const line = async (picked: string) => {
@@ -344,7 +344,7 @@ describe("the three pages", () => {
   });
 
   it("Cache: a clear that cleared nothing never says cleared; it says why in the attention ink and the press stays", async () => {
-    const said = ["Couldn’t clear previews now."];
+    const said = ["Couldn't clear previews now."];
     await render(
       createElement(StoragePartPageView, {
         part: "cache",
@@ -358,7 +358,7 @@ describe("the three pages", () => {
     expect(text()).not.toContain("Cleared");
     expect(text()).toContain("Safe to clear: nothing you made is in it.");
     const why = container.querySelector('.vf-storage-whole__line[data-tone="attention"]');
-    expect(why?.textContent).toBe("Couldn’t clear previews now.");
+    expect(why?.textContent).toBe("Couldn't clear previews now.");
     expect(button("Clear cache").disabled).toBe(false);
     expect(button("Clear previews").disabled).toBe(false);
   });
@@ -387,7 +387,7 @@ describe("the three pages", () => {
         onPick: () => undefined,
       }),
     );
-    expect(text()).toContain("On Studio SSD, which isn’t connected: as last checked");
+    expect(text()).toContain("On Studio SSD, which isn't connected: as last checked");
     expect(chips()[0]).toBe("History36.0 GB");
   });
 });
@@ -445,7 +445,7 @@ describe("the map", () => {
     // a size the reading did not count whole says so on the map as everywhere
     expect(mapTileWords({ ...tile, partial: true }, 300, 200, false).size).toBe("at least 19.8 GB");
     expect(mapTileWords({ ...tile, bytes: 0, partial: true }, 300, 200, false).size).toBe(
-      "Couldn’t measure",
+      "Couldn't measure",
     );
   });
 
@@ -472,10 +472,10 @@ describe("the map", () => {
         onPick: () => undefined,
       }),
     );
-    expect(chips()).toContain("Agents’ foldersat least 9.4 GB");
-    expect(chips()).toContain("Your setupCouldn’t measure");
+    expect(chips()).toContain("Agents' foldersat least 9.4 GB");
+    expect(chips()).toContain("Your setupCouldn't measure");
     expect(chips().join(" ")).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
-    expect(panel()?.querySelector(".vf-storage-panel__size")?.textContent).toBe("Couldn’t measure");
+    expect(panel()?.querySelector(".vf-storage-panel__size")?.textContent).toBe("Couldn't measure");
   });
 
   it("a half of a tile the detail did not measure says so in one quiet row after the rest", () => {

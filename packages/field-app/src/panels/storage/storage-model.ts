@@ -345,11 +345,11 @@ export interface TileWords {
 
 /** The page's words (DESIGN.md §8 "Settings → Storage"). */
 export const STORAGE_WORDS = {
-  pageLine: "How much room VibeField takes, and what it’s for.",
+  pageLine: "How much room VibeField takes, and what it's for.",
   uses: "VibeField uses",
   measuring: "Measuring…",
   counting: "Counting…",
-  unmeasured: "Couldn’t measure",
+  unmeasured: "Couldn't measure",
   notMeasured: "Not measured yet.",
   lookAgain: "Look again",
   unavailable: "Storage information is unavailable. Try again when VibeField is connected.",
@@ -365,10 +365,10 @@ export const STORAGE_WORDS = {
   lowLine: (drive: string, free: number) => `${drive} is almost full: ${formatBytes(free)} free.`,
   lowBelow: "Below, the ways to free space, the safest first.",
   freeNow: (drive: string, free: number) => `${drive} has ${formatBytes(free)} free now.`,
-  awayTitle: (drive: string) => `${drive} isn’t connected.`,
+  awayTitle: (drive: string) => `${drive} isn't connected.`,
   awayLine: (when: string | null) =>
-    `Your vault is on it: your boards, sparks, History and apps open again when it’s back.${when === null ? "" : ` Its size here is as last checked, ${when}.`}`,
-  notConnected: (drive: string) => `Your vault is on ${drive}, which isn’t connected.`,
+    `Your vault is on it: your boards, sparks, History and apps open again when it's back.${when === null ? "" : ` Its size here is as last checked, ${when}.`}`,
+  notConnected: (drive: string) => `Your vault is on ${drive}, which isn't connected.`,
 } as const;
 
 /** Each part's name and its one line (the rows', and its page's head). */
@@ -392,11 +392,11 @@ export const TILE_WORDS: {
 } = {
   prefs: {
     agents: {
-      name: "Agents’ own folders",
-      short: "Agents’ folders",
-      lower: "agents’ own folders",
-      line: "Each agent’s sign-in, its settings, and the session files it keeps for itself.",
-      note: "They’re the agents’ own. VibeField reads their sessions into History and leaves the folders to them.",
+      name: "Agents' own folders",
+      short: "Agents' folders",
+      lower: "agents' own folders",
+      line: "Each agent's sign-in, its settings, and the session files it keeps for itself.",
+      note: "They're the agents' own. VibeField reads their sessions into History and leaves the folders to them.",
     },
     setup: {
       name: "Your setup",
@@ -410,13 +410,13 @@ export const TILE_WORDS: {
       name: "Browser sign-ins and site data",
       short: "Browser data",
       lower: "browser sign-ins and site data",
-      line: "What sites keep for your panes’ browsers, their sign-ins included.",
+      line: "What sites keep for your panes' browsers, their sign-ins included.",
       note: "What the browsers keep only for speed is under Cache.",
     },
     own: {
-      name: "VibeField’s own files",
-      short: "VibeField’s files",
-      lower: "VibeField’s own files",
+      name: "VibeField's own files",
+      short: "VibeField's files",
+      lower: "VibeField's own files",
       line: "What VibeField keeps to run here, and files left over from before your vault or an earlier version.",
       note: "Not cleared from this page.",
     },
@@ -426,7 +426,7 @@ export const TILE_WORDS: {
       name: "History",
       short: "History",
       lower: "History",
-      line: "Your agents’ sessions: the ones run here and the ones brought in.",
+      line: "Your agents' sessions: the ones run here and the ones brought in.",
       note: null,
     },
     published: {
@@ -454,7 +454,7 @@ export const TILE_WORDS: {
       name: "Sparks",
       short: "Sparks",
       lower: "sparks",
-      line: "Your sparks’ records, crews and conversations.",
+      line: "Your sparks' records, crews and conversations.",
       note: null,
     },
   },
@@ -463,7 +463,7 @@ export const TILE_WORDS: {
       name: "Browser cache",
       short: "Browser cache",
       lower: "browser cache",
-      line: "Pages, scripts and pictures your panes’ browsers keep to open sites faster. Sign-ins stay.",
+      line: "Pages, scripts and pictures your panes' browsers keep to open sites faster. Sign-ins stay.",
       note: null,
     },
     previews: {
