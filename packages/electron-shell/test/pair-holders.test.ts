@@ -117,8 +117,9 @@ it("main asks the one rule at each of the three doors, from what each act says o
     "vaultDoorWaits(request, pairHolders())",
     "deletionWaits(request, pairHolders(), switching || switchesInFlight.size > 0)",
     "ejectWaits(pairHolders(), startRemovals.running)",
-    // the start's removal is followed from the moment it begins
-    "startRemovals.follow(rest);",
+    // a start's vault removal is followed by its own worker call, and Eject says a deletion in words of its own
+    "removals: startRemovals,",
+    "deleting: () => deletion.busy || startRemovals.running,",
   ])
     expect(main.split(asked).length - 1, asked).toBe(1);
 });

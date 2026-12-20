@@ -97,9 +97,9 @@ record leaves `users.json`: this is all a start waits for before it resolves who
 never attached again. Then `finish-delete` removes the vault, and the profile and the logs go, the marker and the
 emptied folder last. At a start this second step goes on beside the start: a large vault, or a drive that hangs, never
 keeps VibeField from opening, and a users folder that cannot be read is logged and never ends a start. Eject waits while
-it runs, as it waits for a deletion in the run, since it may be removing a vault from that drive (2026-12-20). The run
-that began the deletion leaves the marker in its emptied folder, because it may still hold files of that profile open,
-and the next start sweeps the folder once more and removes it.
+its worker removes a vault, as it waits for a deletion in the run, and says so in words of its own; never while a
+profile's folder or the logs go (2026-12-20). The run that began the deletion leaves the marker in its emptied folder,
+because it may still hold files of that profile open, and the next start sweeps the folder once more and removes it.
 
 **The vault.** It is removed only while the folder at its place is that vault: a real folder reached through no link,
 with the binding's inode on the binding's volume, holding the binding's own header, read at the look and once more

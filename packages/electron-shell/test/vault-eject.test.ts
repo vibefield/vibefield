@@ -126,13 +126,14 @@ function rig(options: {
       log.push(`say ${message}`);
     }),
   };
-  const state = { blocked: false, quitting: false, now: 1_000_000 };
+  const state = { blocked: false, deleting: false, quitting: false, now: 1_000_000 };
   const later = vi.fn<(ms: number, run: () => void) => void>();
   const track = vi.fn((work: Promise<unknown>) => work);
   const port = {
     drives,
     pairs: () => pairs.map((each) => each.pair),
     blocked: () => state.blocked,
+    deleting: () => state.deleting,
     quitting: () => state.quitting,
     track: track as VaultEjectPort["track"],
     dialogs: () => dialogs,
@@ -434,6 +435,31 @@ describe("Eject of the vault's drive", () => {
     await expect(r.eject.eject()).resolves.toBe("refused");
     expect(r.dialogs.notice).toHaveBeenCalledWith("Studio SSD wasn’t ejected", ejectWords.busy);
     expect(r.dialogs.confirm).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-20: Delete all data, or a start removing a deleted vault, in words of their own
+  it("waits for a deletion, and says it is deleting, before the question and after it", async () => {
+    const r = rig({ pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }] });
+    r.state.deleting = true;
+    r.state.blocked = true;
+    await expect(r.eject.eject()).resolves.toBe("refused");
+    expect(r.dialogs.notice).toHaveBeenCalledExactlyOnceWith(
+      "Studio SSD wasn’t ejected",
+      "VibeField is still deleting data. Wait until it’s done, then eject it again.",
+    );
+    expect(r.dialogs.confirm).not.toHaveBeenCalled();
+
+    const later = rig({ pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }] });
+    later.dialogs.confirm.mockImplementationOnce(async () => {
+      later.state.deleting = true;
+      return true;
+    });
+    await expect(later.eject.eject()).resolves.toBe("refused");
+    expect(later.dialogs.notice).toHaveBeenCalledWith(
+      "Studio SSD wasn’t ejected",
+      ejectWords.deleting,
+    );
+    expect(later.port.saveBoard).not.toHaveBeenCalled();
   });
 
   it("pauses each person whose vault is on the drive, and says who in its one question", async () => {

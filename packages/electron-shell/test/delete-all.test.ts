@@ -576,42 +576,48 @@ describe("the apps the person installed from VibeField", () => {
 });
 
 describe("a start's removal, beside the start", () => {
-  // 2026-12-20: Eject waits for it (pair-holders.ts `ejectWaits`)
-  it("is followed from its beginning to its end, either way it ends", async () => {
+  // 2026-12-20: Eject waits for a vault being removed (vault-eject.ts `deleting`), and for nothing else a deletion leaves
+  it("follows a call from its beginning to its end, either way it ends, and answers it as it is", async () => {
     const removals = new StartRemovals();
     expect(removals.running).toBe(false);
-    let end: (outcomes: FinishOutcome[]) => void = () => undefined;
+    let end: (value: string) => void = () => undefined;
     let fail: (error: Error) => void = () => undefined;
-    removals.follow(new Promise<FinishOutcome[]>((done) => (end = done)));
-    removals.follow(new Promise<FinishOutcome[]>((_, failed) => (fail = failed)));
+    const ended = removals.follow(new Promise<string>((done) => (end = done)));
+    const failed = removals.follow(new Promise<string>((_, failing) => (fail = failing)));
     expect(removals.running).toBe(true);
-    end([]);
-    await Promise.resolve();
-    await Promise.resolve();
+    end("removed");
+    expect(await ended).toBe("removed");
     expect(removals.running).toBe(true);
-    fail(new Error("never, by finishDeletions' word, but an end all the same"));
-    await new Promise((settle) => setTimeout(settle, 0));
+    fail(new Error("the worker stopped"));
+    await expect(failed).rejects.toThrow("the worker stopped");
     expect(removals.running).toBe(false);
   });
 
-  it("holds while a start removes a deleted person's vault", async () => {
+  it("holds while the worker removes a deleted person's vault, and never while the root or the logs go", async () => {
     const w = world();
     users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "bound" });
+    const removals = new StartRemovals();
+    const seen: string[] = [];
     let removing: () => void = () => undefined;
     const slow = vi.fn<VaultRunner>(async () => {
+      // read while the worker runs, past the call's own first step
       await new Promise<void>((done) => (removing = done));
+      seen.push(`vault:${removals.running}`);
       rmSync(w.vault, { recursive: true });
       users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "removed" });
       return { vault: "removed" };
     });
-    const removals = new StartRemovals();
-    const { rest } = await finishDeletions(ports(w, slow));
-    removals.follow(rest);
+    const real = users.removeTreeContents;
+    vi.spyOn(users, "removeTreeContents").mockImplementation(async (root, options) => {
+      seen.push(`${root === w.profile ? "root" : "logs"}:${removals.running}`);
+      return real(root, options);
+    });
+    const { rest } = await finishDeletions({ ...ports(w, slow), removals });
     await vi.waitFor(() => expect(slow).toHaveBeenCalledOnce());
     expect(removals.running).toBe(true);
     removing();
     expect((await rest).map((each) => each.state)).toEqual(["done"]);
-    await new Promise((settle) => setTimeout(settle, 0));
+    expect(seen).toEqual(["vault:true", "root:false", "logs:false"]);
     expect(removals.running).toBe(false);
   });
 });

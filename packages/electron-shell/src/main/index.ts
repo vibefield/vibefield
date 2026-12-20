@@ -451,7 +451,7 @@ let installedApps: InstalledApps = unavailableInstalledApps(
 );
 /** IN-3 (2026-12-04) — what fieldd tells main about an installed thing, carried to the door of the moment. */
 const installedAppsTold = toldByFieldd(() => installedApps);
-/** Delete all data (2026-12-20): a start's removal of what earlier deletions left, which Eject waits for. */
+/** Delete all data (2026-12-20): a start's removal of a deleted vault, which Eject waits for. */
 const startRemovals = new StartRemovals();
 /** AP-2, IN-1, IN-3 (2026-12-04) — the installer's icon source of the moment: the attached user's painter and its
  * daemon's deal door (`dealt-icons/mac-icon.ts`). Null before an attachment and after its teardown: an app installed
@@ -2651,6 +2651,8 @@ async function main(
       },
       blocked: () =>
         ejectWaits(pairHolders(), startRemovals.running) || switching || quitLatch.held,
+      // said in words of its own: a deletion in this run, or a vault a start is removing (2026-12-20)
+      deleting: () => deletion.busy || startRemovals.running,
       quitting: () => quitLatch.held,
       track: tracked,
       dialogs: () => boxes,
@@ -4268,9 +4270,10 @@ if (!hasInstanceLock) {
             logsOurs: logsAreOurs({ logRoot }),
             run: vaultRunner(desktopResources()),
             log: usersLogger,
+            // Eject waits while a vault is being removed (2026-12-20)
+            removals: startRemovals,
           };
           const { rest } = await finishDeletions(ports);
-          startRemovals.follow(rest);
           void rest
             .then(async (outcomes) => {
               if (isSmokeLike(MODE)) return;

@@ -47,6 +47,9 @@ export interface VaultEjectPort {
   pairs(): readonly EjectPair[];
   /** Something else holds the pairs now (a vault operation, a user switch, a quit): Eject waits for it. */
   blocked(): boolean;
+  /** Delete all data runs, or a start is removing a deleted vault (2026-12-20): Eject waits for it, and says so in words
+   * of their own, before what `blocked` says. */
+  deleting(): boolean;
   /** VibeField is quitting: no drive is held from now on. */
   quitting(): boolean;
   /** An Eject under way is one a quit waits for, as it waits for a vault operation. */
@@ -112,6 +115,7 @@ export const ejectWords = {
   unknown:
     "VibeField couldn’t check what’s still running, so it kept the drive. Try again in a moment.",
   busy: "VibeField is still busy with your vault. Wait until it’s done, then eject it again.",
+  deleting: "VibeField is still deleting data. Wait until it’s done, then eject it again.",
   unsaved:
     "VibeField couldn’t save your open board, so it kept the drive and opened the board again. Your last change may be missing. Try again in a moment.",
   unpaused:
@@ -338,6 +342,10 @@ export class VaultEject {
       await say(ejectWords.stuck(name), ejectWords.stuckDetail(false, null));
       return told("failed", { people: 0 });
     }
+    if (this.port.deleting()) {
+      await say(ejectWords.kept(name), ejectWords.deleting);
+      return told("refused", { why: "deleting" });
+    }
     if (this.port.blocked()) {
       await say(ejectWords.kept(name), ejectWords.busy);
       return told("refused", { why: "busy" });
@@ -364,6 +372,10 @@ export class VaultEject {
       ))
     )
       return told("cancelled");
+    if (this.port.deleting()) {
+      await say(ejectWords.kept(name), ejectWords.deleting);
+      return told("refused", { why: "deleting" });
+    }
     if (this.port.blocked()) {
       await say(ejectWords.kept(name), ejectWords.busy);
       return told("refused", { why: "busy" });

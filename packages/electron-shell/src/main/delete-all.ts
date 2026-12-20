@@ -70,6 +70,9 @@ export interface FinishPorts {
   /** The offline worker. Null in a build without one: a vault then waits for a build that has it. */
   readonly run: VaultRunner | null;
   readonly log: DeletionLog;
+  /** A start's: its worker's `finish-delete` calls, the vaults' own removal, are followed here, so Eject waits for
+   * them; never the roots' sweeps or the logs (2026-12-20). */
+  readonly removals?: StartRemovals;
 }
 
 /** A person's number is theirs within ONE data root, and the platform's log folder is shared by every data root this
@@ -277,7 +280,8 @@ export async function removeMarked(
   if (vault === "bound") {
     try {
       if (ports.run === null) throw new Error("this build has no storage worker");
-      const answer = await ports.run(["finish-delete", profile], { activeProfile: profile });
+      const call = ports.run(["finish-delete", profile], { activeProfile: profile });
+      const answer = await (ports.removals?.follow(call) ?? call);
       const said = answer["vault"];
       if (said !== "removed" && said !== "none" && said !== "away" && said !== "unread")
         throw new Error("the storage worker gave no answer");
@@ -434,20 +438,23 @@ export async function finishDeletions(
   return { rest };
 }
 
-/** A start's removal of what earlier deletions left (`finishDeletions`' rest) goes on beside the start, and may be
- * removing a vault from a drive: while one runs, Eject waits for it as it waits for this run's deletion (2026-12-20). */
+/** A start removes what earlier deletions left beside the start (`finishDeletions`' rest), and the vault's own
+ * removal is a run of the worker on a drive: while one runs, Eject waits for it, as it waits for this run's deletion.
+ * Only that call is followed (`FinishPorts.removals`), never a root's sweep or the logs, so an Eject waits on a vault
+ * being removed and on nothing else a deletion leaves (2026-12-20). */
 export class StartRemovals {
   private count = 0;
   get running(): boolean {
     return this.count > 0;
   }
-  /** Follow one start's removal until it ends. `rest` never rejects, and an end either way lets go. */
-  follow(rest: Promise<unknown>): void {
+  /** Follow one call until it ends, either way, and answer it as it is. */
+  follow<T>(work: Promise<T>): Promise<T> {
     this.count += 1;
     const done = () => {
       this.count -= 1;
     };
-    void rest.then(done, done);
+    void work.then(done, done);
+    return work;
   }
 }
 
