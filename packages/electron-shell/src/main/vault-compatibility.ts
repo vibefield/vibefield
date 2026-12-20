@@ -48,6 +48,18 @@ const unsettled = new Set<string>();
 export function prepareBeforeNextStart(profile: string) {
   unsettled.add(profile);
 }
+/** The setup files a start's settling could not place as it finished a switched import, by profile, as the worker
+ * said them, until main adds them to that import's result, which the window reads (2026-12-19). */
+const unplacedAtSettle = new Map<string, unknown>();
+export function noteUnplacedAtSettle(profile: string, said: unknown) {
+  unplacedAtSettle.set(profile, said);
+}
+/** What a start's settling could not place for this person since it was last asked, once. */
+export function takeUnplacedAtSettle(profile: string): unknown {
+  const said = unplacedAtSettle.get(profile);
+  unplacedAtSettle.delete(profile);
+  return said;
+}
 
 export function guardVaultSupervisor(
   upstream: FielddSupervisor,
@@ -96,6 +108,8 @@ export function guardVaultSupervisor(
     const moves = outcome["moves"];
     if (typeof moves === "object" && moves !== null)
       setup.settled?.(moves as Record<string, unknown>);
+    // their names are the person's: for the window, never the log
+    if (outcome["unplaced"] !== undefined) noteUnplacedAtSettle(profile, outcome["unplaced"]);
     unsettled.delete(profile);
     ready = true;
   }

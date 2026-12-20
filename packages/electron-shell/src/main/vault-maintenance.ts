@@ -15,6 +15,7 @@ import {
   VaultStep,
   VaultUnchecked,
 } from "@vibefield/contracts";
+import { takeUnplacedAtSettle } from "./vault-compatibility";
 
 export interface VaultDialogs {
   directory(title: string): Promise<string | null>;
@@ -208,6 +209,25 @@ function names(said: unknown): { total: number; items: string[] } {
     items,
   };
 }
+/** A finished import whose placing a start's settling finished: the setup files the settling could not place join the
+ * ones the import named, each name once: a placing that is tried again names again what it could not place before
+ * (2026-12-19). Any other end is as it was. */
+function withSettled(profile: string, result: Ended): Ended {
+  if (result.state !== "finished" || !result.imported) return result;
+  const settled = names(takeUnplacedAtSettle(profile));
+  if (!settled.items.length) return result;
+  const items = [...(result.imported.unplaced?.items ?? [])];
+  let total = result.imported.unplaced?.total ?? 0;
+  for (const name of settled.items)
+    if (!items.includes(name)) {
+      items.push(name);
+      total++;
+    }
+  // the names past the first 50 the settling counted
+  total += settled.total - settled.items.length;
+  const unplaced = { total, items: items.slice(0, 50) };
+  return { ...result, imported: { ...result.imported, unplaced } };
+}
 /** What the worker could not check, as a window is told it: the names are the person's own. */
 function unchecked(said: unknown): VaultUnchecked {
   const known = VaultUnchecked.safeParse(said);
@@ -316,7 +336,9 @@ export class VaultMaintenance {
     if (this.running) return this.running.result;
     const kept = this.kept.get(profile);
     if (!kept) return { state: "idle" };
-    return kept.down ? whileDown(kept.end) : kept.end;
+    const end = withSettled(profile, kept.end);
+    if (end !== kept.end) this.kept.set(profile, { end, down: kept.down });
+    return kept.down ? whileDown(end) : end;
   }
   /** The worker's `options` for the running operation: its steps reach `status`, and Cancel reaches the worker. */
   private watched(cancellable: boolean, pace = new Pace()): Pick<VaultRun, "said" | "stop"> {
@@ -417,6 +439,8 @@ export class VaultMaintenance {
       stopped();
     };
     phase("review", false);
+    // what an earlier start's settling said is no part of this operation's end
+    takeUnplacedAtSettle(scope.profile);
     try {
       let result: Ended;
       try {
@@ -445,6 +469,8 @@ export class VaultMaintenance {
         phase("restarting", false);
         down = !(await scope.resume().catch(() => false));
       }
+      // the restart prepared first: what its settling could not place, finishing this import, is this import's
+      result = withSettled(scope.profile, result);
       this.kept.set(scope.profile, { end: result, down });
       return down ? whileDown(result) : result;
     } finally {

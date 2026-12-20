@@ -43,6 +43,7 @@ import * as io from "../src/vault/migration-io";
 import * as native from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
 import { verifyOwners } from "../src/vault/owners";
+import { prepareDesktopVault } from "../src/vault/prepare";
 import { lines, type Step, Stopped, speaking } from "../src/vault/progress";
 import { oldCopies, retirement } from "../src/vault/retirement";
 import { Vault } from "../src/vault/storage";
@@ -250,6 +251,19 @@ async function fresh(home: string, account?: string, name = "new") {
   const destination = join(drive, "VibeField Vault");
   return { profile, root, drive, destination, vault: attach(profile) };
 }
+/** A person at setup on the desktop's roster, with no login linked yet: their profile, where the desktop keeps it. */
+function onRoster(home: string) {
+  const machine = join(home, "machine");
+  const profile = join(machine, "users", "1");
+  mkdirSync(profile, { recursive: true });
+  const userId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const person = { fuid: 1, userId, name: "test", resident: true, onboarded: false, createdAt: AT };
+  writeFileSync(
+    join(machine, ...LAYOUT.USERS_FILE),
+    JSON.stringify({ version: 1, nextFuid: 2, lastAttached: userId, users: [person] }),
+  );
+  return { machine, profile, userId };
+}
 /** History's record in the profile (index-record.ts), where fieldd keeps it. */
 const recordPath = (profile: string) => join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
 /** What the record's render reads beside it, as fieldd gives it: the catalog's own roots and this profile's sparks'
@@ -448,22 +462,7 @@ it("brings the app records past the login linked after an import at setup: the l
   // the exporting computer was linked: its app records are its login's
   const { home, folder } = await exported();
   // a person at setup on this computer, on the desktop's roster, with no login linked yet
-  const machine = join(home, "machine");
-  const profile = join(machine, "users", "1");
-  mkdirSync(profile, { recursive: true });
-  const userId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-  const person = {
-    fuid: 1,
-    userId,
-    name: "test",
-    resident: true,
-    onboarded: false,
-    createdAt: AT,
-  };
-  writeFileSync(
-    join(machine, ...LAYOUT.USERS_FILE),
-    JSON.stringify({ version: 1, nextFuid: 2, lastAttached: userId, users: [person] }),
-  );
+  const { profile, userId } = onRoster(home);
   await initializeStorage(profile, join(home, "vault-1"));
   mkdirSync(join(home, "drive-1"));
   await importFolder(
@@ -1083,7 +1082,7 @@ it.each([
       finished: 0,
       removed: 0,
       left: 0,
-      unplaced: 0,
+      unplaced: [],
     });
     // and the folder imports the next time
     await importFolder(at.profile, attach(at.profile), folder, at.destination, {});
@@ -1112,7 +1111,7 @@ it.each([
       finished: 1,
       removed: 0,
       left: 0,
-      unplaced: 0,
+      unplaced: [],
     });
     expect(start(at.profile)).toBeUndefined();
     expect(readFileSync(join(at.profile, "sparks", "vela", "CLAUDE.md"), "utf8")).toBe("# Vela\n");
@@ -1145,7 +1144,7 @@ it.each([
       finished: 0,
       removed: 0,
       left: 0,
-      unplaced: 0,
+      unplaced: [],
     });
   },
   120000,
@@ -1195,7 +1194,7 @@ it.skipIf(process.platform === "win32")(
       finished: 1,
       removed: 0,
       left: 0,
-      unplaced: 0,
+      unplaced: [],
     });
     expect(start(at.profile)).toBeUndefined();
     expect(existsSync(join(at.profile, ...LAYOUT.SPARKS_KEY_FILE))).toBe(true);
@@ -1243,7 +1242,7 @@ it.skipIf(process.platform === "win32")(
         finished: 1,
         removed: 0,
         left: 0,
-        unplaced: 1,
+        unplaced: ["sparks/vela"],
       });
       expect(start(killed.at.profile)).toBeUndefined();
       expect(existsSync(join(killed.at.profile, ...LAYOUT.AGENT_PROFILES_FILE))).toBe(true);
@@ -1257,6 +1256,53 @@ it.skipIf(process.platform === "win32")(
     }
   },
   240000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "a start's prepare that finishes an import names the setup files it could not place, apart from the counts it logs",
+  async () => {
+    const { home, folder } = await exported();
+    const { machine, profile } = onRoster(home);
+    await initializeStorage(profile, join(home, "vault-1"));
+    mkdirSync(join(home, "drive-1"));
+    // the worker ends past the switch, before its placing: the next start's prepare places the setup
+    const save = metadata.persist;
+    vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+      if (receipt(path) && (data as { phase?: string }).phase === "bound")
+        throw new Error("simulated process exit");
+      save(path, data, create);
+    });
+    const vault = attach(profile);
+    const ended = await importFolder(
+      profile,
+      vault,
+      folder,
+      join(home, "drive-1", "VibeField Vault"),
+      {},
+    );
+    vi.restoreAllMocks();
+    expect(ended).toMatchObject({ imported: true, unfinished: ["setup"] });
+    held.splice(held.indexOf(vault), 1);
+    try {
+      vault.close();
+    } catch {
+      // its attachment ended with the commit
+    }
+    // a folder the person made read-only, where the spark's folder would go
+    mkdirSync(join(profile, "sparks"), { recursive: true });
+    chmodSync(join(profile, "sparks"), 0o500);
+    try {
+      const prepared = await prepareDesktopVault(profile, join(machine, "vaults", "1"), {});
+      expect(prepared).toMatchObject({
+        prepared: true,
+        moves: { imports: { finished: 1, removed: 0, left: 0, unplaced: 1 } },
+        unplaced: { total: 1, items: ["sparks/vela"] },
+      });
+    } finally {
+      chmodSync(join(profile, "sparks"), 0o700);
+    }
+  },
+  120000,
 );
 
 it("holds its new root from the attachment that proves it until the commit has returned, so a start's settling meanwhile leaves it", async () => {
@@ -1326,7 +1372,7 @@ it("forgets an unswitched import's root only where its own drive is: another dri
     finished: 0,
     removed: 0,
     left: 1,
-    unplaced: 0,
+    unplaced: [],
   });
   vi.restoreAllMocks();
   expect(
@@ -1338,7 +1384,7 @@ it("forgets an unswitched import's root only where its own drive is: another dri
     finished: 0,
     removed: 1,
     left: 0,
-    unplaced: 0,
+    unplaced: [],
   });
   expect(existsSync(at.destination)).toBe(false);
   expect(attach(at.profile).root).toBe(at.root);
@@ -1352,7 +1398,7 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
     finished: 0,
     removed: 0,
     left: 1,
-    unplaced: 0,
+    unplaced: [],
   });
   expect(readFileSync(stray, "utf8")).toBe("not the import's");
   expect(existsSync(join(at.destination, "vault.json"))).toBe(true);
@@ -1365,7 +1411,7 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
     finished: 0,
     removed: 0,
     left: 1,
-    unplaced: 0,
+    unplaced: [],
   });
   expect(existsSync(join(at.root, "vault.json"))).toBe(true);
   writeFileSync(path, signed);
@@ -1376,14 +1422,14 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
     finished: 0,
     removed: 0,
     left: 1,
-    unplaced: 0,
+    unplaced: [],
   });
   renameSync(`${at.drive}.away`, at.drive);
   expect(await settleImports(at.profile)).toEqual({
     finished: 0,
     removed: 1,
     left: 0,
-    unplaced: 0,
+    unplaced: [],
   });
   expect(existsSync(at.destination)).toBe(false);
   expect(attach(at.profile).root).toBe(at.root);

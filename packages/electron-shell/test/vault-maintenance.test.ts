@@ -16,6 +16,7 @@ import {
   FielddStoppingError,
 } from "../src/main/fieldd-handle-coordinator";
 import type { DesktopResources } from "../src/main/resources";
+import { noteUnplacedAtSettle } from "../src/main/vault-compatibility";
 import { vaultRunner, vaultScope } from "../src/main/vault-desktop";
 import {
   VaultMaintenance,
@@ -1246,6 +1247,42 @@ describe("vault maintenance", () => {
         );
         expect(answer.state === "finished" && "unplaced" in answer.imported!).toBe(false);
       }
+    });
+    it("adds what the restart's settling could not place, finishing an import's placing, to that import's result", async () => {
+      const { app, run, scope, source, ssd } = await chosen(true);
+      // an earlier start's settling said something: no part of this import
+      noteUnplacedAtSettle(scope.profile, { total: 1, items: ["skills/old"] });
+      // the worker placed the setup but one folder, and ended before its staging was gone
+      run.mockResolvedValueOnce({
+        ...brought,
+        unplaced: { total: 1, items: ["sparks/vela"] },
+        unfinished: ["setup"],
+      });
+      // the restart prepares first: its settling places again what was staged, and names that folder again, and one
+      // more
+      scope.resume.mockImplementationOnce(async () => {
+        noteUnplacedAtSettle(scope.profile, { total: 2, items: ["sparks/vela", "skills/tidy"] });
+        return true;
+      });
+      const done = await app.request({ action: "import", source, drive: ssd }, scope);
+      const unplaced = { total: 2, items: ["sparks/vela", "skills/tidy"] };
+      expect(done).toMatchObject({ state: "finished", imported: { unplaced } });
+      expect(VaultResult.parse(done)).toEqual(done);
+      expect(await app.request({ action: "status" }, scope)).toEqual(done);
+      // a restart that did not come back: the start that follows settles, and the window reads it from main
+      const late = await chosen(true);
+      late.run.mockResolvedValueOnce({ ...brought, unfinished: ["setup"] });
+      late.scope.resume.mockResolvedValueOnce(false);
+      const first = await late.app.request(
+        { action: "import", source: late.source, drive: late.ssd },
+        late.scope,
+      );
+      expect(first).toMatchObject({ state: "finished", restarted: false });
+      expect(first.state === "finished" && "unplaced" in first.imported!).toBe(false);
+      noteUnplacedAtSettle(late.scope.profile, { total: 1, items: ["sparks/vela"] });
+      expect(await late.app.request({ action: "status" }, late.scope)).toMatchObject({
+        imported: { unplaced: { total: 1, items: ["sparks/vela"] } },
+      });
     });
     it("past setup: main asks its one native question first, and a no leaves everything as it was", async () => {
       const { app, run, scope, dialogs, source, hd, vaults } = await chosen(false);

@@ -102,7 +102,7 @@ export async function prepareDesktopVault(profile: string, destination: string, 
   if (binding) {
     // An import that was killed is settled first: one that switched is finished before anything starts on its vault,
     // and the profile's binding is read again after it. Then a move that was killed (settle.ts).
-    const imports = await settleImports(profile);
+    const { unplaced, ...imports } = await settleImports(profile);
     const moves = await settleMoves(profile);
     const settled =
       imports.finished + imports.removed + imports.left + moves.removed + moves.noted + moves.left;
@@ -112,7 +112,14 @@ export async function prepareDesktopVault(profile: string, destination: string, 
       indexed: binding.indexed,
       files: 0,
       bytes: 0,
-      ...(settled > 0 ? { moves: { ...moves, imports } } : {}),
+      ...(settled > 0
+        ? { moves: { ...moves, imports: { ...imports, unplaced: unplaced.length } } }
+        : {}),
+      // The setup files a finished import could not place, by name, apart from the counts: main adds them to that
+      // import's result, which the window reads, and logs only how many (2026-12-19).
+      ...(unplaced.length
+        ? { unplaced: { total: unplaced.length, items: unplaced.slice(0, 50) } }
+        : {}),
     };
   }
   const { mille, rosettad } = await checkTools(tools);

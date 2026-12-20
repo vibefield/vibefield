@@ -13,6 +13,7 @@ import { createElectronApplyPort } from "../src/main/updates/install";
 import {
   guardVaultSupervisor,
   requiresVault,
+  takeUnplacedAtSettle,
   updateCompatible,
 } from "../src/main/vault-compatibility";
 import { vaultScope } from "../src/main/vault-desktop";
@@ -198,6 +199,37 @@ describe("desktop vault downgrade protection", () => {
       "start",
       "start",
     ]);
+    await shell.dispose();
+  });
+  it("keeps the setup files a start's settling could not place for the window, and gives the log only how many", async () => {
+    const profile = join(dir, "users", "17");
+    mkdirSync(profile, { recursive: true });
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const imports = { finished: 1, removed: 0, left: 0, unplaced: 1 };
+    const run = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === "capabilities")
+        return { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
+      writeFileSync(join(profile, "storage-vault.v1.json"), "installed");
+      return {
+        prepared: true,
+        moves: { removed: 0, noted: 0, left: 0, imports },
+        unplaced: { total: 1, items: ["sparks/vela"] },
+      };
+    });
+    const settled = vi.fn();
+    const shell = guardVaultSupervisor(supervisor(), profile, pinnedStage(dir, pin), true, {
+      run,
+      parent: undefined,
+      settled,
+    });
+    await shell.ensure();
+    expect(settled).toHaveBeenCalledWith({ removed: 0, noted: 0, left: 0, imports });
+    expect(JSON.stringify(settled.mock.calls)).not.toContain("vela");
+    expect(takeUnplacedAtSettle(profile)).toEqual({ total: 1, items: ["sparks/vela"] });
+    // once: main adds them to one import's result
+    expect(takeUnplacedAtSettle(profile)).toBeUndefined();
     await shell.dispose();
   });
   it("honors the first-run destination while blocking old and incomplete workers", async () => {

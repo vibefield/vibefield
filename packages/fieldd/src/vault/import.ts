@@ -906,10 +906,10 @@ async function takeBack(profile: string, record: ImportRecord, made: Made | unde
 /** Settles every import of this profile that a kill left unfinished, before anything starts on its vault. One that
  * switched is finished: History's record that names nothing goes, and its records and keys take their places, which
  * must succeed before a start, so a failure there throws; a setup file that cannot be placed stays out and the start
- * goes on. One that did not switch is taken back. Answers how many of each, and how many it had to leave. */
+ * goes on. One that did not switch is taken back. Answers how many of each, how many it had to leave, and the setup
+ * files it could not place by name, which main tells the window and never its log (2026-12-19). */
 export async function settleImports(profile: string) {
-  /** `unplaced`: the setup files a finishing could not place, which stay out, counted: the names are the person's. */
-  const settled = { finished: 0, removed: 0, left: 0, unplaced: 0 };
+  const settled = { finished: 0, removed: 0, left: 0, unplaced: [] as string[] };
   let binding: ReturnType<typeof Authority.prepared>;
   let operations: string[];
   try {
@@ -931,7 +931,7 @@ export async function settleImports(profile: string) {
     if (binding.root === record.destination && binding.instanceId === record.destinationInstance) {
       await loseHistoryRecord(profile);
       const { unplaced } = await place(join(staging, "profile"), profile);
-      settled.unplaced += unplaced.length;
+      settled.unplaced.push(...unplaced);
       await removeStaging(staging);
       await unlink(receiptOf(profile, operation));
       await syncDirectory(profile);
