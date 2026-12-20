@@ -822,7 +822,12 @@ it.each([
     const settled = await settleImports(at.profile);
     expect(settled.left + settled.finished).toBe(0);
     await untouched(at, was);
-    expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 0 });
+    expect(await settleImports(at.profile)).toEqual({
+      finished: 0,
+      removed: 0,
+      left: 0,
+      unplaced: 0,
+    });
     // and the folder imports the next time
     await importFolder(at.profile, attach(at.profile), folder, at.destination, {});
     expect(attach(at.profile).root).toBe(at.destination);
@@ -842,7 +847,12 @@ it.each([
     // so fieldd itself does not start on the imported vault: a start in the same run of the app, after the worker
     // ended, would run with the old profile's records and the next launch would write the staged ones over them
     expect(start(at.profile)).toBe("VAULT_MAINTENANCE");
-    expect(await settleImports(at.profile)).toEqual({ finished: 1, removed: 0, left: 0 });
+    expect(await settleImports(at.profile)).toEqual({
+      finished: 1,
+      removed: 0,
+      left: 0,
+      unplaced: 0,
+    });
     expect(start(at.profile)).toBeUndefined();
     expect(readFileSync(join(at.profile, "sparks", "vela", "CLAUDE.md"), "utf8")).toBe("# Vela\n");
     expect(readdirSync(at.profile).filter((name) => name.startsWith("vault-import-"))).toEqual([]);
@@ -870,9 +880,61 @@ it.each([
     const { confirmation } = await retirement(at.profile, copy!.operation);
     await retirement(at.profile, copy!.operation, confirmation);
     expect(existsSync(at.root)).toBe(false);
-    expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 0 });
+    expect(await settleImports(at.profile)).toEqual({
+      finished: 0,
+      removed: 0,
+      left: 0,
+      unplaced: 0,
+    });
   },
   120000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "leaves out a setup file that cannot be placed and names it, and finishes without it: the start goes on",
+  async () => {
+    // a folder of the profile the person made read-only, where the spark's folder would go
+    const readOnly = (profile: string) => {
+      mkdirSync(join(profile, "sparks"), { recursive: true });
+      chmodSync(join(profile, "sparks"), 0o500);
+      return () => chmodSync(join(profile, "sparks"), 0o700);
+    };
+    const { home, folder } = await exported();
+    const at = await fresh(home, NEW);
+    const back = readOnly(at.profile);
+    try {
+      const answer = await importFolder(at.profile, at.vault, folder, at.destination, {});
+      expect(answer).toMatchObject({
+        imported: true,
+        unplaced: { total: 1, items: ["sparks/vela"] },
+      });
+      expect(existsSync(join(at.profile, ...LAYOUT.AGENT_PROFILES_FILE))).toBe(true);
+      expect(receipts(at.profile)).toEqual([]);
+    } finally {
+      back();
+    }
+    // the same, finished by a start's settling after the worker ended past the commit
+    const killed = await killedAt(noted["bound"]!, false);
+    const again = readOnly(killed.at.profile);
+    try {
+      expect(await settleImports(killed.at.profile)).toEqual({
+        finished: 1,
+        removed: 0,
+        left: 0,
+        unplaced: 1,
+      });
+      expect(start(killed.at.profile)).toBeUndefined();
+      expect(existsSync(join(killed.at.profile, ...LAYOUT.AGENT_PROFILES_FILE))).toBe(true);
+      // the keys the records are signed with did take their places
+      expect(existsSync(join(killed.at.profile, ...LAYOUT.SPARKS_KEY_FILE))).toBe(true);
+      expect(
+        readdirSync(killed.at.profile).filter((name) => name.startsWith("vault-import-")),
+      ).toEqual([]);
+    } finally {
+      again();
+    }
+  },
+  240000,
 );
 
 it("holds its new root from the attachment that proves it until the commit has returned, so a start's settling meanwhile leaves it", async () => {
@@ -906,7 +968,12 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
   const { at, folder } = await killedAt(noted["verified"]!, false);
   const stray = join(at.destination, "datasets", "somebody's");
   writeFileSync(stray, "not the import's");
-  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 1 });
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 0,
+    left: 1,
+    unplaced: 0,
+  });
   expect(readFileSync(stray, "utf8")).toBe("not the import's");
   expect(existsSync(join(at.destination, "vault.json"))).toBe(true);
   // a receipt rewritten to name the vault in use as the import's root
@@ -914,15 +981,30 @@ it("leaves what it cannot prove is the import's own: a root with a name it never
   const path = join(at.profile, name!);
   const signed = readFileSync(path, "utf8");
   writeFileSync(path, JSON.stringify({ ...JSON.parse(signed), destination: at.root }));
-  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 1 });
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 0,
+    left: 1,
+    unplaced: 0,
+  });
   expect(existsSync(join(at.root, "vault.json"))).toBe(true);
   writeFileSync(path, signed);
   // its drive is away, and the root with it: the receipt waits for the drive
   unlinkSync(stray);
   renameSync(at.drive, `${at.drive}.away`);
-  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 1 });
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 0,
+    left: 1,
+    unplaced: 0,
+  });
   renameSync(`${at.drive}.away`, at.drive);
-  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 1, left: 0 });
+  expect(await settleImports(at.profile)).toEqual({
+    finished: 0,
+    removed: 1,
+    left: 0,
+    unplaced: 0,
+  });
   expect(existsSync(at.destination)).toBe(false);
   expect(attach(at.profile).root).toBe(at.root);
   expect(existsSync(join(folder, MANIFEST))).toBe(true);

@@ -406,13 +406,20 @@ const isKey = (name: string) => KEYS.some((parts) => parts.join("/") === name);
 const isRecord = (name: string) =>
   [registryPath, LAYOUT.INDEX_MARKS_FILE].some((parts) => parts.join("/") === name);
 
-/** Moves what an import staged into the profile, and answers the setup files that were already there and were kept.
- * The records that go with the vault replace the empty vault's. A key the profile has stays. Every other file is
- * placed only where there is none, and never through a link. What is placed leaves the staging, so a second run goes
- * on where the first stopped. */
-export async function place(staged: string, profile: string): Promise<string[]> {
+/** What must take its place before anything starts on the vault: its records and the keys that sign them. */
+const REQUIRED = [registryPath, LAYOUT.INDEX_MARKS_FILE, ...KEYS].map((parts) => parts.join("/"));
+
+/** Moves what an import staged into the profile. The records that go with the vault replace the empty vault's, and a
+ * key the profile has stays: those must be placed before a start, so a failure there throws. Every other file is the
+ * person's setup, placed only where there is none and never through a link. One that is there is kept as it is
+ * (`kept`), and one that cannot be placed (in a folder the person made read-only, or on another volume's mount) is
+ * left out (`unplaced`) while the rest goes on (2026-12-19). What is placed leaves the staging, so a second run goes on
+ * where the first stopped. */
+export async function place(staged: string, profile: string) {
   const kept: string[] = [];
-  if (!(await exists(staged))) return kept;
+  const unplaced: string[] = [];
+  if (!(await exists(staged))) return { kept, unplaced };
+  const holdsRequired = (at: string) => REQUIRED.some((name) => name.startsWith(`${at}/`));
   async function visit(under: string) {
     for (const name of (await readdir(join(staged, ...under.split("/").filter(Boolean)))).sort()) {
       const at = under ? `${under}/${name}` : name;
@@ -421,25 +428,40 @@ export async function place(staged: string, profile: string): Promise<string[]> 
       const info = await lstat(from, { bigint: true });
       const there = await lstat(to, { bigint: true }).catch(() => undefined);
       if (info.isDirectory()) {
-        if (!there) await mkdir(to, { mode: 0o700 });
+        if (!there)
+          try {
+            await mkdir(to, { mode: 0o700 });
+          } catch (error) {
+            if (holdsRequired(at)) throw error;
+            unplaced.push(at);
+            continue;
+          }
         // A folder that is a link leads out of the profile: what stands behind it is the person's, as it is.
         else if (!there.isDirectory()) {
+          if (holdsRequired(at)) throw new Error("A folder of the profile's own is not a folder");
           kept.push(at);
           continue;
         }
         await visit(at);
         await syncDirectory(to).catch(() => {});
       } else if (isRecord(at)) await rename(from, to);
-      else {
-        if (there) {
-          if (!isKey(at)) kept.push(at);
-        } else await link(from, to);
+      else if (there) {
+        if (!isKey(at)) kept.push(at);
+        await unlink(from);
+      } else {
+        try {
+          await link(from, to);
+        } catch (error) {
+          if (isKey(at)) throw error;
+          unplaced.push(at);
+          continue;
+        }
         await unlink(from);
       }
     }
   }
   await visit("");
-  return kept;
+  return { kept, unplaced };
 }
 
 export type Imported = {
@@ -448,6 +470,8 @@ export type Imported = {
   counts: Exported["counts"];
   /** The setup files that were already here, and were kept as they are. */
   kept: { total: number; items: string[] };
+  /** The setup files that could not be placed, and stay out: the folder imported from still holds them. */
+  unplaced: { total: number; items: string[] };
   left: Left;
   unchecked: Awaited<ReturnType<typeof verifyOwners>>["unchecked"];
   /** The vault that was replaced could not be removed, and stays as an old copy. */
@@ -753,7 +777,7 @@ export async function importFolder(
       record.phase = "bound";
       save(profile, record);
 
-      const kept = await place(staged, profile);
+      const { kept, unplaced } = await place(staged, profile);
       await syncDirectory(profile);
       // As it will be used: attached through the profile itself, and every owner checked with the profile's own
       // records and keys.
@@ -785,6 +809,7 @@ export async function importFolder(
         bytes: m.bytes,
         counts: { ...found.counts, settings, profiles, skills, sparkFolders },
         kept: { total: kept.length, items: kept.slice(0, 50) },
+        unplaced: { total: unplaced.length, items: unplaced.slice(0, 50) },
         left,
         unchecked: found.unchecked,
         oldCopy,
@@ -819,10 +844,12 @@ async function takeBack(profile: string, record: ImportRecord, made: Made | unde
 }
 
 /** Settles every import of this profile that a kill left unfinished, before anything starts on its vault. One that
- * switched is finished: its records and setup take their places. That must succeed before a start, so it throws. One
- * that did not switch is taken back. Answers how many of each, and how many it had to leave. */
+ * switched is finished: its records and keys take their places, which must succeed before a start, so a failure there
+ * throws; a setup file that cannot be placed stays out and the start goes on. One that did not switch is taken back.
+ * Answers how many of each, and how many it had to leave. */
 export async function settleImports(profile: string) {
-  const settled = { finished: 0, removed: 0, left: 0 };
+  /** `unplaced`: the setup files a finishing could not place, which stay out, counted: the names are the person's. */
+  const settled = { finished: 0, removed: 0, left: 0, unplaced: 0 };
   let binding: ReturnType<typeof Authority.prepared>;
   let operations: string[];
   try {
@@ -842,7 +869,8 @@ export async function settleImports(profile: string) {
     }
     const staging = stagingOf(profile, operation);
     if (binding.root === record.destination && binding.instanceId === record.destinationInstance) {
-      await place(join(staging, "profile"), profile);
+      const { unplaced } = await place(join(staging, "profile"), profile);
+      settled.unplaced += unplaced.length;
       await removeStaging(staging);
       await unlink(receiptOf(profile, operation));
       await syncDirectory(profile);
