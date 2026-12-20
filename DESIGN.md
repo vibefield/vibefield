@@ -6130,13 +6130,13 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     (*2026-12-19:* History's own answers on this computer, an agent brought in or a profile's sign-in, are what hold
     something there, not the vault, which that refusal had said) · "The old copy's drive isn't connected. Connect it,
     then try again." · "The old copy changed after the move, so VibeField left it as it is." And for main's one reason
-    that is no copy's: while an Eject of the vault's drive or Delete all data holds the person's services, the door
-    refuses every act but its status and Done's closing, and the sheet says "VibeField is busy ejecting your vault's
-    drive or deleting your data. Wait until it's done, then try again." A file main names (a file that kept changing)
-    follows its sentence. A stop where the services it paused didn't start again (`restart`) is the event Done says, and
-    is said the same way: where the operation itself had stopped first (main names that beside it), its line comes
-    first, as a stop on it would say it; then, in the attention ink, "VibeField's services didn't start again. Check the
-    drive, then try again.", with **Try again** at the foot's start as Done has it. Once they start, the sheet says what
+    that is no copy's: while VibeField ejects a drive or deletes data, anybody's, the door refuses every act but its
+    status and Done's closing, and the sheet says "VibeField is busy ejecting a drive or deleting data. Wait until it's
+    done, then try again." A file main names (a file that kept changing) follows its sentence. A stop where the services
+    it paused didn't start again (`restart`) is the event Done says, and is said the same way: where the operation
+    itself had stopped first (main names that beside it), its line comes first, as a stop on it would say it; then, in
+    the attention ink, "VibeField's services didn't start again. Check the drive, then try again.", with **Try again**
+    at the foot's start as Done has it. Once they start, the sheet says what
     main says of the operation then: a stop on its own reason, or a cancelled copy that closes its sheet. *(Corrected
     2026-12-19: a stop on `restart` said "Couldn't reconnect. Check the drives and retry the service." with no act, and
     what the operation had stopped on was lost in it, an unverified end's "Keep both locations intact" with it.)* Then
@@ -6174,23 +6174,24 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   Mac aren't touched. VibeField then opens its welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not
   deleted: what every person on this Mac shares (VibeField's own settings and logs, and what each app and page stored
   for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your
-  keychain. Anything else you keep in your vault's folder stays there." (the deletion removes only what the vault
-  itself made in its folder) followed, each only where it is so, by: "The old copy of your vault stays where it is."
-  (a move or an import left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it
-  in Tailscale's admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
-  since nothing of the person's runs by the time it is committed) · "The apps installed from VibeField stay in
-  Applications until they are moved to the Trash." (the person has apps installed from VibeField that this run cannot
-  move to the Trash; where it can, they go to the Trash with the rest and the sheet says nothing of them). At
+  keychain. Anything else you keep in your vault's folder, outside VibeField's own folders, stays there." (the deletion
+  removes only what the vault itself made in its folder, its datasets' own folders whole, so a file put inside one of
+  those goes with it) followed, each only where it is so, by: "The old copy of your vault stays where it is." (a move or
+  an import left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
+  Tailscale's admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there, since
+  nothing of the person's runs by the time it is committed) · "The apps installed from VibeField stay in Applications
+  until they are moved to the Trash." (the person has apps installed from VibeField that this run cannot move to the
+  Trash; where it can, they go to the Trash with the rest and the sheet says nothing of them). At
   the foot **Cancel** (the quiet button) and **Delete everything…**, the one filled red control in the
   product: a pill 30 tall, padded 0 13, the red ground with the on-solid ink at 12/600.
   *Confirm* is the system's own sheet ("VibeField is trying to delete all your data."). Under it this sheet keeps its
   question with every control dimmed and says "Waiting for Touch ID or your Mac's password…" at its foot.
-  *A refusal* returns to the question with one line in the attention ink, and each says nothing was deleted:
-  "VibeField couldn't stop your agents and close your vault, so nothing was deleted. Try again." · "Your vault's
-  drive isn't connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn't read your vault's
-  drive, so nothing was deleted. Try again." (the drive is there and a read of it failed) · "VibeField couldn't check
-  your data, so nothing was deleted. Try again." · "VibeField is busy with your vault, so nothing was deleted. Wait
-  until it's done, then try again." (a move, an export, an import or an Eject of its drive runs) · "VibeField is
+  *A refusal* returns to the question with one line in the attention ink, and each says nothing was deleted: "VibeField
+  couldn't stop your agents and close your vault, so nothing was deleted. Try again." · "Your vault's drive isn't
+  connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn't read your vault's drive, so
+  nothing was deleted. Try again." (the drive is there and a read of it failed) · "VibeField couldn't check your data,
+  so nothing was deleted. Try again." · "VibeField is busy with a vault or a drive, so nothing was deleted. Wait until
+  it's done, then try again." (a move, an export or an import runs, anybody's, or an Eject of any drive) · "VibeField is
   switching people, so nothing was deleted. Wait until it's done, then try again." A cancelled system sheet says
   nothing.
   *Deleting* has no button and no way out: "Deleting your data…", "VibeField opens its welcome when it's done.", a
@@ -17668,6 +17669,9 @@ box titled **‹drive› wasn’t ejected** says why:
 - what runs could not be read: "VibeField couldn’t check what’s still running, so it kept the drive. Try again in a
   moment.";
 - a vault operation, a switch or a quit under way: "VibeField is still busy with your vault. Wait until it’s done, then
+  eject it again.";
+- Delete all data under way, or a start removing a deleted vault from its drive (only while the vault itself is
+  removed, never the rest of what a deletion leaves): "VibeField is still deleting data. Wait until it’s done, then
   eject it again.";
 - the open board not saved (the window is opened again, as a close that could not save is, so it is never left half
   closed): "VibeField couldn’t save your open board, so it kept the drive and opened the board again. Your last change
