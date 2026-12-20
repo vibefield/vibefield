@@ -1,5 +1,5 @@
 import type { VaultResult } from "@vibefield/contracts";
-import type { VaultRunner, VaultScope } from "./vault-maintenance";
+import type { VaultDialogs, VaultRunner, VaultScope } from "./vault-maintenance";
 
 // THE PAUSE SCREEN'S ACTS THAT WRITE (2026-12-19; DESIGN.md §9 "The vault's words while it is paused"). They run while
 // the vault cannot be opened, so there is no service to pause and none to restart: main holds every start of the
@@ -17,6 +17,23 @@ function count(value: unknown): number | null | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+/** Main's refusal of Stop sharing links… before it began, said in its own box, never nothing (2026-12-20; DESIGN.md §9
+ * "The vault's words while it is paused"): `pause`, the person's services are held by something else of VibeField's
+ * (a quit's or an update's stop); `busy`, an Eject or Delete all data holds them. */
+export async function sayUnshareRefused(
+  dialogs: Pick<VaultDialogs, "notice">,
+  why: "pause" | "busy",
+): Promise<void> {
+  await dialogs
+    .notice(
+      "VibeField couldn’t stop your links",
+      why === "busy"
+        ? "VibeField is busy ejecting a drive or deleting data, so nothing changed. Wait until it’s done, then try again."
+        : "VibeField is busy with something else right now, so nothing changed. Try again in a moment.",
+    )
+    .catch(() => {});
+}
+
 /** Stop sharing links…: every public link of this person's, withdrawn in the profile. It needs no drive. */
 export async function stopSharing(
   run: VaultRunner,
@@ -25,7 +42,10 @@ export async function stopSharing(
 ): Promise<VaultResult> {
   const { dialogs, profile } = scope;
   const release = scope.hold?.();
-  if (!release) return { state: "failed", reason: "pause" };
+  if (!release) {
+    if (scope.attached?.() ?? scope.current()) await sayUnshareRefused(dialogs, "pause");
+    return { state: "failed", reason: "pause" };
+  }
   try {
     phase("checking");
     const plan = await run(["plan-unshare", profile]);

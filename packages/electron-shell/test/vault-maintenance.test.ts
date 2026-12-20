@@ -16,6 +16,7 @@ import {
   FielddStoppingError,
 } from "../src/main/fieldd-handle-coordinator";
 import type { DesktopResources } from "../src/main/resources";
+import { sayUnshareRefused } from "../src/main/vault-away-acts";
 import { noteUnplacedAtSettle } from "../src/main/vault-compatibility";
 import { vaultRunner, vaultScope } from "../src/main/vault-desktop";
 import {
@@ -255,7 +256,7 @@ describe("stop sharing links, from the pause screen", () => {
     ]);
   });
 
-  it("does nothing when the pair cannot be held: a quit or an update owns it", async () => {
+  it("does nothing when the pair cannot be held, and says so in main's own box: a quit or an update owns it", async () => {
     const { app, scope, run, dialogs } = away();
     scope.hold.mockReturnValueOnce(null);
     await expect(app.request({ action: "unshare" }, scope)).resolves.toEqual({
@@ -264,6 +265,17 @@ describe("stop sharing links, from the pause screen", () => {
     });
     expect(run).not.toHaveBeenCalled();
     expect(dialogs.confirm).not.toHaveBeenCalled();
+    // 2026-12-20: never nothing
+    expect(dialogs.notice).toHaveBeenCalledExactlyOnceWith(
+      "VibeField couldn’t stop your links",
+      "VibeField is busy with something else right now, so nothing changed. Try again in a moment.",
+    );
+    // a window that is no longer this person's hears nothing
+    const gone = away();
+    gone.scope.hold.mockReturnValueOnce(null);
+    gone.scope.current.mockReturnValue(false);
+    await gone.app.request({ action: "unshare" }, gone.scope);
+    expect(gone.dialogs.notice).not.toHaveBeenCalled();
     // and the real scope's hold is the coordinator's own, which a start cannot pass
     const upstreamEnsure = vi.fn();
     const handles = new FielddHandleCoordinator({ upstreamEnsure });
@@ -282,6 +294,31 @@ describe("stop sharing links, from the pause screen", () => {
     release?.();
     expect(handles.isHeld).toBe(false);
     expect(upstreamEnsure).not.toHaveBeenCalled();
+  });
+});
+
+describe("stop sharing links, refused by main before it began", () => {
+  // 2026-12-20: while an Eject or Delete all data holds the pair, the vault door answers `busy` before the act begins
+  it("says an Eject or a deletion in main's own box", async () => {
+    const dialogs = { notice: vi.fn().mockResolvedValue(undefined) };
+    await sayUnshareRefused(dialogs, "busy");
+    expect(dialogs.notice).toHaveBeenCalledExactlyOnceWith(
+      "VibeField couldn’t stop your links",
+      "VibeField is busy ejecting a drive or deleting data, so nothing changed. Wait until it’s done, then try again.",
+    );
+    // a box that could not be shown is not a failure of the refusal
+    dialogs.notice.mockRejectedValueOnce(new Error("no window"));
+    await expect(sayUnshareRefused(dialogs, "busy")).resolves.toBeUndefined();
+  });
+
+  it("is said by main's vault door for the pause screen's act alone, when the pair is held", () => {
+    const main = readFileSync(join(import.meta.dirname, "../src/main/index.ts"), "utf8");
+    const door = main.slice(
+      main.indexOf("const waiting = vaultDoorWaits(request, pairHolders());"),
+    );
+    expect(door.slice(0, 260).replace(/\s+/g, " ")).toContain(
+      'if (waiting !== null) { if (request.action === "unshare") await sayUnshareRefused(vaultDialogs(owner, dialog, shell), "busy"); return waiting; }',
+    );
   });
 });
 

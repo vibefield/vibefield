@@ -282,6 +282,7 @@ import { readUpdateIdentity } from "./updates/identity";
 import { createElectronApplyPort, installUpdateController } from "./updates/install";
 import { bundlePathOf } from "./updates/location";
 import { applyProfileUpdate, dealOwedFace } from "./users-profile";
+import { sayUnshareRefused } from "./vault-away-acts";
 import { updateCompatible } from "./vault-compatibility";
 import { vaultDialogs, vaultRunner, vaultScope } from "./vault-desktop";
 import { ejectDialogs, ejectPair, VaultEject, vaultVolume } from "./vault-eject";
@@ -2558,9 +2559,14 @@ async function main(
     if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
     if (!vaultReads(request) && !maintenance.busy && switchesInFlight.size > 0)
       return { state: "cancelled" };
-    // an Eject or Delete all data holds the pair: one plain reason, which the sheets say
+    // an Eject or Delete all data holds the pair: one plain reason, which the sheets say, and which the pause screen's
+    // Stop sharing links… hears in main's own box, as it hears its other ends (2026-12-20)
     const waiting = vaultDoorWaits(request, pairHolders());
-    if (waiting !== null) return waiting;
+    if (waiting !== null) {
+      if (request.action === "unshare")
+        await sayUnshareRefused(vaultDialogs(owner, dialog, shell), "busy");
+      return waiting;
+    }
     // A clean restart fences the old renderer. Only final native notices
     // may follow the same user and window across that transition.
     const sameUser = () =>
