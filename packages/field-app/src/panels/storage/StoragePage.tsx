@@ -485,9 +485,12 @@ export function StoragePageView({
         danger
         title="Delete all data"
         line={
+          // Delete all data leaves a moved or imported vault's old copy where it is: it is said and not counted
           total === null
             ? "Everything VibeField keeps for you."
-            : `Removes everything above, ${formatBytes(total)}${old !== null ? ", the old copy included" : ""}. VibeField starts again from its welcome.`
+            : old === null
+              ? `Removes everything above, ${formatBytes(total)}. VibeField starts again from its welcome.`
+              : `Removes everything above but the old copy, ${formatBytes(total - old.bytes)}. VibeField starts again from its welcome.`
         }
         act={
           <UiButton variant="danger" disabled={away} onClick={acts.onDelete}>

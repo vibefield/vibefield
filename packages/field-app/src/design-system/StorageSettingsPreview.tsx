@@ -162,6 +162,7 @@ export function StorageSettingsPreview({
       onMove={nothing}
       onExport={nothing}
       onRemoveOldCopy={nothing}
+      onDelete={nothing}
     />
   );
 }

@@ -1,6 +1,7 @@
 import {
   type AgentsProfileSetsListResult,
   ArtifactListResult,
+  DeleteAllResult,
   DocListResult,
   PluginsListResult,
   StorageDetailResult,
@@ -11,16 +12,44 @@ import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CACHE_TILES, type CacheTile, cacheClearWords, clearCache } from "../frame/storage-clear";
 import { peekHost } from "../host";
+import { DeleteAllDataSheet, type DeleteAllSizes } from "./DeleteAllDataSheet";
 import type { SettingsSubpage } from "./SettingsDialog";
 import { StorageHistoryTile, StorageSparksTile, useOlderVersions } from "./StorageVaultTiles";
 import { type CacheClear, StoragePageView } from "./storage/StoragePage";
 import { StoragePartPageView } from "./storage/StoragePartPage";
 import { type DetailNames, NO_NAMES, tileRowsOf } from "./storage/storage-detail";
-import { PART_WORDS, STORAGE_WORDS, storageModelOf } from "./storage/storage-model";
+import {
+  type Figure,
+  PART_WORDS,
+  STORAGE_WORDS,
+  type StorageModel,
+  storageModelOf,
+} from "./storage/storage-model";
 import { placeWords, useVaultPlace } from "./storage/vault-wizard";
 import { useVaultSheetProps } from "./vault-sheets/VaultSheets";
 
 type Detail = StorageDetailResult | "unmeasured" | null;
+
+/** A part's size for Delete all data's sheet: the page's reading of it where it counted it whole, else null, which
+ * the sheet says as "Not measured" (2026-12-19). */
+const wholeBytes = (figure: Figure): number | null =>
+  figure.kind === "measured" && !figure.partial ? figure.bytes : null;
+
+/** What Delete all data's sheet is opened on: the reading the row was pressed on. */
+interface DeleteOpening {
+  readonly sizes: DeleteAllSizes;
+  readonly exportBytes: number | null;
+  readonly oldCopy: boolean;
+}
+const deleteOpeningOf = (model: StorageModel): DeleteOpening => ({
+  sizes: {
+    prefs: wholeBytes(model.parts.prefs.figure),
+    vault: wholeBytes(model.parts.vault.figure),
+    cache: wholeBytes(model.parts.cache.figure),
+  },
+  exportBytes: model.exportBytes,
+  oldCopy: model.old !== null,
+});
 
 /** Settings → Storage, wired (DESIGN.md §8 "Settings → Storage"): `storage.usage` once on entry and on Look again,
  * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
@@ -29,15 +58,21 @@ type Detail = StorageDetailResult | "unmeasured" | null;
  * old enough through `artifact.version.dropOlder`, app by app. Clear cache clears every part of the cache at once, or
  * one from its tile, through fieldd's door and main's browser door, and reads again after. Move… and Export… open the
  * vault's sheets, and Remove… asks main to remove a moved vault's old copy (`useVaultSheetProps`); a profile with no
- * vault places its first one through main's own wizard (`useVaultPlace`). */
+ * vault places its first one through main's own wizard (`useVaultPlace`). Delete… opens Delete all data's sheet on
+ * main's own door, where that door offers the act, with the sizes this reading measured; its Export first… opens the
+ * Export sheet in its place. */
 export function StorageSettings({
   onSubpage,
   profiles = null,
+  linked = false,
 }: {
   /** hands a part's page's head to the dialog: its name, its line and the way back */
   onSubpage: (subpage: SettingsSubpage | null) => void;
   /** the Agent Profiles feed the panel already reads, for the names of an agent's folders */
   profiles?: AgentsProfileSetsListResult | null;
+  /** this Mac is linked to the person's devices, as the panel's link feed says: Delete all data's sheet says it stays
+   * listed there */
+  linked?: boolean;
 }): ReactElement {
   const client = useFielddClient();
   const [usage, setUsage] = useState<StorageUsageResult | null>(null);
@@ -232,6 +267,26 @@ export function StorageSettings({
     exportBytes: model.exportBytes,
     remeasure,
   });
+  const onExport = bound ? sheets.onExport : undefined;
+
+  // Delete all data: offered where main's door answers anything but unavailable (a system that can ask its owner)
+  const deleteDoor = peekHost()?.deleteAllData;
+  const [deleteOffered, setDeleteOffered] = useState(false);
+  useEffect(() => {
+    if (deleteDoor === undefined) return;
+    let live = true;
+    void deleteDoor({ action: "status" })
+      .then((raw) => DeleteAllResult.parse(raw).state !== "unavailable")
+      .catch(() => false)
+      .then((offered) => {
+        if (live) setDeleteOffered(offered);
+      });
+    return () => {
+      live = false;
+    };
+  }, [deleteDoor]);
+  const [deleting, setDeleting] = useState<DeleteOpening | null>(null);
+  const closeDelete = useCallback(() => setDeleting(null), []);
 
   if (part !== null)
     return (
@@ -261,7 +316,7 @@ export function StorageSettings({
         }
       />
     );
-  return (
+  const storage = (
     <StoragePageView
       model={model}
       now={now}
@@ -285,9 +340,32 @@ export function StorageSettings({
               ? placing.place
               : undefined
       }
-      onExport={bound ? sheets.onExport : undefined}
+      onExport={onExport}
       onRemoveOldCopy={bound ? sheets.onRemoveOldCopy : undefined}
       oldCopy={sheets.oldCopy}
+      onDelete={deleteOffered ? () => setDeleting(deleteOpeningOf(model)) : undefined}
     />
+  );
+  if (deleting === null || deleteDoor === undefined) return storage;
+  return (
+    <>
+      {storage}
+      <DeleteAllDataSheet
+        door={deleteDoor}
+        sizes={deleting.sizes}
+        exportBytes={deleting.exportBytes}
+        oldCopy={deleting.oldCopy}
+        linked={linked}
+        onClose={closeDelete}
+        {...(onExport === undefined
+          ? {}
+          : {
+              onExport: () => {
+                setDeleting(null);
+                onExport();
+              },
+            })}
+      />
+    </>
   );
 }

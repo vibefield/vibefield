@@ -87,9 +87,12 @@ describe("the question", () => {
     expect(text()).not.toMatch(/\b0 bytes\b/);
   });
 
-  it("says an old copy a move left behind stays, when there is one", async () => {
+  it("says an old copy stays, when a move or an import left one, in words true of both", async () => {
     await render(view({ step: "ask" }, { oldCopy: true }));
-    expect(text()).toContain(DELETE_ALL_WORDS.oldCopy);
+    expect(container.querySelector(".vf-delall-stays")?.textContent).toContain(
+      "The old copy of your vault stays where it is.",
+    );
+    expect(text()).not.toMatch(/a move left|when your vault moved/u);
   });
 
   it("says this Mac stays listed among the person's devices, when it is connected to them", async () => {

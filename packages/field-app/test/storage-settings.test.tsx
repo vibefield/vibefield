@@ -13,6 +13,7 @@ import {
   STORAGE_SETTINGS_STATES,
   StorageSettingsPreview,
 } from "../src/design-system/StorageSettingsPreview";
+import { formatBytes } from "../src/format/bytes";
 import { setHost } from "../src/host";
 import { SettingsDialog } from "../src/panels/SettingsDialog";
 import { StorageSettings } from "../src/panels/StorageSettings";
@@ -21,7 +22,7 @@ import {
   type StoragePageActs,
   StoragePageView,
 } from "../src/panels/storage/StoragePage";
-import { storageModelOf } from "../src/panels/storage/storage-model";
+import { figureBytes, storageModelOf } from "../src/panels/storage/storage-model";
 import { placeWords } from "../src/panels/storage/vault-wizard";
 import {
   closeVaultSheet,
@@ -625,6 +626,127 @@ describe("the controller", () => {
     expect(text()).not.toContain("All your data");
   });
 
+  describe("Delete all data", () => {
+    /** Settings → Storage beside the one host of the vault's sheets, on main's two doors. */
+    async function deletePage(
+      usage: StorageUsageResult,
+      status: { state: string } = { state: "idle" },
+      linked = false,
+    ) {
+      const client = { request: vi.fn().mockResolvedValue(usage) } as unknown as FielddClient;
+      const deleteDoor = vi.fn(async (_asked: { action: string }) => status);
+      const vaultDoor = vi.fn(async (asked: { action: string }) =>
+        asked.action === "drives" ? { state: "drives", drives: [] } : { state: "idle" },
+      );
+      setHost({ deleteAllData: deleteDoor, vaultMaintenance: vaultDoor } as never);
+      await render(
+        createElement(
+          Fragment,
+          null,
+          createElement(
+            FielddProvider,
+            { client },
+            createElement(StorageSettings, { onSubpage: () => undefined, linked }),
+          ),
+          createElement(VaultSheets, { door: vaultDoor as unknown as VaultDoor }),
+        ),
+      );
+      // main's answer to the row's one question, whether this Mac offers the act
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      return { deleteDoor };
+    }
+    const sheet = () => document.querySelector(".vf-delall-sheet");
+    const sheetSize = (key: string) =>
+      sheet()?.querySelector(`[data-part="${key}"] dd`)?.textContent ?? null;
+    afterEach(async () => {
+      await act(async () => closeVaultSheet());
+    });
+
+    it("the row opens the sheet, whose sizes are the ones the page's reading shows", async () => {
+      const { deleteDoor } = await deletePage(EVERYDAY, { state: "idle" }, true);
+      expect(deleteDoor).toHaveBeenCalledWith({ action: "status" });
+      const model = storageModelOf(EVERYDAY, false);
+      const bytes = {
+        prefs: figureBytes(model.parts.prefs.figure),
+        vault: figureBytes(model.parts.vault.figure),
+        cache: figureBytes(model.parts.cache.figure),
+      };
+      const total = (bytes.prefs ?? 0) + (bytes.vault ?? 0) + (bytes.cache ?? 0);
+      expect(row("delete")?.textContent).toContain(
+        `Removes everything above, ${formatBytes(total)}. VibeField starts again from its welcome.`,
+      );
+      expect(sheet()).toBeNull();
+      await act(async () => button("Delete…").click());
+      expect(sheet()?.querySelector("h2")?.textContent).toBe("Delete all your VibeField data?");
+      for (const key of ["prefs", "vault", "cache"] as const) {
+        const said = formatBytes(bytes[key] ?? -1);
+        expect(sheetSize(key), key).toBe(said);
+        // the same figure the page's part says
+        expect(part(key), key).toContain(said);
+      }
+      expect(sheetSize("total")).toBe(formatBytes(total));
+      expect(sheet()?.textContent).toContain(
+        `Export it first: a copy of your vault’s folder, about ${formatBytes(model.exportBytes ?? -1)}, that VibeField opens on any computer.`,
+      );
+      // linked to the person's devices: the sheet says this Mac stays listed; no move left an old copy
+      expect(sheet()?.textContent).toContain("This Mac stays listed among your devices in Tailscale");
+      expect(sheet()?.textContent).not.toContain("old copy");
+      // Cancel closes it, and nothing was asked but where things stand
+      await act(async () => button("Cancel", sheet() ?? container).click());
+      expect(sheet()).toBeNull();
+      expect(deleteDoor.mock.calls.map(([asked]) => asked.action)).not.toContain("delete");
+    });
+
+    it("Export first… closes the sheet and opens the Export sheet in its place", async () => {
+      await deletePage(EVERYDAY);
+      await act(async () => button("Delete…").click());
+      await act(async () => button("Export first…", sheet() ?? container).click());
+      expect(sheet()).toBeNull();
+      expect(document.querySelector(".vf-vault-sheet__heading")?.textContent).toBe(
+        "Export your data",
+      );
+    });
+
+    it("after a move or an import, the old copy stays: said on the sheet, and counted by neither the row nor the sheet", async () => {
+      await deletePage(MOVED);
+      const model = storageModelOf(MOVED, false);
+      const three =
+        (figureBytes(model.parts.prefs.figure) ?? 0) +
+        (figureBytes(model.parts.vault.figure) ?? 0) +
+        (figureBytes(model.parts.cache.figure) ?? 0);
+      expect(row("delete")?.textContent).toContain(
+        `Removes everything above but the old copy, ${formatBytes(three)}. VibeField starts again from its welcome.`,
+      );
+      expect(row("delete")?.textContent).not.toContain("old copy included");
+      await act(async () => button("Delete…").click());
+      expect(sheetSize("total")).toBe(formatBytes(three));
+      expect(sheet()?.querySelector(".vf-delall-stays")?.textContent).toContain(
+        "The old copy of your vault stays where it is.",
+      );
+      expect(sheet()?.textContent).not.toContain("Tailscale");
+    });
+
+    it("draws no row where main has no door for it, or its door says this Mac does not offer it", async () => {
+      await deletePage(EVERYDAY, { state: "unavailable" });
+      expect(row("delete")).toBeNull();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
+      setHost({} as never);
+      await render(
+        createElement(
+          FielddProvider,
+          { client },
+          createElement(StorageSettings, { onSubpage: () => undefined }),
+        ),
+      );
+      expect(row("delete")).toBeNull();
+      expect(text()).not.toContain("Delete all data");
+    });
+  });
+
   it("follows a placement still running after Settings opens again, and leaves the sheets' operations to them", async () => {
     const client = { request: vi.fn().mockResolvedValue(UNBOUND) } as unknown as FielddClient;
     setHost({
@@ -708,6 +830,8 @@ it("the catalog's plates stand every state on the shipping views, a part's page 
     "Remove your vault's old copyFrees 78.1 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.",
   );
   for (const face of Object.values(said)) expect(face).not.toMatch(/Back up…|Restore privately…/u);
+  // the page's last row, as a Mac that can ask its owner draws it
+  expect(said["every day"]).toContain("Delete all data");
   expect(said["drive away"]).toContain("Studio SSD isn't connected.");
   expect(said.measuring).toContain("Measuring…");
   expect(said["app preferences"]).toContain("Claude Code");

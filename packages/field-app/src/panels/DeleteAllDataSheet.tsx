@@ -51,7 +51,7 @@ export const DELETE_ALL_WORDS = {
   cost: "Your shared links stop working. Your other computers keep their own copy, and other people on this Mac aren’t touched. VibeField then opens its welcome, as on a new Mac.",
   stays:
     "Not deleted: what every person on this Mac shares (VibeField’s own settings and logs, and what each app and page stored for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your keychain.",
-  oldCopy: "The old copy of your vault that a move left behind stays where it is.",
+  oldCopy: "The old copy of your vault stays where it is.",
   linked:
     "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
   appsStay:
@@ -105,7 +105,7 @@ export function DeleteAllDataSheetView({
   sizes: DeleteAllSizes;
   /** About how large an export would be; null when it is not known, and the sentence then names no size. */
   exportBytes: number | null;
-  /** A move of the vault left an old copy behind. It is not deleted, and the sheet says so. */
+  /** A move or an import of the vault left an old copy behind. It is not deleted, and the sheet says so. */
   oldCopy: boolean;
   /** This Mac is connected to the person's devices. A deletion cannot sign it out there (nothing of the person's is
    * running by the time it is committed), so the Mac stays listed, and the sheet says so. */
