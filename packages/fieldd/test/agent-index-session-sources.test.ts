@@ -15,7 +15,8 @@ import { testRecord } from "./index-record-fixture";
 // only answer that is ever acted on. "Cannot say" (rosetta's `null`, a session it does not hold, a daemon from before
 // the route, a body that cannot be read, a daemon that does not answer) leaves a row unstamped and a resume started.
 // The daemon is a scripted `fetchFn`, like the neighbouring suites; no agent's folder is read here or anywhere in
-// fieldd.
+// fieldd. A list asks without a fresh look, and rosettad answers it from a look it keeps for a minute, so a list
+// believes `false` only of a session quiet for two minutes before it asked: a newer one's `false` is "cannot say".
 
 const PROTOCOL = 30;
 const ORIGIN = "http://127.0.0.1:65000";
@@ -113,7 +114,15 @@ const refusal = async (call: Promise<unknown>): Promise<RpcCallError> => {
   return error as RpcCallError;
 };
 
-const row = (sessionId: string) => ({ sessionId, title: `the ${sessionId} conversation` });
+/** Ten minutes before this file ran: a session that quiet is long past any look rosettad keeps. */
+const LONG_AGO = Date.now() - 10 * 60_000;
+
+/** A list's row, its session last touched `LONG_AGO` unless its times are given. */
+const row = (sessionId: string, times: Record<string, unknown> = { updatedAt: LONG_AGO }) => ({
+  sessionId,
+  title: `the ${sessionId} conversation`,
+  ...times,
+});
 
 describe("sessionSources — rosetta's verdicts, plain ones only", () => {
   it("keeps true and false by session id, and leaves out what rosetta cannot say or does not hold", async () => {
@@ -226,8 +235,80 @@ describe("withAgentSessions — a list's rows, stamped where rosetta was plain",
   });
 });
 
+describe("withAgentSessions — a list's no, and the minute rosettad keeps its look (2026-12-19)", () => {
+  /** rosettad answers a list from a look up to a minute old; a list believes `false` past two */
+  const MARGIN_MS = 2 * 60_000;
+  const SLACK_MS = 10_000;
+
+  it("a session quiet since before the margin is stamped false; one touched inside it, past rosetta's own minute, is not", async () => {
+    const { index, script } = service();
+    script.verdicts = { before: false, inside: false, "just-now": false };
+    const now = Date.now();
+    const rows = [
+      row("before", { updatedAt: now - MARGIN_MS - SLACK_MS }),
+      // older than the minute rosettad keeps a look, still inside the room the margin leaves
+      row("inside", { updatedAt: now - MARGIN_MS + SLACK_MS }),
+      row("just-now", { updatedAt: now, startedAt: now }),
+    ];
+    expect(await index.withAgentSessions(rows)).toEqual([
+      { ...rows[0], agentSessionExists: false },
+      rows[1],
+      rows[2],
+    ]);
+  });
+
+  it("a true stands whatever the session's age: only a no waits for the margin", async () => {
+    const { index, script } = service();
+    script.verdicts = { "just-now": true };
+    const now = Date.now();
+    const fresh = row("just-now", { updatedAt: now, startedAt: now });
+    expect(await index.withAgentSessions([fresh])).toEqual([
+      { ...fresh, agentSessionExists: true },
+    ]);
+  });
+
+  it("every time a row gives must be quiet: its start, its source's last change, its conversation's first and last messages", async () => {
+    const { index, script } = service();
+    const now = Date.now();
+    const old = now - MARGIN_MS - SLACK_MS;
+    const rows = [
+      // begun long ago, its source written just now
+      row("written", { startedAt: old, updatedAt: now }),
+      // its source quiet, its start inside the margin
+      row("begun", { startedAt: now - SLACK_MS, updatedAt: old }),
+      // its source quiet, its last message new
+      row("spoken", { updatedAt: old, activity: { firstAt: old, lastAt: now } }),
+      // every time quiet: the one stamped
+      row("quiet", { startedAt: old, updatedAt: old, activity: { firstAt: old, lastAt: old } }),
+    ];
+    script.verdicts = Object.fromEntries(rows.map((each) => [each.sessionId, false]));
+    expect(await index.withAgentSessions(rows)).toEqual([
+      rows[0],
+      rows[1],
+      rows[2],
+      { ...rows[3], agentSessionExists: false },
+    ]);
+  });
+
+  it("a row that gives no time, or a time ahead of the clock, is not known to be quiet: its no stamps nothing", async () => {
+    const { index, script } = service();
+    script.verdicts = { untimed: false, ahead: false, "no-activity": false };
+    const rows = [
+      row("untimed", {}),
+      row("ahead", { updatedAt: Date.now() + 60 * 60_000 }),
+      // an activity the index has no evidence for is no time, and the row's other time decides
+      row("no-activity", { updatedAt: LONG_AGO, activity: null }),
+    ];
+    expect(await index.withAgentSessions(rows)).toEqual([
+      rows[0],
+      rows[1],
+      { ...rows[2], agentSessionExists: false },
+    ]);
+  });
+});
+
 describe("agentSessionHeld — the exact ask before a resume", () => {
-  it("asks fresh, and answers rosetta's plain verdict", async () => {
+  it("asks fresh, and answers rosetta's plain verdict, with no margin: it is asked by id, not by a row", async () => {
     const { index, script, asks } = service();
     script.verdicts = { held: true, cleared: false };
     expect(await index.agentSessionHeld("held")).toBe(true);

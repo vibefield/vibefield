@@ -172,6 +172,38 @@ const RECENT_TABLE_MISS_FLOOR_MS = 2_000;
  * project is answered by filtering the newest this many sessions by cwd */
 const RECENT_SCAN_LIMIT = 1_000;
 
+// Whether an agent still holds a session, asked by a list (2026-12-19). rosettad
+// keeps one look at an agent's folder for a minute (`ROSTER_TTL`, rosetta
+// 0.1.16) and answers an ask that is not fresh from it, and a look that walked
+// the folder whole says "not there" of every session it does not name. So a
+// session begun or written since that look is answered `false` to a list until
+// the look is a minute old: a wrong "no" on the newest rows, the ones a person
+// most often resumes. A list therefore believes `false` only of a session that
+// has been quiet for longer than any look rosettad keeps, with room: two
+// minutes. For a newer session a list's `false` is "cannot say". The ask before
+// a resume is fresh, exact, and needs no margin.
+/** how long rosettad answers a list from one look at an agent's folder */
+const SESSION_SOURCES_KEPT_LOOK_MS = 60_000;
+/** how long a session must have been quiet before a list believes it is gone */
+const LIST_GONE_AFTER_QUIET_MS = 2 * SESSION_SOURCES_KEPT_LOOK_MS;
+
+/** The times a list's row gives for its session, whichever it carries. */
+interface SessionTimes {
+  readonly updatedAt?: number | undefined;
+  readonly startedAt?: number | undefined;
+  readonly activity?: { readonly firstAt: number; readonly lastAt: number } | null | undefined;
+}
+
+/** Whether every time `row` gives for its session (its source's last change, its start, its conversation's first
+ * and last messages) is before `before`. A row that gives none is not known to be quiet; a time ahead of the clock
+ * (a skewed one) is not before it either. */
+function quietBefore(row: SessionTimes, before: number): boolean {
+  const times = [row.updatedAt, row.startedAt, row.activity?.firstAt, row.activity?.lastAt].filter(
+    (time): time is number => typeof time === "number" && Number.isFinite(time),
+  );
+  return times.length > 0 && times.every((time) => time < before);
+}
+
 /** A root to read from an Agent Profile's sign-in (the profile service's spec): its kind, its OBSERVATION root
  * (puppeteer PU-7), absolute, and the set it is filed under. *HR-V2 (vfs-3b, 2026-11-28):* the record keeps one store
  * per Agent Profile set (S15.1), so a spec names its set; one without a set is not enrolled, and is logged. */
@@ -1749,15 +1781,21 @@ export class IndexService implements StoreClientPort {
 
   /** `rows`, each with `agentSessionExists` where rosetta gave a plain
    * verdict for its session (`asked` narrows which rows are asked about: a
-   * listing asks only for the rows this desktop holds). A read that fails
-   * stamps nothing, and is logged: a list is never refused for want of this
-   * fact, and a row without it reads as it always did. */
-  async withAgentSessions<Row extends { sessionId: string }>(
+   * listing asks only for the rows this desktop holds). The ask is not fresh,
+   * so a `false` is stamped only on a row whose session has been quiet for
+   * `LIST_GONE_AFTER_QUIET_MS` before the ask; a newer one's `false` stamps
+   * nothing (2026-12-19). A read that fails stamps nothing, and is logged: a
+   * list is never refused for want of this fact, and a row without it reads as
+   * it always did. */
+  async withAgentSessions<Row extends { sessionId: string } & SessionTimes>(
     rows: readonly Row[],
     asked: (row: Row) => boolean = () => true,
   ): Promise<Array<Row & { agentSessionExists?: boolean }>> {
     const ids = rows.filter(asked).map((row) => row.sessionId);
     if (ids.length === 0) return [...rows];
+    // read before the ask: the look rosettad answers from began at most a minute before it, so a session quiet
+    // since two minutes before it was there for that look to see
+    const quietIfBefore = Date.now() - LIST_GONE_AFTER_QUIET_MS;
     let verdicts: ReadonlyMap<string, boolean>;
     try {
       verdicts = await this.sessionSources(ids);
@@ -1771,7 +1809,10 @@ export class IndexService implements StoreClientPort {
     }
     return rows.map((row) => {
       const held = asked(row) ? verdicts.get(row.sessionId) : undefined;
-      return held === undefined ? row : { ...row, agentSessionExists: held };
+      if (held === undefined) return row;
+      // a "no" for a session begun or written since the look it was read from is "cannot say"
+      if (!held && !quietBefore(row, quietIfBefore)) return row;
+      return { ...row, agentSessionExists: held };
     });
   }
 

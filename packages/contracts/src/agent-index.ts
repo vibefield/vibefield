@@ -928,7 +928,10 @@ export const IndexSession = z
      * ANSWERING desktop's own fact, stamped at the door and never replicated.
      * Absent when the index cannot say, for a row this desktop does not hold,
      * in an answer to a peer daemon, and from an older daemon: absent never
-     * withholds a resume. */
+     * withholds a resume. A list's `false` is stamped only for a session quiet
+     * for two minutes before fieldd asked (2026-12-19): rosetta answers a list
+     * from a look at the agent's folder up to a minute old, which says "no" of
+     * a session begun since; a newer session's `false` is "cannot say". */
     agentSessionExists: z.boolean().optional(),
   })
   .passthrough();

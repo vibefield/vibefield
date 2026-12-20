@@ -812,11 +812,11 @@ export async function historyGoneFolderRung(
  * resume — its agent session is missing" (fieldd's refusal, `missing-session`,
  * made on a new look at the agent's folder) or "Could not resume — agent
  * session missing" (the launcher's own reading, when the index's kept look had
- * already run out). fieldd's list then says the same of the session
- * (`agentSessionExists: false`), where before the press it said the agent
- * held it. From that press on the row says "agent session missing" where
- * Resume stood (2026-12-19): the refusal's own reason, with no listing in
- * between.
+ * already run out). fieldd's list, which said the agent held the session
+ * before the press, no longer says so: `false`, or nothing at all for a
+ * session written in the last two minutes, which a list cannot be sure of.
+ * From that press on the row says "agent session missing" where Resume stood
+ * (2026-12-19): the refusal's own reason, with no listing in between.
  *
  * It runs after the folder's rung, whose refusal the same row still says:
  * History is left and shown again first, which starts the rows from the
@@ -891,9 +891,9 @@ export async function historyGoneSessionRung(
     if (view !== "history")
       throw new Error(`Resume on a session its agent no longer holds moved the window to ${view}`);
     const after = await listed();
-    if (after?.agentSessionExists !== false)
+    if (after?.agentSessionExists === true)
       throw new Error(
-        `after the refusal fieldd's list says agentSessionExists ${String(after?.agentSessionExists)} of the seeded session`,
+        "after the refusal fieldd's list still says the agent holds the seeded session",
       );
     const rowSays = await untilValue(
       win,
@@ -922,6 +922,7 @@ export async function historyGoneSessionRung(
       note,
       view,
       rowSays,
+      listSays: after?.agentSessionExists === false ? "missing" : "nothing",
     };
   } finally {
     await evaluate(NOTES_OFF).catch(() => undefined);
