@@ -1551,6 +1551,26 @@ it("drops the pins and grants of the vault that went, and leaves the publisher o
   expect(after.isPublisher("third@example.invalid")).toBe(false);
 }, 120000);
 
+it("the worker's move and export wait while an import that switched has not placed its records, as fieldd's start does", async () => {
+  const { home, at } = await killedAt(noted["bound"]!, false);
+  const exportTo = join(home, "an export");
+  await expect(runVault(["export", at.profile, exportTo], true)).rejects.toMatchObject({
+    code: "VAULT_MAINTENANCE",
+  });
+  expect(existsSync(exportTo)).toBe(false);
+  const moveTo = join(home, "moved");
+  await expect(runVault(["move", at.profile, moveTo])).rejects.toMatchObject({
+    code: "VAULT_MAINTENANCE",
+  });
+  expect(existsSync(moveTo)).toBe(false);
+  expect(attach(at.profile).root).toBe(at.destination);
+  // once a start's settling has finished it, the export goes
+  close(held.at(-1)!);
+  expect(await settleImports(at.profile)).toMatchObject({ finished: 1 });
+  await runVault(["export", at.profile, exportTo], true);
+  expect(existsSync(join(exportTo, MANIFEST))).toBe(true);
+}, 120000);
+
 it("the desktop's worker imports by one command, with the vault held", async () => {
   const { home, folder } = await exported();
   const at = await fresh(home);

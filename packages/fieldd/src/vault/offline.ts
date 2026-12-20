@@ -8,6 +8,7 @@ import { Authority } from "./authority";
 import { drives } from "./drives";
 import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
+import { assertImportsSettled } from "./import-receipt";
 import { legacyInventory } from "./legacy-inventory";
 import { assertNoDaemons, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
@@ -150,6 +151,10 @@ export async function runVault(args: string[], desktop = false) {
       throw new Error("Stop field-native before offline vault maintenance");
   }
   if (action === "recover-writer" && args.length === 2) return Authority.recoverWriter(profile);
+  // An import that switched the profile to its vault and has not placed its records is finished by a start's settling
+  // first, as fieldd's own start waits for it: a move now would take the binding off the import's root, and an export
+  // would carry the vault without its records (2026-12-19).
+  if (action === "move" || action === "export") assertImportsSettled(profile);
   const vault = Vault.attach(profile);
   if (!vault) throw new Error("No managed vault is bound to this profile");
   try {
