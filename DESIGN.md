@@ -10767,6 +10767,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       when the folder is missing, otherwise the session's; the conversation's foot says every missing thing (below).
       While History cannot tell whether the agent still holds a session, Resume stays, and the agent answers for
       itself. A conversation another desktop holds keeps what it says ("ran on Studio").
+      *Amended 2026-12-19 (a refused Resume):* a Resume refused because the folder or the agent's session is missing
+      says that reason in the row and in the foot at once, where Resume stood, and offers Resume no more while History
+      stays shown: the press's answer is the newest word on it, so the row does not wait for History to list the
+      session again. History shown again starts from what it lists.
       *Amended 2026-12-01 (track SG, SG-D2 (a)):* both are the session act (§13). In the row, a capsule 22 tall in
       the row's own height, its glyph 15 and its word 11/500, no ground and the secondary ink at rest, the fill and the
       primary ink under the pointer; on ④'s head (the conversation's foot since 2026-12-17), Chat's capsule, 28 tall

@@ -12238,7 +12238,9 @@ export async function runSmokeGodview(opts: {
     //      put back after; then the session's own transcript is taken out of
     //      the agent's folder and its row's Resume says why again ("agent
     //      session missing"), nothing started, the transcript put back after
-    //      (2026-12-19). Before the warm open, which reloads past them all.
+    //      (2026-12-19). Each refusal stands in the row from its press on,
+    //      until History is next shown. Before the warm open, which reloads
+    //      past them all.
     const historyActs = {
       handle: opts.handle,
       staged: opts.typedAgent,

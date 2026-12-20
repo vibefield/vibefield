@@ -29,6 +29,7 @@ import {
   launcherPortOver,
   launcherSession,
   launchPreview,
+  missingSaidBy,
   NO_SIGN_IN,
   refusalReason,
   UNTITLED_SESSION,
@@ -585,6 +586,27 @@ describe("the verbs", () => {
       ).toEqual({ accepted: false, reason: sentence });
       expect(place).not.toHaveBeenCalled();
     }
+  });
+
+  it("reads what a refused resume says is missing out of either spelling: a row's own words and fieldd's refusal (2026-12-19)", () => {
+    // fieldd's refusals, as `refusalReason` says them
+    const folder = refusalReason(refusal("PRECONDITION_FAILED", "x", { reason: "missing-cwd" }));
+    const session = refusalReason(
+      refusal("PRECONDITION_FAILED", "x", { reason: "missing-session" }),
+    );
+    expect(missingSaidBy(folder)).toBe(FOLDER_MISSING);
+    expect(missingSaidBy(session)).toBe(AGENT_SESSION_MISSING);
+    // a row's own words, which the launcher's reading waits in
+    expect(missingSaidBy(FOLDER_MISSING)).toBe(FOLDER_MISSING);
+    expect(missingSaidBy(AGENT_SESSION_MISSING)).toBe(AGENT_SESSION_MISSING);
+    // a refusal that names nothing missing
+    for (const other of [
+      refusalReason(refusal("PRECONDITION_FAILED", "x", { state: "signed-out" })),
+      "not installed",
+      "can’t resume",
+      "",
+    ])
+      expect(missingSaidBy(other)).toBeNull();
   });
 
   // DS-D15's client half (DS wave 2, 2026-10-01) — "a window echoes the key

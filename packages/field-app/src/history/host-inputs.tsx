@@ -109,6 +109,11 @@ export interface HistoryHostState {
   readonly models: ReadonlyMap<string, HeldModels>;
   /** the clock a picker's age is said against (absent: the wall's) */
   readonly clock?: (() => number) | undefined;
+  /** What a refused Resume said is missing, by session, in a row's own words (2026-12-19): the folder, or the
+   * agent's session. A press's refusal is a fresher reading than the listing the rows were drawn from, and the
+   * room lists again only when fieldd pings, which a refusal does not cause: so the row says it from that press
+   * on. Let go when History is shown again, which starts from the listing's words. */
+  readonly refused: ReadonlyMap<string, string>;
 }
 
 /** A6 (2026-12-03; DESIGN.md §8 "What a session made, in the pane's other corner"; AP-D7 (a)) — what the chosen
@@ -127,6 +132,7 @@ export const NO_HOST_STATE: HistoryHostState = {
   home: null,
   page: FIRST_PAGE,
   models: new Map(),
+  refused: new Map(),
 };
 
 export interface HistoryHostActs {
@@ -266,13 +272,24 @@ export function resumeWaits(model: HistoryHostModel, session: IndexSession): str
 
 /** Everything Resume waits for, in the rows' words: the row's own reason
  * (`resumeWaits`), and after a missing folder the agent's session when that is
- * missing too. A row says the first; the conversation's foot says them all. */
-function resumeReasons(model: HistoryHostModel, session: IndexSession): readonly string[] {
+ * missing too. A row says the first; the conversation's foot says them all.
+ * What a refused Resume said is missing (`state.refused`) counts as the
+ * listing's own word for it does, the folder before the agent's session. */
+function resumeReasons(
+  model: HistoryHostModel,
+  state: HistoryHostState,
+  session: IndexSession,
+): readonly string[] {
   const waits = resumeWaits(model, session);
-  if (waits === null) return [];
-  return waits === FOLDER_MISSING && session.agentSessionExists === false
-    ? [waits, AGENT_SESSION_MISSING]
-    : [waits];
+  // a reason that is not about something missing stands alone, as it did
+  if (waits !== null && waits !== FOLDER_MISSING && waits !== AGENT_SESSION_MISSING) return [waits];
+  const refused = state.refused.get(session.sessionId);
+  return [
+    ...(waits === FOLDER_MISSING || refused === FOLDER_MISSING ? [FOLDER_MISSING] : []),
+    ...(session.agentSessionExists === false || refused === AGENT_SESSION_MISSING
+      ? [AGENT_SESSION_MISSING]
+      : []),
+  ];
 }
 
 function targetOf(model: HistoryHostModel, session: IndexSession): SessionTarget {
@@ -291,9 +308,13 @@ type SessionStanding =
   | { readonly kind: "resume" }
   | { readonly kind: "reason"; readonly reasons: readonly [string, ...string[]] };
 
-function standingOf(model: HistoryHostModel, session: IndexSession): SessionStanding {
+function standingOf(
+  model: HistoryHostModel,
+  state: HistoryHostState,
+  session: IndexSession,
+): SessionStanding {
   if (isLive(model, session)) return { kind: "jump" };
-  const [first, ...rest] = resumeReasons(model, session);
+  const [first, ...rest] = resumeReasons(model, state, session);
   return first === undefined ? { kind: "resume" } : { kind: "reason", reasons: [first, ...rest] };
 }
 
@@ -301,11 +322,12 @@ function standingOf(model: HistoryHostModel, session: IndexSession): SessionStan
  * the reason it has none. */
 function sessionAct(
   model: HistoryHostModel,
+  state: HistoryHostState,
   session: IndexSession,
   acts: HistoryHostActs,
 ): { act?: RoomAct; reason?: ReactNode } {
   const target = targetOf(model, session);
-  const standing = standingOf(model, session);
+  const standing = standingOf(model, state, session);
   if (standing.kind === "reason")
     return { reason: <span className="vf-history-reason">{standing.reasons[0]}</span> };
   if (standing.kind === "jump")
@@ -332,11 +354,12 @@ function sessionAct(
  * stale conversation, where the row says one. */
 function footAct(
   model: HistoryHostModel,
+  state: HistoryHostState,
   session: IndexSession,
   acts: HistoryHostActs,
 ): HistoryFootAct {
   const target = targetOf(model, session);
-  const standing = standingOf(model, session);
+  const standing = standingOf(model, state, session);
   if (standing.kind === "jump") return { kind: "jump", onPress: () => acts.jump(target) };
   if (standing.kind === "resume") return { kind: "resume", onPress: () => acts.resume(target) };
   return standing;
@@ -1020,7 +1043,7 @@ export function historyHostInputs(
       if (session === undefined) return null;
       const here = deviceOf(model, session.device ?? model.self ?? "");
       const path = session.cwd ?? null;
-      const { act, reason } = sessionAct(model, session, acts);
+      const { act, reason } = sessionAct(model, state, session, acts);
       return {
         hostKey: hostKeyOf(here.id, session.sessionId),
         id: (
@@ -1073,7 +1096,7 @@ export function historyHostInputs(
         height: HISTORY_FOOT_PX,
         content: (
           <HistoryFoot
-            act={session === undefined ? null : footAct(model, session, acts)}
+            act={session === undefined ? null : footAct(model, state, session, acts)}
             made={things}
             run={run}
             door={door}

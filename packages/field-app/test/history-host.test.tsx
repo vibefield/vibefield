@@ -577,6 +577,56 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
         historyHostInputs(running, NO_HOST_STATE, acts).sessionRow?.(roomRow("s-live"))?.act?.key,
       ).toBe("jump");
     });
+
+    // 2026-12-19: a press's refusal is a fresher reading than the listing, and it counts as the listing's own word
+    describe("what a refused Resume said is missing (the host's `refused`)", () => {
+      const refusedOf = (id: string, missing: string) => {
+        const refused = historyHostInputs(
+          model,
+          { ...NO_HOST_STATE, refused: new Map([[id, missing]]) },
+          acts,
+        );
+        const content = refused.sessionFoot?.(roomRow(id))?.content;
+        if (!isValidElement<HistoryFootProps>(content)) throw new Error("the foot is no element");
+        return { row: refused.sessionRow?.(roomRow(id)), foot: content.props.act };
+      };
+
+      it("a row the listing would resume says the refusal's reason where Resume stood, and its foot the same", () => {
+        for (const missing of ["agent session missing", "folder missing"]) {
+          const { row, foot } = refusedOf("s-held", missing);
+          expect(row?.act).toBeUndefined();
+          expect(text(row?.reason)).toBe(missing);
+          expect(foot).toEqual({ kind: "reason", reasons: [missing] });
+        }
+        // no other session is touched by it
+        expect(
+          historyHostInputs(
+            model,
+            { ...NO_HOST_STATE, refused: new Map([["s-held", "folder missing"]]) },
+            acts,
+          ).sessionRow?.(roomRow("s-done"))?.act?.key,
+        ).toBe("resume");
+      });
+
+      it("joins what the listing says is missing, the folder first, each said once", () => {
+        // the listing: its agent's session; the refusal: its folder
+        expect(refusedOf("s-cleared", "folder missing").foot).toEqual({
+          kind: "reason",
+          reasons: ["folder missing", "agent session missing"],
+        });
+        expect(text(refusedOf("s-cleared", "folder missing").row?.reason)).toBe("folder missing");
+        // the listing already says what the refusal said
+        expect(refusedOf("s-cleared", "agent session missing").foot).toEqual({
+          kind: "reason",
+          reasons: ["agent session missing"],
+        });
+      });
+
+      it("never speaks over a session that runs here", () => {
+        const { row } = refusedOf("s-live", "agent session missing");
+        expect(row?.act?.key).toBe("jump");
+      });
+    });
   });
 
   it("④'s foot carries what the chosen session made, never another's", () => {

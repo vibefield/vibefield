@@ -43,6 +43,7 @@ import {
   sayOnHistoryLine,
 } from "../frame/line-door";
 import { viewKeysOf } from "../frame/views";
+import { missingSaidBy } from "../godview/launcher-doors";
 import { getHost } from "../host";
 import { getRendererLogger } from "../logging";
 import { terminalBootstrapHome } from "../terminal/pool";
@@ -208,6 +209,33 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
     if (active) void gather();
   }, [active, gather]);
 
+  /* ── the host's state (PJ-4), and what a refused Resume said is missing ── */
+
+  const [hostState, setHostState] = useState<HistoryHostState>(() => ({
+    ...NO_HOST_STATE,
+    home: terminalBootstrapHome(),
+  }));
+  // History shown again starts from the listing's own words: what a refusal said is let go (2026-12-19)
+  useEffect(() => {
+    if (active)
+      setHostState((state) =>
+        state.refused.size === 0 ? state : { ...state, refused: new Map() },
+      );
+  }, [active]);
+  /** A Resume refused for a missing folder or a missing agent session says so in the session's row from that
+   * press on, where Resume stood (2026-12-19): the room lists again only when fieldd pings, and neither a thing
+   * leaving a disk nor a refusal makes it ping, so the listing's row would go on offering what was just refused. */
+  const noteRefused = useCallback((target: SessionTarget, outcome: ResumeOutcome): void => {
+    if (outcome.state !== "refused") return;
+    const missing = missingSaidBy(outcome.reason);
+    if (missing === null) return;
+    setHostState((state) =>
+      state.refused.get(target.sessionId) === missing
+        ? state
+        : { ...state, refused: new Map(state.refused).set(target.sessionId, missing) },
+    );
+  }, []);
+
   /* ── the chosen session and its act ──────────────────────────────────── */
 
   const [selection, setSelection] = useState<RoomSelection | null>(null);
@@ -298,8 +326,9 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
       return { state: "refused", reason: failed("resume", error) };
     }
     if (outcome.state === "running") await noteRun(target);
+    noteRefused(target, outcome);
     return outcome;
-  }, [deps, noteRun, failed]);
+  }, [deps, noteRun, noteRefused, failed]);
 
   // P3 — Jump to: the run asked for again at the press, its floor session
   // revealed in Godview's focused pane (GV-D4)
@@ -349,7 +378,13 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
   }, [deps, failed]);
 
   const chosen = selection?.sessionId ?? null;
-  const waits = current?.state === "waits" ? current.why : null;
+  // why the chosen session's Resume waits: its own reading, else what its last press was refused for
+  const waits =
+    current?.state === "waits"
+      ? current.why
+      : chosen === null
+        ? null
+        : (hostState.refused.get(chosen) ?? null);
   // HN-7 — the create's tooltip names the project the room shows
   const shownName = shown === null ? null : (model.projects.get(shown.project)?.name ?? null);
   useEffect(() => {
@@ -365,12 +400,8 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
   }, [chosen, waits, live, resume, jump, shownName, newTerminal]);
   useEffect(() => () => publishHistoryLineDoor(null), []);
 
-  /* ── the host's state and acts (PJ-4) ────────────────────────────────── */
+  /* ── the host's acts (PJ-4; its state is held above, with the refusals) ── */
 
-  const [hostState, setHostState] = useState<HistoryHostState>(() => ({
-    ...NO_HOST_STATE,
-    home: terminalBootstrapHome(),
-  }));
   /** the listing each project's suggestions were last asked in, so a shown
    * project asks `project.get` once per listing */
   const asked = useRef(new Map<string, HistoryHostModel>());
@@ -406,6 +437,7 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
           (outcome) => {
             sayOnHistoryLine(resumeNote(outcome));
             if (outcome.state === "running") void noteRun(target);
+            noteRefused(target, outcome);
           },
           (error: unknown) =>
             sayOnHistoryLine(resumeNote({ state: "refused", reason: failed("resume", error) })),
@@ -464,7 +496,7 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
       // TS-4 — the desktop chip's ghost row: the chrome opens the Connect door
       ...(offersConnect ? { connect: () => requestShellPresentation("open-connect") } : {}),
     }),
-    [deps, fieldd, noteRun, showSuggestions, failed, launch, offersConnect],
+    [deps, fieldd, noteRun, noteRefused, showSuggestions, failed, launch, offersConnect],
   );
   // A6 (AP-D7 (a)) — what the chosen session made, as a pile at ④'s foot (HB-D1 (a), 2026-12-17)
   const madeIds = useMemo(

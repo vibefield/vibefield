@@ -82,6 +82,23 @@ export const FOLDER_MISSING = "folder missing";
  * from. */
 export const AGENT_SESSION_MISSING = "agent session missing";
 
+/** fieldd's own refusal of a resume whose folder is gone (`missing-cwd`), as the line says it. */
+const REFUSED_FOLDER_MISSING = "its folder is missing";
+/** fieldd's own refusal of a resume whose agent no longer holds the session (`missing-session`). */
+const REFUSED_AGENT_SESSION_MISSING = "its agent session is missing";
+
+/** What a refused resume says is missing, in a row's own words, or null when its reason names nothing missing
+ * (2026-12-19). A missing folder and a missing agent session are each said two ways, by this window's own reading
+ * of a row and by fieldd's refusal at the press; both are the one fact, and the freshest reading of it there is. */
+export function missingSaidBy(
+  reason: string,
+): typeof FOLDER_MISSING | typeof AGENT_SESSION_MISSING | null {
+  if (reason === FOLDER_MISSING || reason === REFUSED_FOLDER_MISSING) return FOLDER_MISSING;
+  if (reason === AGENT_SESSION_MISSING || reason === REFUSED_AGENT_SESSION_MISSING)
+    return AGENT_SESSION_MISSING;
+  return null;
+}
+
 /** Why an agent cannot launch in a pane whose profile holds no sign-in for it
  * (SB-3, DESIGN §8): the launcher prints "Codex can’t launch: no sign-in". */
 export const NO_SIGN_IN = "no sign-in";
@@ -336,8 +353,8 @@ export function refusalReason(cause: unknown, under?: LaunchUnder): string {
     if (details["state"] === "terminal-alive") return "it is already running";
     if (details["state"] === "resuming") return "it is already being resumed";
     if (details["state"] === "signed-out") return "its profile is signed out";
-    if (details["reason"] === "missing-cwd") return "its folder is missing";
-    if (details["reason"] === "missing-session") return "its agent session is missing";
+    if (details["reason"] === "missing-cwd") return REFUSED_FOLDER_MISSING;
+    if (details["reason"] === "missing-session") return REFUSED_AGENT_SESSION_MISSING;
     if (details["reason"] === "other-profile") return "it is held under another profile";
     if (details["reason"] === "malformed-native-id") return "its id is not one an agent can resume";
   }

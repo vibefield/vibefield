@@ -1125,6 +1125,105 @@ describe("an act that throws is said and logged (2026-10-11)", () => {
   }, 20_000);
 });
 
+// 2026-12-19 — a conversation goes stale while History is open: the room lists again only on a ping, and neither a
+// thing leaving a disk nor a refused resume sends one, so the row went on offering the Resume that had just been
+// refused. The refusal is the freshest reading there is: the row says its reason from that press on.
+describe("a Resume refused for something missing is said in its row from that press on (2026-12-19)", () => {
+  const refusing = (reason: "missing-session" | "missing-cwd") =>
+    fieldd(() => {
+      throw Object.assign(new Error("refused"), {
+        kind: "PRECONDITION_FAILED",
+        details: { reason },
+      });
+    });
+  const noteNow = (): string | null | undefined =>
+    host?.querySelector(".vf-line-note")?.textContent;
+  const row = (): HTMLElement | null =>
+    historySlot()?.querySelector<HTMLElement>(".ah-session-list-item") ?? null;
+  const rowResume = (): HTMLButtonElement | null =>
+    row()?.querySelector<HTMLButtonElement>('.ah-hostact[data-place="row"][data-act="resume"]') ??
+    null;
+  const rowReason = (): string | null =>
+    row()?.querySelector(".vf-history-reason")?.textContent ?? null;
+  const resumes = (client: ReturnType<typeof fieldd>): number =>
+    client.calls.filter((call) => call.method === "agent.resume").length;
+
+  it.each([
+    ["missing-session", "its agent session is missing", "agent session missing"],
+    ["missing-cwd", "its folder is missing", "folder missing"],
+  ] as const)(
+    "%s: the row says why where Resume stood, the foot and the line with it, and nothing asks fieldd again",
+    async (reason, refusal, words) => {
+      const client = refusing(reason);
+      mount(client);
+      to("history");
+      await choose();
+      const resume = await until(rowResume, "the session row's Resume");
+      await act(async () => {
+        resume.click();
+      });
+      expect(await until(noteNow, "the line's note", 3_000)).toBe(`Could not resume — ${refusal}`);
+      // at once, with no listing in between: the row's words, and no Resume to press again
+      expect(await until(rowReason, "the row's reason")).toBe(words);
+      expect(rowResume()).toBeNull();
+      // the conversation's foot says it as a sentence, where its Resume stood
+      expect(historySlot()?.querySelector(".vf-history-foot__reason")?.textContent).toBe(
+        `${words[0]?.toUpperCase()}${words.slice(1)}`,
+      );
+      expect(historySlot()?.querySelector('.vf-history-foot [data-act="resume"]')).toBeNull();
+      // the palette's Resume waits on the same reason, and its press asks fieldd nothing
+      expect(sessionRow()?.waits).toBe(words);
+      const asked = resumes(client);
+      await pressSessionRow();
+      expect(
+        await until(
+          () => (noteNow() === `Could not resume — ${words}` ? true : null),
+          "the wait said",
+        ),
+      ).toBe(true);
+      expect(resumes(client)).toBe(asked);
+    },
+    20_000,
+  );
+
+  it("History shown again starts from the listing's own words: the refusal held is let go", async () => {
+    const client = refusing("missing-session");
+    mount(client);
+    to("history");
+    await choose();
+    const resume = await until(rowResume, "the session row's Resume");
+    await act(async () => {
+      resume.click();
+    });
+    expect(await until(rowReason, "the row's reason")).toBe("agent session missing");
+    to("godview");
+    to("history");
+    await until(rowResume, "the row offering Resume again");
+    expect(rowReason()).toBeNull();
+  }, 20_000);
+
+  it("a refusal that names nothing missing leaves the row as it was", async () => {
+    const client = fieldd(() => {
+      throw Object.assign(new Error("persona signed out"), {
+        kind: "PRECONDITION_FAILED",
+        details: { state: "signed-out" },
+      });
+    });
+    mount(client);
+    to("history");
+    await choose();
+    const resume = await until(rowResume, "the session row's Resume");
+    await act(async () => {
+      resume.click();
+    });
+    expect(await until(noteNow, "the line's note", 3_000)).toBe(
+      "Could not resume — its profile is signed out",
+    );
+    expect(rowResume()).not.toBeNull();
+    expect(rowReason()).toBeNull();
+  }, 20_000);
+});
+
 describe("PJ-6 — New agent's pages turn in place, over the real room", () => {
   /** Work holds the fixture's agent's sign-in (the contract's Work holds two
    * others), and the agent's own picker under it is the contract's */

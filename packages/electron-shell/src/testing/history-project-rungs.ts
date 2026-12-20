@@ -707,12 +707,20 @@ async function resumedAtModel(
   }
 }
 
+/** What a session's row says in its act's place: "Resume" while it offers it, else its reason's words. */
+const rowWords = (sessionId: string): string => {
+  const row = `${HISTORY_ROOM}?.querySelector('.ah-session-list-item[data-motion-key=${JSON.stringify(sessionId)}]')`;
+  return `(${row}?.querySelector('.ah-hostact[data-place="row"][data-act="resume"]') ? "Resume" : (${row}?.querySelector(".vf-history-reason")?.textContent ?? "").trim())`;
+};
+
 /**
  * RESUME ON A GONE FOLDER SAYS WHY (PJ-4, R4; PJ-D9): the seeded session's
  * folder taken away (renamed aside, and put back after), its row's Resume
  * pressed: History reads the session again whole and says why on the line —
  * "Could not resume — folder missing" (the launcher's words), never a silent
- * press and never an agent started in a folder that is not there.
+ * press and never an agent started in a folder that is not there. From that
+ * press on the row says "folder missing" where Resume stood (2026-12-19): the
+ * refusal's own reason, with no listing in between.
  */
 export async function historyGoneFolderRung(
   win: BrowserWindow,
@@ -775,7 +783,21 @@ export async function historyGoneFolderRung(
       throw new Error(`Resume on a gone folder said: ${note}`);
     const view = await evaluate(VIEW_NOW);
     if (view !== "history") throw new Error(`Resume on a gone folder moved the window to ${view}`);
-    return { project: name, sessionId: session.sessionId, folder: staged.work, note, view };
+    const rowSays = await untilValue(
+      win,
+      "the seeded session's row saying folder missing where Resume stood",
+      rowWords(session.sessionId),
+      5_000,
+      (value) => value === "folder missing",
+    );
+    return {
+      project: name,
+      sessionId: session.sessionId,
+      folder: staged.work,
+      note,
+      view,
+      rowSays,
+    };
   } finally {
     await evaluate(NOTES_OFF).catch(() => undefined);
     if (moved && existsSync(aside) && !existsSync(staged.work)) renameSync(aside, staged.work);
@@ -792,11 +814,16 @@ export async function historyGoneFolderRung(
  * session missing" (the launcher's own reading, when the index's kept look had
  * already run out). fieldd's list then says the same of the session
  * (`agentSessionExists: false`), where before the press it said the agent
- * held it. The room draws the reason in the row at its next listing, which
- * nothing here causes: what the row says then is recorded, never required.
- * The transcript is put back at the end and the rung goes on: no rung after
- * it presses that row, so nothing waits for the list to say the agent holds
- * the session again.
+ * held it. From that press on the row says "agent session missing" where
+ * Resume stood (2026-12-19): the refusal's own reason, with no listing in
+ * between.
+ *
+ * It runs after the folder's rung, whose refusal the same row still says:
+ * History is left and shown again first, which starts the rows from the
+ * listing's words. The transcript is put back at the end and the rung goes
+ * on: no rung after it presses that row, so nothing waits for the list to say
+ * the agent holds the session again, and the row goes on saying the reason
+ * until History is next shown.
  */
 export async function historyGoneSessionRung(
   win: BrowserWindow,
@@ -822,13 +849,15 @@ export async function historyGoneSessionRung(
   const file = typedAgentConversationFile(staged, staged.history.nativeSessionId);
   if (!existsSync(file)) throw new Error(`the seeded session's transcript is not at ${file}`);
   const row = `${HISTORY_ROOM}?.querySelector('.ah-session-list-item[data-motion-key=${JSON.stringify(session.sessionId)}]')`;
-  const rowAct = (act: string) =>
-    `${row}?.querySelector('.ah-hostact[data-place="row"][data-act="${act}"]')`;
+  const resumeAct = `${row}?.querySelector('.ah-hostact[data-place="row"][data-act="resume"]')`;
   // outside the agent's folder, so no name there still says the session
   const aside = join(staged.person, `agent-session-gone-${process.pid}.jsonl`);
   const callsBefore = readTypedAgentCalls(staged.calls).length;
   let moved = false;
   try {
+    // History left and shown again: the row lets go of what the folder's rung was refused for
+    opts.pressViewKey("godview");
+    await untilValue(win, "Godview, the view", VIEW_NOW, 10_000, (value) => value === "godview");
     opts.pressViewKey("history");
     await untilValue(win, "History, the view", VIEW_NOW, 10_000, (value) => value === "history");
     await untilValue(
@@ -842,20 +871,14 @@ export async function historyGoneSessionRung(
     await untilValue(
       win,
       "the seeded session's row offering Resume",
-      `(${rowAct("resume")} ? "resume" : "")`,
+      rowWords(session.sessionId),
       60_000,
-      (value) => value === "resume",
+      (value) => value === "Resume",
     );
     renameSync(file, aside);
     moved = true;
     await evaluate(NOTES_ARM);
-    await pressWhenThere(
-      win,
-      "the seeded session's Resume",
-      rowAct("resume"),
-      actsHeld(row),
-      5_000,
-    );
+    await pressWhenThere(win, "the seeded session's Resume", resumeAct, actsHeld(row), 5_000);
     const note = await heardNote(
       win,
       "Resume on a session its agent no longer holds",
@@ -872,8 +895,12 @@ export async function historyGoneSessionRung(
       throw new Error(
         `after the refusal fieldd's list says agentSessionExists ${String(after?.agentSessionExists)} of the seeded session`,
       );
-    const rowSays = await evaluate(
-      `(${rowAct("resume")} ? "Resume" : (${row}?.querySelector(".vf-history-reason")?.textContent ?? "").trim())`,
+    const rowSays = await untilValue(
+      win,
+      "the seeded session's row saying agent session missing where Resume stood",
+      rowWords(session.sessionId),
+      5_000,
+      (value) => value === "agent session missing",
     );
     // nothing was started, by the stub's own record: no run of it since the press resumes
     const resumed = readTypedAgentCalls(staged.calls)
