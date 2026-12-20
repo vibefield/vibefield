@@ -11,7 +11,8 @@
 > ledger entry, and GP-12 (M630) and then GP-13 and GP-14 (M633) changed one line of §6 and not this header. The land of
 > M634…M638 the same day changed BD's and the storage vaults' blocks, the mind map's row and §6's lines, and no more;
 > M640, the plugin packs, the plugin market's block and row and §6's line on MORE; M643, History's bottom row, rosetta's row in §7 and
-> §6's three lines on it.
+> §6's three lines on it; M646, M647 and M648, track VS, the storage vaults' block, §5's line on their live proofs, §6's lines,
+> rosetta's row in §7, their row in §8 and two questions in §9.
 > The rewrite before it: 2026-12-06,
 > by the commit that drops ICE 0.24.0's and rosetta 0.1.13's release-age rows: §6's lines
 > on those rows, on the landing gates and on smoke:canvas, and track AT's third line in §2 and §8 (landed and
@@ -2141,13 +2142,14 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   bottom edge bare.
 - Open: the first look at the board in a window (§6); two WebKit faults in ICE's kinds, outside I64 (§6).
 
-**Storage vaults** · James's own line · law `draft/storage-vaults/technical-design.md` and the five specifications beside it, `docs/storage-vaults.md`, DESIGN.md §8 "Settings → Storage", "The vault's sheets", "The Setup Assistant's Storage step"; DECISIONS VS
+**Storage vaults** · James's own line · law `draft/storage-vaults/technical-design.md` and the five specifications beside it, `docs/storage-vaults.md`, DESIGN.md §8 "Settings → Storage", "Settings → Storage: Delete all data", "The vault's sheets", "The Setup Assistant's Storage step", "The vault's pause screen", §9 "Ejecting the vault's drive"; DECISIONS VS
 - Landed 12-15 (M631): one vault per user, made at the first packaged start; History, app records and publications as
   its datasets; moves, encrypted backups and private restores (both gone since M647: an export is the one way out);
   releases kept as deduplicated file objects; routes, shares and app writes fenced by the vault's attachment.
 - Landed 12-16: a first start that fails no longer locks the vault (M636), and a quit, an update and the idle stop give it
-  back (M638). Left: a vault locked already still needs a restart and `recover-writer`; a superseded fieldd exits without
-  confirming its writers; no landing smoke quits and starts again on a vault (§6).
+  back (M638). Left: a vault locked already still needs a restart and `recover-writer` (since M648 the restart is enough:
+  the first start after it runs that check itself); a superseded fieldd exits without confirming its writers; no landing
+  smoke quits and starts again on a vault (§6).
 - Landed 12-16 (M642, the person's own work in the vault; James, 2026-12-16, all 91 verdicts of the page *What VibeField keeps*):
   boards with their pictures and library, the sparks' records, crews and conversations, flow runs and plugin data are four
   more datasets. Every backup (an export since M647) also carries the settings, terminal settings, agent profiles, MCP
@@ -2167,15 +2169,26 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   private copy are gone. Setup's Storage step stands right after You, its picture Poured in, with Choose the drive and
   Import an existing vault; Profiles and History after an import, History's two circles. A conversation whose agent no
   longer holds its session says "agent session missing" and is read only, on rosetta 0.1.16 (EL8, all three planes).
-  Settings → Storage's last rows: Move, the old copy, Export. After the land the main checkout's `../rosetta-pin` moves to
-  `ad8258adf` with rosettad built there, and 0.1.16's release-age rows leave after 2026-12-20T20:22Z. Next of the track:
-  M648 (the drive away, after a crash, Eject, Delete all data).
+  Settings → Storage's last rows: Move, the old copy, Export. Landed 12-20 13:06Z at `a6f6193ae`. Moving the main
+  checkout's `../rosetta-pin` to `ad8258adf`, with rosettad built there, waits on James's word; 0.1.16's release-age rows
+  leave after 2026-12-20T20:22Z.
+- Landed 12-20 (M648, the third and last land of track VS; the same picks; DECISIONS VS): a vault that can't be opened says
+  which of six causes, and its pause screen names the drive, what is on it and its last size, with Reconnect, Stop sharing
+  links… and Switch user, the way back said in words (VS-D7 (a)); after a restart the first start runs `recover-writer`'s
+  check itself (VS-D12 (a)); Eject from the status item, and Finder's eject answered with VibeField's own question (VS-D8 (a),
+  macOS); Delete all data behind the system's owner check, Touch ID or the Mac's password, the last row of Settings →
+  Storage (VS-D14 (a)): it removes the person's profile, what the vault made in its folder and nothing else there, their
+  logs where they are this data root's own, and the apps they installed. Install as App is the started person's alone,
+  and a vault operation, an Eject and a deletion wait for each other. Next of the track: nothing of VS to build. James's
+  hand checks (§5) and two questions (§9) stand.
 - Open, in `docs/storage-vaults.md`'s order ("Remaining release gates"): the installed dialogs and cleanup of the
   retained originals; physical removal, low space and power loss; signed upgrades and downgrade refusal; an export
   imported on a replacement machine with the real programs and a real removable drive; the owners' contracts under load.
-- Not built, of the page *Where your data lives*: an import with the vault's drive away (VS-D7 (a)'s Import an export…);
-  clearing History by age, one spark's or one app's data alone, and the pictures no board shows (§6). VS-D7 (a)'s Locate…
-  will not be built: James's note of 12-19 (no manual locate; a stale conversation is read only) settles it.
+- Not built, of the page *Where your data lives*: the pause screen's Import an export… (the import with the vault's drive
+  away, VS-D7 (a)) and Locate…, which James's note of 12-19 (no manual locate; a stale conversation is read only) settles
+  and which could not bind a vault whose History holds a conversation without a rebind in place in rosetta (§9); a byte
+  figure while a deletion runs; clearing History by age, one spark's or one app's data alone, and the pictures no board
+  shows (§6).
 
 **AT — the Apps Track (Publish and Share, Apps and Pages, The App Window, Install as App)** · lane `/Volumes/SamsungRed/lanes/at` · law DESIGN.md §8 "Artifacts — the Artifacts shelf's contents", "The dealt icon", "What a session made, in the pane's other corner", "The app's window", "The phone's Apps", §9 "The shelf's islands", "Share's words", "The app's window", "Install as App"; DECISIONS PB, AP of *Apps and Pages*, AW, IN, AT and the lead's rulings 1 and 2
 - **Line 1 (M607…M619), landed and pushed.** Ruled by 2026-12-03 (James, on the five pages; "all ruled, check"); built
@@ -2439,9 +2452,14 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   and an app with an icon word, a published page and a URL page on the shelf and the
   phone; and of line 3, a page's small card in the phone's strip, pour, drop and frame, whose sizes are his to check
   (§9).
-- **The vaults' live proofs** (§2): his drive pulled while VibeField writes, then put back; a backup restored on
-  another Mac; an app published, unpublished and published again with Settings → Storage open; and of AP-9, a link
-  shared again from the phone after the Mac ended uncleanly.
+- **The vaults' live proofs** (§2): his drive pulled while VibeField writes, then put back; an export imported on
+  another Mac (since M647; it was a backup restored); an app published, unpublished and published again with Settings →
+  Storage open; and of AP-9, a link shared again from the phone after the Mac ended uncleanly. Of M648, on a test drive
+  and a test person, never his own vault's drive: Eject's steps, what Finder shows on its refusal, Force Eject, a drive
+  with two APFS containers and another app holding a drive's other volume; whether `diskutil eject` by UUID takes the
+  whole drive; two volumes with one UUID (a cloned drive); Touch ID and the password sheet in a signed build; a real
+  Applications folder and Trash for a deleted person's apps; Install as App per person and Stop sharing links… in the
+  running app.
 - **Left on his Mac by Install as App's checks, each his to move aside:** the trial app in
   `~/Applications/VibeField Trial Apps` (left until his word at checks C6 and C7, 2026-12-03), and one preferences file
   macOS wrote for the IN-4 probe's host, `~/Library/Preferences/dev.vibefield.trial.shimprobe.plist` (149 bytes); the
@@ -2843,6 +2861,24 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - `users-file.test.ts`'s 500-mutation storm timed out at 30 s in all three of M647's whole verifies, and `flows-runs.test.ts`'s
   R39b (a run with 256 steps open) read `full: []` in the first two, under a load of 11 to 15; each file green alone, 3 times
   in 3 — LANDED M647.
+- A vault folder renamed after Delete all data's commit is counted as deleted and stays, header and all, under its new name;
+  before the commit a renamed folder reads "Your vault's drive isn't connected", which is false. A name added to
+  `own-names.ts` is taken by Delete all data and accepted by the import alike (the list couples them one way) — LANDED M648.
+- A file under the deletion marker's name that is not a marker keeps that person listed with a pair that won't start: main
+  says it can't finish the deletion, and nothing finishes it. A well formed one, from any program of this account, is
+  finished at the next start with no owner check. The owner check itself has no bound — LANDED M648.
+- Until the next start, the run that began a deletion can write into the emptied root again (vitals, crash files, an open
+  browser session); the next start sweeps it. The window's one forgetting also takes window-wide names that are not by
+  person (a board's pending homes, terminal releases, History's prefix). Pictures stored by hash before 2026-12-16 are not
+  emptied — LANDED M648.
+- The delete sheet reads whether the installed apps stay once, when it opens, so a sheet opened before the installed-apps
+  door is up says they stay and the deletion then trashes them. Stop sharing links… says nothing while a switch of person
+  is under way — LANDED M648.
+- Each fieldd start reads this boot with `ioreg` and `sysctl` (3 s each), and a daemon marker written while they time out
+  falls back to the process-number rule — LANDED M648.
+- Off macOS there is no Eject, no drive name and no Delete all data (no owner check); on Linux and Windows a missing folder
+  reads as offline whatever is mounted. No smoke walks the pause screen, Eject or Delete all data, and no test executes
+  `index.ts`'s waits between the three acts — LANDED M648.
 - In a vault every start reads each app's and page's version on show whole, one after another, before it is served
   (`PublishService.start`); the time with many of them is not measured — LANDED M631.
 - No landing smoke quits VibeField and starts it again on a profile with a vault; a quit that locked the vault stood on
@@ -3093,7 +3129,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | BD — the pegboard, redrawn | LANDED 2026-12-10 and 2026-12-16 (BD-D2…BD-D9 ruled on the page *The Pegboard, Redrawn*, 12-03 and 12-05; BD-D10…BD-D12 by James's words of 12-16, the teak answering BD-D1): ICE 0.25.0's EL8 and BD-1…BD-8, M627; ICE 0.27.0's EL8, BD-9 and BD-10, M634 | DESIGN.md §8 "The pegboard"; DECISIONS BD; ICE petitions I64 and I66 | the landing gates' look at the board (§6) |
 | OM — the object menus | LANDED 2026-11-27 (OM-D1…OM-D3: M564, M565) and 2026-12-17 (OM-D4…OM-D9, ruled A on the page *One menu for every object*, 12-16): ICE 0.28.0's EL8 and the one menu for every object, M641 | DESIGN.md §8 "The selection bar", "More, and a choice's menu", "Tools in hand"; DECISIONS OM; ICE petitions I67 and I68 | `smoke:phone`, not run since it takes Finish from the bar (§6) · a look at the desk by hand |
 | AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**, landed and pushed 12-05 (push 179); its data and releases in storage vaults since 12-15 (M631); AP-9, the phone's Share again and Retry stop sharing (M632); PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
-| Storage vaults | ACTIVE; built 12-14, on main 12-15, on by default in the packaged desktop (M631) | `draft/storage-vaults/technical-design.md` (Draft 5) and its five specifications; `docs/storage-vaults.md`, `-desktop.md`, `-review.md`; DESIGN.md §8 | the release gates (physical removal, signed upgrades) → track VS: M646 landed (Settings → Storage, publishing frees what it leaves); M647 landed (an export as a plain folder, an import at setup's Storage step, "agent session missing" on rosetta 0.1.16); M648 the drive away, after a crash, Eject, Delete all data |
+| Storage vaults | ACTIVE; built 12-14, on main 12-15, on by default in the packaged desktop (M631) | `draft/storage-vaults/technical-design.md` (Draft 5) and its five specifications; `docs/storage-vaults.md`, `-desktop.md`, `-review.md`; DESIGN.md §8 | the release gates (physical removal, signed upgrades) → track VS: M646 landed (Settings → Storage, publishing frees what it leaves); M647 landed (an export as a plain folder, an import at setup's Storage step, "agent session missing" on rosetta 0.1.16); M648 landed (the drive away, after a restart, Eject, Delete all data), the last of VS; then James's hand checks (§5) and two questions (§9) |
 | History (AR-8) / PJ | PARKED; PJ-1…4, 6, 7 landed; DS-7 hands the room another desktop's sessions | `build-hf.md`, `thinking-ar-history-room.md`, `thinking-project-places.md` | R8/R9; B-D4/B-D5; PJ-5 re-judged; PJ-8 (unblocked) |
 | DS / SP — sync planes (was C — mesh) | PARKED; waves 1–3 and DS-7 landed | design-04, `design-06-sync-planes.md`, `thinking-desktop-sync-plane.md`, `thinking-sync-planes.md`, `thinking-c6-meshdata.md` | the two-desktop run (James); DS-9; SP-7 (opened 11-06; 7a's M-b, M-a and M-b2 LANDED; the device run next) |
 | FW — the freeway | PARKED; F1 landed 10-20, packaging 10-27, F1b's desktop half 10-31 (M63 `599998fdd`), its kit half 11-01 (M93 `284e4af9d`) | `thinking-freeway.md` | James's device round (the flag-off); FD1/FD2's owner |
@@ -3260,3 +3296,14 @@ D-1 and D-10, he ruled A the same morning (DECISIONS' compact row). What stays o
 23. **The pegboard's wood (BD-D1; track BD, M627).** *Answered 2026-12-16 (James, typed in lane bd's session, with his
    mock): "Light honey teak, warm caramel tone, fine horizontal grain, subtle tonal variation, and a matte finish" —
    the teak (BD-D10), built at M634; the walnut stays ICE's, a host's choice.*
+24. **Delete all data while the vault's drive is away (track VS, M648; DESIGN.md §8 "Settings → Storage: Delete all
+   data").** The build refuses: "Your vault's drive isn't connected, so nothing was deleted. Connect it, then try
+   again." The commit is written only with the vault attached, so nothing proves what a deletion would leave on a drive
+   that isn't there. A deletion whose drive goes after its commit removes everything else and waits for the drive, said
+   at each start. Told to James as the lead's reading, not answered. Lean: as built.
+25. **A rebind in place in rosetta (track VS, M648).** rosetta binds each History store to its absolute path, so a
+   vault found at a new place can be verified only if its History holds nothing. This is why the pause screen draws no
+   Locate… (beside James's own note of 12-19, no manual locate), and why a renamed drive or a moved folder reads as away
+   and the screen says the way back in words. A rebind that verifies everything but the binding and then rewrites it for
+   the store's new path would lift it: the Locate… built in `c2fea37ad` and taken out in the next commit would need that
+   one change. No lean.

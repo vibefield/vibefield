@@ -74335,3 +74335,144 @@ only, not able to resume or locate". The second of three lands; the drive away, 
   its removal).
 - **After the land:** VF-PM moves the main checkout's `../rosetta-pin` to `ad8258adf` and builds rosettad there; 0.1.16's two
   `minimumReleaseAgeExclude` rows leave in a yaml-only commit after 2026-12-20T20:22Z.
+- *Corrected 2026-12-20 (with M648):* before its push the land's commit messages were swept of local paths, which gave every
+  commit from the first reworded one on a new id, trees unchanged. The ids this entry names are now: `080049f07` →
+  `f94aee6ea`, `65f957a3c` → `5fad04f13`, `8dc68a802` → `2ee33f028`, `b2374af6c` → `9ad97db64`; this entry's own commit is
+  `d71999dc7`. And four commits followed this entry in the land, for GitHub's vault workflow, red on Ubuntu and Windows at
+  `d71999dc7`: the record helper reads whether a Linux mount takes writes from statvfs, since Linux's statfs carries no mount
+  flags (`d4c65f04c`); the drive list's row reads its stand-in drives by the system's own separator (`201ce17a4`); an export
+  made on Windows says of no file that it may run, as Windows keeps no such bit (`599aeff02`); and the old copy's cut-short
+  row ends where a kill would, since on Windows the copy's writer lock forbids the row's own delete (`a6f6193ae`). The land
+  went onto main at `a6f6193ae` (2026-12-20T13:06Z) on the test Mac's whole verify and GitHub's verify and vault workflow
+  there, each green on all three systems.
+
+## VS — where your data lives, the third land: the drive away, after a restart, Eject, and Delete all data (M648)
+
+**`vs/land3m` on M647 (`a6f6193ae`, its tip with the four Linux and Windows mends) · 82 commits and this entry's, 2026-12-20
+(UTC).** James, 2026-12-19, on the page *Where your data lives* (VS-D2…VS-D20, every mark picked): "all ruled, now plan and start
+implement, fan out fable and opus subagents to work on it in parallel, land it nice and solid". The last of the three lands:
+VS-D7 (a) without its Locate… and Import an export…, VS-D8 (a), VS-D12 (a) and VS-D14 (a).
+
+- **A vault that can't be opened says why** (VS-D7 (a)). A refused start now tells six causes apart, two new states among them,
+  `vault-wrong-drive` (exit 85) and `vault-unclean` (86): a drive that is away reads as away before any record of a writer left
+  in use; another drive at the vault's place, or mounted under its name, is the wrong drive; a vault another running program
+  holds is busy, and one a sudden stop left marked is unclean. The worker's read-only `away` names the drive, the vault's
+  folder, whether something is mounted there, and the vault's last size from Settings' own samples; main hands them to that
+  person's window alone, two names and never the path between them. A daemon's marker now carries this boot of this computer,
+  sealed under the profile's key, so a process number reused after a restart no longer keeps a vault closed.
+- **The pause screen** (DESIGN.md §8 "The vault's pause screen", its words §9). On the boot splash's field, with no colour
+  added: "‹drive› isn't connected", what is on it, its size when last checked, and **Reconnect**, **Stop sharing links…** and
+  **Switch user**; Check again where the drive is connected or another drive stands at its place; Quit VibeField after a sudden
+  stop; Check for updates for a copy that can't open the vault. Where a renamed drive or a moved folder may be the cause, the
+  way back is said in words where Locate… would have stood. Stop sharing links… empties the signed list of approvals in the
+  profile, which a start reads before it serves anything, and needs no drive. A switch to a person whose vault is paused
+  arrives on their pause screen (it was refused), and in a running window the status line names the drive that went.
+- **After a restart** (VS-D12 (a)), the worker's `prepare` runs the operator's `recover-writer` itself, behind the same
+  refusals, only when the signed record shows this computer restarted since; before a restart, or where one can't be proven,
+  nothing is tried. It reports one word for what became of the writer's record, and main's guard prepares again after every
+  vault refusal (it prepared once per supervisor, so a drive that came back could never be recovered). No check was loosened.
+- **Eject** (VS-D8 (a); DESIGN.md §9 "Ejecting the vault's drive"; macOS only). The status item's "Eject ‹drive›…" says at
+  once that the drive wasn't ejected while terminals or agent runs go on; otherwise it asks once ("Eject ‹drive›?", **Pause and
+  eject**), saves the open board, pauses each person whose vault is on that drive, lists the drive again by its volume's id and
+  has the system eject it by its UUID, and the window opens on the pause screen. A save that fails or runs out of time opens
+  the board again and keeps the drive. **Finder's eject** of a running vault's drive is refused once by a DiskArbitration hook
+  in a new native piece, the drives addon, and answered with VibeField's own question: it is registered only for the held
+  vaults' volumes, matched by UUID, with none while nothing is held and none from the first moment of a quit.
+- **Delete all data** (VS-D14 (a); DESIGN.md §8 "Settings → Storage: Delete all data"), the last row of Settings → Storage
+  where main's door can ask the owner: "Removes everything above, ‹size›." ("…everything above but the old copy, ‹size›." after
+  a move or an import left one). The sheet gives each part's size, Export first…, what stays, and that it can't be undone. The
+  system's owner check asks once, Touch ID or the Mac's password in one call: a second new native piece over
+  LocalAuthentication, since Electron's own call promises Touch ID alone. The pair then stops by its consented stop, the worker
+  looks, and with the vault held writes the deletion's marker: the one commit, before which every refusal starts the pair again
+  and the person is whole. After it the person's record leaves `users.json` with a new person in its place, the worker removes
+  the vault, the profile and the person's logs go, the apps they installed from VibeField go to the Trash, the window that
+  opens next forgets what it kept of them and empties its shelf of board pictures, and VibeField opens its welcome. A start
+  finishes any deletion left unfinished and waits only for the record's leaving; a vault whose drive went after the commit
+  waits, said at each start, with Keep Trying and Stop Trying once a second start removed nothing. One message on the quit
+  path: the sheet says it while its window is there, main's box only when none is.
+- **What a deletion takes, and what it leaves.** Only what the vault itself made in its folder, by the one list the import's
+  "holds nothing" also reads (`own-names.ts`): each dataset's areas, then the dataset folders and `datasets` while nothing
+  else is in them, the writer's files, the header last, and a stopped write's own temporaries at the root. Anything else a
+  person keeps in the folder stays, with the folder, and a drive mounted inside it is never entered; a dataset begun and never
+  committed stays too. The sheet says so ("Anything else you keep in your vault's folder, outside VibeField's own folders,
+  stays there."), and that the old copy stays. A pair's logs are left, and named in a line of their own, only when the data
+  root was set by the environment and the log root is the platform's shared folder; everywhere else that person's own log
+  folder goes, never the log root, and never a folder that is the person's root, lies in it or holds it. Refused before the
+  commit, each said on the sheet: the vault's drive away, a drive that is there but can't be read, VibeField busy with a vault
+  or a drive, people being switched. No vault can be bound to the users folder or the vaults folder, and a profile whose
+  deletion has begun takes no operation but the deletion's own.
+- **Install as App, per person.** It is offered only to the person VibeField started as in that run (a window of anybody
+  else is `unavailable`, reason `person`), so the record of installed apps names only that person's, and a deletion trashes
+  exactly those. After a switch it comes back at the next start as that person. A record that already names another person's
+  app is not migrated.
+- **The three acts wait for each other** (`pair-holders.ts`). A vault operation, an Eject and Delete all data each wait while
+  either of the other two runs. The vault door refuses every act but its status and Done's closing: "VibeField is busy
+  ejecting a drive or deleting data. Wait until it's done, then try again." Delete all data says nothing was deleted, and Eject
+  keeps the drive, in words of its own while a deletion's vault removal runs, in this run or a start's.
+- **Linux and Windows.** No Eject, and Delete all data is not offered where the system gives the app no owner check. Two
+  mends came from reading the vault files for those systems before GitHub runs them: a Mac's mount path is joined the same
+  on every host (`a7b7f28aa`), and the deletion test's folder links are junctions on Windows (`30df0ef1c`). Four test files
+  join the vault suite (`vault-away`, `vault-restart-recovery`, `vault-unshare`, `vault-deletion`); a win32 probe here can't
+  run them, so the vault-storage workflow on Ubuntu and Windows is their first proof. No Rust moved.
+- **The words.** Every new sentence is in DESIGN.md first; James has seen none of them in the product. The delete sheet, like
+  the Storage page and the vault's sheets, writes straight apostrophes; main's boxes and the pause screen keep the curly ones,
+  as M647 left those surfaces.
+- **Reviewed.** Four reviews in three rounds, each by readers who had not written what they read: the away and eject lanes
+  (2 must-mend, 3 should-mend, 12 notes) and the delete lane (1, 6, 7); the joined land's mends (1, 2, 12); and the mends of
+  those (0, 0, 8). All 4 must-mend and 11 should-mend findings are mended, each code mend with a test shown red before it,
+  except the reused process number's (its rows judged red against the old code by reading it) and the `index.ts` wiring, which
+  no test executes. 24 of the 39 notes were mended the same way and one in part; the rest are under Left, in James's hand
+  checks, or stand as records.
+- **Ran**, at `30df0ef1c` (the commit before this entry's), on the Mac it was written on: every stage of `pnpm verify`, each
+  alone (the lane's log). Green: preflight, the walls, the five checks, the types, the lint, rustfmt and clippy, the bundle,
+  the census (no drift, after the land's census commit taught it the bundler's two renamed chunks, and the main entry and
+  Settings growing by about 9 kB each and the workspace by 6.5 kB; their imports were read first, and none brings in the desk or ICE), the bundled
+  plugins, the Rust suites (734 rows, 15 ignored) and the generated files. `pnpm test`, every task run fresh: 25,620
+  TypeScript rows passed and two failed, in no file this land touches, both timeouts at 30 s under a load of 6 to 7:
+  `users-file.test.ts`'s storm and `flows-runs.test.ts`'s JB4 (M646's verify timed it out the same way). Each file then
+  passed alone 3 times in 3 at `30df0ef1c`. The land's first whole verify, at `2aa91485b`'s code (run as `e8eaf817f`, the same commit
+  before the re-base onto M647's four mends), was green but for `pnpm test`: field-app's `text-ramp` (the delete sheet's step
+  names and its phases to come were in t4, which is never a word that is read), eight electron-shell files that did not load (a
+  value import of `SupervisorError` read as the module loaded), `custody-person-ask`'s pin of the switch's ask, and the two
+  timing rows known from M647, `users-file.test.ts`'s storm and `flows-runs.test.ts`'s R39b. The first three are mended
+  (`9d73db735`, `8571fec6f`, `f11077170`), after which electron-shell's and field-app's whole suites passed, 5,070 and 7,961
+  rows.
+- **The real programs** (field-native, fieldd, rosettad 0.1.16, the files worker, the sidecar and mille's engine; the daemon,
+  portable and maintenance smokes), at `30df0ef1c`: green, the daemon smoke's History with them (three real sessions brought
+  in, exported, imported, read whole, then brought in on the imported vault as one store, one entry per conversation,
+  446,464 bytes), as at M647. They were green at `2aa91485b`'s code (run as `e8eaf817f`). Of this
+  land they ask that `prepare` reports what became of the writer's record (`writer: "clear"`) and that a second start against
+  a live vault is still `vault-busy` under the new naming; none of them draws the pause screen, ejects or deletes.
+- **The landing gates** (`pnpm gate:landing`) were not run here: they are VF-PM's, on the test Mac. No smoke and no row of
+  `docs/desk-gates.md` changed. The package now also stages the drives addon and the owner check, each made by
+  electron-shell's build as the haptic adapter is, so the packaged rows (`smoke:bundled`, `smoke:update`, `smoke:profile`)
+  want that build at this tip; `pnpm verify`'s bundle stage makes both. No smoke walks the pause screen, Eject or Delete all
+  data.
+- **Not tested:** the app by hand. Nothing of this was seen drawn: no window, no Electron, no catalog plate. No test executes
+  `index.ts`: the three doors' waits, the start's finishing of a deletion and the switch to the new person are typechecked and
+  read, and a row reads the source for the waits. Not tried for real: a restart after a sudden stop (its boot proof is stood in,
+  as the operator command's rows stand it in), a drive renamed, pulled or mounted twice, a real deletion's time on a large
+  vault. `pnpm dev` builds neither native piece, so in a tree never built Eject and Delete all data are not offered.
+- **For James's hands** (no machine here can do them): Eject's steps on a test drive, what Finder shows on its refusal, Force
+  Eject, a drive with two APFS containers, and another app holding the drive's other volume; whether `diskutil eject` by UUID
+  takes the whole drive; two volumes with one UUID (a cloned drive); Touch ID and the password sheet in a signed build; a real
+  Applications folder and Trash for the installed apps; Install as App per person and Stop sharing links… in the running app.
+- **What it does not do yet,** by the rulings of the build (`DECISIONS` VS): Locate… and Import an export… are not on the pause
+  screen. Locate… is not drawn because rosetta binds each History store to its absolute path, so a vault whose History holds a
+  conversation can't be verified at a new path without a rebind in place, which rosetta does not have (and James's note of
+  12-19 asks for no manual locate); Import an export… has nothing to open, since the import with the drive away stays
+  unbuilt. Delete all data refuses while the vault's drive is away. No byte figure while a deletion runs. Clearing History
+  by age, one spark's or one app's data alone, and the pictures no board shows stay unbuilt.
+- **Left** (ROADMAP §6): Stop sharing links… says nothing while a switch is under way; a vault folder renamed after the
+  deletion's commit is counted as deleted and stays under its new name, and before the commit a renamed folder reads "Your
+  vault's drive isn't connected", which is false; a name added to `own-names.ts` is taken by Delete all data and accepted by
+  the import alike; the window's one forgetting also takes window-wide names that are not by person (a board's pending homes,
+  terminal releases, History's prefix); each fieldd start reads the boot with `ioreg` and `sysctl` (3 s each), and a marker
+  written while they time out falls back to the process-number rule; the sheet reads whether the apps stay once, when it
+  opens; a file under the deletion marker's name that is not a marker keeps that person listed with a pair that won't start
+  (main says it can't finish, and nothing finishes it), and a well formed one is finished with no owner check; the owner
+  check has no bound; until the next start the emptied root can be written again by the run that began the deletion; pictures
+  stored by hash before 2026-12-16 are not emptied by Delete all data.
+- **Open for James:** whether Delete all data should run while the vault's drive is away (built: it refuses); whether rosetta
+  should get a rebind in place, which a Locate… would need; and his word for moving the main checkout's `../rosetta-pin` to
+  rosetta 0.1.16 (`ad8258adf`) with rosettad built there, which that checkout's preflight and M647's History words need.
