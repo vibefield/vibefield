@@ -40,14 +40,17 @@ export function vaultDoorWaits(request: VaultRequest, held: PairHolders): VaultR
   return { state: "failed", ...(action.success ? { action: action.data } : {}), reason: "busy" };
 }
 
-/** Delete all data's act while a vault operation or an Eject holds the pair: it is not begun (`cancelled`). Where a
- * deletion stands is always read, and a deletion that runs is followed, never refused. */
+/** Delete all data's act while a vault operation or an Eject holds the pair (`busy`), or while a switch of people is
+ * under way (`switching`): it is not begun, and the sheet says why (2026-12-20; it was `cancelled`, which the sheet
+ * says nothing of). Where a deletion stands is always read, and a deletion that runs is followed, never refused. */
 export function deletionWaits(
   request: DeleteAllRequest,
   held: PairHolders,
+  switching: boolean,
 ): DeleteAllResult | null {
-  if (request.action === "status" || held.deletion || !heldByAnother("deletion", held)) return null;
-  return { state: "cancelled" };
+  if (request.action === "status" || held.deletion) return null;
+  if (heldByAnother("deletion", held)) return { state: "failed", reason: "busy" };
+  return switching ? { state: "failed", reason: "switching" } : null;
 }
 
 /** Eject waits while a vault operation or a deletion holds the pair, and while a start removes what an earlier

@@ -24,7 +24,7 @@ export interface DeleteAllSizes {
 }
 
 /** Why a deletion did not begin. Each means nothing was deleted (`DeleteAllResult`'s `failed`). */
-export type DeleteAllRefusal = "stop" | "drive" | "refused";
+export type DeleteAllRefusal = "stop" | "drive" | "refused" | "busy" | "switching";
 
 export type DeleteAllStage =
   /** The question. `refusal`: the last press was refused, and why. */
@@ -64,6 +64,9 @@ export const DELETE_ALL_WORDS = {
     drive:
       "Your vault's drive isn't connected, so nothing was deleted. Connect it, then try again.",
     refused: "VibeField couldn't check your data, so nothing was deleted. Try again.",
+    busy: "VibeField is busy with your vault, so nothing was deleted. Wait until it's done, then try again.",
+    switching:
+      "VibeField is switching people, so nothing was deleted. Wait until it's done, then try again.",
   },
   deleting: "Deleting your data…",
   deletingLine: "VibeField opens its welcome when it's done.",

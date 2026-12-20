@@ -2668,11 +2668,10 @@ async function main(
     const handles = fielddHandles;
     const userId = attached.userId;
     const profile = vitalsUserRoot;
-    if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
-    const waiting = deletionWaits(request, pairHolders());
+    if (!handles || !profile || quitLatch.held) return { state: "unavailable" };
+    const waiting = deletionWaits(request, pairHolders(), switching || switchesInFlight.size > 0);
     if (waiting !== null) return waiting;
-    if (request.action !== "status" && !deletion.busy && switchesInFlight.size > 0)
-      return { state: "cancelled" };
+    if (switching) return { state: "unavailable" };
     const sameUser = () =>
       !owner.isDestroyed() &&
       registry.primary() === owner &&

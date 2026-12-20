@@ -73,22 +73,31 @@ describe("Eject", () => {
   });
 });
 
+// 2026-12-20: each refusal has its reason, which the sheet says; `cancelled` is the owner check's alone
 describe("Delete all data", () => {
-  it("is not begun while a vault operation runs", () => {
-    const answer = deletionWaits({ action: "delete" }, held("vault"));
-    expect(answer).toEqual({ state: "cancelled" });
+  it("is not begun while a vault operation runs, and says it is busy", () => {
+    const answer = deletionWaits({ action: "delete" }, held("vault"), false);
+    expect(answer).toEqual({ state: "failed", reason: "busy" });
     expect(DeleteAllResult.safeParse(answer).success).toBe(true);
   });
-  it("is not begun while an Eject runs", () => {
-    expect(deletionWaits({ action: "delete" }, held("eject"))).toEqual({ state: "cancelled" });
+  it("is not begun while an Eject runs, and says it is busy", () => {
+    expect(deletionWaits({ action: "delete" }, held("eject"), false)).toEqual({
+      state: "failed",
+      reason: "busy",
+    });
+  });
+  it("is not begun while a switch of people is under way, and says so", () => {
+    const answer = deletionWaits({ action: "delete" }, NOTHING, true);
+    expect(answer).toEqual({ state: "failed", reason: "switching" });
+    expect(DeleteAllResult.safeParse(answer).success).toBe(true);
   });
   it("always says where it stands, and a deletion that runs is followed, never refused", () => {
     for (const holder of ["vault", "eject"] as const)
-      expect(deletionWaits({ action: "status" }, held(holder))).toBeNull();
+      expect(deletionWaits({ action: "status" }, held(holder), true)).toBeNull();
     expect(
-      deletionWaits({ action: "delete" }, { ...NOTHING, deletion: true, eject: true }),
+      deletionWaits({ action: "delete" }, { ...NOTHING, deletion: true, eject: true }, true),
     ).toBeNull();
-    expect(deletionWaits({ action: "delete" }, NOTHING)).toBeNull();
+    expect(deletionWaits({ action: "delete" }, NOTHING, false)).toBeNull();
   });
 });
 
@@ -106,7 +115,7 @@ it("main asks the one rule at each of the three doors, from what each act says o
   );
   for (const asked of [
     "vaultDoorWaits(request, pairHolders())",
-    "deletionWaits(request, pairHolders())",
+    "deletionWaits(request, pairHolders(), switching || switchesInFlight.size > 0)",
     "ejectWaits(pairHolders(), startRemovals.running)",
     // the start's removal is followed from the moment it begins
     "startRemovals.follow(rest);",

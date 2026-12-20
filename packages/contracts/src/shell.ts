@@ -678,8 +678,10 @@ export type DeleteAllPhase = z.infer<typeof DeleteAllPhase>;
 /** Every `failed` means NOTHING was deleted and the person is as they were:
  *  · `stop`: their agents, terminals or vault could not be stopped cleanly;
  *  · `drive`: the vault is not where its record says (its drive is not connected, or another folder stands there);
- *  · `refused`: the deletion could not be checked or begun for any other reason.
- * `cancelled` is the owner check refused or dismissed. There is no failure after the removal begins: what could not
+ *  · `refused`: the deletion could not be checked or begun for any other reason;
+ *  · `busy` (2026-12-20): a vault operation or an Eject of the vault's drive holds the person's services, so it was not
+ *    begun; `switching`: a switch of people is under way, so it was not begun.
+ * `cancelled` is the owner check refused or dismissed, and nothing else. There is no failure after the removal begins: what could not
  * be removed at once is said by main in a window of its own, and is tried again at a later start.
  * `idle.appsStay`: true when this person has apps installed from VibeField that this run cannot move to the Trash, so
  * the sheet can say they stay. Absent: none, or they go to the Trash with the rest.
@@ -692,7 +694,12 @@ export const DeleteAllResult = z.discriminatedUnion("state", [
   z.object({ state: z.literal("finished"), opened: z.boolean() }).strict(),
   z.object({ state: z.literal("cancelled") }).strict(),
   z.object({ state: z.literal("unavailable") }).strict(),
-  z.object({ state: z.literal("failed"), reason: z.enum(["stop", "drive", "refused"]) }).strict(),
+  z
+    .object({
+      state: z.literal("failed"),
+      reason: z.enum(["stop", "drive", "refused", "busy", "switching"]),
+    })
+    .strict(),
 ]);
 export type DeleteAllResult = z.infer<typeof DeleteAllResult>;
 
