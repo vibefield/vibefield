@@ -22,11 +22,13 @@ import {
   StoragePageView,
 } from "../src/panels/storage/StoragePage";
 import { storageModelOf } from "../src/panels/storage/storage-model";
+import { placeWords } from "../src/panels/storage/vault-wizard";
 import {
   closeVaultSheet,
   type VaultDoor,
   VaultSheets,
 } from "../src/panels/vault-sheets/VaultSheets";
+import { NOT_RESTARTED } from "../src/panels/vault-sheets/vault-sheet-words";
 
 // Settings → Storage (DESIGN.md §8 "Settings → Storage", 2026-12-19): the page in the order a person asks, in every
 // state the design draws — every day, space low, after a move, the vault's drive away, measuring — and the readings a
@@ -558,6 +560,17 @@ describe("the controller", () => {
     expect(door).toHaveBeenCalledWith({ action: "place" });
     expect(text()).toContain("Vault created. The original files remain in your profile.");
     expect(request.mock.calls.filter(([method]) => method === "storage.usage")).toHaveLength(2);
+  });
+
+  it("says services a first placement paused that didn't start again in the vault's sheets' one sentence", () => {
+    expect(placeWords({ state: "finished", action: "place", restarted: false })).toEqual({
+      text: `Vault created. The original files remain in your profile. ${NOT_RESTARTED}`,
+      attention: true,
+    });
+    expect(placeWords({ state: "failed", action: "place", reason: "restart" })).toEqual({
+      text: NOT_RESTARTED,
+      attention: true,
+    });
   });
 
   it("follows its own placement while main's picker and first question stand, before main says it runs", async () => {

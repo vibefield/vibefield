@@ -5924,8 +5924,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      only that nothing uses it, and the Move line says no "Frees ‹vault› on this Mac.", since a move leaves the old
      copy. A profile with no vault is offered its first placement, main's own wizard, in that wizard's words:
      **Choose a vault location**, "Review the required space and confirm before copying. Your original files stay in
-     place.", **Choose location…**. Under a rule, **All your data**, "Export it first if you might want it again.":
-     **Export all your data**, "A copy of your vault's folder, with your setup, about ‹size›, to keep or to open on
+     place.", **Choose location…**; where the services it paused didn't start again, the page says the vault's sheets'
+     one sentence for that event, "VibeField's services didn't start again. Check the drive, then try again."
+     (*corrected 2026-12-19*: it said the retired "Couldn't reconnect. Check the drives and retry the service.").
+     Under a rule, **All your data**, "Export it first if you might want it again.": **Export all your data**, "A copy of your vault's folder, with your setup, about ‹size›, to keep or to open on
      another computer." (‹size› the vault's and your setup's bytes together, where both were measured whole);
      **Export…** opens the Export sheet. Then **Delete all data** (last, in danger ink) once its act is built; a row
      whose act is not built is not drawn, never drawn disabled. *Amended 2026-12-19 (the vault's sheets):* the

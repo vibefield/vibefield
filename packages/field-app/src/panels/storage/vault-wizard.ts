@@ -1,6 +1,7 @@
 import { VaultResult } from "@vibefield/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FieldHost } from "../../host";
+import { NOT_RESTARTED } from "../vault-sheets/vault-sheet-words";
 
 // A FIRST PLACEMENT (DESIGN.md §8 "Settings → Storage", Choose a vault location): the one native wizard of main's the
 // page still starts, for a profile with no vault. Main runs it with its own picker and questions and keeps nothing of
@@ -25,7 +26,8 @@ const errors = {
   verification:
     "Couldn't check the storage. Check the drive and the folder you chose, then try again.",
   pause: "Couldn't pause services safely. Wait for a connection and try again.",
-  restart: "Couldn't reconnect. Check the drives and retry the service.",
+  // the event Done says on the vault's sheets: one event, one sentence (2026-12-19)
+  restart: NOT_RESTARTED,
   operation: "Couldn't verify completion. Keep both locations intact until you check the vault.",
 };
 const placed = "Vault created. The original files remain in your profile.";

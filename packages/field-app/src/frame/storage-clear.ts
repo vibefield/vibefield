@@ -129,6 +129,6 @@ export function cacheClearWords(outcome: CacheClearOutcome): string[] {
       `VibeField still needs some of it, so it stayed: ${list(outcome.inUse.map((t) => IN_USE[t]))}.`,
     );
   if (outcome.notNow.length > 0)
-    said.push(`Couldn’t clear ${list(outcome.notNow.map((t) => NAMES[t]))} now.`);
+    said.push(`Couldn't clear ${list(outcome.notNow.map((t) => NAMES[t]))} now.`);
   return said;
 }

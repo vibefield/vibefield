@@ -69,7 +69,7 @@ describe("clearCache", () => {
     expect(cacheClearWords(outcome)).toEqual([
       // most of what stays is kept on purpose, not in use: the sentence says VibeField still needs it, and names it
       "VibeField still needs some of it, so it stayed: the graphics cache of browsers open now and pages from History.",
-      "Couldn’t clear temporary files now.",
+      "Couldn't clear temporary files now.",
     ]);
   });
 
@@ -121,7 +121,7 @@ describe("clearCache", () => {
       anything: false,
     });
     expect(cacheClearWords(outcome)).toEqual([
-      "Couldn’t clear the browser cache, previews, pages from History, temporary files and logs and reports now.",
+      "Couldn't clear the browser cache, previews, pages from History, temporary files and logs and reports now.",
     ]);
     expect(
       (await clearCache({ request: refused } as unknown as FielddClient, undefined, ["browser"]))
