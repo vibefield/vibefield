@@ -80,11 +80,11 @@ or the Mac's password in one sheet). Where the system gives the app no such chec
 
 **Not removed:** other people's roots, vaults and logs. What all of them share: the machine folder with the agents'
 installed programs, the keychain's one VibeField item and its wrapped key, Electron's own settings and logs, the
-computer's own look in the product window's storage, and the storage each app's and page's window keeps, which is
-keyed by the app and not by a person. What an agent's own program keeps outside VibeField: its folder in the home
-directory, and a sign-in it saved in the keychain. An old copy a move left behind, and a partial copy of a cancelled
-move. An export the person made, wherever it was saved. This computer's entry in the person's
-Tailscale account, which goes offline and stays listed there.
+computer's own look in the product window's storage, and the storage each app's and page's window keeps, which is keyed
+by the app and not by a person. What an agent's own program keeps outside VibeField: its folder in the home directory,
+and a sign-in it saved in the keychain. An old copy a move or an import left behind, and a partial copy of a cancelled
+move. An export the person made, wherever it was saved. This computer's entry in the person's Tailscale account, which
+goes offline and stays listed there.
 
 **The order.** The pair is stopped by its own consented stop, naming the live terminals as a person's quit does. The
 worker's `plan-delete` looks and changes nothing; a vault that is not where its binding says (`away`) refuses the

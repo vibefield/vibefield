@@ -5931,10 +5931,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      Under a rule, **All your data**, "Export it first if you might want it again.": **Export all your data**, "A copy of your vault's folder, with your setup, about ‹size›, to keep or to open on
      another computer." (‹size› the vault's and your setup's bytes together, where both were measured whole);
      **Export…** opens the Export sheet. Then **Delete all data** (last, in danger ink) once its act is built; a row
-     whose act is not built is not drawn, never drawn disabled. *Amended 2026-12-19 (the vault's sheets):* the
-     encrypted backup and the private restore are gone with the sealed archive, and their two rows with them; the
-     first land's wording for a move that frees nothing and for "goes with a backup" stood only until the sheets and
-     the old copy's removal were built.
+     whose act is not built is not drawn, never drawn disabled. *Amended 2026-12-19 (Delete all data, built):* its line
+     is "Removes everything above, ‹size›. VibeField starts again from its welcome.", and where a move or an import left
+     an old copy, "Removes everything above but the old copy, ‹size›. VibeField starts again from its welcome." (‹size›
+     App preferences, the vault and the cache together; the old copy stays where it is, so it is not counted: the first
+     land's words said "the old copy included"); with nothing measured, "Everything VibeField keeps for you."
+     **Delete…** opens Delete all data's sheet (§8 "Settings → Storage: Delete all data") on the sizes this page
+     measured. The row is drawn only where main offers the act (its door answers anything but unavailable), and its
+     button is disabled while the vault's drive is away, as Move's and Export's are. *Amended 2026-12-19 (the vault's
+     sheets):* the encrypted backup and the private restore are gone with the sealed archive, and their two rows with
+     them; the first land's wording for a move that frees nothing and for "goes with a backup" stood only until the
+     sheets and the old copy's removal were built.
   **Manage** opens the part's own page inside Settings, the head's back button saying "Back to Storage". Its card is
   the part's total in the numeral, a line of where it is, and its treemap: squarified, largest first, 2 between tiles,
   corners 6, 228 tall (176 under 480 wide). A tile names itself (12/600) and its size (12, tabular) in
@@ -6122,11 +6129,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     an export can't be brought into it." · "History is already set up on this Mac, so an export can't be brought in."
     (*2026-12-19:* History's own answers on this computer, an agent brought in or a profile's sign-in, are what hold
     something there, not the vault, which that refusal had said) · "The old copy's drive isn't connected. Connect it,
-    then try again." · "The old copy changed after the move, so VibeField left it as it is." A file main names (a file that kept changing)
-    follows its sentence. A stop where the services it paused didn't start again (`restart`) is the event Done says,
-    and is said the same way: where the operation itself had stopped first (main names that beside it), its line comes
-    first, as a stop on it would say it; then, in the attention ink, "VibeField's services didn't start again. Check the
-    drive, then try again.", with **Try again** at the foot's start as Done has it. Once they start, the sheet says what
+    then try again." · "The old copy changed after the move, so VibeField left it as it is." And for main's one reason
+    that is no copy's: while an Eject of the vault's drive or Delete all data holds the person's services, the door
+    refuses every act but its status, and the sheet says "VibeField is busy ejecting your vault's drive or deleting your
+    data. Wait until it's done, then try again." A file main names (a file that kept changing) follows its sentence. A
+    stop where the services it paused didn't start again (`restart`) is the event Done says, and is said the same way:
+    where the operation itself had stopped first (main names that beside it), its line comes first, as a stop on it
+    would say it; then, in the attention ink, "VibeField's services didn't start again. Check the drive, then try
+    again.", with **Try again** at the foot's start as Done has it. Once they start, the sheet says what
     main says of the operation then: a stop on its own reason, or a cancelled copy that closes its sheet. *(Corrected
     2026-12-19: a stop on `restart` said "Couldn't reconnect. Check the drives and retry the service." with no act, and
     what the operation had stopped on was lost in it, an unverified end's "Keep both locations intact" with it.)* Then
@@ -6154,15 +6164,18 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   figures: **App preferences** ("Your settings and sign-ins, and the agents’ own folders", swatch the foreground at
   22%), **Vault** ("Your boards, sparks, History, apps and pages", swatch the vault's colour, §2.6's
   `--vf-vault-fill`), **Cache** (that grey hatched at 135°), and **All of it**, with no swatch. A size nobody
-  measured reads "Not measured", in a part and in the sum, never a zero. Under the list a box (the foreground at
-  4%, corners 12, padded 11 12): "**Want to keep your data?** Export it first: a copy of your vault’s folder, about
-  ‹size›, that VibeField opens on any computer." and the link **Export first…** in the info ink. Then, at 12 in
+  measured reads "Not measured", in a part and in the sum, never a zero. The sizes are Settings → Storage's reading
+  the row was pressed on: a part the reading counted whole gives its size, and any other says "Not measured". Under
+  the list a box (the foreground at 4%, corners 12, padded 11 12): "**Want to keep your data?** Export it first: a
+  copy of your vault’s folder, about ‹size›, that VibeField opens on any computer." (‹size› the Export row's) and the
+  link **Export first…** in the info ink, which closes this sheet and opens the Export sheet (§8 "The vault's
+  sheets"); where no Export sheet can be opened, the link is not drawn. Then, at 12 in
   secondary ink: "Your shared links stop working. Your other computers keep their own copy, and other people on this
   Mac aren’t touched. VibeField then opens its welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not
   deleted: what every person on this Mac shares (VibeField’s own settings and logs, and what each app and page stored
   for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your
-  keychain." followed, each only where it is so, by: "The old copy of your vault that a move left behind stays where
-  it is." (a move left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
+  keychain." followed, each only where it is so, by: "The old copy of your vault stays where it is." (a move or an
+  import left one) · "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
   Tailscale’s admin console." (this Mac is connected to the person's devices: a deletion cannot sign it out there,
   since nothing of the person's runs by the time it is committed) · "The apps installed from VibeField stay in
   Applications until they are moved to the Trash." (the person has apps installed from VibeField that this run
