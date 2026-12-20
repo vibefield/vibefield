@@ -8536,16 +8536,25 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   check it in Settings → Storage." and "Couldn't check that your vault came in. Leave the folder you chose as it is
   until you check it in Settings → Storage."; where the services did not come back (`restart`, or `restarted`
   false): the vault's sheets' sentence, with Try again, after what the work stopped on first where main names it, as
-  above; a folder refused, or a copy that stopped on what the folder
-  is: "That folder isn't an exported vault.", "Couldn't read that folder." (also for a folder main could not check),
-  "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no longer
-  empty: "Your vault isn't empty any more, so setup can't bring one in."; a main that cannot import now: "Importing
-  a vault isn't available right now.", and one that cannot move it now: "Moving your vault isn't available right
-  now." (said where the press was, never dropped). Any other cause main gives is said as the first two: what failed,
-  and what is still true. A move or an import refused at the pause says why after those two, in the vault's sheets'
-  words, so a second press has something to act on: something still running (an agent run, a terminal, or what
-  VibeField could not count), "Finish agent runs and close terminals, then try again."; services that could not be
-  paused safely, "Couldn't pause services safely. Wait for a connection and try again."
+  above; a folder refused when it is chosen: "That folder isn't an exported vault.", "Couldn't read that folder."
+  (also for a folder main could not check), "That vault is from a newer VibeField.", "That vault was made on another
+  kind of computer.", and a vault no longer empty, "Your vault isn't empty any more, so setup can't bring one in."; a
+  main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
+  "Moving your vault isn't available right now." (said where the press was, never dropped). A move or an import that
+  stopped on a cause main names says what failed and what is still true (nothing still where main could not tell
+  whether the work was done), then the vault's sheets' own sentence for that cause (§8 "The vault's sheets", When one
+  stops: one event, one way), with the file main names after it: a folder of that name already on the drive picked,
+  "Couldn't move your vault. It's still on This Mac. A folder of that name is already on that drive. Move or rename
+  it, then try again."; an export the import stopped on, "Couldn't bring in your vault. The folder you chose stays as
+  it is. This folder isn't one VibeField exported. Choose the folder you exported." For a move, the two causes whose
+  sentences name VibeField's own words (spark history still being cleared, History not checking out) are said as what
+  failed and what is still true alone: a new person meets none of them; someone bringing a vault in knows them.
+  *(Corrected 2026-12-19: any cause but an export's own was said as what failed and what is still true alone, and a
+  copy that stopped on what the folder is said the words of a folder refused when it is chosen.)* A move or an import
+  refused at the pause says why after the first two, in the vault's sheets' words, so a second press has something to
+  act on: something still running (an agent run, a terminal, or what VibeField could not count), "Finish agent runs
+  and close terminals, then try again."; services that could not be paused safely, "Couldn't pause services safely.
+  Wait for a connection and try again."
   **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
   one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
   fill, a capsule at its trailing edge) while none of its agents is signed in here, and one row, "Not signed in", with

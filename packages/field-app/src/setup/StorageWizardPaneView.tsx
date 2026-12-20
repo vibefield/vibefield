@@ -25,6 +25,7 @@ import {
   WizardStatus,
 } from "../boot/onboarding/wizard-ui";
 import { sizeWords } from "../format/bytes";
+import { failedWords } from "../panels/vault-sheets/vault-sheet-readings";
 import { FINISH_RUNS, NOT_PAUSED, NOT_RESTARTED } from "../panels/vault-sheets/vault-sheet-words";
 import { VaultPour } from "./storage-picture/VaultPour";
 import {
@@ -57,6 +58,8 @@ export type StorageFailure =
       readonly reason?: VaultFailReason | undefined;
       readonly first?: Exclude<VaultFailReason, "restart"> | undefined;
       readonly cause?: VaultCause | undefined;
+      /** with the cause `writing`: the person's file that kept changing, by its name */
+      readonly file?: string | undefined;
       readonly to?: string | null | undefined;
     }
   | { readonly kind: "folder"; readonly reason: VaultImportRefusal }
@@ -96,9 +99,13 @@ export function driveName(drive: VaultDrive): string {
   return drive.internal ? THIS_MAC : drive.name;
 }
 
+/** The causes whose sentences name VibeField's own words, which a new person moving the vault never meets. */
+const OWN_WORDS: ReadonlySet<VaultCause> = new Set(["clearing", "history"]);
+
 /** The failure's sentence; `vaultOn` names the drive the vault is still on. Where the services did not come back
  * (`restart`), the vault's sheets' one sentence for it, after what the work itself had stopped on where main names it.
- * A copy that stopped on what the folder is, or on a vault no longer empty, says that; a move that found too little
+ * A cause main names is said in the vault's sheets' sentence for it (one event, one way), after what failed and what
+ * is still true, but for a move the causes whose sentences name VibeField's own words; a move that found too little
  * room says the room; where main could not tell whether the work was done (`operation`), nothing is said to be still
  * as it was; any other reason says what failed and what is still true, and a refusal at the pause says why after it,
  * in the vault's sheets' words, so a second press has something to act on. */
@@ -114,13 +121,21 @@ export function failureWords(failure: StorageFailure, vaultOn: string): string {
     return `${failureWords({ ...failure, reason: failure.first }, vaultOn)} ${NOT_RESTARTED}`;
   }
   const moving = failure.kind === "move";
-  switch (failure.cause) {
-    case "not-an-export":
-    case "newer":
-    case "other-system":
-    case "not-empty":
-      return folderWords(failure.cause);
-    default:
+  const { cause } = failure;
+  if (cause !== undefined && !(moving && OWN_WORDS.has(cause))) {
+    const reason = failure.reason ?? "operation";
+    const failed = !moving
+      ? STORAGE_WORDS.importFailed
+      : reason === "operation"
+        ? STORAGE_WORDS.moveStopped
+        : STORAGE_WORDS.moveFailed(vaultOn);
+    const said = failedWords({
+      state: "failed",
+      reason,
+      cause,
+      ...(failure.file === undefined ? {} : { file: failure.file }),
+    });
+    return `${failed} ${said}`;
   }
   switch (failure.reason) {
     case "operation":

@@ -654,7 +654,7 @@ describe("Import an existing vault, and the import", () => {
     expect(vault.asked.at(-1)).toBe("dismiss");
   });
 
-  it("says an import that stopped on what the folder is, in its words", async () => {
+  it("says an import that stopped on what the folder is, in the sheets' sentence for that cause", async () => {
     const vault = fixtureVaultDoor({
       statuses: [
         { state: "idle" },
@@ -665,7 +665,9 @@ describe("Import an existing vault, and the import", () => {
     await press(card("Import an existing vault"));
     await press(button("Import"));
     expect(title()).toBe("Your data, in one local vault.");
-    expect(failure()).toBe("That vault was made on another kind of computer.");
+    expect(failure()).toBe(
+      "Couldn't bring in your vault. The folder you chose stays as it is. Another kind of computer made this export, so it can’t be imported here.",
+    );
   });
 
   it("stays on the step for a folder put back, and says why a folder was refused", async () => {
@@ -1114,6 +1116,49 @@ describe("an import that left setup files out", () => {
   });
 });
 
+describe("a move or an import that stopped on a cause main names", () => {
+  it("says the sheets' sentence for the cause after what failed and what is still true, one event one way", async () => {
+    const cases: ReadonlyArray<readonly [VaultResult, string]> = [
+      [
+        // a drive that holds a vault's folder from an earlier use
+        { state: "failed", action: "move", reason: "destination", cause: "taken" },
+        "Couldn't move your vault. It's still on This Mac. A folder of that name is already on that drive. Move or rename it, then try again.",
+      ],
+      [
+        // a file of the person's that kept changing, which main names: no "still" where main could not tell
+        {
+          state: "failed",
+          action: "move",
+          reason: "operation",
+          cause: "writing",
+          file: "scraper/run.log",
+        },
+        "Couldn't move your vault. A file kept changing while it was copied. Stop the program that writes it, then try again. scraper/run.log",
+      ],
+      [
+        // a new person meets none of VibeField's own words: History's cause is said as what failed alone
+        { state: "failed", action: "move", reason: "verification", cause: "history" },
+        "Couldn't move your vault. It's still on This Mac.",
+      ],
+      [
+        // someone bringing a vault in knows them
+        { state: "failed", action: "import", reason: "verification", cause: "history" },
+        "Couldn't bring in your vault. The folder you chose stays as it is. VibeField couldn’t check your History, so it stopped.",
+      ],
+    ];
+    for (const [stopped, words] of cases) {
+      await step({ door: fixtureVaultDoor({ statuses: [{ state: "idle" }, stopped] }).door });
+      if (stopped.state === "failed" && stopped.action === "move") await moveToStudio();
+      else {
+        await press(card("Import an existing vault"));
+        await press(button("Import"));
+      }
+      expect(failure()).toBe(words);
+      unmount();
+    }
+  });
+});
+
 describe("a move or an import main can't take now", () => {
   it("says so in plain words where it was asked, and lets the hold go", async () => {
     const unavailable: Door = async (request) =>
@@ -1149,7 +1194,7 @@ describe("what an import says when it can't go on", () => {
     expect(failure()).toBe("Importing a vault isn't available right now.");
   });
 
-  it("says a vault no longer empty as the import it stops", async () => {
+  it("says a vault no longer empty as the import it stops, in the sheets' sentence for that cause", async () => {
     const vault = fixtureVaultDoor({
       statuses: [
         { state: "idle" },
@@ -1159,7 +1204,9 @@ describe("what an import says when it can't go on", () => {
     await step({ door: vault.door });
     await press(card("Import an existing vault"));
     await press(button("Import"));
-    expect(failure()).toBe("Your vault isn't empty any more, so setup can't bring one in.");
+    expect(failure()).toBe(
+      "Couldn't bring in your vault. The folder you chose stays as it is. Your vault already holds something, so an export can’t be brought into it.",
+    );
   });
 
   it("comes back to the aside with the room in the attention ink and Import waiting, where main finds too little room", async () => {

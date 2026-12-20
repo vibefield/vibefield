@@ -64,6 +64,8 @@ export const STORAGE_WORDS = {
   bringingIn: "Bringing in your vault…",
   /** what went wrong, and what is still true where main knows it */
   moveFailed: (drive: string) => `Couldn't move your vault. It's still on ${drive}.`,
+  /** a move that stopped where main could not tell whether anything changed: nothing is said to be still */
+  moveStopped: "Couldn't move your vault.",
   importFailed: "Couldn't bring in your vault. The folder you chose stays as it is.",
   /** too little room on the drive picked */
   noRoom: (drive: string | null, vaultOn: string) =>

@@ -227,6 +227,7 @@ export function StorageWizardPane({
             reason: result.reason,
             first: result.first,
             cause: result.cause,
+            file: result.file,
             to: action === "move" ? destination.current : null,
           });
         }
