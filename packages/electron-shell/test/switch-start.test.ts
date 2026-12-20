@@ -7,7 +7,7 @@ import {
 } from "../src/main/fieldd-handle-coordinator";
 import { createQuitLatch, latchedSwitch, QuitRefusalError } from "../src/main/quit-latch";
 import { startForSwitch } from "../src/main/switch-start";
-import { VaultPaused } from "../src/main/vault-paused";
+import { vaultPaused } from "../src/main/vault-paused";
 
 // A SWITCH TO A PERSON WHOSE VAULT CANNOT BE OPENED (2026-12-19; DESIGN.md §8 "The vault's pause screen"). The switch
 // goes on, so the window re-targets and that person's own start says the pause. Before this the switch was refused
@@ -24,7 +24,7 @@ describe("starting a pair for a switch", () => {
     expect(start).toHaveBeenCalledTimes(1);
     await expect(
       startForSwitch(async () => {
-        throw new VaultPaused(state, "paused", undefined);
+        throw vaultPaused(state, "paused", undefined);
       }),
     ).resolves.toBe(false);
   });
@@ -54,7 +54,7 @@ describe("starting a pair for a switch", () => {
       checkedAt: null,
     };
     const handles = new FielddHandleCoordinator({
-      upstreamEnsure: vi.fn().mockRejectedValue(new VaultPaused("vault-offline", "paused", away)),
+      upstreamEnsure: vi.fn().mockRejectedValue(vaultPaused("vault-offline", "paused", away)),
     });
     const latch = createQuitLatch();
     const swapped = vi.fn(() => "re-targeted");
@@ -77,7 +77,7 @@ describe("starting a pair for a switch", () => {
     const second = new FielddHandleCoordinator({
       upstreamEnsure: vi.fn(async () => {
         latch.hold();
-        throw new VaultPaused("vault-unclean", "paused", undefined);
+        throw vaultPaused("vault-unclean", "paused", undefined);
       }),
     });
     const never = vi.fn();

@@ -27,7 +27,7 @@ import {
   vaultMilleName,
   vaultStage,
 } from "../src/main/vault-pairing";
-import { VaultPaused } from "../src/main/vault-paused";
+import type { VaultPaused } from "../src/main/vault-paused";
 
 vi.mock("electron", () => ({
   app: { getPath: () => tmpdir() },
@@ -134,7 +134,7 @@ describe("desktop vault downgrade protection", () => {
     const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
     // the desktop's own check did not finish: a pause that says so, and nothing of where the vault is
     const unfinished = await shell.ensure().catch((error: unknown) => error);
-    expect(unfinished).toBeInstanceOf(VaultPaused);
+    expect(unfinished).toBeInstanceOf(SupervisorError);
     expect(unfinished).toMatchObject({ kind: "vault-offline", unchecked: true, vault: undefined });
     expect((unfinished as Error).message).not.toContain("private diagnostic");
     expect(daemon.ensure).not.toHaveBeenCalled();
@@ -271,7 +271,7 @@ describe("desktop vault downgrade protection", () => {
     // the drive is away: the pause carries the drive's name and the vault's last size, and nothing else of the worker's
     daemon.ensure.mockRejectedValueOnce(new SupervisorError("vault-offline", "paused"));
     const offline = await shell.ensure().catch((error: unknown) => error);
-    expect(offline).toBeInstanceOf(VaultPaused);
+    expect(offline).toBeInstanceOf(SupervisorError);
     expect(offline).toMatchObject({ kind: "vault-offline" });
     expect((offline as VaultPaused).vault).toEqual({
       drive: "Studio SSD",

@@ -13,7 +13,7 @@ import {
   FielddStoppingError,
 } from "../src/main/fieldd-handle-coordinator";
 import { RecoveringFielddObservers } from "../src/main/recovering-fieldd-observers";
-import { VaultPaused } from "../src/main/vault-paused";
+import { vaultPaused } from "../src/main/vault-paused";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -88,11 +88,9 @@ describe("fieldd main-process recovery", () => {
     };
     const upstream = vi
       .fn<FielddSupervisor["ensure"]>()
-      .mockRejectedValueOnce(new VaultPaused("vault-offline", "offline", away))
-      .mockRejectedValueOnce(
-        new VaultPaused("vault-offline", "offline", { ...away, present: true }),
-      )
-      .mockRejectedValueOnce(new VaultPaused("vault-unclean", "unclean", undefined));
+      .mockRejectedValueOnce(vaultPaused("vault-offline", "offline", away))
+      .mockRejectedValueOnce(vaultPaused("vault-offline", "offline", { ...away, present: true }))
+      .mockRejectedValueOnce(vaultPaused("vault-unclean", "unclean", undefined));
     const states: FielddRecoveryState[] = [];
     const coordinator = new FielddHandleCoordinator({
       upstreamEnsure: upstream,
@@ -107,8 +105,8 @@ describe("fieldd main-process recovery", () => {
     // an incidental caller is refused by the state alone and starts nothing
     await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
     expect(upstream).toHaveBeenCalledTimes(1);
-    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(VaultPaused);
-    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(VaultPaused);
+    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(SupervisorError);
+    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(SupervisorError);
     expect(states).toEqual([
       { kind: "vault-paused", state: "vault-offline", vault: away },
       { kind: "vault-paused", state: "vault-offline", vault: { ...away, present: true } },
@@ -118,8 +116,8 @@ describe("fieldd main-process recovery", () => {
   it("keeps the mark of a check that did not finish, and drops it with the next refusal", async () => {
     const upstream = vi
       .fn<FielddSupervisor["ensure"]>()
-      .mockRejectedValueOnce(new VaultPaused("vault-offline", "setup", undefined, true))
-      .mockRejectedValueOnce(new VaultPaused("vault-offline", "paused", undefined));
+      .mockRejectedValueOnce(vaultPaused("vault-offline", "setup", undefined, true))
+      .mockRejectedValueOnce(vaultPaused("vault-offline", "paused", undefined));
     const coordinator = new FielddHandleCoordinator({ upstreamEnsure: upstream });
     await expect(coordinator.ensure({ person: true })).rejects.toMatchObject({ unchecked: true });
     expect(coordinator.recovery).toEqual({
@@ -127,7 +125,7 @@ describe("fieldd main-process recovery", () => {
       state: "vault-offline",
       unchecked: true,
     });
-    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(VaultPaused);
+    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(SupervisorError);
     expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-offline" });
   });
   it("treats only a changed daemon boot id as an authority transition", () => {

@@ -5,7 +5,7 @@ import {
   type FielddSupervisor,
   SupervisorError,
 } from "@vibefield/fieldd-supervisor";
-import { VaultPaused } from "./vault-paused";
+import { pausedFacts } from "./vault-paused";
 
 type HandleListener = (handle: FielddHandle) => void;
 export const FIELDD_REPROBE_AFTER_MS = 3_000;
@@ -353,8 +353,7 @@ export class FielddHandleCoordinator {
         if (state.success) {
           this.lost = false;
           this.automaticAt = [];
-          const vault = error instanceof VaultPaused ? error.vault : undefined;
-          const unchecked = error instanceof VaultPaused && error.unchecked;
+          const { vault, unchecked } = pausedFacts(error);
           this.setState({
             kind: "vault-paused",
             state: state.data,

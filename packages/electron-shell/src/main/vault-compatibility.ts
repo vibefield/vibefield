@@ -4,7 +4,7 @@ import { FielddVaultState, VaultAway } from "@vibefield/contracts";
 import { type FielddSupervisor, SupervisorError } from "@vibefield/fieldd-supervisor";
 import type { VaultRunner } from "./vault-maintenance";
 import type { VaultStage } from "./vault-pairing";
-import { VaultPaused } from "./vault-paused";
+import { vaultPaused } from "./vault-paused";
 
 // A damaged or partly installed vault must never appear unbound
 // just because one local control file is unavailable. Deliberately inspect
@@ -137,7 +137,7 @@ export function guardVaultSupervisor(
     }
     const machine = dirname(dirname(profile));
     const parent = setup.parent ?? join(machine, "vaults");
-    if (!isAbsolute(parent)) throw new VaultPaused("vault-offline", SETUP, undefined, true);
+    if (!isAbsolute(parent)) throw vaultPaused("vault-offline", SETUP, undefined, true);
     const capabilities = await setup.run(["capabilities"]);
     if (
       capabilities["version"] !== 1 ||
@@ -188,7 +188,7 @@ export function guardVaultSupervisor(
           if (error instanceof SupervisorError) throw error;
           // The desktop's own check did not finish. That says nothing of where the vault is, so it is never said as
           // a vault that is not there.
-          throw new VaultPaused("vault-offline", SETUP, undefined, true);
+          throw vaultPaused("vault-offline", SETUP, undefined, true);
         }
         if (disposed) throw new SupervisorError("disposed", "supervisor disposed");
         if (options?.signal?.aborted)
@@ -216,7 +216,7 @@ export function guardVaultSupervisor(
             );
             if (checked && !disposed && !options?.signal?.aborted) continue;
           }
-          throw new VaultPaused(paused.data, error.message, await away(paused.data));
+          throw vaultPaused(paused.data, error.message, await away(paused.data));
         }
       }
     },
