@@ -8539,14 +8539,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   until you check it in Settings → Storage."; where the services did not come back (`restart`, or `restarted`
   false): the vault's sheets' sentence, with Try again, after what the work stopped on first where main names it, as
   above; a folder refused when it is chosen says the vault's sheets' sentence for the same fact (one fact, one
-  sentence): "This folder isn't one VibeField exported. Choose the folder you exported.", "The drive didn't give
-  VibeField one of the files. Check the drive, then try again.", "A newer VibeField made this export. Update
-  VibeField, then try again.", "Another kind of computer made this export, so it can't be imported here.", a vault
+  sentence): "This folder isn't one VibeField exported. Choose the folder you exported.", "A newer VibeField made
+  this export. Update VibeField, then try again.", "Another kind of computer made this export, so it can't be imported here.", a vault
   no longer empty, "Your vault already holds something, so an export can't be brought into it.", and History already
   set up on this Mac (a person who went back to Storage after bringing their history in), "History is already set up
   on this Mac, so an export can't be brought in.", said when the folder is chosen, before anything pauses
   (*corrected 2026-12-19*: that road was found only by the import, after VibeField had paused, and said "Your vault
-  already holds something", which was false); a folder main could not check: "Couldn't read that folder."; a main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
+  already holds something", which was false); and a folder whose files are not all there or that this account may not
+  read (another computer's account may have made it), its own sentence, since it is not the copy's fact: "Part of
+  this folder is missing or can't be read, so it can't be brought in." (*corrected 2026-12-19*: it said the copy's
+  sentence, "The drive didn't give VibeField one of the files. Check the drive, then try again.", whose remedy does
+  nothing for a folder another account made); a folder main could not check: "Couldn't read that folder."; a main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
   "Moving your vault isn't available right now." (said where the press was, never dropped). A move or an import that
   stopped on a cause main names says what failed and what is still true (nothing still where main could not tell
   whether the work was done), then the vault's sheets' own sentence for that cause (§8 "The vault's sheets", When one

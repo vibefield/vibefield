@@ -684,10 +684,8 @@ describe("Import an existing vault, and the import", () => {
         "This folder isn't one VibeField exported. Choose the folder you exported.",
       ],
       ["other-system", "Another kind of computer made this export, so it can't be imported here."],
-      [
-        "unreadable",
-        "The drive didn't give VibeField one of the files. Check the drive, then try again.",
-      ],
+      // not all there, or another account's folder: no fact of a copy's, so not the copy's remedy
+      ["unreadable", "Part of this folder is missing or can't be read, so it can't be brought in."],
       ["not-empty", "Your vault already holds something, so an export can't be brought into it."],
     ] as const) {
       await step({ door: fixtureVaultDoor({ choice: { state: "refused", reason } }).door });
@@ -695,6 +693,21 @@ describe("Import an existing vault, and the import", () => {
       expect(failure()).toBe(words);
       unmount();
     }
+  });
+
+  it("says a copy that the drive did not give a file in the sheets' sentence, and a folder not all there in its own", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [
+        { state: "idle" },
+        { state: "failed", action: "import", reason: "operation", cause: "unreadable" },
+      ],
+    });
+    await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(failure()).toBe(
+      "Couldn't bring in your vault. The folder you chose stays as it is. The drive didn't give VibeField one of the files. Check the drive, then try again.",
+    );
   });
 
   it("says History already set up on this Mac when the folder is chosen, before anything pauses, and as the import it stops", async () => {

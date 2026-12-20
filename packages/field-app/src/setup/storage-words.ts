@@ -81,6 +81,9 @@ export const STORAGE_WORDS = {
   moveUnavailable: "Moving your vault isn't available right now.",
   /** a folder main could not check (a refusal says the vault's sheets' sentence for it) */
   unchecked: "Couldn't read that folder.",
+  /** a folder refused as it is chosen because a file it lists is not there as listed, or this account may not read it
+   * (another computer's account may have made it): not the copy's `unreadable`, whose remedy is the drive's */
+  folderUnreadable: "Part of this folder is missing or can't be read, so it can't be brought in.",
   /** what an import left out: the setup files main could not put in place on this Mac, each by its name, in the form
    * the vault's sheets say what an export left out */
   leftOut: (total: number) =>

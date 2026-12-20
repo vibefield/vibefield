@@ -111,8 +111,12 @@ const OWN_WORDS: ReadonlySet<VaultCause> = new Set(["clearing", "history"]);
  * as it was; any other reason says what failed and what is still true, and a refusal at the pause says why after it,
  * in the vault's sheets' words, so a second press has something to act on. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
-  // a folder refused when it is chosen: the vault's sheets' sentence for the same fact
-  if (failure.kind === "folder") return causeWords(failure.reason);
+  // a folder refused when it is chosen: the vault's sheets' sentence for the same fact, but a folder that is not all
+  // there or not this account's to read, which is no fact of a copy's (2026-12-19)
+  if (failure.kind === "folder")
+    return failure.reason === "unreadable"
+      ? STORAGE_WORDS.folderUnreadable
+      : causeWords(failure.reason);
   if (failure.kind === "unchecked") return STORAGE_WORDS.unchecked;
   if (failure.kind === "unavailable")
     return failure.action === "move"
