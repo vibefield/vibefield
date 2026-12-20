@@ -76,6 +76,7 @@ export const STORAGE_WORDS = {
   /** the services did not come back: the line is the vault's sheets' own, and this its act */
   tryAgain: "Try again",
   importUnavailable: "Importing a vault isn't available right now.",
+  moveUnavailable: "Moving your vault isn't available right now.",
   notAnExport: "That folder isn't an exported vault.",
   unreadable: "Couldn't read that folder.",
   newer: "That vault is from a newer VibeField.",

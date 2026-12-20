@@ -1039,6 +1039,27 @@ describe("where main says the services did not come back", () => {
   });
 });
 
+describe("a move or an import main can't take now", () => {
+  it("says so in plain words where it was asked, and lets the hold go", async () => {
+    const unavailable: Door = async (request) =>
+      request.action === "move" || request.action === "import"
+        ? { state: "unavailable" }
+        : fixtureVaultDoor({}).door(request);
+    const { onDone } = await step({ door: unavailable });
+    await moveToStudio();
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBe("Moving your vault isn't available right now.");
+    expect(button("Continue").disabled).toBe(false);
+    unmount();
+    await step({ door: unavailable });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBe("Importing a vault isn't available right now.");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
 describe("what an import says when it can't go on", () => {
   it("says a folder main could not check, and a main that cannot import now", async () => {
     await step({

@@ -49,7 +49,7 @@ export type StorageAside = "step" | "drives" | "import";
 /** What went wrong, said under the choices in the attention ink with what is still true where main knows it: a move
  * or an import that failed (main's reason, what it failed on first where its services didn't start again after it, the
  * copy's own cause where it gave one, and a move's destination), a folder main would not import, or a main that cannot
- * import now. */
+ * move or import now. */
 export type StorageFailure =
   | {
       readonly kind: "move" | "import";
@@ -59,7 +59,7 @@ export type StorageFailure =
       readonly to?: string | null | undefined;
     }
   | { readonly kind: "folder"; readonly reason: VaultImportRefusal }
-  | { readonly kind: "unavailable" };
+  | { readonly kind: "unavailable"; readonly action: "move" | "import" };
 
 export interface StoragePaneParts {
   /** main's drives; null where main lists none (no door, or a main that does not answer it): no card */
@@ -95,7 +95,10 @@ export function driveName(drive: VaultDrive): string {
  * in the vault's sheets' words, so a second press has something to act on. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
   if (failure.kind === "folder") return folderWords(failure.reason);
-  if (failure.kind === "unavailable") return STORAGE_WORDS.importUnavailable;
+  if (failure.kind === "unavailable")
+    return failure.action === "move"
+      ? STORAGE_WORDS.moveUnavailable
+      : STORAGE_WORDS.importUnavailable;
   if (failure.reason === "restart") {
     // one event, one sentence: the vault's sheets' own, with Try again beside it
     if (failure.first === undefined) return NOT_RESTARTED;

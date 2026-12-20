@@ -8527,11 +8527,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   is: "That folder isn't an exported vault.", "Couldn't read that folder." (also for a folder main could not check),
   "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no longer
   empty: "Your vault isn't empty any more, so setup can't bring one in."; a main that cannot import now: "Importing
-  a vault isn't available right now." Any other cause main gives is said as the first two: what failed, and what is
-  still true. A move or an import refused at the pause says why after those two, in the vault's sheets' words, so a
-  second press has something to act on: something still running (an agent run, a terminal, or what VibeField could
-  not count), "Finish agent runs and close terminals, then try again."; services that could not be paused safely,
-  "Couldn't pause services safely. Wait for a connection and try again."
+  a vault isn't available right now.", and one that cannot move it now: "Moving your vault isn't available right
+  now." (said where the press was, never dropped). Any other cause main gives is said as the first two: what failed,
+  and what is still true. A move or an import refused at the pause says why after those two, in the vault's sheets'
+  words, so a second press has something to act on: something still running (an agent run, a terminal, or what
+  VibeField could not count), "Finish agent runs and close terminals, then try again."; services that could not be
+  paused safely, "Couldn't pause services safely. Wait for a connection and try again."
   **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
   one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
   fill, a capsule at its trailing edge) while none of its agents is signed in here, and one row, "Not signed in", with

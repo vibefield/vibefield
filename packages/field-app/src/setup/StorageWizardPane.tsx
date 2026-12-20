@@ -311,7 +311,16 @@ export function StorageWizardPane({
       .then(
         (answer) => {
           pending.current = false;
-          settleRef.current(answer, request.action);
+          if (answer.state !== "unavailable") {
+            settleRef.current(answer, request.action);
+            return;
+          }
+          // main can't take it now (switching, quitting): said where it was asked, never dropped
+          if (!mounted.current || ended.current) return;
+          owns.current = false;
+          setWork(null);
+          setAside("step");
+          setFailure({ kind: "unavailable", action: request.action });
         },
         () => {
           pending.current = false;
@@ -368,7 +377,7 @@ export function StorageWizardPane({
               return;
             case "unavailable":
               setAside("step");
-              setFailure({ kind: "unavailable" });
+              setFailure({ kind: "unavailable", action: "import" });
               return;
             default:
             // the picker was put back: nothing to say
