@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { VaultCause, VaultLeft, VaultUnchecked } from "@vibefield/contracts";
+import { VaultCause, VaultLeft, VaultResult, VaultUnchecked } from "@vibefield/contracts";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   FielddHandleCoordinator,
@@ -1126,6 +1126,33 @@ describe("vault maintenance", () => {
       expect(await app.request({ action: "import", source, drive: ssd }, scope)).toMatchObject({
         reason: "confirmation",
       });
+    });
+    it("names the setup files the import could not place, which stay in the folder chosen, and nothing when it placed every one", async () => {
+      const { app, run, scope, source, ssd } = await chosen(true);
+      run.mockResolvedValueOnce({
+        ...brought,
+        unplaced: { total: 2, items: ["sparks/vela", "skills/default/tidy\nGranted"] },
+      });
+      const done = await app.request({ action: "import", source, drive: ssd }, scope);
+      expect(done).toMatchObject({
+        state: "finished",
+        imported: {
+          unplaced: { total: 2, items: ["sparks/vela", "skills/default/tidy\uFFFDGranted"] },
+        },
+      });
+      expect(VaultResult.parse(done)).toEqual(done);
+      // a window made again reads them from main too
+      expect(await app.request({ action: "status" }, scope)).toEqual(done);
+      // an answer that names none, or a list that names nothing, gives the window no list
+      for (const unplaced of [undefined, { total: 0, items: [] }, { total: 3, items: [7] }]) {
+        const again = await chosen(true);
+        again.run.mockResolvedValueOnce({ ...brought, ...(unplaced ? { unplaced } : {}) });
+        const answer = await again.app.request(
+          { action: "import", source: again.source, drive: again.ssd },
+          again.scope,
+        );
+        expect(answer.state === "finished" && "unplaced" in answer.imported!).toBe(false);
+      }
     });
     it("past setup: main asks its one native question first, and a no leaves everything as it was", async () => {
       const { app, run, scope, dialogs, source, hd, vaults } = await chosen(false);

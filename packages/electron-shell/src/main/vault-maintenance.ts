@@ -191,6 +191,21 @@ function left(said: unknown): VaultLeft {
   const items = known.data.items.map(({ path, why }) => ({ path: shown(path), why }));
   return { total: known.data.total, items };
 }
+/** Files of the person's setup by their names, as a window is told them: the names are the person's own. */
+function names(said: unknown): { total: number; items: string[] } {
+  const list = (said ?? {}) as { total?: unknown; items?: unknown };
+  const items = Array.isArray(list.items)
+    ? list.items.flatMap((item) => (typeof item === "string" ? [shown(item)] : [])).slice(0, 50)
+    : [];
+  const { total } = list;
+  return {
+    total:
+      typeof total === "number" && Number.isSafeInteger(total) && total >= items.length
+        ? total
+        : items.length,
+    items,
+  };
+}
 /** What the worker could not check, as a window is told it: the names are the person's own. */
 function unchecked(said: unknown): VaultUnchecked {
   const known = VaultUnchecked.safeParse(said);
@@ -686,11 +701,8 @@ export class VaultMaintenance {
       if (answer["imported"] !== true || !counts.success) throw new VaultRefusal("operation");
       if (place.volume && pace.copied) this.rates.set(place.volume, pace.copied);
       this.sources.delete(sourceRef);
-      const kept = (answer["kept"] ?? {}) as { total?: unknown; items?: unknown };
-      const items = Array.isArray(kept.items)
-        ? kept.items.flatMap((item) => (typeof item === "string" ? [shown(item)] : [])).slice(0, 50)
-        : [];
-      const total = kept.total;
+      // A setup file that could not be placed is named to the person, never left out silently (2026-12-19).
+      const unplaced = names(answer["unplaced"]);
       return {
         state: "finished",
         action,
@@ -699,13 +711,8 @@ export class VaultMaintenance {
           drive: row.name,
           bytes: source.bytes,
           counts: counts.data,
-          kept: {
-            total:
-              typeof total === "number" && Number.isSafeInteger(total) && total >= items.length
-                ? total
-                : items.length,
-            items,
-          },
+          kept: names(answer["kept"]),
+          ...(unplaced.items.length ? { unplaced } : {}),
           left: left(answer["left"]),
           unchecked: unchecked(answer["unchecked"]),
         },
