@@ -110,13 +110,18 @@ export type Holding =
   | { readonly what: "vault"; readonly where: string | null }
   /** their folder, which still holds files that would not go */
   | { readonly what: "folder"; readonly where: string }
-  /** their daemons' logs, which would not go or are not this data root's to remove */
+  /** their daemons' logs, which would not go */
   | { readonly what: "logs"; readonly where: string };
 
 interface Removed {
   readonly successor: UserRecord;
   /** How many apps installed from VibeField still stand in Applications: nothing later can move them. */
   readonly apps: number;
+  /** Where the person's daemons' logs stay on purpose: they are not this data root's own to remove (`logsAreOurs`),
+   * since another copy of VibeField may write there. Never tried, never counted in what a try left, and so never part
+   * of a stall or the offer to stop trying (2026-12-20). On a `done`, only the try that ends the deletion carries it:
+   * the run that began it says nothing the next start will say. */
+  readonly logsStay?: string;
 }
 
 export type FinishOutcome =
@@ -193,12 +198,13 @@ function vaultPlace(profile: string): string | null {
 
 /** One person's daemons' logs: exactly `<log root>/users/<fuid>`, or nothing. Never the log root itself, which is
  * where a root of any other shape logs. The log root is made canonical first: the remover takes no path with a link
- * in it, and a home folder can be reached through one. */
+ * in it, and a home folder can be reached through one. Logs that are not this data root's own are left as they are
+ * and answered as `stay`, never as a hold. */
 async function removeLogs(
   ports: Pick<FinishPorts, "logRoot" | "logsOurs">,
   profile: string,
   fuid: number,
-): Promise<Holding | null> {
+): Promise<Holding | { readonly stay: string } | null> {
   let base: string;
   try {
     base = realpathSync.native(ports.logRoot);
@@ -208,7 +214,7 @@ async function removeLogs(
   const logs = pairLogRoot(base, profile);
   if (logs === base || logs !== join(base, ...LAYOUT.USERS_DIR, String(fuid))) return null;
   if (lstatSync(logs, { throwIfNoEntry: false }) === undefined) return null;
-  if (!ports.logsOurs) return { what: "logs", where: logs };
+  if (!ports.logsOurs) return { stay: logs };
   const { left } = await removeTreeContents(logs);
   return left > 0 || !(await removeEmptiedFolder(logs)) ? { what: "logs", where: logs } : null;
 }
@@ -275,9 +281,11 @@ export async function removeMarked(
       error: String(error),
     });
   }
+  let logsStay: string | undefined;
   try {
     const logs = await removeLogs(ports, profile, fuid);
-    if (logs !== null) {
+    if (logs !== null && "stay" in logs) logsStay = logs.stay;
+    else if (logs !== null) {
       holds.push(logs);
       left += 1;
     }
@@ -307,7 +315,12 @@ export async function removeMarked(
       final: options.final,
       apps,
     });
-    return { state: "done", successor, apps };
+    return {
+      state: "done",
+      successor,
+      apps,
+      ...(logsStay !== undefined && options.final ? { logsStay } : {}),
+    };
   }
 
   // What this try left is kept on the marker, so the next is measured against it. A start that leaves as much as the
@@ -341,6 +354,7 @@ export async function removeMarked(
     state: "waiting",
     successor,
     apps,
+    ...(logsStay !== undefined ? { logsStay } : {}),
     holds,
     stalled,
     root: { fuid, userRoot: profile },
@@ -434,17 +448,28 @@ export interface UnfinishedBox {
 export const APPS_STAY =
   "The apps installed from VibeField stay in Applications until they are moved to the Trash.";
 
+/** What logs left on purpose add to the end of any box, and what their own box says (2026-12-20). */
+export const logsStayWords = (folder: string): string =>
+  `The logs stay at ${shown(folder)}: another copy of VibeField on this Mac may write there.`;
+
 /** What main says, in a window of its own, of a deletion that could not finish at once. Null when there is nothing to
  * say. Every sentence is DESIGN.md §8's ("Settings → Storage: Delete all data"). */
 export function unfinishedWords(outcome: FinishOutcome): UnfinishedBox | null {
   if (outcome.state === "refused") return null;
-  const apps = outcome.apps > 0 ? [APPS_STAY] : [];
+  const logs = outcome.logsStay === undefined ? [] : [logsStayWords(outcome.logsStay)];
+  const apps = [...(outcome.apps > 0 ? [APPS_STAY] : []), ...logs];
   if (outcome.state === "done") {
-    return outcome.apps === 0
+    if (outcome.apps > 0)
+      return {
+        message: "Some apps are still in Applications",
+        detail: [`VibeField couldn’t move them to the Trash. ${APPS_STAY}`, ...logs].join("\n\n"),
+        offerStop: false,
+      };
+    return logs.length === 0
       ? null
       : {
-          message: "Some apps are still in Applications",
-          detail: `VibeField couldn’t move them to the Trash. ${APPS_STAY}`,
+          message: "Some logs stay where they are",
+          detail: ["Everything else was deleted.", ...logs].join("\n\n"),
           offerStop: false,
         };
   }

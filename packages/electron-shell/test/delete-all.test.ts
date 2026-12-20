@@ -616,22 +616,72 @@ describe("the pair's logs", () => {
       logsOurs: false,
       ownerCheck: { available: () => true, ask: async () => true },
     });
-    const { scope } = rig(w, null);
+    const { scope, opened } = rig(w, null);
     expect(await app.request({ action: "delete" }, scope)).toEqual({
       state: "finished",
       opened: true,
     });
     const logs = join(w.logRoot, "users", "1");
     expect(readFileSync(join(logs, "fieldd.log"), "utf8")).toBe("ada's");
-    // left, and counted as left: the person is told which folder
-    expect(scope.notice).toHaveBeenCalledExactlyOnceWith(
-      "VibeField couldn’t delete everything yet",
-      expect.stringContaining(`Still there:\n${logs}`),
-    );
-    expect(users.readDeletionMarker(w.profile)).toMatchObject({ vault: "removed", left: 1 });
+    // 2026-12-20: left on purpose, never tried and never counted as left: the run that began says nothing the next
+    // start says, and nothing on the marker waits for them
+    expect(scope.notice).not.toHaveBeenCalled();
+    expect(users.readDeletionMarker(w.profile)?.left).toBeUndefined();
     // everything that is this person's alone went
     expect(existsSync(w.vault)).toBe(false);
     expect(readdirSync(w.profile)).toEqual([users.DELETION_MARKER]);
+
+    // the start that ends the deletion says where the logs stay, in a box of its own, and offers nothing to stop
+    const outcomes = await finished({ ...ports(w, null), logsOurs: false });
+    expect(outcomes).toEqual([{ state: "done", successor: opened(), apps: 0, logsStay: logs }]);
+    expect(outcomes.map(unfinishedWords)).toEqual([
+      {
+        message: "Some logs stay where they are",
+        detail: `Everything else was deleted.\n\nThe logs stay at ${logs}: another copy of VibeField on this Mac may write there.`,
+        offerStop: false,
+      },
+    ]);
+    expect(existsSync(w.profile)).toBe(false);
+    expect(readFileSync(join(logs, "fieldd.log"), "utf8")).toBe("ada's");
+  });
+
+  it("left on purpose beside files that would not go: never called still there, never feeding the stall or Stop Trying", async () => {
+    const w = world();
+    users.writeDeletionMarker(w.profile, { version: 1, userId: w.ada.userId, vault: "none" });
+    const logs = join(w.logRoot, "users", "1");
+    const real = users.removeTreeContents;
+    // the root keeps one folder at every try, so each start leaves exactly what the one before it left
+    vi.spyOn(users, "removeTreeContents").mockImplementation(async (root, options) => {
+      const report = await real(root, { ...options, keep: [...(options?.keep ?? []), "agents"] });
+      return { ...report, left: 1 };
+    });
+    const at = () => finished({ ...ports(w, null), logsOurs: false });
+    const first = await at();
+    expect(first[0]).toMatchObject({
+      state: "waiting",
+      holds: [{ what: "folder", where: w.profile }],
+      stalled: 0,
+      logsStay: logs,
+    });
+    expect(users.readDeletionMarker(w.profile)?.left).toBe(1);
+    expect(first.map(unfinishedWords)).toEqual([
+      {
+        message: "VibeField couldn’t delete everything yet",
+        detail: `Some files wouldn’t go. VibeField tries again the next time it starts.\n\nStill there:\n${w.profile}\n\nThe logs stay at ${logs}: another copy of VibeField on this Mac may write there.`,
+        offerStop: false,
+      },
+    ]);
+    await at();
+    const third = await at();
+    expect(third[0]).toMatchObject({ state: "waiting", stalled: 2 });
+    const box = third.map(unfinishedWords)[0];
+    expect(box?.offerStop).toBe(true);
+    // Stop Trying names the folder that would not go, never the logs it left on purpose
+    expect(box?.detail.split("\n\n")[1]).toBe(w.profile);
+    expect(box?.detail.endsWith("another copy of VibeField on this Mac may write there.")).toBe(
+      true,
+    );
+    expect(readFileSync(join(logs, "fieldd.log"), "utf8")).toBe("ada's");
   });
 
   it("are found through a home folder reached by a link", async () => {

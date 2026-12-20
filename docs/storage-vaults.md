@@ -113,10 +113,12 @@ given. It does not hold against a program that swaps a name for a link between i
 has no call that removes relative to an open folder.
 
 **The logs.** A person's number is theirs within one data root, and the platform's log folder is shared by every data
-root this account runs VibeField on. So a pair's logs are left, and counted as left, only when the data root was set by
+root this account runs VibeField on. So a pair's logs are left only when the data root was set by
 the environment (`FIELDD_DATA_DIR`) and the log root is the platform's shared folder: a copy on a data root of its own,
-and a packaged smoke (its platform folder under its own HOME). Main's box then names their folder, and the deletion
-waits on them as on anything else that stays (below). Everywhere else they are removed, only that person's own folder
+and a packaged smoke (its platform folder under its own HOME). They are left on purpose, so they are never tried, never
+counted among what a try left, and never part of a stall or the offer to stop trying (2026-12-20). Each of main's boxes
+ends by naming their folder, and the start that ends the deletion says it in a box of its own when nothing else is
+left. Everywhere else they are removed, only that person's own folder
 under the log root and never the root itself: the installed app, a smoke (`<data root>/logs`), and `pnpm dev`, whose
 `FIELD_LOG_DIR` (`<dev root>/logs`, beside its data root) was chosen for that run. The exposure runs in both
 directions: any two data roots that log into one folder share each person number's logs there. The rule keeps a copy
