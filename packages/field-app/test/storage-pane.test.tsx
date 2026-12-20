@@ -670,16 +670,25 @@ describe("Import an existing vault, and the import", () => {
     );
   });
 
-  it("stays on the step for a folder put back, and says why a folder was refused", async () => {
+  it("stays on the step for a folder put back, and says why a folder was refused in the sheets' sentence for it", async () => {
     await step({ door: fixtureVaultDoor({ choice: { state: "cancelled" } }).door });
     await press(card("Import an existing vault"));
     expect(title()).toBe("Your data, in one local vault.");
     expect(failure()).toBeNull();
     unmount();
+    // one fact, one sentence: what the sheets say of the same cause
     for (const [reason, words] of [
-      ["newer", "That vault is from a newer VibeField."],
-      ["not-an-export", "That folder isn't an exported vault."],
-      ["other-system", "That vault was made on another kind of computer."],
+      ["newer", "A newer VibeField made this export. Update VibeField, then try again."],
+      [
+        "not-an-export",
+        "This folder isn't one VibeField exported. Choose the folder you exported.",
+      ],
+      ["other-system", "Another kind of computer made this export, so it can't be imported here."],
+      [
+        "unreadable",
+        "The drive didn't give VibeField one of the files. Check the drive, then try again.",
+      ],
+      ["not-empty", "Your vault already holds something, so an export can't be brought into it."],
     ] as const) {
       await step({ door: fixtureVaultDoor({ choice: { state: "refused", reason } }).door });
       await press(card("Import an existing vault"));

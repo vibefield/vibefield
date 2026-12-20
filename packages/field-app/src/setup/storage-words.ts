@@ -79,11 +79,8 @@ export const STORAGE_WORDS = {
   tryAgain: "Try again",
   importUnavailable: "Importing a vault isn't available right now.",
   moveUnavailable: "Moving your vault isn't available right now.",
-  notAnExport: "That folder isn't an exported vault.",
-  unreadable: "Couldn't read that folder.",
-  newer: "That vault is from a newer VibeField.",
-  otherSystem: "That vault was made on another kind of computer.",
-  notEmpty: "Your vault isn't empty any more, so setup can't bring one in.",
+  /** a folder main could not check (a refusal says the vault's sheets' sentence for it) */
+  unchecked: "Couldn't read that folder.",
   /** what an import left out: the setup files main could not put in place on this Mac, each by its name, in the form
    * the vault's sheets say what an export left out */
   leftOut: (total: number) =>

@@ -25,7 +25,7 @@ import {
   WizardStatus,
 } from "../boot/onboarding/wizard-ui";
 import { sizeWords } from "../format/bytes";
-import { failedWords } from "../panels/vault-sheets/vault-sheet-readings";
+import { causeWords, failedWords } from "../panels/vault-sheets/vault-sheet-readings";
 import { FINISH_RUNS, NOT_PAUSED, NOT_RESTARTED } from "../panels/vault-sheets/vault-sheet-words";
 import { VaultPour } from "./storage-picture/VaultPour";
 import {
@@ -50,8 +50,8 @@ export type StorageAside = "step" | "drives" | "import";
 
 /** What went wrong, said under the choices in the attention ink with what is still true where main knows it: a move
  * or an import that failed (main's reason, what it failed on first where its services didn't start again after it, the
- * copy's own cause where it gave one, and a move's destination), a folder main would not import, or a main that cannot
- * move or import now. */
+ * copy's own cause where it gave one, and a move's destination), a folder main would not import, one it could not
+ * check, or a main that cannot move or import now. */
 export type StorageFailure =
   | {
       readonly kind: "move" | "import";
@@ -63,6 +63,7 @@ export type StorageFailure =
       readonly to?: string | null | undefined;
     }
   | { readonly kind: "folder"; readonly reason: VaultImportRefusal }
+  | { readonly kind: "unchecked" }
   | { readonly kind: "unavailable"; readonly action: "move" | "import" };
 
 /** The setup files an import could not put in place on this Mac, as main names them: how many, and the first by name. */
@@ -110,7 +111,9 @@ const OWN_WORDS: ReadonlySet<VaultCause> = new Set(["clearing", "history"]);
  * as it was; any other reason says what failed and what is still true, and a refusal at the pause says why after it,
  * in the vault's sheets' words, so a second press has something to act on. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
-  if (failure.kind === "folder") return folderWords(failure.reason);
+  // a folder refused when it is chosen: the vault's sheets' sentence for the same fact
+  if (failure.kind === "folder") return causeWords(failure.reason);
+  if (failure.kind === "unchecked") return STORAGE_WORDS.unchecked;
   if (failure.kind === "unavailable")
     return failure.action === "move"
       ? STORAGE_WORDS.moveUnavailable
@@ -154,21 +157,6 @@ export function failureWords(failure: StorageFailure, vaultOn: string): string {
             : null;
       return why === null ? failed : `${failed} ${why}`;
     }
-  }
-}
-
-function folderWords(reason: VaultImportRefusal): string {
-  switch (reason) {
-    case "not-an-export":
-      return STORAGE_WORDS.notAnExport;
-    case "unreadable":
-      return STORAGE_WORDS.unreadable;
-    case "newer":
-      return STORAGE_WORDS.newer;
-    case "other-system":
-      return STORAGE_WORDS.otherSystem;
-    case "not-empty":
-      return STORAGE_WORDS.notEmpty;
   }
 }
 

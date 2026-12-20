@@ -382,7 +382,7 @@ export function StorageWizardPane({
             case "failed":
               // main could not check the folder
               setAside("step");
-              setFailure({ kind: "folder", reason: "unreadable" });
+              setFailure({ kind: "unchecked" });
               return;
             case "unavailable":
               setAside("step");
@@ -393,7 +393,7 @@ export function StorageWizardPane({
           }
         },
         () => {
-          if (mounted.current) setFailure({ kind: "folder", reason: "unreadable" });
+          if (mounted.current) setFailure({ kind: "unchecked" });
         },
       )
       .finally(() => {

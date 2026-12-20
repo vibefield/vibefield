@@ -8536,10 +8536,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   check it in Settings → Storage." and "Couldn't check that your vault came in. Leave the folder you chose as it is
   until you check it in Settings → Storage."; where the services did not come back (`restart`, or `restarted`
   false): the vault's sheets' sentence, with Try again, after what the work stopped on first where main names it, as
-  above; a folder refused when it is chosen: "That folder isn't an exported vault.", "Couldn't read that folder."
-  (also for a folder main could not check), "That vault is from a newer VibeField.", "That vault was made on another
-  kind of computer.", and a vault no longer empty, "Your vault isn't empty any more, so setup can't bring one in."; a
-  main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
+  above; a folder refused when it is chosen says the vault's sheets' sentence for the same fact (one fact, one
+  sentence): "This folder isn't one VibeField exported. Choose the folder you exported.", "The drive didn't give
+  VibeField one of the files. Check the drive, then try again.", "A newer VibeField made this export. Update
+  VibeField, then try again.", "Another kind of computer made this export, so it can't be imported here.", and a vault
+  no longer empty, "Your vault already holds something, so an export can't be brought into it."; a folder main could
+  not check: "Couldn't read that folder."; a main that cannot import now: "Importing a vault isn't available right now.", and one that cannot move it now:
   "Moving your vault isn't available right now." (said where the press was, never dropped). A move or an import that
   stopped on a cause main names says what failed and what is still true (nothing still where main could not tell
   whether the work was done), then the vault's sheets' own sentence for that cause (§8 "The vault's sheets", When one
@@ -8550,7 +8552,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   sentences name VibeField's own words (spark history still being cleared, History not checking out) are said as what
   failed and what is still true alone: a new person meets none of them; someone bringing a vault in knows them.
   *(Corrected 2026-12-19: any cause but an export's own was said as what failed and what is still true alone, and a
-  copy that stopped on what the folder is said the words of a folder refused when it is chosen.)* A move or an import
+  copy that stopped on what the folder is, or a folder refused when it is chosen, said the step's own words for the
+  folder: "That folder isn't an exported vault.", "Couldn't read that folder.", "That vault is from a newer
+  VibeField.", "That vault was made on another kind of computer.", "Your vault isn't empty any more, so setup can't
+  bring one in.")* A move or an import
   refused at the pause says why after the first two, in the vault's sheets' words, so a second press has something to
   act on: something still running (an agent run, a terminal, or what VibeField could not count), "Finish agent runs
   and close terminals, then try again."; services that could not be paused safely, "Couldn't pause services safely.
