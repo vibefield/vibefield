@@ -180,6 +180,25 @@ describe("the vault's door", () => {
     expect(
       VaultResult.safeParse({ state: "failed", reason: "operation", cause: "a path" }).success,
     ).toBe(false);
+    // an import names the setup files it could not place, and says nothing of them when it placed every one
+    const imported = {
+      drive: "Studio SSD",
+      bytes: 84_000_000_000,
+      counts,
+      kept: nothing,
+      left: nothing,
+      unchecked: nothing,
+    };
+    const placed = (unplaced: unknown) =>
+      VaultResult.safeParse({
+        state: "finished",
+        action: "import",
+        restarted: true,
+        imported: { ...imported, unplaced },
+      });
+    expect(placed({ total: 2, items: ["sparks/vela", "skills/default/tidy"] }).success).toBe(true);
+    expect(placed(nothing).success).toBe(false);
+    expect(placed({ total: 1, items: [] }).success).toBe(false);
     expect(
       VaultResult.safeParse({
         state: "finished",

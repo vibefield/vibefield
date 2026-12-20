@@ -594,6 +594,16 @@ export const VaultResult = z.discriminatedUnion("state", [
           kept: z
             .object({ total: vaultCount, items: z.array(z.string().max(512)).max(50) })
             .strict(),
+          /** The setup files that could not be placed on this computer (in a folder made read-only, on another
+           * drive's mount), by name: each stays in the folder imported from. Absent when every one was placed
+           * (2026-12-19). */
+          unplaced: z
+            .object({
+              total: vaultCount.min(1),
+              items: z.array(z.string().max(512)).min(1).max(50),
+            })
+            .strict()
+            .optional(),
           left: VaultLeft,
           unchecked: VaultUnchecked,
         })
