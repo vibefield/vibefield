@@ -13,12 +13,12 @@ import {
   SPEND_MANIFEST,
   ViewMark,
 } from "@vibefield/puppeteer-views";
-import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactElement, type ReactNode, useMemo, useState } from "react";
 import type { ChromeRun } from "../monitor/chrome-facts";
 import { useSaid } from "./HeaderBubble";
 import { HeaderRows } from "./HeaderRows";
 import { HeaderBack, HeaderWay, type HeaderWays, HistoryWay } from "./HeaderWay";
-import { usePaneHeader } from "./header-store";
+import { useHeaderWord, usePaneHeader } from "./header-store";
 import {
   CENT,
   dollarWords,
@@ -211,17 +211,12 @@ function layOut(
   };
 }
 
-/** How long it has run, by the header's own clock, read again as its minute turns: that is all its words say. */
+/** How long it has run, read when its header read it. It draws again as the header's words change. */
 function useRan(clock: PaneFrameClock | undefined): number | undefined {
-  const [now, setNow] = useState(Date.now);
-  const ran = clock && clockRanMs(clock, now);
-  const runs = clock?.at !== undefined;
-  useEffect(() => {
-    if (!runs || ran === undefined) return;
-    const timer = setTimeout(() => setNow(Date.now()), MINUTE - (ran % MINUTE));
-    return () => clearTimeout(timer);
-  }, [runs, ran]);
-  return ran;
+  const { now } = usePaneHeader();
+  const ran = (): number | undefined => clock && clockRanMs(clock, now());
+  useHeaderWord(() => formatRunTime(ran() ?? 0));
+  return ran();
 }
 
 const Figure = ({

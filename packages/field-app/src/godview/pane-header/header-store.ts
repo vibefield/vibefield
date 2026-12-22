@@ -37,6 +37,9 @@ export interface PaneHeader {
   readonly port: HeaderPort;
   /** Reads this desktop's runs from here on; null while Godview is closed. Answers what stops it. */
   follow(chrome: ChromeFacts | null): () => void;
+  /** The moment the headers say their times at. A card says its own at the same one, so the two can't disagree. */
+  now(): number;
+  tick(now: number): void;
   subscribe(listener: () => void): () => void;
   /** The run a pane's session is, as its row stands now. */
   run(sessionId: string): ChromeRun | undefined;
@@ -66,6 +69,7 @@ const listOf = (run: ChromeRun): string => JSON.stringify([run.kind, profileOf(r
 export function createPaneHeader(port: HeaderPort): PaneHeader {
   const listeners = new Set<() => void>();
   let chrome: ChromeFacts | null = null;
+  let readAt = Date.now();
   let runs: readonly ChromeRun[] = NO_RUNS;
   let bySession: ReadonlyMap<string, ChromeRun> = new Map();
   let open: OpenCard | null = null;
@@ -112,6 +116,12 @@ export function createPaneHeader(port: HeaderPort): PaneHeader {
       chrome = next;
       moved();
       return next?.subscribe(moved) ?? (() => undefined);
+    },
+    now: () => readAt,
+    tick(now) {
+      if (now === readAt) return;
+      readAt = now;
+      tell();
     },
     subscribe(listener) {
       listeners.add(listener);

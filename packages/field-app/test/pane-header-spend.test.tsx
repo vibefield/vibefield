@@ -231,16 +231,22 @@ describe("the whole session", () => {
     expect(text(".vf-header-line")).toEqual([]);
   });
 
-  it("its time goes on while it runs, as the header's does", async () => {
-    const { asked, head } = await mount({ ran: { beforeMs: 0 } });
+  it("its time goes on with the header's, which reads the clock a few times a minute", async () => {
+    const running: RunFacts = { ran: { beforeMs: 0 } };
+    const { asked, button, head, render, says } = await mount(running);
+    const said = (): (string | undefined)[] => [
+      button("spend")?.textContent?.split("·")[0],
+      head()[0],
+    ];
     expect(asked[0]?.of[1]).toBe(32_500);
-    expect(head()[0]).toBe("1h 05m");
-    await pass(MINUTE - 1);
-    expect(head()[0]).toBe("1h 05m");
-    await pass(1);
-    expect(head()[0]).toBe("1h 06m");
-    await pass(MINUTE);
-    expect(head()[0]).toBe("1h 07m");
+    expect(said()).toEqual(["1h 05m", "1h 05m"]);
+    // a minute on, a new cost draws the card, and the header hasn't read the clock yet
+    await pass(MINUTE + 3_000);
+    says({ ...running, cost: { usd: 0.7, coverage: "complete" } });
+    expect(head()[1]).toContain("~$0.70");
+    expect(said()).toEqual(["1h 05m", "1h 05m"]);
+    render(headerRun({ ...ROW, ...running }), { nowMs: Date.now() });
+    expect(said()).toEqual(["1h 06m", "1h 06m"]);
   });
 });
 

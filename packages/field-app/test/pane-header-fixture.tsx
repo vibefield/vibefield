@@ -165,6 +165,8 @@ export interface DeckFacts {
   zoomedPaneId?: string | null;
   active?: boolean;
   gone?: boolean;
+  /** when its frames last read the clock */
+  nowMs?: number;
 }
 
 export interface MountedDeck extends MountedPane {
@@ -223,7 +225,13 @@ export function mountPaneHeader(
   const second = other && layPane(deck, "pane-2");
   first.input.focus();
   let frames = 0;
-  const frame = (id: string, at: MountedPane, shown: PaneFrameSession, now: ChromeRun) => {
+  const frame = (
+    id: string,
+    at: MountedPane,
+    shown: PaneFrameSession,
+    now: ChromeRun,
+    nowMs: number,
+  ) => {
     const agent = paneFrameAgentFacts(now);
     const clock = clocksOf(shown, now).get(shown.id);
     return (
@@ -233,11 +241,11 @@ export function mountPaneHeader(
         {...(agent ? { agent } : {})}
         {...(clock ? { clock } : {})}
         zoomed={false}
-        nowMs={NOW}
+        nowMs={nowMs}
         verbs={VERBS}
         facts={(model) => {
           frames += 1;
-          return <HeaderButtons paneId={id} sessionId={shown.id} model={model} />;
+          return <HeaderButtons paneId={id} sessionId={shown.id} model={model} nowMs={nowMs} />;
         }}
       />
     );
@@ -250,8 +258,8 @@ export function mountPaneHeader(
   const beside: PaneFrameSession = { id: "pty-2", exited: false };
   const draw = (now: ChromeRun, facts: DeckFacts): ReactElement => (
     <PaneHeaderProvider value={header}>
-      {frame("pane-1", first, session, now)}
-      {second && other && frame("pane-2", second, beside, other)}
+      {frame("pane-1", first, session, now, facts.nowMs ?? NOW)}
+      {second && other && frame("pane-2", second, beside, other, facts.nowMs ?? NOW)}
       <HeaderCards
         deckRef={{ current: deck }}
         panes={[

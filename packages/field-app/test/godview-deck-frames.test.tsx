@@ -57,6 +57,7 @@ interface StubSession {
   cols: number;
   rows: number;
   activity: { kind: string };
+  createdAtMs?: number;
 }
 interface StubPane {
   id: string;
@@ -756,6 +757,7 @@ afterEach(() => {
   document.documentElement.style.removeProperty("--tint-l");
   document.documentElement.style.removeProperty("--tint-c");
   document.documentElement.classList.remove("godview-test-dark");
+  vi.useRealTimers();
   vi.restoreAllMocks();
   // a row that records the palette's observers stubs the class; never leak it
   vi.unstubAllGlobals();
@@ -952,14 +954,14 @@ describe("the deck's pane frames", () => {
   });
 
   // PF-23, PF-24 (2026-12-22): an agent's header is buttons, each opening a card over the terminals
-  const spending = (usd: number) => {
+  const spending = (usd: number, contextPercent = 40) => {
     const row = managedSummary({
       runtimeRunId: "run-1",
       terminalSessionId: "pty-1",
       kind: "claude",
       label: "Claude",
       model: { id: "claude-opus-5", displayName: "Opus 5" },
-      contextPercent: 40,
+      contextPercent,
     });
     return {
       ...row,
@@ -996,6 +998,35 @@ describe("the deck's pane frames", () => {
     await act(async () => foldFrame?.([]));
     await settle();
     expect(card()).toBeNull();
+  });
+
+  it("a card says the minute its header says, whatever the time is between two of the deck's ticks", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    foldRows = [spending(3.35)];
+    // four seconds before its 66th minute
+    workspace.panes = [
+      {
+        id: "pane-1",
+        session: stubSession("pty-1", { createdAtMs: Date.now() - 66 * 60_000 + 4_000 }),
+      },
+    ];
+    const host = await mountDeck();
+    await act(async () => headerButton(frameFor(host, "pty-1"), "spend")?.click());
+    const said = (): (string | undefined)[] => [
+      headerButton(frameFor(host, "pty-1"), "spend")?.textContent?.split("·")[0],
+      host.querySelector(".vf-header-figure")?.textContent ?? undefined,
+    ];
+    expect(said()).toEqual(["1h 05m", "1h 05m"]);
+    await advanceChromeClock(6_000);
+    // a new fact draws the frame between two ticks, still at the last one's time
+    await act(async () => foldFrame?.([spending(3.41, 41)]));
+    await settle();
+    expect(headerButton(frameFor(host, "pty-1"), "context")?.textContent).toBe("41%");
+    expect(said()).toEqual(["1h 05m", "1h 05m"]);
+    await advanceChromeClock(4_000);
+    expect(said()).toEqual(["1h 06m", "1h 06m"]);
   });
 
   it("asks fieldd's record where a card's run stands in History, and closes the card", async () => {

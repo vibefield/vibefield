@@ -2144,7 +2144,12 @@ export function GodviewDeck({
               {...(remote === undefined && agent !== undefined
                 ? {
                     facts: (model) => (
-                      <HeaderButtons paneId={paneId} sessionId={session.id} model={model} />
+                      <HeaderButtons
+                        paneId={paneId}
+                        sessionId={session.id}
+                        model={model}
+                        nowMs={props.nowMs}
+                      />
                     ),
                   }
                 : {})}

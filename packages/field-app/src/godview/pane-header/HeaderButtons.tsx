@@ -1,6 +1,6 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import { keepTerminalFocus, type PaneFrameModel } from "@vibefield/puppeteer-views";
-import { memo, type ReactElement, type ReactNode } from "react";
+import { memo, type ReactElement, type ReactNode, useLayoutEffect } from "react";
 import { levelName, lookOf } from "../../components/effort-control/agent-looks";
 import { EffortWord } from "../../components/effort-control/EffortWord";
 import type { ChromeRun } from "../monitor/chrome-facts";
@@ -22,7 +22,14 @@ export function HeaderButtons({
   paneId,
   sessionId,
   model,
-}: At & { model: PaneFrameModel }): ReactElement {
+  nowMs,
+}: At & {
+  model: PaneFrameModel;
+  /** when the frame read the clock its words are of */
+  nowMs: number;
+}): ReactElement {
+  const header = usePaneHeader();
+  useLayoutEffect(() => header.tick(nowMs), [header, nowMs]);
   const at = { paneId, sessionId };
   const { readout, context, clock } = model;
   return (
