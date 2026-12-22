@@ -5445,7 +5445,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     arrows walk its rows, Escape goes back a step and then closes, and none of it reaches the agent. Closed, the
     keyboard is the terminal's again.
   - **A row** is 32 tall, 34 where it opens something, padded 0 10 with corners of 10: a mark at 16, the name at
-    13/550 (a server, a file or a tool in mono 11.5/500), a count or a folder after it at 12 in the faint ink, and its
+    13/550 (a server, a file or a tool in mono 11.5/500), a count or a folder after it at 12 in t3 (§2.4: it is read), and its
     figure at the end at 12. The row under the pointer wears the hover fill. What a row says beyond its name is said
     in a bubble when the pointer or the keyboard rests on it. A bubble says one thing, at most **190** wide, or **260**
     for what the author of a tool or a skill says of it and for a file's place. A place breaks there after a folder
@@ -5502,7 +5502,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       so: "What's in it can't be read here."
     - **A row that names a file**, an instruction file or a skill, opens it: a double-click, both presses on that row,
       or Enter where the keyboard rests on it. One press does nothing, since the second press of a double-click would
-      land on what the first had opened. The bubble ends with "Double-click to open" in a fainter ink, and nothing else
+      land on what the first had opened. The bubble ends with "Double-click to open" at 64% of its ink, and nothing else
       in the card says so. The file opens in History's viewer (§8 "History"), over the deck and the status line and
       under the head band, its marker in the pane's colour. The card stays open under it: the keyboard is the viewer's
       until it closes, and then that row's again. A file that can't be opened says why there: "There is no file at this

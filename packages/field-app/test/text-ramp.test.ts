@@ -130,6 +130,8 @@ const T4_USES: Readonly<Record<string, number>> = {
   "packages/field-app/src/account/door/door.css · .vf-door-device[data-ghost] .vf-door-device-disc": 1,
   "packages/field-app/src/chat/chat-composer.css · .vf-chat-mic": 1,
   "packages/field-app/src/chat/new-spark-sheet.css · .vf-new-spark-menu-head[data-off]": 1,
+  // PF-24 (2026-12-22; DESIGN.md §8, the model card): a dot for every effort a model has — marks, its name in t1
+  "packages/field-app/src/components/effort-control/effort-control.css · .vf-effort-dots": 1,
   "packages/field-app/src/field/desk/bar/selection-bar.css · .vf-bar-cell[data-disabled]:active": 1,
   // track OM (2026-11-25; DESIGN.md §8 "A choice that asks for values"): Use while a value does not fit — a control
   // that is off, faint by ink as a disabled cell is
