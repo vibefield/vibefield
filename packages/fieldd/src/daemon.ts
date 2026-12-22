@@ -6291,6 +6291,7 @@ export async function bootstrap(
       agentContext(ctx.principal, params, {
         agents,
         ...(recordOf !== undefined ? { record: recordOf } : {}),
+        listed: (run) => toolPlane?.listedTo(run) ?? [],
         logger,
       }),
     );

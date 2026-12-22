@@ -25,6 +25,7 @@ import type { AgentRuntimeService } from "./agent-runtime";
 import type { AgentSpend } from "./agent-spend";
 import { RpcCallError } from "./native-link";
 import { peerAnswerBytes } from "./tailnet-rows";
+import type { McpTool } from "./tool-plane/mcp";
 
 // 2026-12-22 — `agent.context`: what stands in a running agent's context window. The agent says its parts itself, or the
 // record does for an agent with no way to; both say them by id and by the agent's own names. The words on them are put
@@ -83,6 +84,8 @@ type Held = NonNullable<AgentContextEntry["holds"]>[number] & {
   readonly path?: string | undefined;
 };
 
+type Listed = Pick<McpTool, "name" | "description">;
+
 export interface ContextSources {
   agents: {
     /** what the agent says of itself, and the run's row, which has the total where it says nothing */
@@ -92,6 +95,8 @@ export interface ContextSources {
   };
   /** what the record says of a run's conversation */
   record?: (run: AgentSessionSummary) => Promise<AgentContextReceipt>;
+  /** what VibeField's own server lists a run */
+  listed?: (run: AgentSessionSummary) => readonly Listed[];
   logger: Logger;
 }
 
@@ -99,7 +104,7 @@ export interface ContextSources {
 export async function agentContext(
   caller: Principal,
   params: unknown,
-  { agents, record, logger }: ContextSources,
+  { agents, record, listed, logger }: ContextSources,
 ): Promise<AgentContextResult> {
   // a plugin's `agent.observe` was consented as watching the agents, not as reading which servers, skills and files a
   // person has
@@ -113,7 +118,13 @@ export async function agentContext(
   const noWay = own.status === "unavailable" && own.retryable === false;
   const said = noWay && record !== undefined ? await record(row).catch(unsaid) : own;
   if (said.status === "read")
-    return worded(said.reading, row, caller, await filesIn(said.reading, caller));
+    return worded(
+      said.reading,
+      row,
+      caller,
+      await filesIn(said.reading, caller),
+      listed?.(row) ?? [],
+    );
 
   logger.debug("fieldd.agent_context.unsaid", "What stands in an agent's window was not said", {
     runtimeRunId,
@@ -256,6 +267,7 @@ function worded(
   { label }: AgentSessionSummary,
   caller: Principal,
   files: ReadonlyMap<string, string>,
+  listed: readonly Listed[],
 ): AgentContextResult {
   let things: number = AGENT_CONTEXT.MAX_ITEMS;
   let bytes = peerAnswerBytes(caller) ?? Number.POSITIVE_INFINITY;
@@ -267,7 +279,8 @@ function worded(
   };
   const parts = reading.parts.map((part) => ({
     ...part,
-    rows: [...part.entries]
+    rows: part.entries
+      .map((entry) => opened(entry, listed))
       .sort(biggestFirst)
       .map((entry) => ({ row: rowOf(entry, label, files), holds: entry.holds }))
       .filter(({ row }) => fits(row)),
@@ -295,6 +308,13 @@ function worded(
 }
 
 const ours = ({ kind, name }: AgentContextEntry): boolean => kind === "server" && name === SERVER;
+
+/** An agent may name VibeField's own server and none of its tools: Codex writes a server it looks into later as one
+ * line. What the server lists the run is known here. One that can't be used has put nothing into the window. */
+const opened = (entry: AgentContextEntry, listed: readonly Listed[]): AgentContextEntry =>
+  ours(entry) && !entry.state && !entry.holds?.length && listed.length > 0
+    ? { ...entry, holds: listed.map(({ name, description }) => ({ name, about: description })) }
+    : entry;
 
 type Counted = { readonly tokens?: number | undefined };
 const moreTokens = (a: Counted, b: Counted): number => (b.tokens ?? 0) - (a.tokens ?? 0);

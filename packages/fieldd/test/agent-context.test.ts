@@ -75,10 +75,12 @@ async function ask(
     caller = "local-token",
     row = RUN,
     record,
+    listed,
   }: {
     caller?: Principal["kind"];
     row?: AgentSessionSummary;
     record?: NonNullable<ContextSources["record"]>;
+    listed?: NonNullable<ContextSources["listed"]>;
   } = {},
 ): Promise<AgentContextResult> {
   const answer = await agentContext(
@@ -87,6 +89,7 @@ async function ask(
     {
       agents: { readContext: async () => ({ said, row }) },
       ...(record ? { record } : {}),
+      ...(listed ? { listed } : {}),
       logger: createNoopLogger(),
     },
   );
@@ -302,6 +305,35 @@ describe("agent.context — the words, and who reads them", () => {
       ],
     };
     expect(await ask(read(grok))).toEqual(golden("agent-context.counted"));
+  });
+
+  it("VibeField's own server has the tools the run is listed where the agent names none, and no other server has", async () => {
+    const tools = [
+      { name: "canvas_list", description: "List what is on the desk.\nEach object by its ref." },
+      { name: "browser_open", description: "Open a page." },
+    ];
+    const rowsWith = async (entry: Partial<AgentContextEntry>, listed = tools) => {
+      const said = holding([{ kind: "server", name: "vibefield", tokens: 76, ...entry }], "mcp");
+      return (await ask(said, { listed: () => listed })).parts?.[0]?.rows;
+    };
+    const row = { name: "vibefield", kind: "vibefield", tokens: 76 };
+    expect(await rowsWith({})).toEqual([
+      {
+        ...row,
+        count: 2,
+        holds: [
+          { name: "canvas_list", about: "List what is on the desk." },
+          { name: "browser_open", about: "Open a page." },
+        ],
+      },
+    ]);
+    // the agent's own words stand
+    const holds = [{ name: "canvas_list", tokens: 12 }];
+    expect(await rowsWith({ holds })).toEqual([{ ...row, count: 1, holds }]);
+    // a server that can't be used has put nothing in the window, and a run no one has placed yet is listed nothing
+    expect(await rowsWith({ state: "failed" })).toEqual([{ ...row, off: "Can't connect" }]);
+    expect(await rowsWith({}, [])).toEqual([row]);
+    expect(await rowsWith({ name: "files" })).toEqual([{ name: "files", tokens: 76 }]);
   });
 
   it("every id a reader may say has a word, and one it may not is said by itself", async () => {

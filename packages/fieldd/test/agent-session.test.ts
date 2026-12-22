@@ -5624,6 +5624,58 @@ describe("ST — a durable Stop (the real floor)", () => {
       await box.daemon.agents.endRun(runtimeRunId);
     }, 60_000);
 
+    it("VibeField's own server opens for an agent that names it alone, with the tools that run is listed: a plain run's or a spark's", async () => {
+      const said = {
+        usedTokens: 90,
+        windowTokens: 200_000,
+        parts: [
+          {
+            id: "mcp" as const,
+            tokens: 90,
+            entries: [
+              { kind: "server" as const, name: "vibefield", tokens: 76 },
+              { kind: "server" as const, name: "files", tokens: 14 },
+            ],
+          },
+        ],
+      };
+      const box = await setup({
+        floor: "real",
+        profiles: true,
+        briefing: SPARK_BRIEFING,
+        context: { read: async () => ({ status: "read", reading: said }) },
+      });
+      const win = await window(box.daemon, [...DECK, "agents.manage", "sparks.use"], "context-own");
+      await win.call("agents.profiles.verify", { profileId: "scripted:native-default" });
+      const { spark } = (await win.call("compose.sparks.hatch", {
+        name: "Vela",
+        face: { seed: 7 },
+        agent: "scripted",
+        profiles: ["native"],
+        thinksUnder: "native",
+      })) as ComposeSparksHatchResult;
+      const plain = await bornRun(box, win);
+      for (const [run, tools] of [
+        [plain.session.runtimeRunId, SERVED_TOOLS.filter((tool) => tool.audience === "agent")],
+        [spark.session?.runtimeRunId, SERVED_TOOLS],
+      ] as const) {
+        const [own, other] = await poll(
+          async (seen) => {
+            const answer = await win.call("agent.context", { runtimeRunId: run });
+            const rows = AgentContextResult.parse(answer).parts?.[0]?.rows ?? [];
+            seen(rows);
+            return rows[0]?.holds === undefined ? undefined : rows;
+          },
+          15_000,
+          "the server's own tools",
+        );
+        expect(own).toMatchObject({ kind: "vibefield", tokens: 76, count: tools.length });
+        expect(own?.holds?.map(({ name }) => name)).toEqual(tools.map(({ name }) => name));
+        expect(own?.holds?.every(({ about, tokens }) => about && tokens === undefined)).toBe(true);
+        expect(other).toEqual({ name: "files", tokens: 14 });
+      }
+    }, 60_000);
+
     it("the row of an agent that gives no share of its window has its record's, of the conversation it is in, until the agent gives one", async () => {
       const box = await setup({ floor: "real", observed: true, catalog: FILED_CATALOG });
       const win = await window(box.daemon, DECK, "context-row");

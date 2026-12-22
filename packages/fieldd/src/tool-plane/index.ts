@@ -1,5 +1,6 @@
 import {
   type AgentProfileSetId,
+  type AgentSessionSummary,
   type CallerContext,
   type ComposeProject,
   isServedTool,
@@ -420,6 +421,13 @@ export class ToolPlaneService {
   /** The doors open now and who is calling each (diagnostics, tests). */
   doors(): ReadonlyMap<string, DoorCaller> {
     return this.#door.doors();
+  }
+
+  /** 2026-12-22 — what a run is listed, asked without its door (`agent.context`). */
+  listedTo({ terminal }: Pick<AgentSessionSummary, "terminal">): readonly McpTool[] {
+    const pane = terminal?.runtimeSessionId;
+    const run = pane === undefined ? undefined : this.opts.runForTerminal(pane);
+    return run === undefined ? [] : listFor(this.#callerOf(run));
   }
 
   /** The settle rule's evidence (door.ts): a run is settled only by a record that verifies, and a spark's run only by
