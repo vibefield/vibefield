@@ -234,10 +234,9 @@ struct SpendStory: Equatable {
   }
 
   /// The kinds that have a row. One that comes to less than a cent has none, and one whose price isn't known has its
-  /// tokens to say. Nor has a session whose record splits nothing.
+  /// tokens to say. A record that splits no kinds is all `other`, as its picture is one band.
   var kinds: [AgentSpendKind] {
-    guard !session.total.byKind.isEmpty else { return [] }
-    return AgentSpendKind.allCases.filter { kind in
+    AgentSpendKind.allCases.filter { kind in
       guard let used = whole.end.kinds[kind] else { return false }
       return usd(used, partial: partial).map { $0 >= 0.01 } ?? (used.tokens > 0)
     }

@@ -490,8 +490,8 @@ struct SpendStoryTests {
       ]))
     #expect(SpendStory(one)?.priced == false)
     #expect(SpendStory(one)?.usd(SpendCurve.Used(tokens: 9, micro: 4000), partial: false) == nil)
-    // its record splits nothing, and one row for all of it would say the head again
-    #expect(SpendStory(one)?.kinds == [])
+    // its record splits no kinds, and what is no kind's is a row of its own
+    #expect(SpendStory(one)?.kinds == [.other])
     #expect(SpendStory(try AgentSpendResult(json: .object(["sessions": .array([])]))) == nil)
   }
 }
