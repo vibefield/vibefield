@@ -40,7 +40,8 @@ import type { SessionBound } from "./run-entry";
 //     same ids.
 //   · It asks when something moved: `usage_moved` names a session, a pane takes a conversation, a stream comes back.
 //     One ask at most each second covers everything that moved.
-//   · While rosetta cannot answer, a row stands still at the last figure known and says "at least".
+//   · While rosetta cannot answer, and until it has read what it missed, a row stands still at the last figure known
+//     and says "at least".
 
 /** A row's short window, as puppeteer's own usage ledger cuts it: twenty steps of half a minute, the last still filling. */
 const STEP_MS = 30_000;
@@ -115,8 +116,11 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
   const answers = new Map<string, IndexSpendSessionRow>();
   /** sessions to ask for again */
   const marked = new Set<string>();
-  /** sessions whose last ask was not answered */
+  /** sessions that may have used more than their last answer says: rosetta was away since, or gave none */
   const behind = new Set<string>();
+  /** An ask from this moment on is answered with all that was written while rosetta was away: it answers as soon as it is
+   * back, and reads what it missed after that. */
+  let caughtUpAt = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let edge: ReturnType<typeof setTimeout> | undefined;
   let askedAt = Number.NEGATIVE_INFINITY;
@@ -161,7 +165,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     const matched = [...pane.roots.values()].some((root) => root !== null);
     // its conversations went on in a later pane, and so did what they used
     if (matched && roots.length === 0) return { tokens: 0, coverage: "unavailable" };
-    const total = lifeOf(rows, shortOf(pane, rows) || opts.catalog.phase !== "live");
+    const total = lifeOf(rows, shortOf(pane, rows));
     const last = lastOf(pane);
     if (last && total.tokens < last.tokens)
       return { ...last, coverage: last.usd === undefined ? "unavailable" : "partial" };
@@ -289,11 +293,11 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       marked.clear();
       const window = { sinceMs: stepAt(now()) - (STEPS - 1) * STEP_MS, stepMs: STEP_MS };
       const { sessions } = await ask(window, left);
-      for (const row of sessions) {
-        answers.set(row.id, row);
-        behind.delete(row.id);
+      for (const row of sessions) answers.set(row.id, row);
+      if (askedAt >= caughtUpAt) {
+        for (const row of sessions) behind.delete(row.id);
+        left = left.filter((root) => !sessions.some((row) => row.id === root));
       }
-      left = left.filter((root) => !sessions.some((row) => row.id === root));
     } catch (error) {
       failed = true;
       logger.debug("fieldd.agent_spend.unread", "The record did not say what the sessions used", {
@@ -301,7 +305,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    // not answered: the daemon is away, or their store is still being read
+    // not answered (the daemon is away, or their store is still being read), or too soon after it came back
     for (const root of left) {
       behind.add(root);
       marked.add(root);
@@ -357,12 +361,18 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
   const onCatalog = (): void => {
     if (unmatched().size > 0) arm();
   };
+  const onPhase = (): void => {
+    const live = opts.catalog.phase === "live";
+    caughtUpAt = live ? now() + SPEND_RETRY_MS : Number.POSITIVE_INFINITY;
+    if (!live) for (const root of holders.keys()) behind.add(root);
+    moved();
+  };
 
   readRows(opts.fold.list());
   const unsubscribe = [opts.fold.subscribe(readRows), opts.onSessionBound(onBound)];
   opts.catalog.on("changed", onCatalog);
   opts.catalog.on("usage-moved", mark);
-  opts.catalog.on("phase", moved);
+  opts.catalog.on("phase", onPhase);
 
   /** What a pane's row or the index calls a session. */
   const named = (rows: readonly IndexSpendSessionRow[], pane: Pane | undefined): SessionFacts => {
@@ -476,7 +486,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       for (const stop of unsubscribe) stop();
       opts.catalog.off("changed", onCatalog);
       opts.catalog.off("usage-moved", mark);
-      opts.catalog.off("phase", moved);
+      opts.catalog.off("phase", onPhase);
       clearTimeout(timer);
       clearTimeout(edge);
       listeners.clear();

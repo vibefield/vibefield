@@ -349,16 +349,50 @@ describe("a pane's figure on its row", () => {
     expect(w.spend.recordedOf("r1")).toMatchObject({ tokens: 111, coverage: "complete" });
   });
 
-  it("stands still at `at least` while rosetta is away, and tries a refused ask again", async () => {
+  it("stands still at `at least` while rosetta is away, and until it has read what was written meanwhile", async () => {
     const w = world({ requests: [used("s-a", NOW - HOUR, 100)] }, [{ id: "r1", held: ["a"] }]);
     w.file("a");
     await w.after();
+    const says = async (tokens: number, coverage: string): Promise<void> => {
+      expect(w.spend.recordedOf("r1")).toMatchObject({ usd: tokens / 1e3, tokens, coverage });
+      const { sessions } = await w.spend.read(
+        { sinceMs: 0, stepMs: MIN, runtimeRunId: "r1" },
+        true,
+      );
+      expect(sessions[0]?.total).toMatchObject({ tokens, coverage });
+    };
+    await says(100, "complete");
     w.turn("stale");
-    expect(w.spend.recordedOf("r1")).toMatchObject({ usd: 0.1, tokens: 100, coverage: "partial" });
+    await says(100, "partial");
+    // back, and not asked yet
     w.turn("live");
+    await says(100, "partial");
+    // it answers before it has read what was written while it was away
     await w.after(SECOND);
-    expect(w.spend.recordedOf("r1")).toMatchObject({ tokens: 100, coverage: "complete" });
+    await says(100, "partial");
+    w.script.requests?.push(used("s-a", NOW, 11));
+    w.moved("s-a");
+    await w.after(SECOND);
+    await says(111, "partial");
+    await w.after(10 * SECOND);
+    await says(111, "complete");
+    const asked = w.asks.length;
+    await w.after(MIN);
+    expect(w.asks).toHaveLength(asked);
+    // an answer on its way as the stream breaks says nothing of what comes after
+    const letIn = w.holdAnswers();
+    w.moved("s-a");
+    await w.after(SECOND);
+    w.turn("stale");
+    letIn();
+    await w.after();
+    await says(111, "partial");
+  });
 
+  it("tries a refused ask again, and stands still at `at least` until it is answered", async () => {
+    const w = world({ requests: [used("s-a", NOW - HOUR, 100)] }, [{ id: "r1", held: ["a"] }]);
+    w.file("a");
+    await w.after();
     w.script.status = 503;
     w.moved("s-a");
     await w.after(SECOND);
