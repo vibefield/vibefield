@@ -47,15 +47,18 @@ public struct AgentModelSelection: Sendable, Equatable {
   }
 }
 
-/// One value a control offers: its id (what a selection carries) and its label.
+/// One value a control offers: its id (what a selection carries), its label, and the agent's own line for it where its
+/// list gives one.
 public struct AgentModelControlValue: Sendable, Equatable, Identifiable {
   public let id: String
   public let label: String
+  public let description: String?
 
   public init(json: JSONValue) throws {
     var object = try WireObject(shape: "AgentModelControlValue", value: json)
     id = try object.requiredString("id")
     label = object.string("label") ?? id
+    description = object.string("description")
   }
 }
 
@@ -83,6 +86,8 @@ public struct AgentModelControl: Sendable, Equatable, Identifiable {
 public struct AgentModelChoice: Sendable, Equatable, Identifiable {
   public let id: String
   public let label: String
+  /// The model this choice runs now, by its own id: a choice may be a name for whatever is current ("opus").
+  public let resolvedModelId: String?
   public let description: String?
   public let controls: [AgentModelControl]
 
@@ -90,6 +95,7 @@ public struct AgentModelChoice: Sendable, Equatable, Identifiable {
     var object = try WireObject(shape: "AgentModelChoice", value: json)
     id = try object.requiredString("id")
     label = object.string("label") ?? id
+    resolvedModelId = object.string("resolvedModelId")
     description = object.string("description")
     _ = object.string("group")
     var dropped: [String] = []

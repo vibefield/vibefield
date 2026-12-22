@@ -546,6 +546,35 @@ private func desktopLive(_ key: String, in link: FieldLink) -> Bool? {
     #expect(await door.dials(to: studioDoorHost) == 1, "the home's own door: no second dial")
   }
 
+  /// PF-25 — what a run's window holds and what it has spent ride the home's door as its model switch does, and each
+  /// ask is the contract's own golden: a peer's run with its desktop named, the home's with nothing more.
+  @Test func aRunsContextAndItsSpendRideTheHomesDoor() async throws {
+    let asks: Set<String> = ["agent.context", "agent.spend"]
+    let door = LinkDoor(script: selfDoor)
+    await door.route(studioDoorHost) { method, id, params in
+      if asks.contains(method) { return [frame(id: id, .object(["from": .string("studio")]))] }
+      return homeDoor(studioBoard)(method, id, params)
+    }
+    let (link, _) = try await homedLink(door: door)
+    defer { link.stop() }
+    try await waitUntil("the field through the studio") { link.rows.count == 2 }
+
+    let context = try MeshFixture.json("agent-context-params.valid")
+    let spend = try MeshFixture.json("agent-spend-params.valid")
+    let one = try #require(context["runtimeRunId"]?.stringValue)
+    let other = try #require(spend["runtimeRunId"]?.stringValue)
+    let read = try await link.runContext(runtimeRunId: one, on: "dev-studio")
+    let spent = try await link.runSpend(runtimeRunId: other, on: "dev-laptop", stepMs: 60_000)
+    #expect([read, spent].map { $0["from"]?.stringValue } == ["studio", "studio"])
+    let home = try #require(await door.latest(to: studioDoorHost))
+    let asked = await home.requests.filter { asks.contains($0.method) }
+    #expect(asked.map { $0.method } == ["agent.context", "agent.spend"])
+    var peers = try #require(spend.objectValue)
+    peers["stepMs"] = .int(60_000)
+    peers["device"] = .string("dev-laptop")
+    #expect(asked.map { $0.params } == [context, .object(peers)])
+  }
+
   /// SP-7b's 7b-2b — a session's read ticket rides the HOME, `{device}` added for another desktop's session, as the
   /// terminal's does; the owner mints it, and the home's own session is asked with nothing more.
   @Test func aHistoryTicketRidesTheHomesDoor() async throws {

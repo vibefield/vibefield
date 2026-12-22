@@ -1,0 +1,167 @@
+{
+  "provider": "claude",
+  "profileSet": "work-7f3a",
+  "catalog": {
+    "provider": "claude",
+    "profileId": "claude:work-1c7e",
+    "cwd": "/Users/test/Projects/vibe-field",
+    "observedAt": "2026-12-22T08:40:00.000Z",
+    "source": {
+      "kind": "native-protocol",
+      "freshness": "unknown",
+      "nativeVersion": "2.1.354"
+    },
+    "completeness": "complete",
+    "customModels": true,
+    "models": [
+      {
+        "id": "default",
+        "label": "Default (recommended)",
+        "resolvedModelId": "claude-opus-5-6",
+        "description": "Use the default model (currently Opus 5.6)",
+        "controls": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "role": "effort",
+            "values": [
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "medium",
+                "label": "medium"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "id": "max",
+                "label": "max"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "opus",
+        "label": "Opus",
+        "resolvedModelId": "claude-opus-5-6",
+        "description": "Opus 5.6 · Best for everyday, complex tasks",
+        "controls": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "role": "effort",
+            "values": [
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "medium",
+                "label": "medium"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "id": "max",
+                "label": "max"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "fable",
+        "label": "Fable",
+        "resolvedModelId": "claude-fable-5-2",
+        "description": "Fable 5.2 · Most capable for your hardest and longest-running tasks",
+        "controls": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "role": "effort",
+            "values": [
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "medium",
+                "label": "medium"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "id": "max",
+                "label": "max"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "sonnet",
+        "label": "Sonnet",
+        "resolvedModelId": "claude-sonnet-5-6",
+        "description": "Sonnet 5.6 · Efficient for routine tasks",
+        "controls": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "role": "effort",
+            "values": [
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "medium",
+                "label": "medium"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "id": "max",
+                "label": "max"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "haiku",
+        "label": "Haiku",
+        "resolvedModelId": "claude-haiku-5-5",
+        "description": "Haiku 5.5 · Fastest for quick answers",
+        "controls": []
+      }
+    ]
+  },
+  "refreshing": false
+}

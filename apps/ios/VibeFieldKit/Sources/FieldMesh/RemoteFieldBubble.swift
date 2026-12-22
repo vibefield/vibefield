@@ -124,6 +124,10 @@ public func fieldBubble(
     effort: effort,
     lastMessage: observed ? monitor.reply?.text : nil,
     cost: cost,
+    tokens: observed ? monitor.tokens?.total : nil,
+    running: board.ran.map {
+      AgentRunning(before: Double($0.beforeMs) / 1000, total: $0.totalMs.map { Double($0) / 1000 })
+    },
     statusSince: wireInstant(monitor.statusSince),
     // Its one reader, the 30 s rule, retires: the row's `stale` is the owner's.
     lastEvidenceAt: nil,
@@ -132,7 +136,9 @@ public func fieldBubble(
     // PF-3 — only an observed run's offer is drawn: a switch is asked of an agent whose turns the owner reads
     modelSwitch: observed
       ? board.modelSwitch.map {
-        AgentModelSwitch(model: $0.model, controls: $0.controls, persistence: $0.persistence)
+        AgentModelSwitch(
+          model: $0.model, controls: $0.controls, persistence: $0.persistence, nowModel: $0.now?.model,
+          nowControls: $0.now?.controls ?? [:])
       } : nil)
   return FieldBubble(
     id: row.visualId, project: project, detail: detail, status: status, identityKey: identityKey,

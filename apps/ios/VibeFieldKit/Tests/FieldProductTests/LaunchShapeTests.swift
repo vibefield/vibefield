@@ -43,6 +43,27 @@ import Testing
     #expect(answer.unknownFields == ["later"])
   }
 
+  /// PF-25 — a choice may be a name for whatever is current, and says the model it runs; an agent that lists models by
+  /// their own ids says none.
+  @Test func aListedModelSaysWhichOneItRuns() throws {
+    let named = try AgentModelsResult(json: try Fixture.json("agent-models.resolved"))
+    let current = named.catalog?.models.filter { $0.resolvedModelId == "claude-opus-5-6" }.map(\.id)
+    #expect(current == ["default", "opus"])
+    let byID = try AgentModelsResult(json: try Fixture.json("agent-models.levels"))
+    #expect(byID.catalog?.models.allSatisfy { $0.resolvedModelId == nil } == true)
+  }
+
+  /// PF-25 — a level carries its agent's own line for it where the agent's list gives one, and none where it doesn't.
+  @Test func aLevelCarriesItsAgentsOwnLine() throws {
+    let said = try AgentModelsResult(json: try Fixture.json("agent-models.levels"))
+    let levels = try #require(said.catalog?.models.first?.effort?.values)
+    #expect(levels.map(\.id) == ["low", "medium", "high", "xhigh", "max", "ultra"])
+    #expect(levels.last?.description == "Maximum reasoning with automatic task delegation")
+    let silent = try AgentModelsResult(json: try Fixture.json("agent-models.resolved"))
+    let lines = silent.catalog?.models.flatMap { $0.effort?.values ?? [] }.compactMap(\.description)
+    #expect(lines?.isEmpty == true)
+  }
+
   @Test func aSignedOutAgentAnswersAFailureNeverAnEmptyList() throws {
     let answer = try AgentModelsResult(json: try Fixture.json("agent-models.auth-required"))
     #expect(answer.provider == "codex")

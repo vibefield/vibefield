@@ -354,6 +354,8 @@ const remoteFixtures = [
   "agent-remote-row.spark.json",
   // Item 464 — a bare terminal whose pane join says the session it `succeeds`, which the phone's Swarm reads
   "agent-remote-row.succeeds.json",
+  // 2026-12-22 — a run whose switch says what stands now, by its agent's own ids, which the pane header's card reads
+  "agent-remote-row.switch.json",
   "agent-remote-mesh-open.valid.json",
   "agent-remote-mesh-frames.valid.json",
   "monitor-agent-row.valid.json",
@@ -443,6 +445,20 @@ const usageFixtures = [
   "agent-usage.kept-meters.json",
   "agents-profile-sets.meters.json",
 ];
+// PF-25 — the pane header's cards on the phone: a list of models that says which one each choice runs, and one whose
+// levels have a line of their own; what a run's window holds as a phone is sent it (no paths), with one figure for a
+// whole part, and the total alone; one pane's spend, and the board's for a figure that is part of it or has no price.
+// And the two asks, as FieldLink sends them.
+const paneHeaderFixtures = [
+  "agent-models.resolved.json",
+  "agent-models.levels.json",
+  "agent-context.remote.json",
+  "agent-context.one-figure.json",
+  "agent-context.total.json",
+  "agent-spend.pane.json",
+  "agent-spend.valid.json",
+];
+const paneHeaderAsks = ["agent-context-params.valid.json", "agent-spend-params.valid.json"];
 const requiredMirrors = [
   ["freeway", freewayFixtures, ["Tests/FieldFreewayTests"]],
   ["tp", tpFixtures, ["Tests/FieldRoutedTerminalTests"]],
@@ -469,6 +485,8 @@ const requiredMirrors = [
   ["launch", launchFixtures, ["Tests/FieldProductTests"]],
   ["launch", sheetFixtures, ["Tests/FieldWorkspaceTests"]],
   ["launch", sheetFixtures.slice(0, 2), ["Sources/FieldWorkspace"]],
+  ["pane-header", paneHeaderFixtures, ["Tests/FieldProductTests"]],
+  ["pane-header", paneHeaderAsks, ["Tests/FieldMeshTests"]],
   // TS-7b — the phone code's vector: the Swift parser reads the bytes the TypeScript one does
   ["phone-code", ["phone-code.vector.json"], ["Tests/FieldMeshTests"]],
   // Item 525 — a made app's declared host: MadeAppReach.isHost reads the bytes the contract's check does

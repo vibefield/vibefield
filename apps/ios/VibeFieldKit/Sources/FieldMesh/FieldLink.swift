@@ -963,6 +963,25 @@ public final class FieldLink {
         kind: "UNAVAILABLE", message: "no door to \(deviceId)", retryable: true))
   }
 
+  /// PF-25 — what stands in a run's context window (`agent.context`), asked of the HOME's door by the same rule. The
+  /// answer comes back unread. A desktop older than the door refuses, and the card then says what the row knows.
+  public func runContext(runtimeRunId: String, on deviceId: String) async throws -> JSONValue {
+    try await homeAsk(
+      "agent.context", on: deviceId, params: ["runtimeRunId": .string(runtimeRunId)],
+      refusal: FieldProductError(
+        kind: "UNAVAILABLE", message: "no door to \(deviceId)", retryable: true))
+  }
+
+  /// PF-25 — what a run has used since its session began, and what that costs (`agent.spend`), in steps of `stepMs`:
+  /// asked as its context is.
+  public func runSpend(runtimeRunId: String, on deviceId: String, stepMs: Int64) async throws -> JSONValue {
+    try await homeAsk(
+      "agent.spend", on: deviceId,
+      params: ["runtimeRunId": .string(runtimeRunId), "sinceMs": .int(0), "stepMs": .int(stepMs)],
+      refusal: FieldProductError(
+        kind: "UNAVAILABLE", message: "no door to \(deviceId)", retryable: true))
+  }
+
   /// SP-7b's 7c-2 (D-c2 (a), decided 2026-11-06) — an ask about a session or a run, asked of
   /// the HOME's door: `params` as they are for the home's own, `device` added for another desktop's,
   /// which the home forwards whole to that desktop (DS-4's `forwardVia`), as F1b's approval rides it.

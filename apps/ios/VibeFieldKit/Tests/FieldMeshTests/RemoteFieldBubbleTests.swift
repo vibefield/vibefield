@@ -164,6 +164,36 @@ import Testing
     #expect(!person.ofSpark)
   }
 
+  /// PF-25 — a run's offer carries what stands now, by its agent's own ids; one from a daemon before that says none.
+  @Test func aRunsOfferSaysWhatStandsNow() throws {
+    let turn = try R.row("run-h-turn")
+    let offer: [String: JSONValue] = [
+      "model": .bool(true), "controls": .array([.string("effort"), .string("mode")]), "persistence": .string("default"),
+    ]
+    let older = try Self.bubble(R.edited(turn, ["modelSwitch"], .object(offer))).agent?.modelSwitch
+    #expect(older == AgentModelSwitch(model: true, controls: ["effort", "mode"], persistence: "default"))
+    let now: JSONValue = .object(["model": .string("a-model-5"), "controls": .object(["mode": .string("off")])])
+    let said = try Self.bubble(R.edited(turn, ["modelSwitch"], .object(offer.merging(["now": now]) { $1 })))
+    #expect(said.agent?.modelSwitch?.nowModel == "a-model-5")
+    #expect(said.agent?.modelSwitch?.nowControls == ["mode": "off"])
+  }
+
+  /// PF-25 — the pill's third button reads the run's clock and its tokens: a resumed session's time from before this
+  /// run, the whole of an ended one's, and the tokens its cost is of. A row that says no clock carries none.
+  @Test func aRunCarriesItsClockAndTheTokensItsCostIsOf() throws {
+    let turn = try R.row("run-h-turn")
+    let plain = try Self.bubble(turn)
+    #expect(plain.agent?.tokens == 201_440)
+    #expect(plain.agent?.running == nil)
+    let resumed = try Self.bubble(R.edited(turn, ["ran"], .object(["beforeMs": .int(11_340_000)])))
+    #expect(resumed.agent?.running == AgentRunning(before: 11340))
+    let ended = try Self.bubble(
+      R.edited(turn, ["ran"], .object(["beforeMs": .int(60_000), "totalMs": .int(1_500_500)])))
+    #expect(ended.agent?.running == AgentRunning(before: 60, total: 1500.5))
+    let unseen = try Self.bubble(R.monitor(turn, ["observed"], .bool(false)))
+    #expect(unseen.agent?.tokens == nil)
+  }
+
   /// M6 — a bare terminal is a hollow with no facet; a peer's wears its host (Q-E8: no attach in 3e, so no join).
   @Test func aBareTerminalIsHollowAndAPeersWearsItsHost() throws {
     let shell = try Self.bubble(try R.row("pty-h2"))

@@ -11,6 +11,18 @@ import Foundation
 /// grey being `row.stale || !fieldIsLive`; `FieldAssembly` dresses only the
 /// colour and the open card's pane.)
 
+/// How long a run's session has run: `before`, the seconds it ran before this run's terminal was born, and `total`, the
+/// whole of it once the run has ended.
+public struct AgentRunning: Sendable, Equatable {
+  public let before: TimeInterval
+  public let total: TimeInterval?
+
+  public init(before: TimeInterval, total: TimeInterval? = nil) {
+    self.before = before
+    self.total = total
+  }
+}
+
 /// What an agent bubble knows that a terminal cannot.
 public struct AgentFacet: Sendable, Equatable {
   public let provider: AgentProvider
@@ -42,6 +54,10 @@ public struct AgentFacet: Sendable, Equatable {
   /// carried Core's usage verbatim beside the phone's own `UsageLedger` history, which the body read for its total;
   /// both retired with the ledger. The owner keeps the ledger now.)
   public let cost: AgentCost?
+  /// The tokens that cost is of. nil: the agent says none.
+  public let tokens: Double?
+  /// nil: its owner's row says no clock of its own, and a live run's is the time since the bubble's `createdAt`.
+  public let running: AgentRunning?
   public let statusSince: Date?
   public let lastEvidenceAt: Date?
   /// G3's join: where this run's terminal is, and on whose desktop. nil for a
@@ -73,6 +89,8 @@ public struct AgentFacet: Sendable, Equatable {
     effort: AgentEffort? = nil,
     lastMessage: String? = nil,
     cost: AgentCost? = nil,
+    tokens: Double? = nil,
+    running: AgentRunning? = nil,
     statusSince: Date? = nil,
     lastEvidenceAt: Date? = nil,
     join: AgentJoin? = nil,
@@ -89,6 +107,8 @@ public struct AgentFacet: Sendable, Equatable {
     self.effort = effort
     self.lastMessage = lastMessage
     self.cost = cost
+    self.tokens = tokens
+    self.running = running
     self.statusSince = statusSince
     self.lastEvidenceAt = lastEvidenceAt
     self.join = join

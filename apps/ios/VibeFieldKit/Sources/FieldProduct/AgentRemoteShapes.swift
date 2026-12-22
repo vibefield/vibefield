@@ -165,6 +165,12 @@ extension WireObject {
     return elements
   }
 
+  /// An array of sub-shapes (`z.array(…).optional()`): absent → nil, `null` or one malformed element → refused.
+  mutating func strictRows<T>(_ key: String, _ make: (JSONValue) throws -> T) throws -> [T]? {
+    guard try present(key) != nil else { return nil }
+    return try requiredArray(strict: key).map(make)
+  }
+
   /// A key the window's union does not read on this row: kept when it reads, left UNREAD (so it is named in
   /// `unknownFields`) when it does not, and never a refusal.
   mutating func tolerant<T>(_ key: String, _ read: (JSONValue) throws -> T) -> T? {
@@ -582,7 +588,32 @@ public struct AgentModelSwitchOffer: Sendable, Equatable {
   public let model: Bool
   public let controls: [String]
   public let persistence: String
+  /// nil: a daemon from before it
+  public let now: Now?
   public let unknownFields: [String]
+
+  /// 2026-12-22 — what stands now, by the ids `agent.models` lists, where a row's own words cannot say it.
+  public struct Now: Sendable, Equatable {
+    /// the model that runs: a row's `model` is its display name. nil: not known
+    public let model: String?
+    /// by its role, each control a row has no word for (`mode`: `on` or `off`). One left out is not known, never off
+    public let controls: [String: String]
+
+    init(json: JSONValue) throws {
+      var object = try WireObject(shape: "AgentModelSwitchOffer.now", value: json)
+      model = try object.typedString("model", 1...1024)
+      var words: [String: String] = [:]
+      if let raw = try object.present("controls") {
+        guard let fields = raw.objectValue else { throw object.mismatch("controls", "an object") }
+        for (role, value) in fields {
+          guard let word = value.stringValue else { throw object.mismatch("controls", "an object of strings") }
+          let role = try object.bounded("controls", role, 1...32)
+          words[role] = try object.bounded("controls", word, 1...64)
+        }
+      }
+      controls = words
+    }
+  }
 
   init(remote json: JSONValue) throws {
     var object = try WireObject(shape: "AgentModelSwitchOffer", value: json)
@@ -594,6 +625,7 @@ public struct AgentModelSwitchOffer: Sendable, Equatable {
       return try object.bounded("controls", word, 1...32)
     }
     persistence = try object.text("persistence", 1...32)
+    now = try object.strictObject("now", Now.init(json:))
     unknownFields = object.unknownFields
   }
 }

@@ -112,6 +112,7 @@ enum Remote {
     let levels: [(String, [String]?)] = [
       ("row", row.unknownFields), ("terminal", row.terminal?.unknownFields), ("stop", row.stop?.unknownFields),
       ("origin", row.origin?.unknownFields), ("ran", row.ran?.unknownFields),
+      ("modelSwitch", row.modelSwitch?.unknownFields),
       ("monitorRow", monitor.unknownFields), ("activity", monitor.activity?.unknownFields),
       ("project", monitor.project.unknownFields), ("provider", monitor.provider?.unknownFields),
       ("effort", monitor.effort?.unknownFields), ("context", monitor.context?.unknownFields),
@@ -145,8 +146,8 @@ enum Remote {
 @Suite struct RemoteGoldenTests {
   static let goldens = [
     "agent-remote-row.valid", "agent-remote-row.terminal", "agent-remote-row.spark", "agent-remote-row.succeeds",
-    "agent-remote-mesh-open.valid", "agent-remote-mesh-frames.valid", "agent-remote-mesh-open.witness",
-    "agent-remote-mesh-frames.witness", "agent-remote-mesh-open.resync",
+    "agent-remote-row.switch", "agent-remote-mesh-open.valid", "agent-remote-mesh-frames.valid",
+    "agent-remote-mesh-open.witness", "agent-remote-mesh-frames.witness", "agent-remote-mesh-open.resync",
   ]
 
   /// T1r (PG-3e) — 3b's routed report is in this bundle, beside the encoder that is held to it: the shown row's
@@ -433,6 +434,15 @@ enum Remote {
     static func monitor(_ name: String, _ path: [Step], _ value: JSONValue?) -> RowEdit {
       RowEdit(name: name, path: [.key("monitorRow")] + path, value: value)
     }
+
+    /// An offer that is whole but for what it says stands now.
+    static func switchNow(_ name: String, _ now: JSONValue) -> RowEdit {
+      RowEdit(
+        name: "modelSwitch.now\(name)", path: [.key("modelSwitch")],
+        value: .object([
+          "model": .bool(true), "controls": .array([.string("effort")]), "persistence": .string("session"), "now": now,
+        ]))
+    }
   }
 
   static let refusals: [RowEdit] = [
@@ -493,6 +503,11 @@ enum Remote {
     RowEdit(
       name: "modelSwitch.controls holds \"\"", path: [.key("modelSwitch")],
       value: .object(["model": .bool(true), "controls": .array([.string("")]), "persistence": .string("session")])),
+    // and what stands now is typed and bounded too
+    .switchNow(" null", .null),
+    .switchNow(".model \"\"", .object(["model": .string("")])),
+    .switchNow(".controls.mode \"\"", .object(["controls": .object(["mode": .string("")])])),
+    .switchNow(".controls.mode true", .object(["controls": .object(["mode": .bool(true)])])),
   ]
 
   /// PF-3 — a run's model switch offer is read whole, with a word this build never heard of kept as it came; a row
@@ -511,6 +526,19 @@ enum Remote {
     #expect(offer.controls == ["effort", "a-newer-role"])
     #expect(offer.persistence == "a-newer-word")
     #expect(offer.unknownFields == ["later"])
+  }
+
+  /// 2026-12-22 — what stands now, by id: the row's word is a display name that is none of the agent's list's, and the
+  /// id is what finds the running model there. A control the row has no word for stands by its role.
+  @Test func anOfferSaysWhatStandsNowByItsOwnId() throws {
+    let row = try AgentRemoteRow(json: try Fixture.json("agent-remote-row.switch"))
+    let now = try #require(row.modelSwitch?.now)
+    let list = try AgentModelsResult(json: try Fixture.json("agent-models.resolved")).catalog?.models ?? []
+    let word = row.monitorRow.model
+    #expect(!list.contains { $0.id == word || $0.label == word })
+    let running = list.filter { $0.resolvedModelId == now.model }.map(\.id)
+    #expect(running == ["default", "opus"])
+    #expect(now.controls == ["mode": "off"])
   }
 
   /// PF-3 — the switch's answer: sent, or a refusal that says why; an answer this build predates is never read as

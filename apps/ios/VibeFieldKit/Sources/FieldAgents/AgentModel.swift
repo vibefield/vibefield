@@ -113,11 +113,19 @@ public struct AgentModelSwitch: Sendable, Equatable {
   public let model: Bool
   public let controls: [String]
   public let persistence: String
+  /// The model that runs, by the id its agent's list knows it by (`modelName` is a display name). nil: not known.
+  public let nowModel: String?
+  /// What each control the row has no word for stands at, by its role. One left out is not known, never off.
+  public let nowControls: [String: String]
 
-  public init(model: Bool, controls: [String], persistence: String) {
+  public init(
+    model: Bool, controls: [String], persistence: String, nowModel: String? = nil, nowControls: [String: String] = [:]
+  ) {
     self.model = model
     self.controls = controls
     self.persistence = persistence
+    self.nowModel = nowModel
+    self.nowControls = nowControls
   }
 
   /// The switch can change the effort of the model that serves the run.
