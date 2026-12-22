@@ -52,10 +52,11 @@ struct PaneHeaderWordsTests {
     for (ran, words) in said { #expect(HeaderWords.time(ran) == words) }
   }
 
-  @Test("under a minute of work is said as that, never as none")
+  @Test("under a minute of work is said as that, and only no work as none")
   func theWork() {
-    let said = [0, 41_000, 59_999, 60_000, 2_280_000, 3_900_000].map(HeaderWords.worked)
-    #expect(said == ["<1m working", "<1m working", "<1m working", "1m working", "38m working", "1h 05m working"])
+    let said = [0, 1, 41_000, 59_999, 60_000, 2_280_000, 3_900_000].map(HeaderWords.worked)
+    let minutes = ["0m", "<1m", "<1m", "<1m", "1m", "38m", "1h 05m"]
+    #expect(said == minutes.map { "\($0) working" })
   }
 
   @Test("the clock goes on from a session's earlier runs, and stands once the run has ended")
