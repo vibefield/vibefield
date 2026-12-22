@@ -681,6 +681,10 @@ export const AgentModelChoice = z
   .object({
     id: z.string().min(1).max(1024),
     label: z.string().min(1),
+    /** the model this choice runs now, by the id a session's row says it runs at (2026-12-22): a choice may be a name
+     * for whatever is current ("opus"). Absent: the choice's own id is the model's, or the agent does not say. Two
+     * choices may name one model; the later is the one named for it ("default" comes first) */
+    resolvedModelId: z.string().min(1).max(1024).optional(),
     description: z.string().optional(),
     group: z.string().optional(),
     controls: z.array(AgentModelControl),

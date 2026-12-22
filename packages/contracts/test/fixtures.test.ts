@@ -1209,7 +1209,8 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // PJ-6 — the agent's own picker for one Agent Profile: the ask, a catalog
   // with per-model effort, a read that needs a sign-in, and an older catalog
   // beside a timed-out read with one running behind it (a control role and a
-  // key from a newer daemon ride through)
+  // key from a newer daemon ride through); PH — the model each choice runs
+  // (`resolved`), and each level's own line (`levels`)
   "agent-models-params": AgentModelsParams,
   "agent-models": AgentModelsResult,
   // QL-D10 — both arms of agent.resume's params: a run (the record's), and a

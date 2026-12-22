@@ -418,6 +418,22 @@ describe("SessionSummary v2 and the doors", () => {
     expect(AgentModelsResult.safeParse(unsaid).success).toBe(false);
   });
 
+  it("a listed model says which one it runs, and a level its agent's own line, where the agent's list does (2026-12-22)", () => {
+    const claude =
+      AgentModelsResult.parse(fixture("agent-models.resolved.json")).catalog?.models ?? [];
+    // a row says "claude-opus-5-6": two choices run it, and the one named for it is the later
+    const serving = claude.filter((model) => model.resolvedModelId === "claude-opus-5-6");
+    expect(serving.map((model) => model.id)).toEqual(["default", "opus"]);
+    expect(claude.every((model) => model.id !== model.resolvedModelId)).toBe(true);
+
+    const codex =
+      AgentModelsResult.parse(fixture("agent-models.levels.json")).catalog?.models ?? [];
+    const values = codex.flatMap((model) => model.controls.flatMap((control) => control.values));
+    expect(values.length).toBe(11);
+    expect(values.every((value) => (value.description ?? "") !== "")).toBe(true);
+    expect(codex.some((model) => model.resolvedModelId !== undefined)).toBe(false);
+  });
+
   it("QL-D10 — resume params: a run, or a conversation by its native id; the run is the more specific claim", () => {
     const run = AgentResumeParams.parse(fixture("agent-resume-params.valid.json"));
     expect("runtimeRunId" in run && run.runtimeRunId).toBe("run-01J8Z3K9");

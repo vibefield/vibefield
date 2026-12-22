@@ -1,0 +1,105 @@
+{
+  "provider": "codex",
+  "profileSet": "work-7f3a",
+  "catalog": {
+    "provider": "codex",
+    "profileId": "codex:work-1c7e",
+    "cwd": "/Users/test/Projects/vibe-field",
+    "observedAt": "2026-12-22T08:40:00.000Z",
+    "source": {
+      "kind": "native-protocol",
+      "freshness": "unknown",
+      "nativeVersion": "0.179.0"
+    },
+    "completeness": "complete",
+    "customModels": true,
+    "models": [
+      {
+        "id": "gpt-6.1-sol",
+        "label": "GPT-6.1-Sol",
+        "description": "Latest workhorse model for coding and everyday work.",
+        "controls": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "role": "effort",
+            "values": [
+              {
+                "id": "low",
+                "label": "low",
+                "description": "Fast responses with lighter reasoning"
+              },
+              {
+                "id": "medium",
+                "label": "medium",
+                "description": "Balances speed and reasoning depth for everyday tasks"
+              },
+              {
+                "id": "high",
+                "label": "high",
+                "description": "Greater reasoning depth for complex problems"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh",
+                "description": "Extra high reasoning depth for complex problems"
+              },
+              {
+                "id": "max",
+                "label": "max",
+                "description": "Maximum reasoning depth for the hardest problems"
+              },
+              {
+                "id": "ultra",
+                "label": "ultra",
+                "description": "Maximum reasoning with automatic task delegation"
+              }
+            ],
+            "defaultValue": "low"
+          }
+        ]
+      },
+      {
+        "id": "gpt-6-luna",
+        "label": "GPT-6-Luna",
+        "description": "Fast and affordable model for easier tasks.",
+        "controls": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "role": "effort",
+            "values": [
+              {
+                "id": "low",
+                "label": "low",
+                "description": "Fast responses with lighter reasoning"
+              },
+              {
+                "id": "medium",
+                "label": "medium",
+                "description": "Balances speed and reasoning depth for everyday tasks"
+              },
+              {
+                "id": "high",
+                "label": "high",
+                "description": "Greater reasoning depth for complex problems"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh",
+                "description": "Extra high reasoning depth for complex problems"
+              },
+              {
+                "id": "max",
+                "label": "max",
+                "description": "Maximum reasoning depth for the hardest problems"
+              }
+            ],
+            "defaultValue": "medium"
+          }
+        ]
+      }
+    ]
+  },
+  "refreshing": false
+}
