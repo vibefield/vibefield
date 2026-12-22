@@ -126,6 +126,8 @@ class FakeCensus {
   readonly reads: boolean[] = [];
   /** births closed by a read and not yet reopened */
   holds = 0;
+  /** how often the sessions of a read were said to be ending */
+  ended = 0;
   /** runs before each read answers: a row moves the floor here */
   onRead: ((forStop: boolean) => void) | undefined;
   readonly take = async (forStop: boolean): Promise<FloorCensus> => {
@@ -138,6 +140,9 @@ class FakeCensus {
       complete: this.complete,
       grounded: this.grounded,
       births: this.births,
+      ends: () => {
+        this.ended += 1;
+      },
       release: () => {
         if (released) return;
         released = true;
@@ -887,9 +892,11 @@ describe("NativeSupervisor — the person's restart (WG-D5)", () => {
 
     // the exact set, in any order, is the person's consent
     census.births = 0;
+    expect(census.ended, "a refusal ends nothing").toBe(0);
     await sup.requestRestart(exactSet);
     expect(sup.state).toBe("respawning");
     await until(() => kills.length > 0);
+    expect(census.ended, "its sessions' ends are asked for with it").toBe(1);
     expect(kills[0]).toMatchObject({ pid: 999, signal: "SIGTERM" });
     sup.stop();
   });

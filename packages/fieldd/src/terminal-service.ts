@@ -568,6 +568,8 @@ export interface TerminalCensus {
   grounded: boolean;
   /** births still in flight as it was read: any is a refusal for a stop */
   births: number;
+  /** the floor is asked to stop, and these sessions' ends with it (`TerminalService.endsAsked`) */
+  ends(): void;
   /** reopens births if this census closed them; once, and idempotent after */
   release(): void;
 }
@@ -2207,6 +2209,13 @@ export class TerminalService {
     }
   }
 
+  /** CP-5c (2026-12-22) — the floor is asked to stop, by a Quit, an update or its own restart, and ends every session it
+   * holds by the same ladder: the end of each is asked for, as `terminate` asks it. */
+  endsAsked(sessionIds: readonly string[]): void {
+    const at = Date.now();
+    for (const sessionId of sessionIds) this.terminationAsks.set(sessionId, at);
+  }
+
   /** Item 59 — when fieldd asked the floor to end this session, while its exit
    * is still owed; undefined when no ask stands. */
   terminationAskedAt(sessionId: string, now = Date.now()): number | undefined {
@@ -3051,7 +3060,14 @@ export class TerminalService {
     }
     for (const sessionId of this.bornUnseen) live.add(sessionId);
     const grounded = complete || this.lastObservation !== undefined;
-    return { live: [...live].sort(), complete, grounded, births: this.birthsInFlight, release };
+    return {
+      live: [...live].sort(),
+      complete,
+      grounded,
+      births: this.birthsInFlight,
+      ends: () => this.endsAsked([...live]),
+      release,
+    };
   }
 
   /** WG-E6 — the sessions one cell holds that have not exited (a husk ends nothing), read over a control

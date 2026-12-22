@@ -146,6 +146,10 @@ describe("the waker (CP-D4, CP2-D6)", () => {
     h.waker.onMonitor("run-ada", row("working"));
     h.waker.onMonitor("run-ada", row("idle"));
     expect(h.woken).toEqual([]);
+    // a row of a session whose end was asked for is no session of the spark's (CP-5c)
+    h.waker.onSparkLive("sp-vela", "run-vela");
+    expect(h.woken).toEqual([]);
+    h.live["sp-vela"] = "run-vela-2";
     h.waker.onSparkLive("sp-vela", "run-vela-2");
     expect(h.woken).toEqual([{ run: "run-vela-2", fact: "Ada finished" }]);
   });
@@ -295,6 +299,7 @@ describe("a flow run's spark: its step wakes no spark as its spawner, and its fa
     h.waker.flowFact("sp-vela", "fact-1");
     // Wren has no live session: its fact waits for one
     h.waker.flowFact("sp-wren", "fact-2");
+    h.live["sp-wren"] = "run-wren";
     h.waker.onSparkLive("sp-wren", "run-wren");
     expect(h.woken).toEqual([
       { run: "run-vela", fact: "fact-1" },

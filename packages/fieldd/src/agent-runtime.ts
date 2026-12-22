@@ -682,6 +682,9 @@ interface ManagedEntry {
    * what the rules for a typed run read (its pane is a shell that outlives
    * it; its end is a pid that vanished, not a floor event). */
   typed?: { pid: number; startedAt: string } | undefined;
+  /** CP-5c — a typed run's end was asked for, by a signal to that process: its terminal, the person's shell, is not
+   * ending, so the terminal service keeps no mark of it */
+  typedEnding?: boolean | undefined;
   /** AR-7 — stops the watch on that pid */
   unwatch?: (() => void) | undefined;
   /** CP-5c — stops the watch on a spark's helper (`watchHelper`) */
@@ -1432,7 +1435,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * run is born between the census and the stop: spawn, resume and adopt, and an automatic replacement's start,
    * refuse `UNAVAILABLE {service: "agents", state: "stopping"}` (retryable), and G5's next attach of a pending run is
    * not asked (`retryAttach`). A birth or an attach already under way finishes — it is counted in `births`, which
-   * refuses the stop. Every refusal of the stop reopens them (`reopenLaunches`); a stop that goes keeps them closed. */
+   * refuses the stop. Every refusal of the stop reopens them (`reopenLaunches`); a stop that goes keeps them closed.
+   * CP-5c (2026-12-22) — nor does a run take words from then on (`takesInput`). */
   closeLaunchesForStop(): void {
     this.launchesClosed = true;
   }
@@ -2748,12 +2752,14 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
 
   /** Spark QA F12 (2026-11-25) — the run takes input: it is live, and it is not still starting (`agent-boot.ts`). The
    * input queue's idle reads it beside the monitor's row, whose first word for a new run is already `idle`. CP-5c: nor
-   * is it `ending`. */
+   * is it `ending`, nor is this fieldd asked to stop: a run that does not re-attach ends with it, and what waits is
+   * kept for the run that continues the conversation. */
   takesInput(runtimeRunId: string): boolean {
     const entry = this.managed.get(runtimeRunId);
     return (
       entry !== undefined &&
       !entry.exiting &&
+      !this.launchesClosed &&
       !this.ending(runtimeRunId) &&
       this.boots.takesInput(runtimeRunId)
     );
@@ -2761,12 +2767,14 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
 
   /** CP-5c (2026-12-22) — the run's end was asked for, and its exit is still owed. The floor interrupts it first
    * (TERMINATION_LADDER_MS), so an agent that lives through that reads idle until a signal ends it: its turn did not
-   * finish, and words handed to it then would go with it. An end the floor refused is no end (`terminationAskedAt`). */
+   * finish, and words handed to it then would go with it, or, in a typed run's pane, to the person's shell. An end that
+   * was refused is no end (`terminationAskedAt`, `endLive`). */
   ending(runtimeRunId: string): boolean {
-    const sessionId = this.managed.get(runtimeRunId)?.info.terminalSessionId;
+    const entry = this.managed.get(runtimeRunId);
     return (
-      sessionId !== undefined &&
-      this.opts.terminals?.()?.terminationAskedAt(sessionId) !== undefined
+      entry !== undefined &&
+      (entry.typedEnding === true ||
+        this.opts.terminals?.()?.terminationAskedAt(entry.info.terminalSessionId) !== undefined)
     );
   }
 
@@ -2935,13 +2943,20 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       return { ended: "terminal", placed: await this.terminateLive(terminals, sessionId) };
     }
     const shellPid = this.listed(terminals, sessionId) ? terminals.get(sessionId)?.pid : undefined;
-    const end = await endTypedRun(typed, typedEndDeps(this.opts, this.processTable, shellPid));
-    const placed = end === "signalled" || end === "gone";
-    const attrs = { runtimeRunId: run.runtimeRunId, sessionId, end };
-    if (placed) {
-      this.logger.info("fieldd.agents.typed_run_end", "A typed run's end was placed", attrs);
-    } else {
-      this.logger.warn("fieldd.agents.typed_run_end", "A typed run's end was not placed", attrs);
+    const entry = this.managed.get(run.runtimeRunId);
+    if (entry !== undefined) entry.typedEnding = true;
+    let placed = false;
+    try {
+      const end = await endTypedRun(typed, typedEndDeps(this.opts, this.processTable, shellPid));
+      placed = end === "signalled" || end === "gone";
+      const attrs = { runtimeRunId: run.runtimeRunId, sessionId, end };
+      if (placed) {
+        this.logger.info("fieldd.agents.typed_run_end", "A typed run's end was placed", attrs);
+      } else {
+        this.logger.warn("fieldd.agents.typed_run_end", "A typed run's end was not placed", attrs);
+      }
+    } finally {
+      if (entry !== undefined) entry.typedEnding = placed;
     }
     return { ended: "process", placed };
   }
@@ -3058,14 +3073,14 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
 
   /** CP-5c — the spark a run's record says it is the own session of, whether or not the run is still in the fold. */
   sparkOf(runtimeRunId: string): SparkId | undefined {
-    return this.records.read(runtimeRunId)?.spark;
+    return this.recordKept(runtimeRunId)?.spark;
   }
 
   /** CP-5c (2026-12-22) — what a run's record has to name it by, whether or not the run is still in the fold. */
   recordedAs(
     runtimeRunId: string,
   ): { title: string | undefined; provider: string; cwd: string } | undefined {
-    const record = this.records.read(runtimeRunId);
+    const record = this.recordKept(runtimeRunId);
     return (
       record && {
         title: record.title,
@@ -3073,6 +3088,16 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         cwd: record.workspace?.root || record.cwd,
       }
     );
+  }
+
+  /** A run's record as what is told of its end reads it: one the disk does not answer says nothing of the run, and
+   * keeps nothing else from being told. */
+  private recordKept(runtimeRunId: string): AgentSessionRecord | undefined {
+    try {
+      return this.records.read(runtimeRunId);
+    } catch {
+      return undefined;
+    }
   }
 
   /** What a run's record says for the door, either way the door reached it. */

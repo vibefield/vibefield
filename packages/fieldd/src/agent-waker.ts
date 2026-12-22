@@ -68,7 +68,7 @@ export interface WakerOptions {
   readonly queues: AgentInputQueues;
   /** the spark whose agent_spawn started a run, if one did (CP-D15's origin) */
   spawnerOf(runtimeRunId: string): string | undefined;
-  /** a spark's own live session, where its wakes land */
+  /** a spark's own live session, where its wakes land; none once its end is asked for (CP-5c) */
   sparkSession(spark: string): string | undefined;
   /** how a run is named in a wake: its title, else its agent in its folder, else its agent (daemon's runLabel) */
   label(runtimeRunId: string): string;
@@ -204,10 +204,11 @@ export class AgentWaker {
     this.#wake(spark, fact);
   }
 
-  /** A spark's own session came alive: the wakes held for it land there. */
+  /** A row of a spark's own session: the wakes held for the spark land there, if it is the session its wakes land in.
+   * One whose end was asked for has rows until it is gone (CP-5c). */
   onSparkLive(spark: string, runtimeRunId: string): void {
     const held = this.#held.get(spark);
-    if (held === undefined) return;
+    if (held === undefined || this.opts.sparkSession(spark) !== runtimeRunId) return;
     this.#held.delete(spark);
     for (const fact of held) this.opts.queues.wake(runtimeRunId, fact);
   }

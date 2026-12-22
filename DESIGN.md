@@ -15444,6 +15444,9 @@ its agent's label in its folder ("Claude Code in vibe-field"), else by that labe
 the needs-you card); the facts above name a session fieldd knows no folder for. ‹reason› is fieldd's own words for what
 stopped it, and names no session its sentence already names: "VibeField: Vela's words to Claude Code in vibe-field
 were not sent: it is not running".
+*Added 2026-12-22 (CP-5c; the words are open, as the rest are):* a session told of after it is gone is named the same
+way, by what its record keeps. One whose record is gone too, or cannot be read, is "an agent", never its id: "VibeField:
+your words to an agent were not delivered: its session ended before it took them".
 
 > **HANDLE (2026-11-02):** the pointer above sent you to a card that named a session as fieldd does. The card now
 > names a session @ offers by @'s handle ("vibe-field·2"), and fieldd's name only where @ offers none (§8 "Chat's

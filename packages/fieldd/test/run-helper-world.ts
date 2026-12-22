@@ -23,6 +23,8 @@ import {
   type ComposeSparksOpenResult,
   type ComposeSparksSayResult,
   LAYOUT,
+  type SystemShutdownCensusResult,
+  type TerminalListResult,
 } from "@vibefield/contracts";
 import {
   type AgentAdapterBinding,
@@ -39,7 +41,7 @@ import type { SecretStore } from "../src/plugin-settings";
 import { born } from "./agent-birth";
 import { catalogWith, SCRIPTED_ROW } from "./agent-catalog-fixture";
 import { bootAt } from "./custody-harness";
-import { makePrivateDir } from "./native-fs";
+import { makePrivateDir, restrictFileRead } from "./native-fs";
 import {
   endRow,
   type FloorScene,
@@ -285,9 +287,9 @@ export class HelperWorld implements RowEnd {
   refusesDoor: string | undefined;
   /** runs as a birth begins, before its helper starts: a row looks at the world then, or holds the birth */
   beforeBirth: (() => void | Promise<void>) | undefined;
-  /** where the next pane notes that it was interrupted: it lives on then, as an agent's screen does, until a signal
-   * ends it. None: the interrupt ends it */
-  interrupted: string | undefined;
+  /** where the next pane writes "up", once an interrupt would not end it, and "interrupted" at one: it lives on then, as
+   * an agent's screen does, until a signal ends it. None: the interrupt ends it */
+  interrupts: string | undefined;
   /** the road its words take: pasted into its pane, or handed to its helper, as Codex's are */
   words: "pane" | "helper" = "pane";
   /** runs before words reach it: a row holds them on their way there, and may answer for the agent */
@@ -417,6 +419,31 @@ export class HelperWorld implements RowEnd {
     );
   }
 
+  /** A person's Quit, as the shell asks for it: the floor ends every session while this fieldd is up, and goes. */
+  async quit(): Promise<void> {
+    const shell = await this.shell();
+    const { terminals } = (await shell.call("terminal.list", {})) as TerminalListResult;
+    const sessions = terminals.map(({ sessionId }) => sessionId);
+    await shell.call("system.shutdown", { reason: "quit", native: { stop: true, sessions } });
+  }
+
+  /** fieldd's own stop, as an update that leaves the floor alone asks for it: with the runs that end with it. This
+   * fieldd is up until `stopFieldd`. */
+  async askFielddToStop(): Promise<void> {
+    const shell = await this.shell();
+    const census = (await shell.call("system.shutdown.census", {})) as SystemShutdownCensusResult;
+    const runs = census.runs.map(({ runId }) => runId);
+    await shell.call("system.shutdown", { reason: "update", agents: { runs } });
+  }
+
+  /** The desktop's shell on its own link: what may ask this fieldd to stop. The rows stop it themselves. */
+  private async shell(): Promise<WsRpc> {
+    this.daemon.onShutdownRequest(() => undefined);
+    const shell = await this.rpc();
+    await helloAs(shell, this.daemon.shellToken, "shell-main");
+    return shell;
+  }
+
   /** fieldd's graceful stop, as an app that restarts asks for it. */
   async stopFieldd(): Promise<void> {
     await this.daemon.stop();
@@ -515,9 +542,9 @@ export class HelperWorld implements RowEnd {
   /** What an agent's pane runs. */
   private get pane(): string {
     const reads = "process.stdin.resume()";
-    if (this.interrupted === undefined) return reads;
-    const notes = `require("node:fs").writeFileSync(${JSON.stringify(this.interrupted)}, "")`;
-    return `process.on("SIGINT", () => ${notes}); ${reads}`;
+    if (this.interrupts === undefined) return reads;
+    const note = `(word) => require("node:fs").writeFileSync(${JSON.stringify(this.interrupts)}, word)`;
+    return `const note = ${note}; process.on("SIGINT", () => note("interrupted")); note("up"); ${reads}`;
   }
 
   private async birth(options: AgentProviderSessionOptions): Promise<AgentAdapterBinding> {
@@ -719,10 +746,19 @@ export class HelperWorld implements RowEnd {
   }
 
   record(runtimeRunId: string): AgentSessionRecord {
-    const file = `${encodeURIComponent(runtimeRunId)}.json`;
     return AgentSessionRecord.parse(
-      JSON.parse(readFileSync(join(this.dataDir, ...LAYOUT.AGENT_SESSIONS_DIR, file), "utf8")),
+      JSON.parse(readFileSync(this.recordFile(runtimeRunId), "utf8")),
     );
+  }
+
+  private recordFile(runtimeRunId: string): string {
+    const file = `${encodeURIComponent(runtimeRunId)}.json`;
+    return join(this.dataDir, ...LAYOUT.AGENT_SESSIONS_DIR, file);
+  }
+
+  /** A run's record the disk does not answer for, until what this returns is called. */
+  unreadable(runtimeRunId: string): () => void {
+    return restrictFileRead(this.recordFile(runtimeRunId));
   }
 
   /** What a spark's thread says of its own words and their receipts, over every run it had, in the order written. */

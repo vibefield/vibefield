@@ -2,7 +2,7 @@
 // floor, the real fieldd, and a helper that is a real process. Three ways fieldd goes away, each asked of a person's own
 // run and of a spark:
 //
-//   quit     fieldd's graceful stop, then the floor's; both boot again (a person's Quit, an update)
+//   quit     a person's Quit, or an update: the floor ends every session while fieldd is up, and fieldd goes after it
 //   fieldd   fieldd's graceful stop alone, its floor left running (an app that restarts)
 //   crash    fieldd gone without a word: nobody ended the helper, and it runs on with its door open, until the next
 //            fieldd brings its run back or finds it ended
@@ -112,15 +112,15 @@ async function comesBack(
 describe.each(KINDS.map((kind) => [kind.what, kind] as const))(
   "CP-5c — %s across a restart, its helper outside its terminal",
   (_what, kind) => {
-    it("quit: the helper ends with fieldd, nothing is named by the old attempt, and the run comes back under a new one", async () => {
+    it("quit: the helper ends with its run, nothing is named by the old attempt, and the run comes back under a new one", async () => {
       world = await HelperWorld.open();
       const win = await world.window();
       const run = await kind.start(world, win);
       const attempt = await holds(world, kind, run);
 
-      await world.stopFieldd();
+      await world.quit();
       await gone(world, run.birth.helper);
-      await world.stopFloor();
+      await world.stopFieldd();
       await world.startFloor();
       await world.bootFieldd();
       expect(world.daemon.agents.runForRoot(attempt)).toBeUndefined();

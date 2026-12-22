@@ -167,6 +167,8 @@ export interface FloorCensus {
   readonly grounded: boolean;
   /** births in flight as it was read: any refuses a stop */
   readonly births: number;
+  /** the floor is asked to stop, and its sessions' ends with it */
+  ends(): void;
   /** reopens births if the census closed them */
   release(): void;
 }
@@ -209,6 +211,7 @@ export const UNKNOWN_FLOOR_CENSUS: FloorCensus = {
   complete: false,
   grounded: false,
   births: 0,
+  ends: () => undefined,
   release: () => undefined,
 };
 
@@ -1298,6 +1301,7 @@ export class NativeSupervisor extends EventEmitter {
    * the ladder saw exit, with none spawned or paired after it, leaves no floor
    * on record. */
   private async restartFloor(pid: number, census: FloorCensus, reason: string): Promise<void> {
+    census.ends();
     this.draining = true;
     try {
       await this.drainLadder(pid);

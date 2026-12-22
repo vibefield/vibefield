@@ -4811,6 +4811,10 @@ describe("TerminalService.floorCensus — what a restart of the floor would end 
     expect(census.complete, "a silent cell counts as holding sessions").toBe(false);
     expect(census.live).toEqual(["seen-1"]);
     expect(census.grounded, "the last observation stands in: a reading grounds it").toBe(true);
+    // a count asks no end; the restart it was read for does (CP-5c)
+    expect(service.terminationAskedAt("seen-1")).toBeUndefined();
+    census.ends();
+    expect(service.terminationAskedAt("seen-1")).toBeTypeOf("number");
     census.release();
   });
 
@@ -5184,6 +5188,22 @@ describe("item 59 — a termination fieldd asked for is marked until its exit (t
     expect((error as RpcCallError).kind).toBe("UNAVAILABLE");
     expect(service.terminationAskedAt("s1"), "a failed ask is no ask").toBeUndefined();
   }, 20_000);
+
+  it("a floor asked to stop marks every session it ends, until each one's own exit (CP-5c)", async () => {
+    const floor = await startFakeFloor();
+    const service = serviceOn(floor.endpoints);
+    const born = await service.create({});
+    service.endsAsked([born.sessionId, "another"]);
+    expect(service.terminationAskedAt(born.sessionId)).toBeTypeOf("number");
+    expect(service.terminationAskedAt("another")).toBeTypeOf("number");
+    floor.exit(born.sessionId);
+    await until(
+      () => service.terminationAskedAt(born.sessionId) === undefined,
+      4000,
+      "the session's exit clearing its mark",
+    );
+    expect(service.terminationAskedAt("another")).toBeTypeOf("number");
+  });
 
   it("a mark whose exit never came is let go after its hygiene bound, and stays gone", async () => {
     const floor = await startFakeFloor();

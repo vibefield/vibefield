@@ -66,11 +66,17 @@ reach, and is written to the audit log before it acts.
   *Added 2026-12-22 (CP-5c):* words that wait for a session go with it when it ends, and the spark that sent them is told
   they were not delivered, in one line with the end. Until then it heard of the end alone, if it had started or watched
   the session, and never that its words went too.
-  A session is handed nothing more from the moment its end is asked for. The floor ends one by steps, an interrupt
-  first, and an agent that lives through that reads idle until a signal ends it, about two seconds later. The floor
-  refuses a paste by then, but an agent whose words go to its helper, as Codex's do, took what waited and began a turn
-  that died with it. Words already on their way at the end are told once their receipt is in, by the name the session's
-  record keeps.
+  A session is handed nothing more from the moment its end is asked for: its own End, its crew's or its flow's stop, a
+  Quit, an update, the floor's restart. The floor ends one by steps, an interrupt first, and an agent that lives through
+  that reads idle until a signal ends it, about two seconds later. Until this day it was handed what waited then, and
+  began a turn that died with it: at a Quit every agent, because a floor that stops whole still takes a paste, and at
+  its own End one whose words go to its helper, as Codex's do. A run typed in the person's shell is handed nothing
+  either once its end is asked for: words that came too late for it would be typed into that shell. Nor is any run once
+  fieldd alone is asked to stop, which ends an agent that does not re-attach: what waits is kept, and goes on with the
+  conversation.
+  Words already on their way at the end are told once their receipt is in, by the name the session's record keeps
+  (DESIGN.md §9). What a spark is told while its own session ends waits for its next one. It waits in memory, so a Quit
+  or an update still loses it (item 152).
 - **Kept** (CP2-D3). Each session's queue is one file under `LAYOUT.AGENT_INPUTS_DIR` (0600 in 0700), so it outlives a
   fieldd restart. Since CP-3 (LEANS P3) each file is signed by fieldd's one record signer under
   `LAYOUT.AGENT_INPUTS_KEY_FILE`, its run inside the signature. At restore a file that is unsigned (CP-2's own bare

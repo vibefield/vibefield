@@ -46,6 +46,14 @@ async function started(
   return { agent: (JSON.parse(answer.text) as { session: string }).session, born };
 }
 
+/** What the pane born with `interrupts` has written there. */
+const noted = (on: HelperWorld, word: "up" | "interrupted") => {
+  const path = on.interrupts as string;
+  return on.until(`its pane ${word}`, () =>
+    existsSync(path) && readFileSync(path, "utf8") === word ? true : undefined,
+  );
+};
+
 describe("CP-5c — an agent a spark started", () => {
   it("is told of when it ends, by the name it had, and its crew keeps that name", async () => {
     const on = await HelperWorld.open();
@@ -98,18 +106,17 @@ describe("CP-5c — an agent a spark started", () => {
       const spark = await on.hatch(win, "Vela");
       on.words = words;
       on.turns = "work";
-      on.interrupted = join(on.root, "interrupted");
+      on.interrupts = join(on.root, "interrupts");
       const { agent, born } = await started(on, spark, [
         "count the stones",
         "paint them",
         "sell them",
       ]);
       on.turns = "end";
+      await noted(on, "up");
 
       await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
-      await on.until("the floor's interrupt", () =>
-        existsSync(on.interrupted as string) ? true : undefined,
-      );
+      await noted(on, "interrupted");
       born.tell({ type: "turn:completed", lastAssistantMessage: "Interrupted." });
       await on.until("its turn over, while it lives", async () =>
         (await on.row(win, agent))?.status === "idle" ? true : undefined,
@@ -128,34 +135,110 @@ describe("CP-5c — an agent a spark started", () => {
     120_000,
   );
 
-  it("has the name it had in what is told after it is gone: words on their way to it when it ended", async () => {
+  it.each(["pane", "helper"] as const)(
+    "takes none of them either once a Quit ends it: words by its %s",
+    async (words) => {
+      const on = await HelperWorld.open();
+      world = on;
+      const spark = await on.hatch(await on.window(), "Vela");
+      on.words = words;
+      on.turns = "work";
+      on.interrupts = join(on.root, "interrupts");
+      const { born } = await started(on, spark, ["count the stones", "paint them", "sell them"]);
+      on.turns = "end";
+      await noted(on, "up");
+
+      const quit = on.quit();
+      await noted(on, "interrupted");
+      born.tell({ type: "turn:completed", lastAssistantMessage: "Interrupted." });
+      await quit;
+      expect(born.typed.slice(1), "what it was handed while it ended").toEqual([]);
+    },
+    120_000,
+  );
+
+  it("takes none of them once fieldd's own stop is asked for, which ends its helper: they wait with its conversation", async () => {
     const on = await HelperWorld.open();
     world = on;
     const win = await on.window();
     const spark = await on.hatch(win, "Vela");
-    let sent = false;
-    let answer: (receipt: { status: "rejected"; reason: string }) => void = () => undefined;
-    on.beforeWords = (text) => {
-      if (!text.includes("paint them")) return undefined;
-      sent = true;
-      return new Promise((resolve) => {
-        answer = resolve;
-      });
-    };
+    on.turns = "work";
     const { agent, born } = await started(on, spark, ["count the stones", "paint them"]);
-    await on.until("the second on its way", () => (sent ? true : undefined));
+    on.turns = "end";
 
-    await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
-    await on.until("its row gone", async () => ((await on.row(win, agent)) ? undefined : true));
-    answer({ status: "rejected", reason: "the session is gone" });
-
-    const told = await on.until("the untaken words told", () =>
-      spark.birth.typed.find((text) => text.includes("your words to")),
+    await on.askFielddToStop();
+    born.tell({ type: "turn:completed", lastAssistantMessage: "Counted." });
+    await on.until("its turn over", async () =>
+      (await on.row(win, agent))?.status === "idle" ? true : undefined,
     );
+    const queue = join(on.dataDir, ...LAYOUT.AGENT_INPUTS_DIR, `${agent}.json`);
+    await on.stopFieldd();
+    expect(born.typed.slice(1), "what it was handed as fieldd went").toEqual([]);
+    expect(readFileSync(queue, "utf8")).toContain("paint them");
+  }, 120_000);
+
+  it("is told of in the spark's next session when the spark's own is ending as well: a line in that one would go with it", async () => {
+    const on = await HelperWorld.open();
+    world = on;
+    const win = await on.window();
+    on.interrupts = join(on.root, "interrupts");
+    const spark = await on.hatch(win, "Vela");
+    await noted(on, "up");
+    on.interrupts = undefined;
+    on.turns = "work";
+    const { born } = await started(on, spark, ["count the stones", "paint them"]);
+    on.turns = "end";
+
+    // the spark lives through its interrupt, for two seconds; the agent does not
+    await win.call("terminal.terminate", { sessionId: spark.birth.runtimeSessionId });
+    await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
+    await on.until("the spark's end", async () =>
+      (await on.row(win, spark.runId)) ? undefined : true,
+    );
+
+    const woken = await on.wake(win, spark.id);
+    const told = await on.until("the untaken words told", () => woken.birth.typed[0]);
     expect(told).toContain(
       `your words to ${SCRIPTED_ROW.label} in work were not delivered: its session ended before it took them`,
     );
   }, 120_000);
+
+  it.each([
+    ["the name it had", true, `${SCRIPTED_ROW.label} in work`],
+    ["no name, never its id, when its record cannot be read", false, "an agent"],
+  ])(
+    "has %s in what is told after it is gone: words on their way to it when it ended",
+    async (_what, readable, name) => {
+      const on = await HelperWorld.open();
+      world = on;
+      const win = await on.window();
+      const spark = await on.hatch(win, "Vela");
+      let sent = false;
+      let answer: (receipt: { status: "rejected"; reason: string }) => void = () => undefined;
+      on.beforeWords = (text) => {
+        if (!text.includes("paint them")) return undefined;
+        sent = true;
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      };
+      const { agent, born } = await started(on, spark, ["count the stones", "paint them"]);
+      await on.until("the second on its way", () => (sent ? true : undefined));
+
+      await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
+      await on.until("its row gone", async () => ((await on.row(win, agent)) ? undefined : true));
+      if (!readable) on.stops.push(on.unreadable(agent));
+      answer({ status: "rejected", reason: "the session is gone" });
+
+      const told = await on.until("the untaken words told", () =>
+        spark.birth.typed.find((text) => text.includes("your words to")),
+      );
+      expect(told).toContain(
+        `your words to ${name} were not delivered: its session ended before it took them`,
+      );
+    },
+    120_000,
+  );
 
   it("has that name too when a restart broke into the sending and it never came back", async () => {
     const on = await HelperWorld.open();

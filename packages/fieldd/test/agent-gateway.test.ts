@@ -63,6 +63,7 @@ import {
   prepareSpawnThroughLaunch,
   processStartedAt,
   readLaunchProviders,
+  readProcessTable,
   readRendezvous,
   readTerminals,
   SPAWN_THROUGH_DECLINE_CODES,
@@ -4229,6 +4230,41 @@ describe("a name typed in a pane — the REAL floor (AR-7b)", () => {
       expect(listedRow(box, pane.sessionId)?.pid).toBe(pane.pid);
       expect(isAlive(pane.pid)).toBe(true);
       await answers(box, pane, "after-the-end");
+    },
+    FLOOR_BUDGET_MS,
+  );
+
+  it(
+    "a typed run whose end was asked for takes no more words, though it lives on a while: they would land in the person's shell. An end that could not be placed is none (CP-5c)",
+    async () => {
+      let blind = false;
+      const box = await floor({
+        bundle: shimScript,
+        // it lives through SIGTERM, as an agent that tidies up first does: the kill at the grace ends it
+        provider: { prologue: "trap '' TERM; " },
+        gateway: { processTable: async () => (blind ? undefined : readProcessTable()) },
+      });
+      const pane = await openPane(box);
+      await type(box, pane, TYPED_COMMAND);
+      const row = await adopted(box, pane);
+      await until(() => (linesOf(box.script.managedLog).length === 1 ? true : undefined));
+      const takes = () => box.daemon.agents.takesInput(row.runtimeRunId);
+      await until(() => (takes() ? true : undefined), FLOOR_WAIT_MS, "the typed run taking input");
+
+      blind = true;
+      await box.daemon.agents.endRun(row.runtimeRunId);
+      expect(takes(), "no end was placed").toBe(true);
+      blind = false;
+
+      const end = box.daemon.agents.endRun(row.runtimeRunId);
+      expect(takes(), "its end was asked for").toBe(false);
+      await end;
+      await until(
+        () => (rowOf(box, row.runtimeRunId) === undefined ? true : undefined),
+        FLOOR_WAIT_MS,
+        "the row leaving",
+      );
+      expect(isAlive(pane.pid)).toBe(true);
     },
     FLOOR_BUDGET_MS,
   );

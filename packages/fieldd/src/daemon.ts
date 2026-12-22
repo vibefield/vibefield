@@ -3483,6 +3483,7 @@ export async function bootstrap(
         }
       }
       nativeStopping = reason;
+      terminals.endsAsked(census.live);
       // a RESTART is announced (the phone and the peers read `restarting`); a quit or a logout is no restart
       let scheduled: RestartScheduled | null = null;
       if (reason === "update") {
@@ -4331,15 +4332,15 @@ export async function bootstrap(
         folder: folderNameOf(row?.monitor?.environment?.cwd),
         id: runtimeRunId,
       });
-    /** CP-5c (2026-12-22): a run that has left the fold is named by its record. What became of words on their way to it
-     * can be told after its end, and said its id. */
+    /** CP-5c (2026-12-22): a run that has left the fold is named by its record, and one whose record is gone too has no
+     * name. What became of words on their way to it can be told after its end, and said its id. */
     const runLabel = (runtimeRunId: string): string => {
       const row = runRow(runtimeRunId);
       if (row !== undefined) return nameOfRow(row, runtimeRunId);
       const was = agents.recordedAs(runtimeRunId);
       return sessionName({
         title: was?.title,
-        label: agentLabelOf(was?.provider),
+        label: agentLabelOf(was?.provider) ?? "an agent",
         folder: folderNameOf(was?.cwd),
         id: runtimeRunId,
       });
@@ -4424,7 +4425,11 @@ export async function bootstrap(
         const origin = runRow(runtimeRunId)?.origin;
         return origin?.by === "spark" ? origin.spark : undefined;
       },
-      sparkSession: sparkSessionOf,
+      // CP-5c (2026-12-22) — nor one whose end was asked for: what it is told waits for the spark's next session
+      sparkSession: (spark) => {
+        const session = sparkSessionOf(spark);
+        return session !== undefined && agents.ending(session) ? undefined : session;
+      },
       label: runLabel,
       // SP-1e4 (S4) — a turn the person paused wakes as paused by the user, never as finished
       pausedTurn: (runtimeRunId) => agents.pausedTurn(runtimeRunId),
