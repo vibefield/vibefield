@@ -10,6 +10,7 @@ import {
 } from "@vibefield/contracts";
 import type { ChromeFacts, ChromeRun } from "../godview/monitor/chrome-facts";
 import type { HeaderPort } from "../godview/pane-header/header-port";
+import { HEADER_FILES } from "./pane-header-files";
 
 // THE PANE HEADER'S FIXTURES (docs/UI_SYSTEM.md "Catalog fidelity"): four agents as their rows reach the window, and what
 // fieldd says of each, through the contract's own parse. Every figure is made up and they add up: a window's parts come to
@@ -237,7 +238,17 @@ const CLAUDE: HeaderAgent = {
           ...holding("code-review init loop run security-review simplify verify"),
         }),
         row("figma", 4_210, FIGMA_SKILLS_SAID),
-        row("Yours", 1_360, { kind: "yours", ...holding("release-notes standup") }),
+        row("Yours", 1_360, {
+          kind: "yours",
+          ...held(
+            {
+              name: "release-notes",
+              about: "Write a release's notes from its commits, for the people who use the app",
+              path: "/Users/kai/.claude/skills/release-notes/SKILL.md",
+            },
+            { name: "standup" },
+          ),
+        }),
       ],
       { count: 13 },
     ),
@@ -749,6 +760,7 @@ export function headerDeck(
       },
       context: async (runtimeRunId) => (await about(runtimeRunId)).window,
       spend: async (runtimeRunId, stepMs) => spendOf(await about(runtimeRunId), stepMs),
+      files: HEADER_FILES,
       ...answers,
     },
   };

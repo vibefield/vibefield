@@ -21,6 +21,8 @@ export interface OpenCard {
   readonly card: HeaderCard;
   /** how far into the card one has gone, step by step: a part of the context and then a thing in it, or the subagents */
   readonly into: readonly string[];
+  /** the file that is open over it, by its path */
+  readonly file?: string | undefined;
 }
 
 /** The models an agent offers, as last read; `words` stand in their place while there are none. */
@@ -50,6 +52,9 @@ export interface PaneHeader {
   enter(step: string): void;
   /** Out of the last step, or closed when there is none. */
   back(): void;
+  /** Opens a file over the open card, which stays. */
+  openFile(path: string): void;
+  closeFile(): void;
   close(): void;
   /** The models a run's agent offers under its profile, and a new read of them; the last list stands meanwhile. */
   models(run: ChromeRun): ModelList;
@@ -143,6 +148,12 @@ export function createPaneHeader(port: HeaderPort): PaneHeader {
     },
     back() {
       show(open?.into.length ? { ...open, into: open.into.slice(0, -1) } : null);
+    },
+    openFile(file) {
+      if (open !== null) show({ ...open, file });
+    },
+    closeFile() {
+      if (open !== null) show({ ...open, file: undefined });
     },
     close: () => show(null),
     models,

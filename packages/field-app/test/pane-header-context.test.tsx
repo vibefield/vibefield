@@ -350,9 +350,9 @@ describe("what is in a part", () => {
       await pass(90);
       return bubble()?.textContent;
     };
-    expect(await says("find-skills")).toBe(about);
+    expect(await says("find-skills")).toBe(`${about}Double-click to open`);
     expect(named("find-skills").getAttribute("aria-description")).toBe(about);
-    expect(await says("standup")).toBe(path);
+    expect(await says("standup")).toBe(`${path}Double-click to open`);
     expect(piecesOf(bubble()).at(-1)).toBe("SKILL.md");
     over(named("standup"), "pointerout");
     await pass(120);
@@ -462,7 +462,7 @@ describe("what is in a part", () => {
     expect(list()[0]).toEqual(["CLAUDE.mdvibe-field", "13k"]);
     over(named("CLAUDE.mdyours"));
     await pass(90);
-    expect(bubble()?.textContent).toBe(path);
+    expect(bubble()?.textContent).toBe(`${path}Double-click to open`);
     expect(piecesOf(bubble())).toEqual(["/", "Users/", "kai/", ".claude/", "house_rules.md"]);
   });
 

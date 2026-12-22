@@ -365,7 +365,8 @@ export function PaneHeaderPreview({ theme }: { theme: GodviewTheme }): ReactElem
       <figure className="vf-ds-header-live">
         <HeaderDeck agents={HEADER_AGENTS} theme={theme} />
         <figcaption>
-          Press one. The lower two have no room under them, so theirs stand over their buttons.
+          Press one. An instruction file or a skill opens with a double-click. The lower two have no
+          room under them, so theirs stand over their buttons.
         </figcaption>
       </figure>
       {[each, RARE, HEADERS].map((plates) => (

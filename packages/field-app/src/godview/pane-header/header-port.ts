@@ -6,6 +6,7 @@ import {
   AgentSwitchModelResult,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
+import type { FileSource } from "@vibefield/rosetta-room";
 import { WORN_MS } from "./switch-rules";
 
 /** What the pane header's cards ask of fieldd: the deck's client in the product, a fixture in the catalog. */
@@ -20,6 +21,8 @@ export interface HeaderPort {
   context(runtimeRunId: string): Promise<AgentContextResult>;
   /** what a run has used in the whole of its life, in steps of `stepMs` */
   spend(runtimeRunId: string, stepMs: number): Promise<AgentSpendResult>;
+  /** a file of this desktop's that a row names */
+  readonly files: FileSource;
 }
 
 export function headerPortOver(client: Pick<FielddClient, "request">): HeaderPort {
@@ -39,5 +42,10 @@ export function headerPortOver(client: Pick<FielddClient, "request">): HeaderPor
       AgentSpendResult.parse(
         await client.request("agent.spend", { runtimeRunId, sinceMs: 0, stepMs }),
       ),
+    files: {
+      // the files client is fetched with the first file, and not with the window
+      read: async (file, signal) =>
+        (await import("../../workspace/file-source")).fileSourceOver(client).read(file, signal),
+    },
   };
 }

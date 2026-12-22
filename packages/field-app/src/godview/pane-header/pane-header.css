@@ -508,6 +508,11 @@ button.vf-header-row > .vf-glyph:last-child {
   max-width: 260px;
 }
 
+.vf-header-says > small {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
 /* a piece of a tool's name or of a file's place, whole on its line; one longer than a line fills it and goes on inside */
 .vf-header-piece {
   display: inline-block;

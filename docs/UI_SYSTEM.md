@@ -124,7 +124,9 @@ The catalog currently mounts these shipping views directly:
   `PaneFrame`, and the shipping `HeaderCards` over them. What fieldd would answer is made up in
   `pane-header-fixtures.ts`, goes through the contracts' own parse, and adds up:
   - a deck of the four agents to press; a model or a level picked there stands in italics until the
-    agent's row says it, a moment later
+    agent's row says it, a moment later, and a double-click on an instruction file or a skill opens it
+    in History's viewer, with words from `pane-header-files.ts`. No plate holds that viewer open: it
+    takes the whole page's keyboard
   - each card once for each agent
   - the states seen seldom: a model asked for in the middle of a turn, and one refused; Max with
     Ultracode, Ultra, and Persistent; models that can't be read; a server that can't connect, a source's

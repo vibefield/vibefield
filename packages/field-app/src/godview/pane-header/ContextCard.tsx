@@ -10,6 +10,7 @@ import { formatPercent, formatTokens } from "@vibefield/puppeteer-view-sdk/toolk
 import {
   type CSSProperties,
   type HTMLAttributes,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   useEffect,
@@ -267,7 +268,9 @@ function InsideRow({
   mark,
   ...inList
 }: InList & { row: Inside; thing: Thing | undefined; mark: ReactNode }): ReactElement {
+  const header = usePaneHeader();
   const { name, tokens, count, of, off, about, path } = row;
+  const pressed = useRef(false);
   const names = [...new Set(row.holds?.map((one) => one.name))];
   const more = moreOf(row);
   const said = useSaid(
@@ -282,6 +285,15 @@ function InsideRow({
     <Row
       {...inList}
       {...said}
+      {...(path && {
+        // both presses are on it: the first of a double-click may have been on what brought it here
+        onClick: () => {
+          pressed.current = true;
+        },
+        onDoubleClick: () => pressed.current && header.openFile(path),
+        onKeyDown: ({ key }: KeyboardEvent) => key === "Enter" && header.openFile(path),
+        "aria-keyshortcuts": "Enter",
+      })}
       data-off={off ? "" : undefined}
       aria-description={[...names, more, about || path].filter(Boolean).join(", ") || undefined}
     >
@@ -320,9 +332,18 @@ const Pieces = ({ joint, children }: { joint: "_" | "/"; children: string }): Re
   </>
 );
 
-/** What the author of a tool or a skill says of it, or else where its file is: a bubble says one thing. */
+/** What the author of a tool or a skill says of it, or else where its file is: a bubble says one thing. Then how to open
+ * the file. */
 const Says = ({ about, path }: Pick<Inside, "about" | "path">): ReactElement => (
-  <span className="vf-header-says">{about || (path && <Pieces joint="/">{path}</Pieces>)}</span>
+  <span className="vf-header-says">
+    {about || (path && <Pieces joint="/">{path}</Pieces>)}
+    {path && (
+      <>
+        <br />
+        <small>Double-click to open</small>
+      </>
+    )}
+  </span>
 );
 
 /** What a server or a source of skills holds, a name to a line. */

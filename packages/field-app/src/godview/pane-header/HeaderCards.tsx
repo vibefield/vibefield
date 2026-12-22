@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { FileViewMount } from "../../history/room-chunk";
 import type { ChromeRun } from "../monitor/chrome-facts";
 import { ContextCard } from "./ContextCard";
 import { boxIn, type CardSide, cardPlace, cardRoom } from "./card-place";
@@ -172,9 +173,10 @@ export function HeaderCards({
     return () => observer.disconnect();
   }, [paneId, kind, panes, deckRef]);
 
-  const stands = open !== null;
+  // under an open file the card hears nothing: the keyboard is the viewer's, and a press beside it closes the viewer alone
+  const hears = open !== null && open.file === undefined;
   useEffect(() => {
-    if (!stands) return;
+    if (!hears) return;
     const within = (event: Event): boolean =>
       event.target instanceof Node && layer.current?.contains(event.target) === true;
     // before anything else hears it: under a card is a terminal, where Escape stops the agent
@@ -198,7 +200,7 @@ export function HeaderCards({
       document.removeEventListener("pointerdown", onOutside, true);
       document.removeEventListener("focusin", onOutside);
     };
-  }, [stands, header]);
+  }, [hears, header]);
 
   return (
     <div ref={layer} className="vf-header-cards">
@@ -239,6 +241,14 @@ export function HeaderCards({
         </Fragment>
       )}
       <HeaderBubble said={said} rest={rest} layer={layer} />
+      {open?.file && (
+        <FileViewMount
+          path={open.file}
+          source={header.port.files}
+          tint={colors.get(open.paneId) ?? null}
+          onClose={header.closeFile}
+        />
+      )}
     </div>
   );
 }

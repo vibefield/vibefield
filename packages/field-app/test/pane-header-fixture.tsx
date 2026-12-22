@@ -143,6 +143,7 @@ export const quietPort = (): HeaderPort => ({
   switchModel: never,
   context: never,
   spend: never,
+  files: { read: never },
 });
 
 /** Lays out whatever has the class as `tall` in a room of `room`: happy-dom lays out nothing. */
