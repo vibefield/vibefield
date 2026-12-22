@@ -125,9 +125,19 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       (root): root is string => root !== null && holders.get(root) === pane.runtimeRunId,
     );
 
-  /** The record has not read all of what a pane used. */
-  const shortOf = (pane: Pane): boolean =>
-    pane.unread.size > 0 || rootsOf(pane).some((root) => behind.has(root));
+  /** The last figure known, while a conversation of the pane is still to be read: after a restart they are read again
+   * one by one. */
+  const lastOf = (pane: Pane) =>
+    [...pane.roots.values()].every((root) => root !== null && answers.has(root))
+      ? undefined
+      : opts.ledger.read(pane.runtimeRunId)?.recorded;
+
+  /** `rows` are not all of what a pane used in its life. */
+  const shortOf = (pane: Pane, rows: readonly IndexSpendSessionRow[]): boolean =>
+    pane.unread.size > 0 ||
+    rows.length < rootsOf(pane).length ||
+    rootsOf(pane).some((root) => behind.has(root)) ||
+    lifeOf(rows, false).tokens < (lastOf(pane)?.tokens ?? 0);
 
   const hold = (): void => {
     holders = new Map();
@@ -145,14 +155,9 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     const matched = [...pane.roots.values()].some((root) => root !== null);
     // its conversations went on in a later pane, and so did what they used
     if (matched && roots.length === 0) return { tokens: 0, coverage: "unavailable" };
-    const total = figureOf(
-      rows.map((row) => row.total),
-      shortOf(pane) || opts.catalog.phase !== "live",
-    );
-    // after a restart its conversations are read again one by one: the last figure known stands until they are
-    const last = opts.ledger.read(runtimeRunId)?.recorded;
-    const read = [...pane.roots.values()].every((root) => root !== null && answers.has(root));
-    if (last && !read && total.tokens < last.tokens)
+    const total = lifeOf(rows, shortOf(pane, rows) || opts.catalog.phase !== "live");
+    const last = lastOf(pane);
+    if (last && total.tokens < last.tokens)
       return { ...last, coverage: last.usd === undefined ? "unavailable" : "partial" };
     if (total.tokens === 0 && !total.costMicroUsd) return undefined;
     const lastStepAt = stepAt(now());
@@ -376,7 +381,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     if (roots.length === 0) return [];
     const { sessions } = await ask({ ...window, parts: true, worked: true }, roots);
     if (sessions.length === 0) return [];
-    const short = shortOf(pane) || sessions.length < roots.length;
+    const short = shortOf(pane, sessions);
     return [sessionOf(named(sessions, pane), sessions, sessions, short, true)];
   };
 
@@ -402,7 +407,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
           : rootsOf(pane).flatMap(
               (root) => rows.find((row) => row.id === root) ?? answers.get(root) ?? [],
             );
-      const short = pane !== undefined && shortOf(pane);
+      const short = pane !== undefined && shortOf(pane, whole);
       const session = sessionOf(named(rows, pane), whole, rows, short, false);
       const used = session.window.tokens > 0 || (session.window.costMicroUsd ?? 0) > 0;
       if (used && session.provider !== "") sessions.push(session);
@@ -425,6 +430,9 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
           service: "index",
           state: opts.catalog.phase,
         });
+      // a pane or a conversation as new as this ask
+      await match();
+      if (marked.size > 0) arm();
       const window = { sinceMs, untilMs, ...(stepMs !== undefined ? { stepMs } : {}) };
       const answer =
         pane === undefined
@@ -517,6 +525,18 @@ function figureOf(
     ...(parts ? { byKind: kindsOf(rows.map((row) => row.by_kind)) } : {}),
   };
 }
+
+/** What sessions used in their whole lives. */
+const lifeOf = (
+  rows: readonly IndexSpendSessionRow[],
+  short: boolean,
+  parts = false,
+): AgentSpendFigure =>
+  figureOf(
+    rows.map((row) => row.total),
+    short,
+    parts,
+  );
 
 type Steps = IndexSpendSessionRow["steps"];
 
@@ -636,11 +656,7 @@ function sessionOf(
     ...facts,
     ...(firsts.length > 0 ? { firstMs: Math.min(...firsts) } : {}),
     ...(lasts.length > 0 ? { lastMs: Math.max(...lasts) } : {}),
-    total: figureOf(
-      whole.map((row) => row.total),
-      short,
-      parts,
-    ),
+    total: lifeOf(whole, short, parts),
     window: figureOf(
       rows.map((row) => row.window),
       short,

@@ -136,6 +136,8 @@ function world(script: SpendScript, runs: Run[] = []) {
   };
   show(runs);
 
+  /** the Agent Profile each data folder belongs to; null is the agent's own */
+  const profiles: Record<string, string | null> = { "rt-own": null, "rt-work": "work" };
   const bound = new Set<(bound: SessionBound) => void>();
   const raised: Array<[string, number]> = [];
   const start = () => {
@@ -156,8 +158,7 @@ function world(script: SpendScript, runs: Run[] = []) {
       catalog: catalog as unknown as AgentSpendOptions["catalog"],
       index: {
         spend: (ask) => service.spend(ask),
-        profileOf: async (runtime) =>
-          ({ "rt-own": null, "rt-work": "work" })[runtime] as string | null | undefined,
+        profileOf: async (runtime) => profiles[runtime],
       },
       agents: createAgentCatalogReaders(AGENT_CATALOG),
       rowOf: (run) => ({ title: `row ${run}`, project: { name: "billing-api", seq: 4 } }),
@@ -186,6 +187,7 @@ function world(script: SpendScript, runs: Run[] = []) {
       return () => open();
     },
     file,
+    profiles,
     forget: (id: string) => rows.delete(id),
     show,
     bind: (run: string, native: string) => {
@@ -407,9 +409,11 @@ describe("a pane's figure on its row", () => {
     await w.after(SECOND);
     expect(next.spend.recordedOf("r1")).toEqual({ usd: 1, tokens: 1_000, coverage: "partial" });
     expect(w.ledger.read("r1")?.recorded).toEqual({ usd: 1, tokens: 1_000 });
+    // read again it may be less: what a fork copied is counted once now
+    requests[0] = used("s-a", NOW - HOUR, 700);
     w.file("a");
     await w.after(SECOND);
-    expect(next.spend.recordedOf("r1")).toEqual({ usd: 1, tokens: 1_000, coverage: "complete" });
+    expect(next.spend.recordedOf("r1")).toEqual({ usd: 0.8, tokens: 800, coverage: "complete" });
   });
 
   it("leaves a session two panes have held to the later one: it is counted once", async () => {
@@ -657,6 +661,47 @@ describe("agent.spend", () => {
     // a caller that may not read History sees what runs
     const { sessions } = await w.spend.read(ask, false);
     expect(sessions.map((one) => one.runtimeRunId)).toEqual(["r1"]);
+  });
+
+  it("after a restart is whole from its first answer, and says `at least` wherever it holds less than the row", async () => {
+    const requests = [used("s-a", NOW - 3 * HOUR, 900), used("s-b", NOW - MIN, 100)];
+    const w = world({ requests }, [{ id: "r1", held: ["a", "b"] }]);
+    w.file("a");
+    w.file("b");
+    const said = async (spend: typeof w.spend, runtimeRunId?: string) => {
+      const { sessions } = await spend.read({ ...ask, runtimeRunId }, true);
+      return sessions.map((one) => [one.runtimeRunId, one.total.tokens, one.total.coverage]);
+    };
+    // before a figure of the pane was ever kept: every session's answer holds what the window cuts, and no more yet
+    expect(await said(w.spend)).toEqual([["r1", 100, "partial"]]);
+    await w.after();
+
+    // the next fieldd, before it has asked for its rows
+    const next = w.start().spend;
+    expect(await said(next, "r1")).toEqual([["r1", 1_000, "complete"]]);
+    expect(await said(next)).toEqual([["r1", 100, "partial"]]);
+    await w.after(SECOND);
+    expect(await said(next)).toEqual([["r1", 1_000, "complete"]]);
+
+    // and one whose rosetta reads its folders again: the row stands at the last figure known, and this is less
+    w.forget("s-a");
+    const again = w.start().spend;
+    await w.after(SECOND);
+    expect(again.recordedOf("r1")).toEqual({ usd: 1, tokens: 1_000, coverage: "partial" });
+    expect(await said(again, "r1")).toEqual([["r1", 100, "partial"]]);
+    expect(await said(again)).toEqual([["r1", 100, "partial"]]);
+  });
+
+  it("a pane whose data folder is known late is matched by the ask, and its row follows", async () => {
+    const w = world({ requests: [used("s-a", NOW - MIN, 100)] }, [{ id: "r1", held: ["a"] }]);
+    w.file("a", { runtime: "rt-new" });
+    await w.after(MIN);
+    expect(w.spend.recordedOf("r1")).toBeUndefined();
+    w.profiles["rt-new"] = null;
+    const { sessions } = await w.spend.read({ ...ask, runtimeRunId: "r1" }, true);
+    expect(sessions[0]?.total.tokens).toBe(100);
+    await w.after(SECOND);
+    expect(w.spend.recordedOf("r1")?.tokens).toBe(100);
   });
 
   it("refuses a run that is not there and an index that has read nothing, and says nothing of an agent rosetta does not read", async () => {
