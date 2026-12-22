@@ -148,7 +148,7 @@ struct HeaderCardRow<Mark: View>: View {
   var leads = false
   /// it has a mark; without one its name stands where that would
   var marked = true
-  /// it can't be used, or there is none of it
+  /// it can't be used, or there is none of it: its words are still read (DESIGN.md §2.4), and its mark alone dims
   var faint = false
   @ViewBuilder let mark: () -> Mark
 
@@ -158,11 +158,12 @@ struct HeaderCardRow<Mark: View>: View {
         mark()
           .frame(width: 16, height: 16)
           .foregroundStyle(ChromePalette.inkSecondary)
+          .opacity(faint ? 0.55 : 1)
       }
       HStack(spacing: 7) {
         Text(name)
           .font(mono ? ChromeType.mono(12.5, .medium) : ChromeType.sans(14.5, .medium))
-          .foregroundStyle(ChromePalette.ink)
+          .foregroundStyle(faint ? ChromePalette.inkTertiary : ChromePalette.ink)
         if let small {
           Text(small)
             .font(ChromeType.sans(12))
@@ -182,14 +183,13 @@ struct HeaderCardRow<Mark: View>: View {
       if let figure = figure ?? (columns ? "" : nil) {
         Text(figure)
           .font(ChromeType.sans(13, faint ? .medium : .semibold).monospacedDigit())
-          .foregroundStyle(columns ? ChromePalette.ink : ChromePalette.inkSecondary)
+          .foregroundStyle(columns ? ChromePalette.ink : faint ? ChromePalette.inkTertiary : ChromePalette.inkSecondary)
           .frame(minWidth: columns ? 62 : nil, alignment: .trailing)
           .layoutPriority(1)
       }
       if leads, !columns { chevron }
     }
     .lineLimit(1)
-    .opacity(faint ? 0.55 : 1)
     .padding(.horizontal, 10)
     .frame(minHeight: HeaderCard.row)
     .contentShape(Rectangle())
