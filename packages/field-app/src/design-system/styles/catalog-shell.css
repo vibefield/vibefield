@@ -71,6 +71,11 @@ a {
   z-index: 200;
 }
 
+/* A file opened on this page stands over the sidebar too: in the product it covers all under the head band. */
+body > .vf-file-layer {
+  z-index: 300;
+}
+
 .vf-ds-sidebar {
   position: fixed;
   inset: 0 auto 0 0;
