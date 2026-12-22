@@ -169,6 +169,49 @@ describe("the waker (CP-D4, CP2-D6)", () => {
       },
     ]);
   });
+
+  it("CP-5c — tells a sender its words waited for a session that ended first, once for that session however many waited", () => {
+    const h = harness({ "sp-vela": "run-vela", "sp-orin": "run-orin" });
+    const said = (of: string) =>
+      `your words to ${of} were not delivered: its session ended before it took them`;
+    h.waker.undelivered("sp-vela", "run-ada");
+    h.waker.undelivered("sp-vela", "run-ada");
+    h.waker.undelivered("sp-orin", "run-ada");
+    expect(h.woken).toEqual([
+      { run: "run-vela", fact: said("Ada") },
+      { run: "run-orin", fact: said("Ada") },
+    ]);
+    // another session's end is another fact
+    h.waker.undelivered("sp-vela", "run-ben");
+    expect(h.woken.at(-1)).toEqual({ run: "run-vela", fact: said("Ben") });
+  });
+
+  it("CP-5c — an agent whose process went while it worked has ended, and is never told as finished or paused first", () => {
+    const h = harness();
+    for (const paused of [false, true]) {
+      if (paused) h.paused.add("run-ada");
+      h.woken.length = 0;
+      h.waker.onMonitor("run-ada", { ...row("working"), alive: true });
+      // the agent runtime reads an idle row off a process that is gone, before anyone is told of the end
+      h.waker.onMonitor("run-ada", { ...row("idle"), alive: false });
+      h.waker.onEnded("run-ada");
+      expect(h.woken).toEqual([{ run: "run-vela", fact: "Ada ended" }]);
+    }
+  });
+
+  it("CP-5c — tells a session's end once: a spark whose words went with it hears that alone, and a watcher hears the end", () => {
+    const h = harness({ "sp-vela": "run-vela", "sp-orin": "run-orin" });
+    h.waker.watch("sp-orin", "run-ada", true);
+    h.waker.undelivered("sp-vela", "run-ada");
+    h.waker.onEnded("run-ada");
+    expect(h.woken).toEqual([
+      {
+        run: "run-vela",
+        fact: "your words to Ada were not delivered: its session ended before it took them",
+      },
+      { run: "run-orin", fact: "Ada ended" },
+    ]);
+  });
 });
 
 // CP-4a2b (§13a slice 11b; Q10, Q11; the slice 11 rulings, ruled 2026-11-06) — a flow run's spark. A run's

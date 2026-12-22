@@ -15425,6 +15425,9 @@ below), and the spark's next session hears it; a line VibeField cannot confirm i
 - a spark's words a restart broke into while they were being sent (item 158): "VibeField: VibeField restarted while
   your words to Claude Code were being sent, and cannot tell whether they arrived (read the session to see); they will
   not be sent again". It is said once, when that session is next heard, or once VibeField finds the session gone;
+- *Added 2026-12-22 (CP-5c; the words are open, as the rest are):* a spark's words that waited for a session which ended
+  first: "VibeField: your words to Claude Code were not delivered: its session ended before it took them". It is said
+  once for that session, however many of them waited, and in place of "Claude Code ended";
 - an act a restart finds begun and never recorded done (the restart broke into it, or the disk did not take the record
   of its end): "VibeField: VibeField restarted, and cannot tell whether it finished acting on your answer about Vela's
   words to Claude Code (read the session to see); Vela's later words to Claude Code are held again", and for a spawn,

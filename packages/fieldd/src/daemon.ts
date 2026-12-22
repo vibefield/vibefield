@@ -4366,11 +4366,11 @@ export async function bootstrap(
           return;
         }
         // CP2-D2: an uncertain delivery is never sent again, and its sender is told; a restart that broke into it is
-        // said as such (item 158, TH-Q32 (a))
+        // said as such (item 158, TH-Q32 (a)). CP-5c (2026-12-22): so is a session's end that came before its words
         if (outcome === "uncertain") {
           if (reason === RESTARTED) waker.restarted(input.from.spark, runtimeRunId);
           else waker.uncertain(input.from.spark, runtimeRunId);
-        }
+        } else if (outcome === "dropped") waker.undelivered(input.from.spark, runtimeRunId);
         if (outcome === "waiting") return;
         // CP-L6: what became of a spark's words, written down as the spark's
         const spark = input.from.spark;
@@ -4523,7 +4523,6 @@ export async function bootstrap(
     agents.onRunEnded((runtimeRunId) => {
       // SP-1e2 — named as fieldd names the run now, before the waker and the queues forget it (CO-Q4 (b))
       crews.ended(runtimeRunId, runLabel(runtimeRunId));
-      waker.onEnded(runtimeRunId);
       needs.onRunEnded(runtimeRunId);
       // CP-5c (2026-12-22) — a held run its replacement ended: the words that waited for it go on with its conversation
       if (agents.replacing(runtimeRunId))
@@ -4539,6 +4538,8 @@ export async function bootstrap(
             }),
           );
       else inputs.forget(runtimeRunId);
+      // after the queue, whose untaken words tell their spark of the end as well: one end is one wake (CP-5c)
+      waker.onEnded(runtimeRunId);
       // TH-1 — last, so the thread says what became of the words that waited for the run (CP-5c: it went first, and
       // "not delivered" was never written)
       transcriptRecorder.forget(runtimeRunId);

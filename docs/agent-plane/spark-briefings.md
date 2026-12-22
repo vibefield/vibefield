@@ -63,6 +63,9 @@ reach, and is written to the audit log before it acts.
   naming, the holds and the record are.
 - **Receipts** (CP2-D2). A rejected delivery (a dialog open, another injection, or the person's keystrokes overtaking it)
   waits for the next idle. An uncertain one is never resent, and its sender is told on its next wake.
+  *Added 2026-12-22 (CP-5c):* words that wait for a session go with it when it ends, and the spark that sent them is told
+  they were not delivered, in one line with the end. Until then it heard of the end alone, if it had started or watched
+  the session, and never that its words went too.
 - **Kept** (CP2-D3). Each session's queue is one file under `LAYOUT.AGENT_INPUTS_DIR` (0600 in 0700), so it outlives a
   fieldd restart. Since CP-3 (LEANS P3) each file is signed by fieldd's one record signer under
   `LAYOUT.AGENT_INPUTS_KEY_FILE`, its run inside the signature. At restore a file that is unsigned (CP-2's own bare
@@ -75,7 +78,8 @@ reach, and is written to the audit log before it acts.
   session keeps its wakes until one opens.
   *Corrected 2026-12-22 (CP-5c):* "ended" reached only a spark that watched the run, never the one that started it, and
   a watcher, and the crew's kept record, had the run's id for its name: the run had left the fold before its end was
-  told. It is told first now, for every agent.
+  told. It is told first now, for every agent. And a run whose process went while it worked was told as "finished" (or
+  "paused by the user") before "ended", because its row reads idle by then. It is told as ended alone.
 - **Not yet:**
   - CP2-D7's "wait for his quiet" needs the time of the person's last keystroke in the pane, which the floor does not
     give fieldd. Until it does, the terminal service's ordering against accepted human input is the guard (the mark's

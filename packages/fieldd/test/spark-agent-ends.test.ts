@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { LAYOUT, SPARK_KEPT_FILE, type SparkCrewMember } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { SCRIPTED_ROW } from "./agent-catalog-fixture";
-import { HelperWorld, UNNAMED } from "./run-helper-world";
+import { type HelperBirth, HelperWorld, UNNAMED } from "./run-helper-world";
 
 let world: HelperWorld | undefined;
 afterEach(async () => {
@@ -25,25 +25,34 @@ function crewOf(on: HelperWorld, spark: string): SparkCrewMember[] {
   return (kept.crews ?? []).flatMap((crew) => crew.members);
 }
 
+/** An agent the spark starts with its tasks: its run, and its birth once the first of them is in it. */
+async function started(
+  on: HelperWorld,
+  spark: { birth: HelperBirth },
+  tasks: readonly [string, ...string[]],
+): Promise<{ agent: string; born: HelperBirth }> {
+  const answer = await on.until("the agent started", async () => {
+    const said = await spark.birth.bridge?.call("agent_spawn", {
+      agent: SCRIPTED_ROW.id,
+      cwd: on.folder,
+      tasks: [...tasks],
+    });
+    return said === undefined || UNNAMED.test(said.text) ? undefined : said;
+  });
+  expect(answer.refused, answer.text).toBe(false);
+  const born = await on.until("its task in it", () =>
+    on.births.find((birth) => birth.typed.some((text) => text.includes(tasks[0]))),
+  );
+  return { agent: (JSON.parse(answer.text) as { session: string }).session, born };
+}
+
 describe("CP-5c — an agent a spark started", () => {
   it("is told of when it ends, by the name it had, and its crew keeps that name", async () => {
     const on = await HelperWorld.open();
     world = on;
     const win = await on.window();
     const spark = await on.hatch(win, "Vela");
-    const started = await on.until("the agent started", async () => {
-      const said = await spark.birth.bridge?.call("agent_spawn", {
-        agent: SCRIPTED_ROW.id,
-        cwd: on.folder,
-        tasks: ["count the stones"],
-      });
-      return said === undefined || UNNAMED.test(said.text) ? undefined : said;
-    });
-    expect(started.refused, started.text).toBe(false);
-    const agent = (JSON.parse(started.text) as { session: string }).session;
-    const born = await on.until("its task in it", () =>
-      on.births.find((birth) => birth.typed.some((text) => text.includes("count the stones"))),
-    );
+    const { agent, born } = await started(on, spark, ["count the stones"]);
 
     await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
 
@@ -55,5 +64,25 @@ describe("CP-5c — an agent a spark started", () => {
       crewOf(on, spark.id).find((one) => one.runtimeRunId === agent && one.endedAt !== undefined),
     );
     expect(member.name).toBe(`${SCRIPTED_ROW.label} in work`);
+  }, 120_000);
+
+  it("leaves words the spark sent it untaken when it ends at work, and the spark is told so, once", async () => {
+    const on = await HelperWorld.open();
+    world = on;
+    const win = await on.window();
+    const spark = await on.hatch(win, "Vela");
+    on.turns = "work";
+    const { born } = await started(on, spark, ["count the stones", "paint them", "sell them"]);
+
+    await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
+
+    const told = await on.until("the untaken words told", () => spark.birth.typed[0]);
+    expect(told).toBe(
+      `VibeField: your words to ${SCRIPTED_ROW.label} in work were not delivered: its session ended before it took them`,
+    );
+    expect(born.typed).toHaveLength(1);
+    // one end is one fact, and one turn of the spark's: no other waits behind it
+    const queue = join(on.dataDir, ...LAYOUT.AGENT_INPUTS_DIR, `${spark.runId}.json`);
+    await on.until("nothing more for the spark", () => (existsSync(queue) ? undefined : true));
   }, 120_000);
 });

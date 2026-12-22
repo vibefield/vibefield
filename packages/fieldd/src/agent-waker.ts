@@ -25,6 +25,8 @@ export interface MonitorRow {
     readonly kind: string;
     readonly failure?: unknown;
   }[];
+  /** false once the run's process is gone: its row reads idle then, whatever its turn was doing */
+  readonly alive?: boolean | undefined;
 }
 
 export const stateOf = (row: MonitorRow): RunState =>
@@ -86,6 +88,8 @@ export class AgentWaker {
   readonly #held = new Map<string, string[]>();
   /** run → its ask that has not stood yet (Spark QA F10): the timer that tells it */
   readonly #asking = new Map<string, NodeJS.Timeout>();
+  /** the run whose waiting words were dropped last, and the sparks told so: a run's all go at once, at its end */
+  #undelivered: { readonly run: string; readonly told: Set<string> } | undefined;
   readonly #logger: Logger;
 
   constructor(private readonly opts: WakerOptions) {
@@ -119,7 +123,7 @@ export class AgentWaker {
       return;
     }
     this.#unask(runtimeRunId);
-    this.#settle(runtimeRunId, next);
+    this.#settle(runtimeRunId, next, row.alive !== false);
   }
 
   #unask(runtimeRunId: string): void {
@@ -129,13 +133,14 @@ export class AgentWaker {
     this.#asking.delete(runtimeRunId);
   }
 
-  #settle(runtimeRunId: string, next: RunState): void {
+  /** `lives`, CP-5c (2026-12-22): an idle row of a process that is gone is no turn's end, and its end is told of itself. */
+  #settle(runtimeRunId: string, next: RunState, lives = true): void {
     const prev = this.#state.get(runtimeRunId);
     this.#state.set(runtimeRunId, next);
     if (prev === undefined || prev === next) return;
     const label = this.opts.label(runtimeRunId);
     const fact =
-      next === "idle" && prev === "working"
+      next === "idle" && prev === "working" && lives
         ? this.opts.pausedTurn?.(runtimeRunId) === true
           ? `${label} was paused by the user`
           : `${label} finished`
@@ -147,10 +152,11 @@ export class AgentWaker {
     if (fact !== undefined) this.#tell(runtimeRunId, fact);
   }
 
-  /** A run ended: its last wake, and it is forgotten. */
+  /** A run ended: its last wake, and it is forgotten. A spark told that its words went with it has heard the end. */
   onEnded(runtimeRunId: string): void {
     this.#unask(runtimeRunId);
-    this.#tell(runtimeRunId, `${this.opts.label(runtimeRunId)} ended`);
+    const told = this.#undelivered?.run === runtimeRunId ? this.#undelivered.told : undefined;
+    this.#tell(runtimeRunId, `${this.opts.label(runtimeRunId)} ended`, told);
     this.#state.delete(runtimeRunId);
     this.#watchers.delete(runtimeRunId);
   }
@@ -172,6 +178,20 @@ export class AgentWaker {
     );
   }
 
+  /** CP-5c (2026-12-22) — words a spark sent waited for a session that ended without taking them: their sender is told
+   * (DESIGN.md §9), once for that run however many waited, and in place of its end (`onEnded`, asked after it). */
+  undelivered(spark: string, runtimeRunId: string): void {
+    if (this.#undelivered?.run !== runtimeRunId)
+      this.#undelivered = { run: runtimeRunId, told: new Set() };
+    const { told } = this.#undelivered;
+    if (told.has(spark)) return;
+    told.add(spark);
+    this.#wake(
+      spark,
+      `your words to ${this.opts.label(runtimeRunId)} were not delivered: its session ended before it took them`,
+    );
+  }
+
   /** CP-4a2b slice 11 (Q9, Q10) — a fact a flow run tells the spark that started it, worded by the runs
    * (flows/words.ts): no watcher, no spawner and no item; it lands in the spark's live session, or is held until one
    * opens (`onSparkLive`). The runs' `waker` port: a wake as any, and the runs check `sparkOf` before it, so a spark
@@ -188,11 +208,11 @@ export class AgentWaker {
     for (const fact of held) this.opts.queues.wake(runtimeRunId, fact);
   }
 
-  #tell(runtimeRunId: string, fact: string): void {
+  #tell(runtimeRunId: string, fact: string, except?: ReadonlySet<string>): void {
     const sparks = new Set(this.#watchers.get(runtimeRunId) ?? []);
     const spawner = this.opts.spawnerOf(runtimeRunId);
     if (spawner !== undefined) sparks.add(spawner);
-    for (const spark of sparks) this.#wake(spark, fact);
+    for (const spark of sparks) if (except?.has(spark) !== true) this.#wake(spark, fact);
   }
 
   #wake(spark: string, fact: string): void {
