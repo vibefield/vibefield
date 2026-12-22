@@ -4,8 +4,9 @@ import { memo, type ReactElement, type ReactNode } from "react";
 import { levelName, lookOf } from "../../components/effort-control/agent-looks";
 import { EffortWord } from "../../components/effort-control/EffortWord";
 import type { ChromeRun } from "../monitor/chrome-facts";
-import { type HeaderCard, useHeaderWord, usePaneHeader } from "./header-store";
+import { type HeaderCard, useHeaderRun, useHeaderWord, usePaneHeader } from "./header-store";
 import { moneySpoken, moneyWords, usedOfRun } from "./header-words";
+import { chosenOf, EFFORT, MODEL, standsAt } from "./switch-rules";
 import "./pane-header.css";
 
 // THE THREE BUTTONS IN A PANE'S HEADER (DESIGN.md §2.7), drawn in the place of the frame's readout, ring and clock for a
@@ -70,6 +71,27 @@ function HeaderButton({
   );
 }
 
+const NO_LIST = { models: [] } as const;
+
+/** A level after the model's name; in italics while it is asked for or only configured. */
+const Word = ({
+  agent,
+  level,
+  asked,
+}: {
+  agent: string;
+  level: string;
+  asked: boolean;
+}): ReactElement => {
+  const word = <EffortWord agent={agent} level={level} />;
+  return (
+    <span className="vf-header-effort">
+      <i>·</i>
+      {asked ? <em>{word}</em> : word}
+    </span>
+  );
+};
+
 /** Whether anything of a run can be switched while it runs. */
 function canSwitch(run: ChromeRun | undefined): boolean {
   const offer = run?.local?.modelSwitch;
@@ -92,37 +114,31 @@ const ModelButton = memo(function ModelButton({
   ended: boolean;
 }): ReactElement {
   const header = usePaneHeader();
-  const presses = useHeaderWord(() => !ended && canSwitch(header.run(sessionId)));
+  const run = useHeaderRun(sessionId, (row) => [row.runtimeRunId, row.local?.modelSwitch]);
+  const asks = useHeaderWord(() => header.asks(run?.runtimeRunId ?? ""));
+  // what was asked for stands in the place of the row's word, in italics, until the row says it
+  const { models } = run && asks.length > 0 ? header.models(run) : NO_LIST;
+  const name = asks.some((ask) => ask.part === MODEL) && run && chosenOf(models, run, asks)?.label;
+  const level =
+    run && asks.length > 0
+      ? standsAt(EFFORT, run, models, asks)
+      : effort && { value: effort, asked: configured };
   const setting = lookOf(agent).setting;
-  const set = useHeaderWord(
-    () =>
-      setting !== undefined &&
-      header.run(sessionId)?.local?.modelSwitch?.now?.controls?.[setting.role] === "on",
-  );
-  const word = effort && <EffortWord agent={agent} level={effort} />;
+  const mode = setting && run && standsAt(setting.role, run, models, asks);
+  const set = mode?.value === "on" ? setting?.word : undefined;
   const words = (
     <span className="vf-header-readout">
-      {model}
-      {word && (
-        <span className="vf-header-effort">
-          <i>·</i>
-          {configured ? <em>{word}</em> : word}
-        </span>
-      )}
-      {set && setting && (
-        <span className="vf-header-effort">
-          <i>·</i>
-          <EffortWord agent={agent} level={setting.word.toLowerCase()} />
-        </span>
-      )}
+      {name ? <em>{name}</em> : model}
+      {level && <Word agent={agent} level={level.value} asked={level.asked} />}
+      {set && <Word agent={agent} level={set.toLowerCase()} asked={mode?.asked === true} />}
     </span>
   );
   const said = [
-    model,
-    ...(effort ? [levelName(agent, { id: effort, label: effort })] : []),
-    ...(set && setting ? [setting.word] : []),
+    name || model,
+    ...(level ? [levelName(agent, { id: level.value, label: level.value })] : []),
+    ...(set ? [set] : []),
   ].join(", ");
-  if (!presses) {
+  if (ended || !canSwitch(run)) {
     return (
       <span className="vf-header-words" title={said}>
         {words}

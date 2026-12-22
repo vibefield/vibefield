@@ -5,12 +5,13 @@
  */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cardPlace } from "../src/godview/pane-header/card-place";
+import { bubblePlace, cardPlace } from "../src/godview/pane-header/card-place";
 import { createPaneHeader, type PaneHeader } from "../src/godview/pane-header/header-store";
 import {
   headerRun,
   type MountedDeck,
   mountPaneHeader,
+  quietPort,
   StillResizeObserver,
   scriptedChrome,
   unmountHeaders,
@@ -32,7 +33,7 @@ const OTHER = headerRun({ runtimeRunId: "run-2", sessionId: "pty-2" });
 
 function mount(): MountedDeck & { header: PaneHeader } {
   const run = headerRun();
-  const header = createPaneHeader();
+  const header = createPaneHeader(quietPort());
   header.follow(scriptedChrome(run, OTHER));
   return { ...mountPaneHeader(header, run, { other: OTHER }), header };
 }
@@ -71,7 +72,35 @@ describe("where it stands", () => {
     expect(cardPlace({ width: 320, height: 200 }, 100, 40, card)).toEqual({ left: 6, top: 6 });
   });
 
-  it("is measured in the deck, and follows its button", () => {
+  it("a row's bubble stands beside it where there is room, else under it, else over it", () => {
+    const row = { left: 101, top: 160, width: 328, height: 32 };
+    const bubble = { width: 200, height: 48 };
+    expect(bubblePlace(deck, row, bubble)).toEqual({
+      left: 441,
+      top: 152,
+      side: "right",
+      arrow: 24,
+    });
+    expect(bubblePlace(deck, { ...row, left: 500 }, bubble)).toMatchObject({
+      left: 288,
+      side: "left",
+    });
+    // it keeps to the deck, and its arrow to its row
+    expect(bubblePlace(deck, { ...row, top: 0 }, bubble)).toMatchObject({ top: 8, arrow: 8 });
+    const narrow = { width: 380, height: 300 };
+    expect(bubblePlace(narrow, { ...row, left: 26 }, bubble)).toEqual({
+      left: 26,
+      top: 201,
+      side: "under",
+      arrow: 20,
+    });
+    expect(bubblePlace(narrow, { ...row, left: 26, top: 250 }, bubble)).toMatchObject({
+      top: 193,
+      side: "over",
+    });
+  });
+
+  it("is measured in the deck, and follows its button and its contents", () => {
     let moved: (() => void) | undefined;
     vi.stubGlobal(
       "ResizeObserver",
@@ -83,6 +112,8 @@ describe("where it stands", () => {
       },
     );
     const { button, card: shown, pane } = mount();
+    const within = (element: HTMLElement) => element.className === "vf-header-contents";
+    let height = 300;
     const boxes = new Map<Element, DOMRect>([
       [pane, new DOMRect(110, 240, 500, 200)],
       [button("context") as Element, new DOMRect(190, 244, 40, 18)],
@@ -95,16 +126,21 @@ describe("where it stands", () => {
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this === shown() ? 340 : 900;
+      return within(this) ? 340 : 900;
     });
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this === shown() ? 300 : 600;
+      return within(this) ? height : 600;
     });
     press(button("context"));
     expect(shown()?.style.left).toBe("90px");
     expect(shown()?.style.top).toBe("227px");
+    expect(shown()?.style.height).toBe("300px");
+    height = 420;
+    act(() => moved?.());
+    expect(shown()?.style.height).toBe("420px");
+    expect(shown()?.style.top).toBe("174px");
     boxes.set(button("context") as Element, new DOMRect(150, 244, 40, 18));
     act(() => moved?.());
     expect(shown()?.style.left).toBe("50px");

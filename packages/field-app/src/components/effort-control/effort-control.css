@@ -224,6 +224,15 @@
   line-height: 18px;
 }
 
+.vf-effort-setting[data-asked] b {
+  font-style: italic;
+}
+
+/* neither on nor off: the thumb stands between */
+.vf-effort-setting[data-unknown] .vf-ui-switch__thumb {
+  transform: translateX(8px);
+}
+
 .vf-effort-setting small {
   color: var(--vf-text-tertiary);
   font-size: 11.5px;
@@ -282,6 +291,33 @@
 [data-signs="codex"] [data-level="persistent"] {
   --name: var(--vf-effort-codex-persistent);
   --fill: var(--vf-effort-codex-persistent-fill);
+}
+
+/* ── a model's levels as dots ── */
+.vf-effort-dots {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2.5px;
+  color: var(--vf-text-faint);
+}
+
+.vf-effort-dots > i:empty {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.vf-effort-dots > i:not(:empty) {
+  margin-left: 1px;
+  font-size: 14px;
+  font-style: normal;
+  line-height: 4px;
+}
+
+.vf-effort-dots[data-signs="codex"] > i:is([data-level="ultra"], [data-level="persistent"]) {
+  color: var(--name);
 }
 
 /* ── a level as a word in a line of text: only the agent's top ones wear their sign ── */

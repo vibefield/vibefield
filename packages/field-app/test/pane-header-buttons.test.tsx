@@ -16,6 +16,7 @@ import {
   headerRun,
   type MountedDeck,
   mountPaneHeader,
+  quietPort,
   type RunFacts,
   type ScriptedChrome,
   StillResizeObserver,
@@ -42,7 +43,7 @@ interface Mounted extends MountedDeck {
 
 function mount(facts: RunFacts = {}, options?: Parameters<typeof mountPaneHeader>[2]): Mounted {
   const run = headerRun(facts);
-  const header = createPaneHeader();
+  const header = createPaneHeader(quietPort());
   const chrome = scriptedChrome(run);
   header.follow(chrome);
   return { ...mountPaneHeader(header, run, options), header, chrome };

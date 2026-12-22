@@ -25,7 +25,10 @@ const END = 12;
 export interface EffortSetting {
   readonly label: string;
   readonly line: string;
-  readonly on: boolean;
+  /** undefined while nobody has said, which is drawn as that and never as off */
+  readonly on: boolean | undefined;
+  /** asked for, and not yet said by the agent */
+  readonly asked?: boolean | undefined;
   readonly onChange: (on: boolean) => void;
 }
 
@@ -251,12 +254,24 @@ export function EffortControl({
         ))}
       </div>
       {setting && (
-        <div className="vf-effort-setting">
+        <div
+          className="vf-effort-setting"
+          data-asked={setting.asked ? "" : undefined}
+          data-unknown={setting.on === undefined ? "" : undefined}
+        >
           <span>
             <b>{setting.label}</b>
             <small>{setting.line}</small>
           </span>
-          <UiSwitch checked={setting.on} onChange={setting.onChange} label={setting.label} />
+          <UiSwitch
+            checked={setting.on === true}
+            onChange={setting.onChange}
+            label={
+              setting.on === undefined
+                ? `${setting.label}, not known whether it is on`
+                : setting.label
+            }
+          />
         </div>
       )}
     </div>

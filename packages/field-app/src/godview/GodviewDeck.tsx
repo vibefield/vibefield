@@ -129,6 +129,7 @@ import { paneCardTarget } from "./pane-card-target";
 import { type DeckSession, describePane, type PaneFace } from "./pane-faces";
 import { HeaderButtons } from "./pane-header/HeaderButtons";
 import { HeaderCards } from "./pane-header/HeaderCards";
+import { headerPortOver } from "./pane-header/header-port";
 import { createPaneHeader, PaneHeaderProvider } from "./pane-header/header-store";
 import { PaneSessionStack } from "./pane-stickers/PaneSessionStack";
 import { PaneToolStickers } from "./pane-stickers/PaneToolStickers";
@@ -1581,7 +1582,7 @@ export function GodviewDeck({
   paneRuns.current = paneAgents.runs;
   // The three buttons in an agent's header, and the card one opens (PF-23, PF-24): they read the window's rows for
   // themselves, so a cost that moves many times a minute never draws the deck.
-  const [header] = useState(createPaneHeader);
+  const [header] = useState(() => createPaneHeader(headerPortOver(fieldd)));
   const chrome = useMonitorFeed()?.chrome ?? null;
   useLayoutEffect(() => header.follow(chrome), [header, chrome]);
 

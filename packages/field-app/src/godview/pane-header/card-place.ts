@@ -1,26 +1,76 @@
-// WHERE A HEADER'S CARD STANDS (DESIGN.md §8 "The pane header's cards"), in the deck's own pixels.
+// WHERE A HEADER'S CARD STANDS, AND THE BUBBLE BESIDE IT (DESIGN.md §8 "The pane header's cards"), in the deck's own pixels.
 
 /** its top from its pane's: the band's foot and 3 */
 const UNDER_PANE_TOP = 27;
 /** never nearer than this to the deck's edges */
 const DECK_EDGE = 6;
+/** the bubble from the row it speaks for, and from the deck's edges */
+const BESIDE_ROW = 12;
+const UNDER_ROW = 9;
+const BUBBLE_EDGE = 8;
 
-export interface CardPlace {
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+export interface Box extends Size {
   readonly left: number;
   readonly top: number;
 }
 
+/** An element's box in the layer's own pixels: the stage may be scaled as it comes and goes, and those are not. */
+export function boxIn(layer: HTMLElement, element: Element): Box {
+  const from = layer.getBoundingClientRect();
+  const at = element.getBoundingClientRect();
+  const scale = layer.offsetWidth / from.width || 1;
+  return {
+    left: (at.left - from.left) * scale,
+    top: (at.top - from.top) * scale,
+    width: at.width * scale,
+    height: at.height * scale,
+  };
+}
+
+const within = (at: number, size: number, room: number, edge: number): number =>
+  Math.round(Math.max(edge, Math.min(at, room - size - edge)));
+
 /** Under its button, over its own pane and the ones below it, and never past the deck. */
-export function cardPlace(
-  deck: { width: number; height: number },
+export const cardPlace = (
+  deck: Size,
   paneTop: number,
   buttonLeft: number,
-  card: { width: number; height: number },
-): CardPlace {
-  const within = (at: number, size: number, room: number): number =>
-    Math.round(Math.max(DECK_EDGE, Math.min(at, room - size - DECK_EDGE)));
-  return {
-    left: within(buttonLeft, card.width, deck.width),
-    top: within(paneTop + UNDER_PANE_TOP, card.height, deck.height),
-  };
+  card: Size,
+): { left: number; top: number } => ({
+  left: within(buttonLeft, card.width, deck.width, DECK_EDGE),
+  top: within(paneTop + UNDER_PANE_TOP, card.height, deck.height, DECK_EDGE),
+});
+
+export interface BubblePlace {
+  readonly left: number;
+  readonly top: number;
+  readonly side: "right" | "left" | "under" | "over";
+  /** where along its side the arrow points at the row */
+  readonly arrow: number;
+}
+
+/** Beside its row, on the right where there is room, else on the left, else under it, else over it. */
+export function bubblePlace(deck: Size, row: Box, bubble: Size): BubblePlace {
+  const middle = row.top + row.height / 2;
+  const top = within(middle - bubble.height / 2, bubble.height, deck.height, BUBBLE_EDGE);
+  const beside = (left: number, side: "right" | "left"): BubblePlace => ({
+    left: Math.round(left),
+    top,
+    side,
+    arrow: middle - top,
+  });
+  const right = row.left + row.width + BESIDE_ROW;
+  if (right + bubble.width <= deck.width - BUBBLE_EDGE) return beside(right, "right");
+  const left = row.left - BESIDE_ROW - bubble.width;
+  if (left >= BUBBLE_EDGE) return beside(left, "left");
+  const at = within(row.left, bubble.width, deck.width, BUBBLE_EDGE);
+  const arrow = Math.min(bubble.width - 16, row.left - at + 20);
+  const under = Math.round(row.top + row.height + UNDER_ROW);
+  return under + bubble.height <= deck.height - BUBBLE_EDGE
+    ? { left: at, top: under, side: "under", arrow }
+    : { left: at, top: Math.round(row.top - UNDER_ROW - bubble.height), side: "over", arrow };
 }

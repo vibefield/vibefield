@@ -9,8 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { type CardPlace, cardPlace } from "./card-place";
-import { type HeaderCard, useHeaderWord, usePaneHeader } from "./header-store";
+import type { ChromeRun } from "../monitor/chrome-facts";
+import { boxIn, cardPlace } from "./card-place";
+import { HeaderBubble, RestProvider, useBubble } from "./HeaderBubble";
+import { type HeaderCard, useHeaderRun, useHeaderWord, usePaneHeader } from "./header-store";
+import { ModelCard } from "./ModelCard";
 import "./pane-header.css";
 
 // THE CARD A HEADER'S BUTTON OPENS (DESIGN.md §8 "The pane header's cards"): one at a time, over the deck's terminals and
@@ -40,8 +43,10 @@ export function HeaderCards({
   const asked = useHeaderWord(header.open);
   const layer = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
+  const contents = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLElement | null>(null);
-  const [place, setPlace] = useState<CardPlace>();
+  const [place, setPlace] = useState<{ left: number; top: number; height: number }>();
+  const { said, rest, hush } = useBubble();
 
   // it goes with its pane, and when the deck does
   const open =
@@ -53,6 +58,8 @@ export function HeaderCards({
   }, [open, header]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a zoom, in or out, closes it
   useEffect(() => header.close, [zoomedPaneId, header]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what a row said goes with the rows it stood among
+  useEffect(() => hush, [open, hush]);
 
   const paneId = open?.paneId;
   const kind = open?.card;
@@ -74,25 +81,28 @@ export function HeaderCards({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the pane's element may be a new one when the panes change
   useLayoutEffect(() => {
     const box = layer.current;
-    const shown = card.current;
+    const shown = contents.current;
     const pane = [
       ...(deckRef.current?.querySelectorAll<HTMLElement>(GHOSTTEA_PANE_SELECTOR) ?? []),
     ].find((element) => element.dataset.paneId === paneId);
     if (box === null || shown === null || pane === undefined) return;
     const stand = (): void => {
-      const deck = box.getBoundingClientRect();
-      const button = pane.querySelector(`[data-header-card="${kind}"]`)?.getBoundingClientRect();
-      // the stage may be scaled as it comes and goes; its own pixels are not
-      const scale = box.offsetWidth / deck.width || 1;
-      const from = pane.getBoundingClientRect();
+      const from = boxIn(box, pane);
+      const button = pane.querySelector(`[data-header-card="${kind}"]`);
+      const by = button === null ? undefined : boxIn(box, button);
+      const height = shown.offsetHeight;
       const next = cardPlace(
         { width: box.offsetWidth, height: box.offsetHeight },
-        (from.top - deck.top) * scale,
+        from.top,
         // a button a narrow pane has dropped has no box
-        ((button?.width ? button : from).left - deck.left) * scale,
-        { width: shown.offsetWidth, height: shown.offsetHeight },
+        (by?.width ? by : from).left,
+        { width: shown.offsetWidth, height },
       );
-      setPlace((now) => (now?.left === next.left && now.top === next.top ? now : next));
+      setPlace((now) =>
+        now?.left === next.left && now.top === next.top && now.height === height
+          ? now
+          : { ...next, height },
+      );
     };
     stand();
     const observer = new ResizeObserver(stand);
@@ -147,14 +157,40 @@ export function HeaderCards({
           tabIndex={-1}
           style={{ ...place, "--pane-color": colors.get(open.paneId) } as CSSProperties}
           onKeyDown={walk}
+          onScrollCapture={hush}
         >
-          <ChromeBoundary name={NAMES[open.card]} retryKey={open}>
-            {NAMES[open.card]}
-          </ChromeBoundary>
+          <div key={open.card} ref={contents} className="vf-header-contents">
+            <ChromeBoundary name={NAMES[open.card]} retryKey={open}>
+              <RestProvider value={rest}>
+                <Contents card={open.card} sessionId={open.sessionId} />
+              </RestProvider>
+            </ChromeBoundary>
+          </div>
         </div>
       )}
+      <HeaderBubble said={said} layer={layer} />
     </div>
   );
+}
+
+/** What of a run's row each card reads. */
+const READS: Record<HeaderCard, (run: ChromeRun) => unknown> = {
+  model: (run) => [run.runtimeRunId, run.model, run.effort, run.local?.modelSwitch],
+  context: (run) => run.runtimeRunId,
+  spend: (run) => run.runtimeRunId,
+};
+
+function Contents({
+  card,
+  sessionId,
+}: {
+  card: HeaderCard;
+  sessionId: string;
+}): ReactElement | null {
+  const run = useHeaderRun(sessionId, READS[card]);
+  if (run === undefined) return null;
+  if (card === "model") return <ModelCard run={run} />;
+  return <>{NAMES[card]}</>;
 }
 
 /** The arrows walk the card's rows, and Tab stays inside it. */
@@ -166,9 +202,11 @@ function walk(event: KeyboardEvent<HTMLElement>): void {
   const focused = document.activeElement as HTMLElement;
   if (event.key === "Tab") {
     const stops = all("button:not(:disabled, [tabindex='-1']), [tabindex='0']");
-    const last = event.shiftKey ? stops[0] : stops.at(-1);
-    if (stops.includes(focused) && focused !== last) return;
-    if (!event.shiftKey && !stops.includes(focused)) return;
+    const side = event.shiftKey
+      ? Node.DOCUMENT_POSITION_PRECEDING
+      : Node.DOCUMENT_POSITION_FOLLOWING;
+    // another stop that way, and the browser goes to it
+    if (stops.some((stop) => focused.compareDocumentPosition(stop) & side)) return;
     event.preventDefault();
     (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
     return;

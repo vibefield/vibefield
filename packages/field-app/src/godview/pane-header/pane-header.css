@@ -188,24 +188,38 @@
   position: absolute;
   z-index: 9;
   inset: 0;
+  /* a card is never taller than this */
+  container-type: size;
   pointer-events: none;
 }
 
 .vf-header-card {
+  /* what is cut out of the card is the card's own solid, in Godview's mode */
+  --vf-foreground-inverse: var(--vf-profiles-solid);
+  --vf-effort-ground: var(--vf-profiles-solid);
+  --row-fill: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
   position: absolute;
-  display: flex;
-  flex-direction: column;
   width: 340px;
   max-width: calc(100% - 12px);
-  max-height: calc(100% - 12px);
   overflow: hidden;
   border-radius: 20px;
   outline: none;
   user-select: none;
   pointer-events: auto;
   transform-origin: 24px 0;
-  transition: left 200ms var(--vf-ease-island);
+  transition:
+    left 200ms var(--vf-ease-island),
+    top 260ms var(--vf-ease-island),
+    height 260ms var(--vf-ease-island);
   animation: vf-header-card-in 200ms var(--vf-ease-island);
+}
+
+/* the card's height follows its contents', which end where the deck does */
+.vf-header-contents {
+  display: flex;
+  flex-direction: column;
+  color: var(--vf-text-primary);
+  max-height: calc(100cqh - 12px);
 }
 
 @keyframes vf-header-card-in {
@@ -215,18 +229,76 @@
   }
 }
 
+/* what a row says beyond its name: ink, with the card's own solid for its words */
+.vf-header-bubble {
+  position: absolute;
+  box-sizing: content-box;
+  width: max-content;
+  max-width: 190px;
+  padding: 7px 11px 8px;
+  border-radius: 11px;
+  background: var(--vf-foreground);
+  color: var(--vf-profiles-solid);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-wrap: balance;
+  box-shadow: var(--vf-profiles-solid-shadow);
+  transition:
+    left 150ms var(--vf-ease-island),
+    top 150ms var(--vf-ease-island);
+  animation: vf-header-bubble-in 130ms ease;
+}
+
+@keyframes vf-header-bubble-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.vf-header-bubble::before {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: inherit;
+  content: "";
+  rotate: 45deg;
+}
+
+.vf-header-bubble[data-side="right"]::before {
+  top: calc(var(--arrow) - 4.5px);
+  left: -3px;
+}
+
+.vf-header-bubble[data-side="left"]::before {
+  top: calc(var(--arrow) - 4.5px);
+  right: -3px;
+}
+
+.vf-header-bubble[data-side="under"]::before {
+  top: -3px;
+  left: calc(var(--arrow) - 4.5px);
+}
+
+.vf-header-bubble[data-side="over"]::before {
+  bottom: -3px;
+  left: calc(var(--arrow) - 4.5px);
+}
+
 /* ═══ stillness: the system's, and Godview's own switch ═══ */
 @media (prefers-reduced-motion: reduce) {
   .vf-header-button,
   .vf-header-ring circle + circle,
-  .vf-header-card {
+  .vf-header-card,
+  .vf-header-bubble {
     transition: none;
     animation: none;
   }
 }
 
 .vf-godview[data-godview-animations="off"]
-  :is(.vf-header-button, .vf-header-ring circle + circle, .vf-header-card) {
+  :is(.vf-header-button, .vf-header-ring circle + circle, .vf-header-card, .vf-header-bubble) {
   transition: none;
   animation: none;
 }

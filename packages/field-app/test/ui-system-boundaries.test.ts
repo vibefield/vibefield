@@ -2095,9 +2095,12 @@ describe("UI system ownership boundaries", () => {
       "godview/profiles-column/ProfilePopoverView.tsx",
       // the effort control, which the pane header's card and the New spark sheet share
       "components/effort-control/EffortControl.tsx",
+      "components/effort-control/EffortDots.tsx",
       "components/effort-control/EffortWord.tsx",
+      "godview/pane-header/HeaderBubble.tsx",
       "godview/pane-header/HeaderButtons.tsx",
       "godview/pane-header/HeaderCards.tsx",
+      "godview/pane-header/ModelCard.tsx",
       // track VT — the Vitals window
       "vitals/Vitals.tsx",
       "vitals/VitalsView.tsx",
@@ -2169,6 +2172,7 @@ describe("UI system ownership boundaries", () => {
       "chat/crew-card.css",
       "godview/profiles-column/profiles-column.css",
       "components/effort-control/effort-control.css",
+      "godview/pane-header/model-card.css",
       "godview/pane-header/pane-header.css",
       // track VT — the Vitals window
       "vitals/vitals.css",

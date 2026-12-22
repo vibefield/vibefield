@@ -1,7 +1,11 @@
+import type { AgentModelChoice } from "@vibefield/contracts";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { ChromeFacts, ChromeRun } from "../monitor/chrome-facts";
 import { NO_RUNS } from "../monitor/chrome-facts";
 import { runsByTerminal } from "../monitor/pane-frame-facts";
+import type { HeaderPort } from "./header-port";
+import { createSwitchAsks, type HeldAsk } from "./switch-asks";
+import type { Ask } from "./switch-rules";
 
 // ONE DECK'S HEADERS (DESIGN.md §2.7, §8 "The pane header's cards"): what its panes' buttons and their one open card
 // share. It reads the window's own rows, and each reader hears the word it states and nothing else, so a new figure
@@ -19,6 +23,15 @@ export interface OpenCard {
   readonly into?: string | undefined;
 }
 
+/** The models an agent offers, as last read; `words` stand in their place while there are none. */
+export interface ModelList {
+  readonly models: readonly AgentModelChoice[];
+  readonly words?: string;
+}
+
+const READING: ModelList = { models: [], words: "Reading its models…" };
+const UNREAD = "Couldn't read its models.";
+
 export interface PaneHeader {
   /** Reads this desktop's runs from here on; null while Godview is closed. Answers what stops it. */
   follow(chrome: ChromeFacts | null): () => void;
@@ -33,23 +46,45 @@ export interface PaneHeader {
   /** Out of the part, or closed when there is none. */
   back(): void;
   close(): void;
+  /** The models a run's agent offers under its profile, and a new read of them; the last list stands meanwhile. */
+  models(run: ChromeRun): ModelList;
+  readModels(run: ChromeRun): void;
+  /** What was asked of a run and its row doesn't say yet. */
+  asks(runtimeRunId: string): readonly HeldAsk[];
+  /** Why the last was refused, until the next ask or its card closes. */
+  refused(runtimeRunId: string): string | undefined;
+  ask(runtimeRunId: string, ask: Ask): void;
 }
 
-export function createPaneHeader(): PaneHeader {
+const profileOf = (run: ChromeRun): string | undefined =>
+  run.profileSet ?? run.monitorRow?.profileSet;
+const listOf = (run: ChromeRun): string => JSON.stringify([run.kind, profileOf(run)]);
+
+export function createPaneHeader(port: HeaderPort): PaneHeader {
   const listeners = new Set<() => void>();
   let chrome: ChromeFacts | null = null;
   let runs: readonly ChromeRun[] = NO_RUNS;
   let bySession: ReadonlyMap<string, ChromeRun> = new Map();
   let open: OpenCard | null = null;
+  const lists = new Map<string, ModelList>();
 
   const tell = (): void => {
     for (const listener of listeners) listener();
   };
   const show = (next: OpenCard | null): void => {
     if (open === next) return;
+    // a refusal has been read once its card goes
+    if (open?.card === "model") asks.forgive(open.runtimeRunId);
     open = next;
     tell();
   };
+  const models = (of: ChromeRun): ModelList => lists.get(listOf(of)) ?? READING;
+  const asks = createSwitchAsks({
+    send: port.switchModel,
+    row: (id) => chrome?.runs().find((one) => one.runtimeRunId === id),
+    models: (of) => models(of).models,
+    tell,
+  });
   const run = (sessionId: string): ChromeRun | undefined => {
     const now = chrome?.runs() ?? NO_RUNS;
     if (now !== runs) {
@@ -59,7 +94,12 @@ export function createPaneHeader(): PaneHeader {
     return bySession.get(sessionId);
   };
   const moved = (): void => {
-    if (open !== null && run(open.sessionId)?.runtimeRunId !== open.runtimeRunId) open = null;
+    const now = open === null ? undefined : run(open.sessionId);
+    if (now?.runtimeRunId !== open?.runtimeRunId || (open?.card === "model" && !now?.alive)) {
+      open = null;
+    }
+    // with Godview closed there are no rows to read, and what waits for a turn's end keeps waiting
+    if (chrome !== null) asks.moved();
     tell();
   };
 
@@ -87,6 +127,28 @@ export function createPaneHeader(): PaneHeader {
       show(open?.into === undefined ? null : { ...open, into: undefined });
     },
     close: () => show(null),
+    models,
+    readModels(of) {
+      const list = listOf(of);
+      const keep = (next: ModelList): void => {
+        if (next.models.length === 0 && models(of).models.length > 0) return;
+        lists.set(list, next);
+        tell();
+      };
+      keep(READING);
+      port.models(of.kind, profileOf(of)).then(
+        ({ catalog, failure }) =>
+          keep(
+            catalog?.models.length
+              ? { models: catalog.models }
+              : { models: [], words: failure?.message || UNREAD },
+          ),
+        () => keep({ models: [], words: UNREAD }),
+      );
+    },
+    asks: asks.of,
+    refused: asks.refused,
+    ask: asks.ask,
   };
 }
 
@@ -103,4 +165,17 @@ export function usePaneHeader(): PaneHeader {
 /** What `read` answers now. Its reader draws again when that changes, so it answers a word or a held object. */
 export function useHeaderWord<T>(read: () => T): T {
   return useSyncExternalStore(usePaneHeader().subscribe, read, read);
+}
+
+/** A session's run, read again only when what `keyOf` says of it changes. */
+export function useHeaderRun(
+  sessionId: string,
+  keyOf: (run: ChromeRun) => unknown,
+): ChromeRun | undefined {
+  const header = usePaneHeader();
+  useHeaderWord(() => {
+    const run = header.run(sessionId);
+    return run && JSON.stringify(keyOf(run));
+  });
+  return header.run(sessionId);
 }

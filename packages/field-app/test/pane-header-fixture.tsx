@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AgentModelsResult } from "@vibefield/contracts";
 import { PaneFrame, type PaneFrameSession, type PaneFrameVerbs } from "@vibefield/puppeteer-views";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -9,6 +12,7 @@ import {
 } from "../src/godview/monitor/pane-frame-facts";
 import { HeaderButtons } from "../src/godview/pane-header/HeaderButtons";
 import { HeaderCards } from "../src/godview/pane-header/HeaderCards";
+import type { HeaderPort } from "../src/godview/pane-header/header-port";
 import type { PaneHeader } from "../src/godview/pane-header/header-store";
 import { PaneHeaderProvider } from "../src/godview/pane-header/header-store";
 
@@ -28,6 +32,7 @@ export interface RunFacts {
   sessionId?: string;
   kind?: string;
   label?: string;
+  profileSet?: string;
   status?: ChromeRun["status"];
   alive?: boolean;
   model?: string;
@@ -60,6 +65,7 @@ export function headerRun(facts: RunFacts = {}): ChromeRun {
     revision: 1,
     kind: said.kind ?? "claude",
     label: said.label ?? "Claude Code",
+    ...(said.profileSet ? { profileSet: said.profileSet } : {}),
     tier: "managed",
     device: "this-device",
     status: said.status ?? "idle",
@@ -105,6 +111,19 @@ export function scriptedChrome(...first: ChromeRun[]): ScriptedChrome {
     },
   };
 }
+
+/** What fieldd answers, by its contract's golden. */
+export const golden = (name: string): unknown =>
+  JSON.parse(
+    readFileSync(join(import.meta.dirname, "../../contracts/fixtures", `${name}.json`), "utf8"),
+  );
+export const listGolden = (name: string): AgentModelsResult =>
+  AgentModelsResult.parse(golden(name));
+
+const never = (): Promise<never> => new Promise(() => undefined);
+
+/** A daemon that never answers. */
+export const quietPort = (): HeaderPort => ({ models: never, switchModel: never });
 
 export class StillResizeObserver {
   observe(): void {}

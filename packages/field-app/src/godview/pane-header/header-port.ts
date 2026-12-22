@@ -1,0 +1,29 @@
+import {
+  AgentModelsResult,
+  type AgentSwitchModelChange,
+  AgentSwitchModelResult,
+} from "@vibefield/contracts";
+import type { DoorClient } from "../monitor/doors";
+
+/** What the pane header's cards ask of fieldd: the deck's client in the product, a fixture in the catalog. */
+export interface HeaderPort {
+  /** the models an agent offers under one Agent Profile, as fieldd last read them */
+  models(provider: string, profileSet: string | undefined): Promise<AgentModelsResult>;
+  switchModel(
+    runtimeRunId: string,
+    change: AgentSwitchModelChange,
+  ): Promise<AgentSwitchModelResult>;
+}
+
+export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort {
+  return {
+    models: async (provider, profileSet) =>
+      AgentModelsResult.parse(
+        await client.request("agent.models", { provider, ...(profileSet ? { profileSet } : {}) }),
+      ),
+    switchModel: async (runtimeRunId, change) =>
+      AgentSwitchModelResult.parse(
+        await client.request("agent.switchModel", { runtimeRunId, change }),
+      ),
+  };
+}

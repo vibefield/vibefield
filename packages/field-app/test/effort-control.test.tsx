@@ -9,6 +9,7 @@ import {
   signsOf,
 } from "../src/components/effort-control/agent-looks";
 import { EffortControl, stopAt } from "../src/components/effort-control/EffortControl";
+import { EffortDots } from "../src/components/effort-control/EffortDots";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -251,5 +252,34 @@ describe("the effort control", () => {
     act(() => flip.click());
     expect(turned).toEqual([true]);
     expect(asked).toEqual([]);
+  });
+
+  it("never draws a setting nobody has said as off, and a press asks for it", () => {
+    const turned: boolean[] = [];
+    draw({
+      setting: {
+        label: "Ultracode",
+        line: "Dynamic workflows on every task",
+        on: undefined,
+        onChange: (on) => turned.push(on),
+      },
+    });
+    expect(one(".vf-effort-setting").hasAttribute("data-unknown")).toBe(true);
+    const flip = one("[role=switch]");
+    expect(flip.getAttribute("aria-label")).toBe("Ultracode, not known whether it is on");
+    act(() => flip.click());
+    expect(turned).toEqual([true]);
+  });
+});
+
+describe("a model's efforts at a glance", () => {
+  it("is a dot for each level it lists, the held one by its own sign, and none for a model with no levels", () => {
+    const dots = (agent: string, control?: AgentModelControl): (string | null)[] => {
+      act(() => root.render(<EffortDots agent={agent} control={control} />));
+      return [...host.querySelectorAll("i")].map((dot) => dot.textContent);
+    };
+    expect(dots("codex", CODEX)).toEqual(["", "", "", "", "", "", "∞"]);
+    expect(dots("claude", CLAUDE)).toEqual(["", "", "", "", ""]);
+    expect(dots("antigravity")).toEqual([]);
   });
 });
