@@ -1831,9 +1831,9 @@
                     <td><p><code>AgentContextParams {runtimeRunId, device?}</code> → <code>AgentContextResult {usedTokens, windowTokens, compactsAtTokens?, parts?, reason?}</code> (2026-12-22: what stands in a running agent's context window, for the card its ring opens. The parts, in order: system, MCP servers, skills, instructions, conversation, each with its rows; where every part has a figure they add up to <code>usedTokens</code>, the model's own count. Without <code>parts</code>: the total alone, and <code>reason</code> says why)</p></td>
                     <td><p><code>agent.observe</code> · <code>federate</code>; refused to a plugin</p></td>
                     <td><p>yes</p></td>
-                    <td><p>Asked while the card is open, held nowhere and never carried on a row. The agent says its parts where it has a way to, asked through puppeteer with no turn and no model; where it has none, rosetta works them out from the session's record. fieldd puts the words on them and bounds them (<code>AGENT_CONTEXT</code>), and cuts every file's path from an answer to a phone or another desktop. The names come from the agent's own process: they are shown, and nothing acts on them.</p></td>
-                    <td><span class="badge tone-designed">Designed</span></td>
-                    <td><p><code>agent-context.test.ts</code> (the shape)</p></td>
+                    <td><p>Asked while the card is open, held nowhere and never carried on a row. The agent says its parts where it has a way to, asked through puppeteer with no turn and no model; where it has none, rosetta works them out from the session's record (that read is designed, not joined yet: until it is, such an agent answers <code>reason: "unsupported"</code>). <code>agent-context.ts</code> puts the words on them, bounds them (<code>AGENT_CONTEXT</code>), and leaves every file's path out of an answer to a phone or another desktop. The names come from the agent's own process: they are shown, and nothing acts on them. An agent that can't say now: the total, <code>reason: "unread"</code>. No figure at all: <code>UNAVAILABLE</code>, and a later ask may be answered. A run that is gone: <code>PRECONDITION_FAILED {state: "not-alive"}</code>.</p></td>
+                    <td><span class="badge tone-built">Built</span></td>
+                    <td><p><code>agent-context.test.ts</code> (contracts' and fieldd's), <code>agent-session.test.ts</code></p></td>
                   </tr>
                   <tr>
                     <td><span class="route">agent.subscribe</span></td>

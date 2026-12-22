@@ -65,6 +65,7 @@ import { createBuiltinProviders } from "@vibefield/puppeteer-builtin-providers";
 import type {
   AgentAttachRecord,
   AgentBriefingCapabilities,
+  AgentContextReceipt,
   AgentContinuation,
   AgentHost,
   AgentInstallation,
@@ -94,6 +95,7 @@ import type { ProcessTable } from "@vibefield/puppeteer-runtime/spawn-through";
 import { RunBoots } from "./agent-boot";
 import { sparkHatchRefusal } from "./agent-briefing";
 import { requireOffered as offeredBy, requireVisible as visibleBy } from "./agent-catalog-gates";
+import { unsaid } from "./agent-context";
 import {
   AgentDistributionService,
   DistributionRecordStore,
@@ -2308,24 +2310,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * NOT_FOUND; one that is gone or pending is PRECONDITION_FAILED `{state: "not-alive"}`.
    */
   async switchModel(params: AgentSwitchModelParams): Promise<AgentSwitchModelResult> {
-    const entry = this.managed.get(params.runtimeRunId);
-    if (entry === undefined || entry.exiting) {
-      const known =
-        entry !== undefined ||
-        this.pending.has(params.runtimeRunId) ||
-        this.records.read(params.runtimeRunId) !== undefined;
-      if (!known) {
-        throw new RpcCallError("NOT_FOUND", `no managed session ${params.runtimeRunId}`, false, {
-          runtimeRunId: params.runtimeRunId,
-        });
-      }
-      throw new RpcCallError(
-        "PRECONDITION_FAILED",
-        "the session is not running under this daemon; a model switch is for a live, observed run",
-        false,
-        { runtimeRunId: params.runtimeRunId, state: "not-alive" },
-      );
-    }
+    const entry = this.live(params.runtimeRunId, "a model switch");
     const change = params.change;
     const receipt = await entry.agent.switchModel(
       change.kind === "model"
@@ -2348,32 +2333,46 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     };
   }
 
+  /** 2026-12-22 — what the run's agent says stands in its context window (puppeteer's `Agent.readContext`: asked whatever
+   * the agent is doing, with no turn), and the run's row as it stands after. `agent-context.ts` puts the words on it. */
+  async readContext(
+    runtimeRunId: string,
+  ): Promise<{ said: AgentContextReceipt; row: AgentSessionSummary }> {
+    const entry = this.live(runtimeRunId, "a context window");
+    const said = await entry.agent.readContext().catch(unsaid);
+    return { said, row: this.summarize(entry) };
+  }
+
   async pause(params: AgentInterruptParams): Promise<AgentInterruptResult> {
     return this.requestStop(params, true);
+  }
+
+  /** The run this daemon holds an adapter for. One it does not know is NOT_FOUND; one it knows and does not observe is
+   * PRECONDITION_FAILED `{state: "not-alive"}`. */
+  private live(runtimeRunId: string, act: string): ManagedEntry {
+    const entry = this.managed.get(runtimeRunId);
+    if (entry !== undefined && !entry.exiting) return entry;
+    const known =
+      entry !== undefined ||
+      this.pending.has(runtimeRunId) ||
+      this.records.read(runtimeRunId) !== undefined;
+    if (!known)
+      throw new RpcCallError("NOT_FOUND", `no managed session ${runtimeRunId}`, false, {
+        runtimeRunId,
+      });
+    throw new RpcCallError(
+      "PRECONDITION_FAILED",
+      `the session is not running under this daemon; ${act} is for a live, observed run`,
+      false,
+      { runtimeRunId, state: "not-alive" },
+    );
   }
 
   private async requestStop(
     params: AgentInterruptParams,
     keepOpen: boolean,
   ): Promise<AgentInterruptResult> {
-    const entry = this.managed.get(params.runtimeRunId);
-    if (entry === undefined || entry.exiting) {
-      const known =
-        entry !== undefined ||
-        this.pending.has(params.runtimeRunId) ||
-        this.records.read(params.runtimeRunId) !== undefined;
-      if (!known) {
-        throw new RpcCallError("NOT_FOUND", `no managed session ${params.runtimeRunId}`, false, {
-          runtimeRunId: params.runtimeRunId,
-        });
-      }
-      throw new RpcCallError(
-        "PRECONDITION_FAILED",
-        "the session is not running under this daemon; interrupt is for a live, observed run",
-        false,
-        { runtimeRunId: params.runtimeRunId, state: "not-alive" },
-      );
-    }
+    const entry = this.live(params.runtimeRunId, "interrupt");
     const host = this.terminalHost;
     if (host === null) {
       // the same words the host itself would answer with — no floor, no act

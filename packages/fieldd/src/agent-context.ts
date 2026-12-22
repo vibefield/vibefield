@@ -1,0 +1,230 @@
+import { basename, dirname } from "node:path";
+import {
+  AGENT_CONTEXT,
+  type AgentContextItem,
+  AgentContextParams,
+  type AgentContextResult,
+  type AgentContextRow,
+  type AgentSessionSummary,
+  MONITOR_AUDIENCE,
+  oneLineWords,
+  type Principal,
+} from "@vibefield/contracts";
+import type { Logger } from "@vibefield/logging";
+import type {
+  AgentContextEntry,
+  AgentContextPart,
+  AgentContextReading,
+  AgentContextReceipt,
+} from "@vibefield/puppeteer-core";
+import { SERVER } from "./agent-briefing";
+import { RpcCallError } from "./native-link";
+import { peerAnswerBytes } from "./tailnet-rows";
+
+// 2026-12-22 — `agent.context`: what stands in a running agent's context window. The agent says its parts itself, or the
+// record does for an agent with no way to; both say them by id and by the agent's own names. The words on them are put
+// here, once for every screen.
+
+const PARTS: Record<AgentContextPart["id"], string> = {
+  system: "System",
+  mcp: "MCP servers",
+  skills: "Skills",
+  instructions: "Instructions",
+  conversation: "Conversation",
+};
+
+const SECTIONS: ReadonlyMap<string, string> = new Map([
+  ["builtin-tools", "Built-in tools"],
+  ["system-prompt", "System prompt"],
+  ["other-instructions", "Other instructions"],
+  ["subagents", "Subagents"],
+  ["workflows", "Workflows"],
+  ["tool-results", "Tool results"],
+  ["tool-calls", "Tool calls"],
+  ["replies", "Replies"],
+  ["reasoning", "Reasoning"],
+  ["attachments", "Attachments"],
+  ["your-messages", "Your messages"],
+  ["messages", "Messages"],
+  ["overhead", "Overhead"],
+]);
+
+const OFF: Record<NonNullable<AgentContextEntry["state"]>, string> = {
+  pending: "Connecting…",
+  failed: "Can't connect",
+  "needs-auth": "Not signed in",
+  disabled: "Turned off",
+};
+
+/** Whose a thing is: its mark, and what the skills of one source are called. A plugin's go by the plugin's own name, and
+ * the agent's by the agent's. */
+const WHOSE: Record<
+  NonNullable<AgentContextEntry["scope"]>,
+  { readonly kind?: string; readonly skills?: string }
+> = {
+  agent: { kind: "agent" },
+  user: { kind: "yours", skills: "Yours" },
+  project: { kind: "project", skills: "This project" },
+  plugin: { kind: "plugin" },
+  managed: { skills: "Managed" },
+};
+
+export interface ContextSources {
+  agents: {
+    /** what the agent says of itself, and the run's row, which has the total where it says nothing */
+    readContext(
+      runtimeRunId: string,
+    ): Promise<{ said: AgentContextReceipt; row: AgentSessionSummary }>;
+  };
+  /** what the record says of a run's conversation */
+  record?: (run: AgentSessionSummary) => Promise<AgentContextReceipt>;
+  logger: Logger;
+}
+
+/** `agent.context`, to one caller. */
+export async function agentContext(
+  caller: Principal,
+  params: unknown,
+  { agents, record, logger }: ContextSources,
+): Promise<AgentContextResult> {
+  // a plugin's `agent.observe` was consented as watching the agents, not as reading which servers, skills and files a
+  // person has
+  if (caller.kind === "plugin")
+    throw new RpcCallError("FORBIDDEN_SCOPE", "agent.context is not offered to plugins", false);
+  const parsed = AgentContextParams.safeParse(params);
+  if (!parsed.success)
+    throw new RpcCallError("PRECONDITION_FAILED", "expected { runtimeRunId, device? }", false);
+  const { runtimeRunId } = parsed.data;
+  const { said: own, row } = await agents.readContext(runtimeRunId);
+  const noWay = own.status === "unavailable" && own.retryable === false;
+  const said = noWay && record !== undefined ? await record(row).catch(unsaid) : own;
+  if (said.status === "read") return worded(said.reading, row, caller);
+
+  logger.debug("fieldd.agent_context.unsaid", "What stands in an agent's window was not said", {
+    runtimeRunId,
+    reason: said.reason,
+  });
+  const total = row.monitor?.context;
+  if (total === undefined)
+    throw new RpcCallError("UNAVAILABLE", "the agent has given no figure yet", true, {
+      service: "agent.context",
+      state: "no-figure",
+    });
+  return {
+    usedTokens: total.usedTokens,
+    windowTokens: total.capacityTokens,
+    reason: said.retryable === false ? "unsupported" : "unread",
+  };
+}
+
+/** An ask that failed, which a later one may not. */
+export const unsaid = (error: unknown): AgentContextReceipt => ({
+  status: "unavailable",
+  reason: error instanceof Error ? error.message : String(error),
+});
+
+/** A reading in words. The rows come before what they hold where the answer is cut, so that a server with thousands of
+ * tools hides no other part. */
+function worded(
+  reading: AgentContextReading,
+  { label }: AgentSessionSummary,
+  caller: Principal,
+): AgentContextResult {
+  let things: number = AGENT_CONTEXT.MAX_ITEMS;
+  let bytes = peerAnswerBytes(caller) ?? Number.POSITIVE_INFINITY;
+  // both only fall, so nothing fits after the first that does not
+  const fits = (one: object): boolean => {
+    things -= 1;
+    bytes -= Buffer.byteLength(JSON.stringify(one));
+    return things >= 0 && bytes >= 0;
+  };
+  const parts = reading.parts.map((part) => ({
+    ...part,
+    rows: [...part.entries]
+      .sort(biggestFirst)
+      .map((entry) => ({ row: rowOf(entry, label, caller), holds: entry.holds }))
+      .filter(({ row }) => fits(row)),
+  }));
+  return {
+    usedTokens: reading.usedTokens,
+    windowTokens: reading.windowTokens,
+    compactsAtTokens: reading.compactsAtTokens,
+    parts: parts.map(({ id, tokens, count, entries, rows }) => ({
+      id,
+      name: PARTS[id],
+      tokens,
+      count: count ?? (entries.reduce((sum, entry) => sum + thingsOf(entry), 0) || undefined),
+      rows: rows.map(({ row, holds }) => ({ ...row, holds: holds?.map(itemOf).filter(fits) })),
+    })),
+  };
+}
+
+const ours = ({ kind, name }: AgentContextEntry): boolean => kind === "server" && name === SERVER;
+
+/** VibeField's own server first, then the most tokens, then the most things. */
+const biggestFirst = (a: AgentContextEntry, b: AgentContextEntry): number =>
+  Number(ours(b)) - Number(ours(a)) ||
+  (b.tokens ?? 0) - (a.tokens ?? 0) ||
+  (b.holds?.length ?? 0) - (a.holds?.length ?? 0);
+
+/** What an entry adds to its part's count: the skills of a source, a server or a file. A section is no thing. */
+const thingsOf = ({ kind, holds }: AgentContextEntry): number =>
+  kind === "section" ? 0 : kind === "skills" ? (holds?.length ?? 0) : 1;
+
+const itemOf = ({
+  name,
+  tokens,
+  about,
+}: NonNullable<AgentContextEntry["holds"]>[number]): AgentContextItem => ({
+  name: nameOf(name),
+  tokens,
+  about: line(about ?? "") || undefined,
+});
+
+/** A row without what it holds. */
+function rowOf(entry: AgentContextEntry, agent: string, caller: Principal): AgentContextRow {
+  const { name, tokens, scope, state, holds } = entry;
+  const kind = scope && WHOSE[scope].kind;
+  switch (entry.kind) {
+    case "section":
+      return { name: SECTIONS.get(name) ?? nameOf(name), tokens };
+    case "server":
+      return {
+        name: nameOf(name),
+        kind: ours(entry) ? "vibefield" : undefined,
+        tokens,
+        count: holds?.length,
+        off: state && OFF[state],
+      };
+    case "skills":
+      return {
+        name: scope === "agent" ? agent : ((scope && WHOSE[scope].skills) ?? nameOf(name)),
+        kind,
+        tokens,
+        count: holds?.length,
+      };
+    case "file":
+      return {
+        name: nameOf(basename(name)),
+        kind,
+        of: folderOf(entry),
+        // this desktop's own windows' alone (EL7 B1)
+        path: MONITOR_AUDIENCE[caller.kind] === "window" ? name : undefined,
+        tokens,
+      };
+  }
+}
+
+/** The folder a file stands in, by name. The agent's own folder is a hidden one: there a person's file is theirs, and a
+ * project's is the project's. */
+function folderOf({ name, scope }: AgentContextEntry): string | undefined {
+  const folders = dirname(name).split(/[\\/]/).filter(Boolean).reverse();
+  if (scope === "user" && folders[0]?.startsWith(".")) return "yours";
+  const folder = folders.find((one) => !one.startsWith("."));
+  return folder && line(folder);
+}
+
+/** An author's own first line, which came out of the agent's process. */
+const line = (text: string): string =>
+  oneLineWords(text.trimStart().split("\n", 1)[0] ?? "", AGENT_CONTEXT.MAX_CHARS);
+const nameOf = (text: string): string => line(text) || "Unnamed";

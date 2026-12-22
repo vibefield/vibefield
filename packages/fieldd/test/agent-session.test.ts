@@ -45,6 +45,7 @@ import {
   AGENT_MONITOR_SCHEMA_VERSION,
   type AgentAccountUsageBatch,
   type AgentCatalogEntry,
+  AgentContextResult,
   AgentFieldRow,
   AgentInputQueueFile,
   type AgentListResult,
@@ -86,6 +87,7 @@ import {
   type AgentAttachRecord,
   AgentAttachRefusedError,
   type AgentBriefingCapabilities,
+  type AgentContextService,
   type AgentEvent,
   type AgentHost,
   AgentLaunchRefusedError,
@@ -276,6 +278,7 @@ function scriptedBinding(
   turnStops?: string[],
   observed?: ScriptedCandidates,
   modelSwitches?: AgentModelSwitchRequest[],
+  context?: AgentContextService,
 ): AgentAdapterBinding {
   // PF-3: the binding names a model switch (the model and an `effort` control, kept as the agent's default) and
   // records each request it is handed; absent, it names none
@@ -333,6 +336,7 @@ function scriptedBinding(
       },
       turnStop,
       modelSwitch,
+      context,
     },
     async dispose() {},
   };
@@ -525,6 +529,8 @@ function scriptedProvider(
     observed?: ScriptedCandidates;
     /** PF-3 — each binding names a model switch, and each request lands here (absent: none named) */
     modelSwitches?: AgentModelSwitchRequest[];
+    /** `agent.context` — how each binding reads what its window holds (absent: it names no way) */
+    context?: AgentContextService;
     /** the re-attach study's Step 1 — a continuation codec (every launch
      * captures `SCRIPTED_STATE`) and an attach record, reported before the
      * launch (`endpoint-<n>`) and again by each attach (`<handed>-attached`) */
@@ -665,6 +671,7 @@ function scriptedProvider(
         extra.turnStops,
         extra.observed,
         extra.modelSwitches,
+        extra.context,
       );
     },
     // AR-4 — an adapter that can re-attach to its running process: it records
@@ -697,6 +704,7 @@ function scriptedProvider(
               extra.turnStops,
               extra.observed,
               extra.modelSwitches,
+              extra.context,
             );
           },
         }),
@@ -798,6 +806,8 @@ interface SetupConfig {
   observed?: boolean;
   /** PF-3 — the scripted adapter names a model switch (default: it names none) */
   modelSwitch?: boolean;
+  /** `agent.context` — how the scripted adapter reads what its window holds (default: it names no way) */
+  context?: AgentContextService;
   /** ST — how long a sent Stop waits to be heard (default: `AGENT_STOP.HEARD_WITHIN_MS`) */
   stopHeardWithinMs?: number;
   /** Spark QA F12 — a born run's wait before it takes input (absent: none) */
@@ -951,6 +961,7 @@ async function setup(config: SetupConfig): Promise<Box> {
             ...(config.turnStop === true ? { turnStops } : {}),
             ...(config.observed === true ? { observed } : {}),
             ...(config.modelSwitch === true ? { modelSwitches } : {}),
+            ...(config.context !== undefined ? { context: config.context } : {}),
             ...(config.facts === true ? { facts: true } : {}),
             ...(config.launchRefusal !== undefined ? { launchRefusal: config.launchRefusal } : {}),
           },
@@ -1038,7 +1049,8 @@ type ScriptedEvent = Extract<
       | "turn:completed"
       | "interaction:permission-requested"
       | "interaction:permission-resolved"
-      | "model:updated";
+      | "model:updated"
+      | "context-window:updated";
   }
 >;
 
@@ -5470,6 +5482,78 @@ describe("ST — a durable Stop (the real floor)", () => {
         retryable: false,
       });
       expect(box.modelSwitches).toEqual([]);
+    }, 60_000);
+  });
+
+  // 2026-12-22 — the door's own rules and words are agent-context.test.ts's; this is a running agent behind it.
+  describe("agent.context — what stands in a run's window", () => {
+    it("asks the run's own adapter whatever it is doing; what it can't say now is the run's own total; a run that is gone is refused", async () => {
+      let read: AgentContextService["read"] = async () => ({
+        status: "read",
+        reading: {
+          usedTokens: 900,
+          windowTokens: 200_000,
+          parts: [
+            {
+              id: "conversation",
+              tokens: 900,
+              entries: [{ kind: "section", name: "replies", tokens: 900 }],
+            },
+          ],
+        },
+      });
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        context: { read: () => read() },
+      });
+      const win = await window(box.daemon, DECK, "context");
+      const spawned = await bornRun(box, win);
+      const runId = spawned.session.runtimeRunId;
+      const paneId = spawned.terminal.sessionId;
+      const ask = { runtimeRunId: runId };
+
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      await rowWhere(win, runId, (row) => row.status === "working", "working");
+      expect(AgentContextResult.parse(await win.call("agent.context", ask))).toEqual({
+        usedTokens: 900,
+        windowTokens: 200_000,
+        parts: [
+          {
+            id: "conversation",
+            name: "Conversation",
+            tokens: 900,
+            rows: [{ name: "Replies", tokens: 900 }],
+          },
+        ],
+      });
+
+      // an ask its adapter fails, before and after the run has a figure of its own
+      read = async () => {
+        throw new Error("the helper is gone");
+      };
+      expect((await win.callErr("agent.context", ask)).data?.kind).toBe("UNAVAILABLE");
+      scriptedEvent(box, paneId, {
+        type: "context-window:updated",
+        usedTokens: 1_200,
+        capacityTokens: 200_000,
+      });
+      await rowWhere(win, runId, (row) => row.monitor?.context !== undefined, "the run's total");
+      expect(await win.call("agent.context", ask)).toEqual({
+        usedTokens: 1_200,
+        windowTokens: 200_000,
+        reason: "unread",
+      });
+
+      expect((await win.callErr("agent.context", {})).data?.kind).toBe("PRECONDITION_FAILED");
+      expect((await win.callErr("agent.context", { runtimeRunId: "run-none" })).data?.kind).toBe(
+        "NOT_FOUND",
+      );
+      await box.daemon.agents.endRun(runId);
+      await rowWhere(win, runId, (row) => row.continuation?.exited === true, "the run's exit");
+      expect((await win.callErr("agent.context", ask)).data).toMatchObject({
+        kind: "PRECONDITION_FAILED",
+      });
     }, 60_000);
   });
 });

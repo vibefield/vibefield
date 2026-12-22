@@ -16,7 +16,7 @@ import {
 import { RpcCallError } from "./native-link";
 
 /** The one server every briefing names (MT-L1); a harness allows its tools as `vibefield/<row>` (puppeteer's grammar). */
-const SERVER = "vibefield";
+export const SERVER = "vibefield";
 
 /** A plain run's allowance (MT-D7): its served `agent` rows that only read, by name. The acting rows, when they land,
  * stay under the harness's own ask. */

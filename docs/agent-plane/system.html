@@ -1572,6 +1572,12 @@
                   (<code>modelSwitch</code>). The door confirms nothing: the agent's own model and effort
                   evidence moves the row. Today one adapter names a switch, and it keeps a change as the
                   agent's default for the sessions it starts later, which the offer says.</p>
+                <p><em>Added 2026-12-22:</em> the <code>agent.context</code> door asks a running run what stands in
+                  its context window, through its adapter (puppeteer's <code>Agent.readContext</code>): no turn, no
+                  request to a model, nothing typed, whatever the agent is doing. The adapter folds the agent's own
+                  division into five parts by id and keeps the agent's names; <code>agent-context.ts</code> puts the
+                  words a person reads on them. An adapter with no way to ask says so for good, and the answer is then
+                  the run's own total alone, until rosetta's reading of the session's record is joined.</p>
                 <p>This source change spans VibeField, Puppeteer and Ghosttea (lifecycle protocol 1.18).
                   The sibling overlay validates them together; coordinated releases and pinned dependency
                   updates are required before distribution. The canvas and physics allocation are unchanged.</p>

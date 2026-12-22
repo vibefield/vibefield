@@ -1,0 +1,451 @@
+// `agent.context` (2026-12-22): what stands in a running agent's context window. These rows hold who answers it, the
+// words on an answer, its bounds, and what another screen is not sent. The agents and the record are stand-ins; a
+// running agent's answer through the daemon is `agent-session.test.ts`'s.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  AGENT_CONTEXT,
+  AgentContextResult,
+  type AgentSessionSummary,
+  INDEX_MESH,
+  MONITOR_AUDIENCE,
+  type Principal,
+} from "@vibefield/contracts";
+import { createNoopLogger } from "@vibefield/logging";
+import type {
+  AgentContextEntry,
+  AgentContextReading,
+  AgentContextReceipt,
+} from "@vibefield/puppeteer-core";
+import { describe, expect, it } from "vitest";
+import { agentContext, type ContextSources } from "../src/agent-context";
+import { managedSummary as summary } from "./agent-field-summary";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "contracts", "fixtures");
+const golden = (name: string): AgentContextResult =>
+  AgentContextResult.parse(JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")));
+
+const RUN = summary({ runtimeRunId: "run-a", contextPercent: 41 });
+const read = (reading: AgentContextReading): AgentContextReceipt => ({ status: "read", reading });
+const NO_WAY: AgentContextReceipt = {
+  status: "unavailable",
+  reason: "the adapter names no way to read the context",
+  retryable: false,
+};
+
+/** The door's answer to one kind of caller, as it crosses the wire. */
+async function ask(
+  said: AgentContextReceipt,
+  {
+    caller = "local-token",
+    row = RUN,
+    record,
+  }: {
+    caller?: Principal["kind"];
+    row?: AgentSessionSummary;
+    record?: NonNullable<ContextSources["record"]>;
+  } = {},
+): Promise<AgentContextResult> {
+  const answer = await agentContext(
+    { kind: caller } as Principal,
+    { runtimeRunId: row.runtimeRunId },
+    {
+      agents: { readContext: async () => ({ said, row }) },
+      ...(record ? { record } : {}),
+      logger: createNoopLogger(),
+    },
+  );
+  return AgentContextResult.parse(JSON.parse(JSON.stringify(answer)));
+}
+const refusal = (asked: Promise<unknown>) =>
+  asked.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+/** A window of 100,000 tokens with this in it. */
+const holding = (
+  entries: readonly AgentContextEntry[],
+  id: AgentContextReading["parts"][number]["id"] = "system",
+): AgentContextReceipt =>
+  read({ usedTokens: 1_000, windowTokens: 100_000, parts: [{ id, entries }] });
+const rowsOf = async (said: AgentContextReceipt) => (await ask(said)).parts?.[0]?.rows ?? [];
+
+/** The golden's window as the agent's own reader says it: ids, its own names, whole paths, in no order of size. */
+const CLAUDE: AgentContextReading = {
+  usedTokens: 81_852,
+  windowTokens: 400_000,
+  compactsAtTokens: 367_000,
+  parts: [
+    {
+      id: "system",
+      tokens: 14_916,
+      entries: [
+        { kind: "section", name: "system-prompt", tokens: 2_449 },
+        { kind: "section", name: "builtin-tools", tokens: 12_467 },
+      ],
+    },
+    {
+      id: "mcp",
+      tokens: 1_105,
+      entries: [
+        { kind: "server", name: "linear", state: "needs-auth" },
+        {
+          kind: "server",
+          name: "Claude Docs",
+          tokens: 470,
+          holds: [
+            { name: "read", tokens: 182 },
+            { name: "update", tokens: 171 },
+            { name: "guide", tokens: 117 },
+          ],
+        },
+        {
+          kind: "server",
+          name: "vibefield",
+          tokens: 635,
+          holds: [
+            { name: "canvas_list", about: "Everything on the canvas, with where it stands" },
+            { name: "browser_open", about: "Open a page in a browser on the canvas" },
+          ],
+        },
+      ],
+    },
+    {
+      id: "skills",
+      tokens: 826,
+      entries: [
+        {
+          kind: "skills",
+          name: "user",
+          scope: "user",
+          tokens: 91,
+          holds: [{ name: "find-skills", tokens: 91 }],
+        },
+        {
+          kind: "skills",
+          name: "figma",
+          scope: "plugin",
+          tokens: 401,
+          holds: [
+            {
+              name: "figma-use",
+              tokens: 214,
+              about: "The first step of any change to a Figma file",
+            },
+            {
+              name: "figma-swiftui",
+              tokens: 187,
+              about: "Between SwiftUI and Figma, in either direction",
+            },
+          ],
+        },
+        {
+          kind: "skills",
+          name: "agent",
+          scope: "agent",
+          tokens: 334,
+          holds: [
+            { name: "code-review", tokens: 236, about: "Look for bugs in the current change" },
+            { name: "loop", tokens: 98 },
+          ],
+        },
+      ],
+    },
+    {
+      id: "instructions",
+      tokens: 21_129,
+      entries: [
+        { kind: "file", name: "/Users/kai/.claude/CLAUDE.md", scope: "user", tokens: 228 },
+        {
+          kind: "file",
+          name: "/Users/kai/code/vibe-field/CLAUDE.md",
+          scope: "project",
+          tokens: 12_568,
+        },
+        {
+          kind: "file",
+          name: "/Users/kai/.claude/projects/-Users-kai-code-vibe-field/memory/MEMORY.md",
+          scope: "user",
+          tokens: 8_333,
+        },
+      ],
+    },
+    {
+      id: "conversation",
+      tokens: 43_876,
+      entries: [
+        { kind: "section", name: "your-messages", tokens: 810 },
+        { kind: "section", name: "tool-results", tokens: 29_730 },
+        { kind: "section", name: "replies", tokens: 6_240 },
+        { kind: "section", name: "tool-calls", tokens: 5_110 },
+        { kind: "section", name: "attachments", tokens: 1_986 },
+      ],
+    },
+  ],
+};
+/** The golden names two of our server's 56 tools; the reading above has those two. */
+const drawn = (name: string): AgentContextResult => {
+  const answer = golden(name);
+  const ours = answer.parts?.find((part) => part.id === "mcp")?.rows[0];
+  expect(ours).toMatchObject({ name: "vibefield", count: 56 });
+  if (ours) ours.count = ours.holds?.length;
+  return answer;
+};
+
+describe("agent.context — the words, and who reads them", () => {
+  it("an agent's own division is the contract's answer, the biggest of each part first", async () => {
+    expect(await ask(read(CLAUDE))).toEqual(drawn("agent-context.valid"));
+  });
+
+  it("only this desktop's own windows are told where a file is; a plugin is told nothing", async () => {
+    const kinds = Object.keys(MONITOR_AUDIENCE) as Principal["kind"][];
+    for (const caller of kinds.filter((kind) => kind !== "plugin"))
+      expect(await ask(read(CLAUDE), { caller }), caller).toEqual(
+        drawn(
+          MONITOR_AUDIENCE[caller] === "window" ? "agent-context.valid" : "agent-context.remote",
+        ),
+      );
+    expect(await refusal(ask(read(CLAUDE), { caller: "plugin" }))).toMatchObject({
+      kind: "FORBIDDEN_SCOPE",
+    });
+  });
+
+  it("an agent that counts what a part holds and names none of it is told as it says it", async () => {
+    const grok: AgentContextReading = {
+      usedTokens: 74_495,
+      windowTokens: 256_000,
+      compactsAtTokens: 204_800,
+      parts: [
+        {
+          id: "system",
+          tokens: 12_125,
+          entries: [
+            { kind: "section", name: "builtin-tools", tokens: 10_145 },
+            { kind: "section", name: "system-prompt", tokens: 1_804 },
+            { kind: "section", name: "workflows", tokens: 176 },
+          ],
+        },
+        { id: "mcp", tokens: 114, count: 1, entries: [] },
+        { id: "skills", tokens: 1_068, count: 3, entries: [] },
+        { id: "instructions", entries: [] },
+        {
+          id: "conversation",
+          tokens: 61_188,
+          entries: [
+            { kind: "section", name: "messages", tokens: 52_040 },
+            { kind: "section", name: "reasoning", tokens: 9_148 },
+          ],
+        },
+      ],
+    };
+    expect(await ask(read(grok))).toEqual(golden("agent-context.counted"));
+  });
+
+  it("every id a reader may say has a word, and one it may not is said by itself", async () => {
+    const sections = {
+      "builtin-tools": "Built-in tools",
+      "system-prompt": "System prompt",
+      "other-instructions": "Other instructions",
+      subagents: "Subagents",
+      workflows: "Workflows",
+      "tool-results": "Tool results",
+      "tool-calls": "Tool calls",
+      replies: "Replies",
+      reasoning: "Reasoning",
+      attachments: "Attachments",
+      "your-messages": "Your messages",
+      messages: "Messages",
+      overhead: "Overhead",
+      "output-style": "output-style",
+      // a word that every plain object has
+      constructor: "constructor",
+    };
+    const said = await rowsOf(
+      holding(Object.keys(sections).map((name) => ({ kind: "section", name }))),
+    );
+    expect(said.map(({ name }) => name)).toEqual(Object.values(sections));
+
+    const servers = await rowsOf(
+      holding(
+        (["pending", "failed", "needs-auth", "disabled"] as const).map((state) => ({
+          kind: "server",
+          name: state,
+          state,
+        })),
+        "mcp",
+      ),
+    );
+    expect(servers.map(({ off }) => off)).toEqual([
+      "Connecting…",
+      "Can't connect",
+      "Not signed in",
+      "Turned off",
+    ]);
+
+    const sources = await rowsOf(
+      holding(
+        [
+          ...(["agent", "user", "project", "managed"] as const).map((scope) => ({
+            kind: "skills" as const,
+            name: scope,
+            scope,
+          })),
+          // a plugin's own name is its word, whatever it is called
+          { kind: "skills", name: "user", scope: "plugin" },
+          { kind: "skills", name: "marketplace" },
+        ],
+        "skills",
+      ),
+    );
+    expect(sources.map(({ name, kind }) => [name, kind])).toEqual([
+      ["Claude Code", "agent"],
+      ["Yours", "yours"],
+      ["This project", "project"],
+      ["Managed", undefined],
+      ["user", "plugin"],
+      ["marketplace", undefined],
+    ]);
+  });
+
+  it("our own server stands first, then those with the most tokens, then the most tools", async () => {
+    const tools = (many: number) => Array.from({ length: many }, (_, at) => ({ name: `t${at}` }));
+    const servers = await rowsOf(
+      holding(
+        [
+          { kind: "server", name: "node_repl", holds: tools(3) },
+          { kind: "server", name: "figma", holds: tools(45) },
+          { kind: "server", name: "vibefield", tokens: 66, holds: tools(2) },
+          { kind: "server", name: "codex_apps", tokens: 680 },
+        ],
+        "mcp",
+      ),
+    );
+    expect(servers.map(({ name, kind }) => [name, kind])).toEqual([
+      ["vibefield", "vibefield"],
+      ["codex_apps", undefined],
+      ["figma", undefined],
+      ["node_repl", undefined],
+    ]);
+  });
+
+  it("a file is told apart by the folder it stands in, never a hidden one", async () => {
+    const files: [string, AgentContextEntry["scope"], string | undefined][] = [
+      ["/Users/kai/code/vibe-field/.claude/CLAUDE.md", "project", "vibe-field"],
+      ["/Users/kai/.claude/rules/style.md", "user", "rules"],
+      ["/Users/kai/.codex/AGENTS.md", "user", "yours"],
+      ["/AGENTS.md", "project", undefined],
+      ["AGENTS.md", undefined, undefined],
+    ];
+    const rows = await rowsOf(
+      holding(
+        files.map(([name, scope]) => ({ kind: "file", name, scope })),
+        "instructions",
+      ),
+    );
+    expect(rows.map(({ name, of }) => [name, of])).toEqual([
+      ["CLAUDE.md", "vibe-field"],
+      ["style.md", "rules"],
+      ["AGENTS.md", "yours"],
+      ["AGENTS.md", undefined],
+      ["AGENTS.md", undefined],
+    ]);
+  });
+});
+
+describe("agent.context — its bounds", () => {
+  it("a long list is cut and still says its count, and takes no other part's rows with it", async () => {
+    const tools = Array.from({ length: 3_000 }, (_, at) => ({ name: `tool_${at}` }));
+    const { parts } = await ask(
+      read({
+        usedTokens: 1_000,
+        windowTokens: 100_000,
+        parts: [
+          { id: "mcp", entries: [{ kind: "server", name: "everything", holds: tools }] },
+          { id: "instructions", entries: [{ kind: "file", name: "/repo/AGENTS.md" }] },
+        ],
+      }),
+    );
+    const server = parts?.[0]?.rows[0];
+    expect(server?.count).toBe(3_000);
+    expect(server?.holds).toHaveLength(AGENT_CONTEXT.MAX_ITEMS - 2);
+    expect(parts?.[1]?.rows).toHaveLength(1);
+  });
+
+  it("a peer desktop's answer fits its link, whatever the agent's names are made of", async () => {
+    // each of these is six bytes on the wire
+    const name = "\u0001".repeat(AGENT_CONTEXT.MAX_CHARS);
+    const holds = Array.from({ length: 1_900 }, () => ({ name, about: name }));
+    const said = holding([{ kind: "server", name: "everything", holds }], "mcp");
+    const { parts } = await ask(said, { caller: "peer-fieldd" });
+    expect(Buffer.byteLength(JSON.stringify(parts))).toBeLessThan(
+      INDEX_MESH.PEER_ANSWER_BYTES * 1.01,
+    );
+    const [server] = parts?.[0]?.rows ?? [];
+    expect(server?.count).toBe(1_900);
+    expect(server?.holds?.length).toBeGreaterThan(500);
+    // this desktop's own windows have no such link
+    expect((await rowsOf(said))[0]?.holds).toHaveLength(1_900);
+  });
+
+  it("a name is one line of a bounded length, and a thing with no name still has a row", async () => {
+    const [server] = await rowsOf(
+      holding(
+        [
+          {
+            kind: "server",
+            name: "n".repeat(1_000),
+            holds: [
+              { name: " \n", about: "\n  Finds a library.\n\nYou MUST call this first." },
+              { name: "a\nb" },
+            ],
+          },
+        ],
+        "mcp",
+      ),
+    );
+    expect(server?.name).toHaveLength(AGENT_CONTEXT.MAX_CHARS);
+    expect(server?.holds).toEqual([{ name: "Unnamed", about: "Finds a library." }, { name: "a" }]);
+  });
+});
+
+describe("agent.context — who answers", () => {
+  const TOTAL = { usedTokens: 82_000, windowTokens: 200_000 };
+
+  it("the record answers for an agent with no way to say it, and is asked of no other", async () => {
+    const asked: string[] = [];
+    const record = async ({ runtimeRunId }: AgentSessionSummary) => {
+      asked.push(runtimeRunId);
+      return read(CLAUDE);
+    };
+    expect(await ask(NO_WAY, { record })).toEqual(drawn("agent-context.valid"));
+    expect(asked).toEqual(["run-a"]);
+    // the agent says it, only not now: its own answer will come, and the record is no second opinion
+    expect(await ask({ status: "unavailable", reason: "no turn yet" }, { record })).toEqual({
+      ...TOTAL,
+      reason: "unread",
+    });
+    await ask(read(CLAUDE), { record });
+    expect(asked).toEqual(["run-a"]);
+  });
+
+  it("where neither can say, the run's own total stands with why", async () => {
+    expect(await ask(NO_WAY)).toEqual({ ...TOTAL, reason: "unsupported" });
+    expect(await ask(NO_WAY, { record: async () => NO_WAY })).toEqual({
+      ...TOTAL,
+      reason: "unsupported",
+    });
+    // a record that can't be asked now may be asked again
+    const down = async (): Promise<AgentContextReceipt> => {
+      throw new Error("rosettad is starting");
+    };
+    expect(await ask(NO_WAY, { record: down })).toEqual({ ...TOTAL, reason: "unread" });
+  });
+
+  it("a run with no figure at all is refused, and may be asked again", async () => {
+    expect(await refusal(ask(NO_WAY, { row: summary({ runtimeRunId: "run-new" }) }))).toMatchObject(
+      { kind: "UNAVAILABLE", retryable: true },
+    );
+  });
+});
