@@ -1694,9 +1694,14 @@
                     <td><p><code>agent.control</code></p></td>
                     <td><p>no</p></td>
                     <td><p>The run's <code>Agent.stopTurn()</code>, the turn stop its adapter names (Q08, 2026-10-27); <code>AgentHost.automateTerminal</code>'s interrupt operation (⌃C) only while the adapter names none. The row's <code>stopKey</code> says which key.
-                      Pane Stop uses <code>terminal.terminate</code>. Pause is a separate command below.</p></td>
+                      Pane Stop uses <code>terminal.terminate</code>. Pause is a separate command below.
+                      <em>Amended 2026-12-22 (CP-5c):</em> the row's <code>stop</code> is heard by an exit, by the status
+                      leaving <code>working</code>, or by the end of the run's own turn (<code>heardBy: "turn"</code>),
+                      which an agent it started may outlive. A stop refused because that turn is over is
+                      <code>accepted</code>, and the run is left as it is. One not heard within 3 seconds is sent once
+                      more. Only a run that then neither ends its turn nor refuses is ended (ST-D2).</p></td>
                     <td><span class="badge tone-built">Built</span></td>
-                    <td><p><code>agent-session.test.ts</code>, <code>agent-stop-key.test.ts</code></p></td>
+                    <td><p><code>agent-session.test.ts</code>, <code>agent-stop.test.ts</code>, <code>agent-stop-key.test.ts</code></p></td>
                   </tr>
                   <tr>
                     <td><span class="route">agent.pause</span></td>
@@ -1704,7 +1709,10 @@
                     <td><p><code>agent.control</code></p></td><td><p>no</p></td>
                     <td><p>One declared turn cancellation while working; idle, unknown, or unsupported cancellation refuses.
                       No fallback key, retry, or termination. Concurrent presses and an unheard request on the same
-                      turn coalesce. Older daemons refuse the unknown method instead of ignoring a safety flag.</p></td>
+                      turn coalesce. Older daemons refuse the unknown method instead of ignoring a safety flag.
+                      <em>Corrected 2026-12-22 (CP-5c):</em> a run whose own turn is over is <code>accepted</code>, and
+                      nothing is sent: it is idle already, or works on only for an agent it started. One that waits on
+                      the person still refuses (<code>not-working</code>).</p></td>
                     <td><span class="badge tone-built">Built</span></td><td><p><code>agent-session.test.ts</code></p></td>
                   </tr>
                   <tr>

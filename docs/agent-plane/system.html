@@ -1564,6 +1564,12 @@
                   An unheard cancellation remains reported and repeated presses are coalesced until the
                   turn changes. Pane Stop uses <code>terminal.terminate</code> and ends the process.
                   The existing <code>agent.interrupt</code> durable-stop API keeps its own policy.</p>
+                <p><em>Amended 2026-12-22 (CP-5c):</em> both hear a stop by the end of the run's own turn too. A run's
+                  row is the whole run's: it reads working on after that end, while an agent the run started works, and
+                  a pause then read as unheard, and an interrupt went on to end the session. The end is puppeteer's own
+                  count of the run's turns (<code>turnsEnded</code>), read before the stop is sent, because an agent may
+                  end its turn before it answers the stop. A stop refused while no turn of the run's own is at work has
+                  found the turn over: it is answered as accepted, and the run is left as it is.</p>
                 <p><em>Added 2026-11-21 (PF-3):</em> the <code>agent.switchModel</code> door asks a running
                   run for one change, its model or one control of it, through the model switch its adapter
                   names (puppeteer's <code>Agent.switchModel</code>, 0.4.8). The adapter owns the agent's
