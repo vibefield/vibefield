@@ -29,7 +29,7 @@ enum HeaderCard {
 @MainActor @Observable
 final class HeaderRead<Answer: Sendable> {
   private(set) var answer: Answer?
-  /// why there is none
+  /// why the last ask got none
   private(set) var failure: (any Error)?
   @ObservationIgnored private var next: (() async throws -> Answer)?
   @ObservationIgnored private var asking = false
@@ -45,7 +45,7 @@ final class HeaderRead<Answer: Sendable> {
           answer = try await ask()
           failure = nil
         } catch {
-          if answer == nil { failure = error }
+          failure = error
         }
         try? await Task.sleep(for: gap)
       }

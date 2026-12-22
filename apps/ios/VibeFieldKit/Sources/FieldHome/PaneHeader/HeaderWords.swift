@@ -37,6 +37,12 @@ enum HeaderWords {
     cost(usd: agent.cost?.total, partial: agent.cost?.coverage != "complete", tokens: agent.tokens)
   }
 
+  /// What moves as a session goes on: what it has used, and whether that is all of it, as it is once History has read
+  /// the whole session.
+  static func figures(_ agent: AgentFacet?) -> [Double] {
+    [agent?.cost?.usd ?? 0, agent?.tokens ?? 0, agent?.cost?.coverage == "complete" ? 1 : 0]
+  }
+
   /// An estimate. Under a cent it says that, and none yet is none.
   static func money(_ usd: Double, partial: Bool) -> String {
     usd < 0.01 ? dollars(usd) : "~\(dollars(usd))\(partial ? "+" : "")"

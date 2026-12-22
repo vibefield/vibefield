@@ -1,4 +1,5 @@
 import CoreGraphics
+import FieldAgents
 import FieldProduct
 import Testing
 
@@ -282,6 +283,18 @@ struct SpendStoryTests {
     #expect(part.usd(part.whole.end.used, partial: part.partial) == 0.05016)
   }
 
+  @Test("a session History hasn't read says so, and a History that is away says that, over such an answer too")
+  func unread() throws {
+    let none = try AgentSpendResult(json: .object(["sessions": .array([])]))
+    let away = FieldProductError(kind: "UNAVAILABLE", message: "", retryable: true)
+    let older = FieldProductError(kind: "METHOD_NOT_FOUND", message: "", retryable: false)
+    #expect(SpendStory.missing(nil, nil) == nil)
+    #expect(SpendStory.missing(none, nil) == "History hasn't read this session.")
+    #expect(SpendStory.missing(none, away) == "History can't be read right now.")
+    #expect(SpendStory.missing(nil, away) == "History can't be read right now.")
+    #expect(SpendStory.missing(nil, older) == nil)
+  }
+
   @Test("with no price the card is tokens, and a session History doesn't hold tells no story")
   func noPrice() throws {
     let answer = try AgentSpendResult(json: HomeFixture.json("agent-spend.valid"))
@@ -302,5 +315,44 @@ struct SpendStoryTests {
     // its record splits nothing, and one row for all of it would say the head again
     #expect(SpendStory(one)?.kinds == [])
     #expect(SpendStory(try AgentSpendResult(json: .object(["sessions": .array([])]))) == nil)
+  }
+}
+
+@Suite("a card asks its run's desktop as it opens, and again as what it is about moves")
+@MainActor
+struct HeaderReadTests {
+  private struct Gone: Error {}
+
+  private func until(_ what: Comment, _ done: () -> Bool) async throws {
+    for _ in 0..<500 {
+      if done() { return }
+      try await Task.sleep(for: .milliseconds(4))
+    }
+    Issue.record(what)
+  }
+
+  @Test("a failure stands beside the last answer, until the next one")
+  func aFailure() async throws {
+    let read = HeaderRead<Int>()
+    read.ask(gap: .zero) { 1 }
+    try await until("the first answer") { read.answer == 1 }
+    read.ask(gap: .zero) { throw Gone() }
+    try await until("the failure") { read.failure != nil }
+    #expect(read.answer == 1)
+    read.ask(gap: .zero) { 2 }
+    try await until("the next answer") { read.answer == 2 }
+    #expect(read.failure == nil)
+  }
+
+  @Test("a session's figures move with what it uses, and when they are whole at last")
+  func theFigures() {
+    func figures(_ usd: Double, _ coverage: String, _ tokens: Double) -> [Double] {
+      HeaderWords.figures(HeaderFixture.run(cost: AgentCost(usd: usd, coverage: coverage), tokens: tokens).agent)
+    }
+    let stood = figures(1.5, "partial", 9_400)
+    #expect(stood == figures(1.5, "partial", 9_400))
+    #expect(stood != figures(1.6, "partial", 9_400))
+    #expect(stood != figures(1.5, "partial", 9_500))
+    #expect(stood != figures(1.5, "complete", 9_400))
   }
 }

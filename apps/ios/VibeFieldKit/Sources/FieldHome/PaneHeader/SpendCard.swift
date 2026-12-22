@@ -39,14 +39,14 @@ struct SpendCard: View {
           let length = story.length(ran: ran)
           if length > 0 { picture(story, length: length) }
           list(story)
-        } else if (read.failure as? FieldProductError)?.kind == "UNAVAILABLE" {
-          HeaderCardLine(words: "History can't be read right now.")
+        } else if let why = SpendStory.missing(read.answer, read.failure) {
+          HeaderCardLine(words: why)
         }
       }
     }
     .padding(.bottom, 8)
     // again as its row's figures move
-    .onChange(of: [bubble.agent?.cost?.usd ?? 0, bubble.agent?.tokens ?? 0], initial: true) { ask() }
+    .onChange(of: HeaderWords.figures(bubble.agent), initial: true) { ask() }
     .onChange(of: read.answer) { _, answer in story = answer.flatMap(SpendStory.init) }
   }
 

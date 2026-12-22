@@ -203,6 +203,12 @@ struct SpendStory: Equatable {
     return micro / 1_000_000
   }
 
+  /// Why there is no story to tell. nil: nobody says, as of a desktop older than the door.
+  static func missing(_ answer: AgentSpendResult?, _ failure: (any Error)?) -> String? {
+    if (failure as? FieldProductError)?.kind == "UNAVAILABLE" { return "History can't be read right now." }
+    return answer?.sessions.isEmpty == true ? "History hasn't read this session." : nil
+  }
+
   /// The kinds that have a row. One that comes to less than a cent has none, and one whose price isn't known has its
   /// tokens to say. Nor has a session whose record splits nothing.
   var kinds: [AgentSpendKind] {
