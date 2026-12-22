@@ -96,6 +96,22 @@ export const AgentSpendMember = z
   });
 export type AgentSpendMember = z.infer<typeof AgentSpendMember>;
 
+/** A stretch the pane was open: `openMs` of the time from `fromMs` to `toMs`,
+ * all of it for a run fieldd timed itself. A clock kept without its moments (one
+ * from before 2026-12-22, a session begun outside VibeField) is one stretch that
+ * was open for part of it. */
+export const AgentSpendOpen = z
+  .object({
+    fromMs: z.number().int(),
+    toMs: z.number().int(),
+    openMs: z.number().int().nonnegative(),
+  })
+  .passthrough()
+  .refine((open) => open.openMs <= open.toMs - open.fromMs, {
+    message: "a stretch is open for no longer than it lasts",
+  });
+export type AgentSpendOpen = z.infer<typeof AgentSpendOpen>;
+
 /** One session, or one running pane with every conversation it has held.
  * `total` is its whole life and `window` what the ask's window holds of it;
  * both cover its subagents. `key` is the record's id of its first conversation,
@@ -115,6 +131,11 @@ export const AgentSpendSession = z
       .optional(),
     firstMs: z.number().int().optional(),
     lastMs: z.number().int().optional(),
+    /** a named pane's alone: when it was open, oldest first, the last to the
+     * answer's `untilMs` while the pane still runs. Laid end to end they are the
+     * session's running time (`AgentRunningTime`): a picture drawn over it leaves
+     * out the time it was closed */
+    open: z.array(AgentSpendOpen).optional(),
     total: AgentSpendFigure,
     window: AgentSpendFigure,
     /** in the window; a named pane's alone, as `models` and `members` are */
@@ -130,7 +151,10 @@ export type AgentSpendSession = z.infer<typeof AgentSpendSession>;
 /** `agent.spend {runtimeRunId?, sinceMs, untilMs?, stepMs?, device?}`.
  * `untilMs` is the answering desktop's now when it is left out. A step is at
  * least `AGENT_SPEND.MIN_STEP_MS` and a window holds at most
- * `AGENT_SPEND.MAX_STEPS`; without `stepMs` a window has no longest. */
+ * `AGENT_SPEND.MAX_STEPS`; without `stepMs` a window has no longest. A named
+ * pane's window begins at its own first moment at the earliest, so 0 asks for its
+ * whole life, and a step finer than `MAX_PANE_STEPS` of them allow is made
+ * coarser: the answer says the window and the step it was cut by. */
 export const AgentSpendParams = z
   .object({
     runtimeRunId: z.string().min(1).optional(),
@@ -141,10 +165,12 @@ export const AgentSpendParams = z
   })
   .passthrough()
   .refine(
-    ({ sinceMs, untilMs, stepMs }) =>
+    ({ runtimeRunId, sinceMs, untilMs, stepMs }) =>
       untilMs === undefined ||
       (untilMs > sinceMs &&
-        (stepMs === undefined || untilMs - sinceMs <= stepMs * AGENT_SPEND.MAX_STEPS)),
+        (runtimeRunId !== undefined ||
+          stepMs === undefined ||
+          untilMs - sinceMs <= stepMs * AGENT_SPEND.MAX_STEPS)),
     "untilMs after sinceMs, and at most AGENT_SPEND.MAX_STEPS steps between them",
   );
 export type AgentSpendParams = z.infer<typeof AgentSpendParams>;

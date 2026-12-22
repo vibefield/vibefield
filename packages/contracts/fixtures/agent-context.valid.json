@@ -1,0 +1,180 @@
+{
+  "usedTokens": 81852,
+  "windowTokens": 400000,
+  "compactsAtTokens": 367000,
+  "parts": [
+    {
+      "id": "system",
+      "name": "System",
+      "tokens": 14916,
+      "rows": [
+        {
+          "name": "Built-in tools",
+          "tokens": 12467
+        },
+        {
+          "name": "System prompt",
+          "tokens": 2449
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "name": "MCP servers",
+      "tokens": 1105,
+      "count": 3,
+      "rows": [
+        {
+          "name": "vibefield",
+          "kind": "vibefield",
+          "tokens": 635,
+          "count": 56,
+          "holds": [
+            {
+              "name": "canvas_list",
+              "about": "Everything on the canvas, with where it stands"
+            },
+            {
+              "name": "browser_open",
+              "about": "Open a page in a browser on the canvas"
+            }
+          ]
+        },
+        {
+          "name": "Claude Docs",
+          "tokens": 470,
+          "count": 3,
+          "holds": [
+            {
+              "name": "read",
+              "tokens": 182
+            },
+            {
+              "name": "update",
+              "tokens": 171
+            },
+            {
+              "name": "guide",
+              "tokens": 117
+            }
+          ]
+        },
+        {
+          "name": "linear",
+          "off": "Not signed in"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "name": "Skills",
+      "tokens": 826,
+      "count": 5,
+      "rows": [
+        {
+          "name": "figma",
+          "kind": "plugin",
+          "tokens": 401,
+          "count": 2,
+          "holds": [
+            {
+              "name": "figma-use",
+              "tokens": 214,
+              "about": "The first step of any change to a Figma file"
+            },
+            {
+              "name": "figma-swiftui",
+              "tokens": 187,
+              "about": "Between SwiftUI and Figma, in either direction"
+            }
+          ]
+        },
+        {
+          "name": "Claude Code",
+          "kind": "agent",
+          "tokens": 334,
+          "count": 2,
+          "holds": [
+            {
+              "name": "code-review",
+              "tokens": 236,
+              "about": "Look for bugs in the current change"
+            },
+            {
+              "name": "loop",
+              "tokens": 98
+            }
+          ]
+        },
+        {
+          "name": "Yours",
+          "kind": "yours",
+          "tokens": 91,
+          "count": 1,
+          "holds": [
+            {
+              "name": "find-skills",
+              "tokens": 91
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "instructions",
+      "name": "Instructions",
+      "tokens": 21129,
+      "count": 3,
+      "rows": [
+        {
+          "name": "CLAUDE.md",
+          "kind": "project",
+          "of": "vibe-field",
+          "path": "/Users/kai/code/vibe-field/CLAUDE.md",
+          "tokens": 12568
+        },
+        {
+          "name": "MEMORY.md",
+          "kind": "yours",
+          "of": "memory",
+          "path": "/Users/kai/.claude/projects/-Users-kai-code-vibe-field/memory/MEMORY.md",
+          "tokens": 8333
+        },
+        {
+          "name": "CLAUDE.md",
+          "kind": "yours",
+          "of": "yours",
+          "path": "/Users/kai/.claude/CLAUDE.md",
+          "tokens": 228
+        }
+      ]
+    },
+    {
+      "id": "conversation",
+      "name": "Conversation",
+      "tokens": 43876,
+      "rows": [
+        {
+          "name": "Tool results",
+          "tokens": 29730
+        },
+        {
+          "name": "Replies",
+          "tokens": 6240
+        },
+        {
+          "name": "Tool calls",
+          "tokens": 5110
+        },
+        {
+          "name": "Attachments",
+          "tokens": 1986
+        },
+        {
+          "name": "Your messages",
+          "tokens": 810
+        }
+      ]
+    }
+  ]
+}

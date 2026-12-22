@@ -3542,6 +3542,20 @@ export const METHODS: MethodDef[] = [
     idempotent: true,
     locality: "federate",
   }),
+  // 2026-12-22: `agent.context`, what stands in a running agent's context window,
+  // part by part (agent-context.ts). The board's scope, because the share it
+  // opens is on the run's row already; asked while its card is open and never
+  // carried on a row. fieldd refuses a PLUGIN at the door: `agent.observe` was
+  // consented as watching the agents, not as reading which servers, skills and
+  // files a person has. `federate`: only the desktop that runs the agent can ask
+  // it. An answer to a phone or another desktop names no file's path.
+  defineMethod({
+    surface: "product",
+    method: "agent.context",
+    scope: "agent.observe",
+    idempotent: true,
+    locality: "federate",
+  }),
   // MF-1 — the row is unchanged; its PARAMS are now `AgentSubscribeParams`
   // (agent-field.ts): absent or `{projection: "full"}` is today's subscription
   // byte for byte, `{projection: "field"}` answers the content-free projection

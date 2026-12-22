@@ -754,6 +754,12 @@ describe("MV-3d — the chrome's facts ride this desktop's own rows of the model
     }
   });
 
+  it("2026-12-22 — what the run's model switch can change, and nothing for a run whose adapter names none", () => {
+    const modelSwitch = { model: true, controls: ["effort"], persistence: "default" };
+    expect(AgentModelLocalFacts.parse({ modelSwitch }).modelSwitch).toEqual(modelSwitch);
+    expect("modelSwitch" in (own.local ?? {})).toBe(false);
+  });
+
   it("PF-21 — the chrome's clock fact: the time before this run, and the whole of it once the run has ended", () => {
     const own = AgentModelDeskRow.parse(golden("agent-model-desk-row.valid.json"));
     // a daemon from before PF-21 says none, and the pane then says no time

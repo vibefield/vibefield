@@ -661,7 +661,14 @@ export const AgentModelControl = z
     label: z.string().min(1),
     role: z.string().min(1).max(32),
     values: z.array(
-      z.object({ id: z.string().min(1).max(1024), label: z.string().min(1) }).passthrough(),
+      z
+        .object({
+          id: z.string().min(1).max(1024),
+          label: z.string().min(1),
+          /** the value in one line of the agent's own (2026-12-22); absent: its list gives none */
+          description: z.string().optional(),
+        })
+        .passthrough(),
     ),
     defaultValue: z.string().min(1).max(1024).optional(),
   })

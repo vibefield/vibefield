@@ -741,6 +741,9 @@ export const AgentModelLocalFacts = z
      * `stopKey`): the pane frame's stop title names it. Absent: the stop
      * presses no key, and the title names none */
     stopKey: z.string().optional(),
+    /** 2026-12-22 — what `agent.switchModel` can change on this run, as on the remote row: the pane header's first
+     * button opens the choice. Absent: the run's adapter names no switch, and the words stand as words */
+    modelSwitch: AgentModelSwitchOffer.optional(),
     /** OB — the session's `door` (`off`: this process holds no tool plane): whether a card's Live face can land on it. Absent:
      * the door as briefed */
     door: z.string().optional(),

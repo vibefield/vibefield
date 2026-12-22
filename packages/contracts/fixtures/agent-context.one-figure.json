@@ -1,0 +1,90 @@
+{
+  "usedTokens": 74495,
+  "windowTokens": 256000,
+  "compactsAtTokens": 204800,
+  "parts": [
+    {
+      "id": "system",
+      "name": "System",
+      "tokens": 12125,
+      "rows": [
+        {
+          "name": "Built-in tools",
+          "tokens": 10145
+        },
+        {
+          "name": "System prompt",
+          "tokens": 1804
+        },
+        {
+          "name": "Workflows",
+          "tokens": 176
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "name": "MCP servers",
+      "tokens": 114,
+      "count": 1,
+      "rows": [
+        {
+          "name": "vibefield",
+          "kind": "vibefield",
+          "count": 56
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "name": "Skills",
+      "tokens": 1068,
+      "count": 3,
+      "rows": [
+        {
+          "name": "Grok",
+          "kind": "agent",
+          "count": 2,
+          "holds": [
+            {
+              "name": "pdf"
+            },
+            {
+              "name": "review"
+            }
+          ]
+        },
+        {
+          "name": "Yours",
+          "kind": "yours",
+          "count": 1,
+          "holds": [
+            {
+              "name": "find-skills"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "instructions",
+      "name": "Instructions",
+      "rows": []
+    },
+    {
+      "id": "conversation",
+      "name": "Conversation",
+      "tokens": 61188,
+      "rows": [
+        {
+          "name": "Messages and tool results",
+          "tokens": 52430
+        },
+        {
+          "name": "Reasoning and overhead",
+          "tokens": 8758
+        }
+      ]
+    }
+  ]
+}

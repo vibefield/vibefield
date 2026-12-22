@@ -11,6 +11,7 @@ import {
   type AgentSpendAmount,
   type AgentSpendFigure,
   AgentSpendMember,
+  AgentSpendOpen,
   AgentSpendParams,
   AgentSpendResult,
   IndexSpendResponse,
@@ -55,6 +56,10 @@ describe("agent.spend — the ask", () => {
     expect(steps(AGENT_SPEND.MAX_STEPS + 1).success).toBe(false);
     expect(steps(10, AGENT_SPEND.MIN_STEP_MS).success).toBe(true);
     expect(steps(10, AGENT_SPEND.MIN_STEP_MS - 1).success).toBe(false);
+    // a named pane's whole life is asked for from 0 at any step: the door begins it at the pane's first moment
+    const life = { runtimeRunId: "pty-7", sinceMs: 0, untilMs: until, stepMs: 60_000 };
+    expect(AgentSpendParams.safeParse(life).success).toBe(true);
+    expect(AgentSpendParams.safeParse({ ...life, runtimeRunId: undefined }).success).toBe(false);
   });
 
   it("refuses a window that holds no time, and a run with no name", () => {
@@ -95,6 +100,24 @@ describe("agent.spend — the answer", () => {
       ["ses_a", true, undefined],
       ["ses_a_1", false, "Explore"],
     ]);
+  });
+
+  it("a named pane says when it was open: stretches that never overlap, each step in one, the last to now", () => {
+    const answer = AgentSpendResult.parse(fixture("agent-spend.pane.json"));
+    const [pane] = answer.sessions;
+    const open = pane?.open ?? [];
+    expect(open.length).toBeGreaterThan(1);
+    open.slice(1).forEach((one, i) => {
+      expect(one.fromMs).toBeGreaterThanOrEqual(open[i]?.toMs ?? Number.NaN);
+    });
+    expect(open.at(-1)?.toMs).toBe(answer.untilMs);
+    for (const { at } of pane?.steps ?? [])
+      expect(open.some((one) => one.fromMs <= at && at < one.toMs)).toBe(true);
+    // a clock kept without its moments was open for part of its stretch, and never for more than all of it
+    expect(open[0]?.openMs).toBeLessThan((open[0]?.toMs ?? 0) - (open[0]?.fromMs ?? 0));
+    expect(AgentSpendOpen.safeParse({ fromMs: 0, toMs: 60_000, openMs: 60_001 }).success).toBe(
+      false,
+    );
   });
 
   it("a window: the steps add up, a part with no price is `partial`, and no price at all says no cost", () => {

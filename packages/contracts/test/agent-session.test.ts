@@ -166,6 +166,15 @@ describe("agent.* registry rows (AR-3)", () => {
         locality: "federate",
         subscription: false,
       },
+      // 2026-12-22: what stands in a running agent's context window; the board's
+      // scope, asked where the agent runs
+      {
+        method: "agent.context",
+        scope: "agent.observe",
+        idempotent: true,
+        locality: "federate",
+        subscription: false,
+      },
       {
         method: "agent.subscribe",
         scope: "agent.observe",

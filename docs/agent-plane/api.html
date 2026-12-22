@@ -1817,12 +1817,21 @@
                   </tr>
                   <tr>
                     <td><span class="route">agent.spend</span></td>
-                    <td><p><code>AgentSpendParams {runtimeRunId?, sinceMs, untilMs? (the answering desktop's now), stepMs? (a second or more, at most 1,440 steps), device?}</code> → <code>AgentSpendResult {sinceMs, untilMs, stepMs?, truncated, sessions}</code> (2026-12-22: what sessions used and what it costs at API list prices, in whole micro-dollars, over any window. With <code>runtimeRunId</code>: that running agent alone, every conversation its pane has held laid together, with its kinds of token, models, subagents, working time and steps, each of which adds up to its <code>window</code>. Without: every session that used something in the window, the dearest first, in tokens and money)</p></td>
+                    <td><p><code>AgentSpendParams {runtimeRunId?, sinceMs, untilMs? (the answering desktop's now), stepMs? (a second or more, at most 1,440 steps), device?}</code> → <code>AgentSpendResult {sinceMs, untilMs, stepMs?, truncated, sessions}</code> (2026-12-22: what sessions used and what it costs at API list prices, in whole micro-dollars, over any window. With <code>runtimeRunId</code>: that running agent alone, every conversation its pane has held laid together, with its kinds of token, models, subagents, working time and steps, each of which adds up to its <code>window</code>, and the stretches it was <code>open</code>; <code>sinceMs: 0</code> asks for its whole life, cut in at most 10,000 steps. Without: every session that used something in the window, the dearest first, in tokens and money)</p></td>
                     <td><p><code>agent.observe</code> · <code>federate</code>; the sessions no running agent holds also need <code>index.search</code>, and a caller without it is answered the running agents alone</p></td>
                     <td><p>yes</p></td>
                     <td><p>rosetta's <code>GET /api/spend</code>, read by <code>agent-spend.ts</code>, which says which agent holds a session and adds nothing to a figure. The same reader gives each row of the board its cost, tokens and rate, so the row and the answer are one number. While rosetta reads its folders again the row stands at the last one known, and an answer that holds less says <code>partial</code>. A peer and a phone read no colour sequence and bounded titles; a phone at most <code>INDEX_TAILNET_LIMITS.MAX_ROWS</code> sessions and a peer desktop <code>INDEX_MESH.PEER_ANSWER_BYTES</code>, <code>truncated</code> saying so. An agent rosetta does not read answers no session. A record not up: <code>UNAVAILABLE {service: "index"}</code>. No rosettad configured: <code>NOT_FOUND {state: "no-record"}</code>.</p></td>
                     <td><span class="badge tone-built">Built</span></td>
                     <td><p><code>agent-spend.test.ts</code>, <code>index-activity-doors.test.ts</code></p></td>
+                  </tr>
+                  <tr>
+                    <td><span class="route">agent.context</span></td>
+                    <td><p><code>AgentContextParams {runtimeRunId, device?}</code> → <code>AgentContextResult {usedTokens, windowTokens, compactsAtTokens?, parts?, reason?}</code> (2026-12-22: what stands in a running agent's context window, for the card its ring opens. The parts, in order: system, MCP servers, skills, instructions, conversation, each with its rows; where every part has a figure they add up to <code>usedTokens</code>, the model's own count. Without <code>parts</code>: the total alone, and <code>reason</code> says why)</p></td>
+                    <td><p><code>agent.observe</code> · <code>federate</code>; refused to a plugin</p></td>
+                    <td><p>yes</p></td>
+                    <td><p>Asked while the card is open, held nowhere and never carried on a row. The agent says its parts where it has a way to, asked through puppeteer with no turn and no model; where it has none, rosetta works them out from the session's record. fieldd puts the words on them and bounds them (<code>AGENT_CONTEXT</code>), and cuts every file's path from an answer to a phone or another desktop. The names come from the agent's own process: they are shown, and nothing acts on them.</p></td>
+                    <td><span class="badge tone-designed">Designed</span></td>
+                    <td><p><code>agent-context.test.ts</code> (the shape)</p></td>
                   </tr>
                   <tr>
                     <td><span class="route">agent.subscribe</span></td>

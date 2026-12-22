@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type ZodTypeAny, z } from "zod";
 import { AgentCatalogResult } from "../src/agent-catalog";
+import { AgentContextParams, AgentContextResult } from "../src/agent-context";
 import {
   AgentsExtensionsActResult,
   AgentsExtensionsAddResult,
@@ -1308,6 +1309,11 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   "agent-spend-params": AgentSpendParams,
   "agent-spend": AgentSpendResult,
   "index-spend-response": IndexSpendResponse,
+  // `agent.context` (2026-12-22): a window whose every part has figures; the same
+  // for a phone or another desktop, no file's path in it (`remote`); an agent
+  // that gives one figure for all its skills (`one-figure`); the total alone.
+  "agent-context-params": AgentContextParams,
+  "agent-context": AgentContextResult,
   // LR (2026-10-15) — what the last run left: the board whole with the rows
   // whose sessions did not survive, and nothing left; the forget's answer.
   "agent-last-run": AgentLastRunResult,

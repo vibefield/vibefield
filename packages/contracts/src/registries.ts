@@ -368,8 +368,10 @@ export const INDEX_ACTIVITY = {
 } as const;
 
 /** `agent.spend` (2026-12-22; agent-spend.ts): what a window may hold. MAX_STEPS
- * is a day of minutes, more than any chart has points for. MIN_STEP_MS is a
- * second, the finest a reply's own moment is worth. MAX_SESSIONS is how many
+ * is a day of minutes, more than any chart has points for. MAX_PANE_STEPS is a
+ * named pane's over its whole life (rosetta's own bound): only steps with something
+ * in them are sent, and a session closed for weeks between two hours of work still
+ * has its minutes. MIN_STEP_MS is a second, the finest a reply's own moment is worth. MAX_SESSIONS is how many
  * sessions one read of rosetta's record may name (its selector's ceiling, as
  * `INDEX_ACTIVITY`'s). MAX_SUBAGENTS is how many a named pane says apart, the
  * dearest first, the rest as one row: a session was measured with 3,443.
@@ -377,8 +379,19 @@ export const INDEX_ACTIVITY = {
 export const AGENT_SPEND = {
   MIN_STEP_MS: 1_000,
   MAX_STEPS: 1_440,
+  MAX_PANE_STEPS: 10_000,
   MAX_SESSIONS: 256,
   MAX_SUBAGENTS: 40,
+} as const;
+
+/** `agent.context` (2026-12-22; agent-context.ts). Its names come out of the
+ * agent's own process, so the door bounds them. MAX_ITEMS is how many entries one
+ * answer holds, rows and what they hold together (a session was read with 100
+ * skills and 5 servers); a list that is cut still says its `count`. MAX_CHARS is
+ * the longest name, word or line about one. TS-only: no native reader. */
+export const AGENT_CONTEXT = {
+  MAX_ITEMS: 2_000,
+  MAX_CHARS: 240,
 } as const;
 
 /** SP-3 / AR-8b — `index.openTicket`, the direct plane's door
