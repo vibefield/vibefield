@@ -84,7 +84,7 @@
 // `{"drop": n}` closes every meta socket each time n changes (a daemon that
 // dropped the stream), and `{"artifactsChanged": n}` sends rosetta's
 // `artifacts_changed` mutation, revision n, each time n changes; `{"usageMoved": {"n": n, "root": id|null}}` sends its
-// `usage_moved` (protocol 31) the same way. The upgrade answers with the protocol header, and a
+// `usage_moved` (rosetta 0.1.17's) the same way. The upgrade answers with the protocol header, and a
 // browser Origin that is not loopback is refused 403, as the real guard does.
 // Bare `/api/sessions` answers the ROOTS (no parent) newest first, 100 by
 // default, and every list clamps its limit to rosetta's 1..1,000.
@@ -1635,7 +1635,7 @@ if (mode === "silent") {
       }
       return;
     }
-    // protocol 31, 2026-12-22 — what sessions used: FAKE_ROSETTAD_SPEND, counted by fake-spend.mjs
+    // rosetta 0.1.17's, 2026-12-22 — what sessions used: FAKE_ROSETTAD_SPEND, counted by fake-spend.mjs
     if (req.url !== undefined && /^\/api\/spend(?:\?.*)?$/.test(req.url)) {
       logRequest(req.url);
       const query = new URL(req.url, "http://127.0.0.1").searchParams;
