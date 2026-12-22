@@ -43,7 +43,9 @@ import { McpConnection, type McpServerOptions } from "./mcp";
  * nothing for its whole session. So `entering` alone is LISTED its rows, and its calls still answer `unavailable`: a
  * list is a courtesy, and the record is what serves (MT-L2). This is the one case where a first list precedes the
  * record, so MT-D4's stable list holds only once a caller has settled: a birth that fails or never verifies is listed
- * nothing more, and its calls go on answering `unavailable`. */
+ * nothing more, and its calls go on answering `unavailable`.
+ * *Amended 2026-12-22 (CP-5c):* a spark's birth is listed too, every row its spark will hold, and is
+ * still named as no one: it stays the `root` it is (`birth`), never a spark, until its record and its spark verify. */
 export type DoorUnsettled =
   | "record-unverified"
   | "spark-unverified"
@@ -66,9 +68,16 @@ export type DoorCaller =
       readonly unsettled?: DoorUnsettled;
     }
   | { readonly kind: "pane"; readonly terminalSessionId: string }
-  /** OB-3d — a helper root fieldd cannot place, or whose run has not verified (`unsettled` says why), or a spark's birth,
-   * which holds nothing until it verifies. Listed nothing, and its calls answer `unavailable`, whatever it was listed. */
-  | { readonly kind: "root"; readonly rootId: string; readonly unsettled?: DoorUnsettled }
+  /** OB-3d — a helper root fieldd cannot place, or whose run has not verified (`unsettled` says why): listed nothing. Or
+   * a spark's birth still `entering` (`birth`): listed the rows its spark will hold, and named as no one. Its calls
+   * answer `unavailable`, whatever it was listed. */
+  | {
+      readonly kind: "root";
+      readonly rootId: string;
+      readonly unsettled?: DoorUnsettled;
+      /** whose rows this birth is listed; it says which list, and is nobody's name */
+      readonly birth?: "spark";
+    }
   | { readonly kind: "outside" };
 
 /** A settled caller's answer is final for its door; an unsettled one is asked again. */

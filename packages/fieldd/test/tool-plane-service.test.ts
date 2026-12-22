@@ -656,16 +656,141 @@ describe("a run's helper root at the door (OB-3d)", () => {
     expect(factOf(h.answers(1006)[0])).toBe("forbidden");
   });
 
-  it("names a spark's birth nothing while it enters: no helper agent is offered as a spark", async () => {
+  // CP-5c (2026-12-22) — a harness whose servers run under a helper lists once and reads the server's instructions once,
+  // both inside its spawn, before the record exists. So a spark's birth is told what the spark will hold, as a plain
+  // birth is; it is NAMED as no one until the record and the spark both verify, and served nothing.
+  const DISCOVER = { id: 9, method: "server/discover", params: { _meta: META } };
+  const SPARK_RUN = { runtimeRunId: "run-12", verified: true, spark: SPARK.id };
+
+  it("lists a spark's birth still entering every row the spark will hold, in the spark's own words, and names it as no one", async () => {
     const h = harness({
       doors: [rooted("c-spark-birth", 1103, "attempt-3")],
       runForRoot: () => ({ entering: true, spark: SPARK.id }),
     });
     await h.plane.ensureStarted();
     h.ask(1103, LIST);
+    h.ask(1001, LIST); // the spark in its pane: what the audience holds
+    h.ask(1103, DISCOVER);
+    h.ask(1001, DISCOVER);
     await h.settle();
-    expect(names(h.answers(1103)[0])).toEqual([]);
-    expect(h.plane.doors().get("c-spark-birth")).toEqual({ kind: "root", rootId: "attempt-3" });
+    expect(names(h.answers(1103)[0])).toEqual(names(h.answers(1001)[0]));
+    expect(names(h.answers(1103)[0])).toContain("agent_spawn");
+    expect(h.answers(1103)[0].result.ttlMs, "unsettled: never cached").toBe(0);
+    expect(h.answers(1103)[1].result.instructions).toBe(h.answers(1001)[1].result.instructions);
+    // no spark, no run: a root, so nothing downstream can read a name off it
+    expect(h.plane.doors().get("c-spark-birth")).toEqual({
+      kind: "root",
+      rootId: "attempt-3",
+      unsettled: "entering",
+      birth: "spark",
+    });
+    expect(h.audited, "a caller about to hold rows is not a plain caller").toEqual([]);
+
+    for (const [id, name] of ["agents_list", "agent_spawn", "notify", "projects_list"].entries())
+      h.call(1103, 20 + id, name);
+    await h.settle();
+    for (const answer of h.answers(1103).slice(2)) {
+      expect(answer.result.isError).toBe(true);
+      expect(factOf(answer)).toBe("unavailable");
+    }
+    expect(h.audited, "nothing is served, or written as anyone's, before it verifies").toEqual([]);
+    expect(h.served, "and no transcript hears of it").toEqual([]);
+  });
+
+  it("serves a spark's birth as the spark once its record and its spark verify, and a sibling's only as its own", async () => {
+    const entered = new Set<string>();
+    const h = harness({
+      doors: [
+        rooted("c-spark-birth", 1103, "attempt-3"),
+        rooted("c-plain-birth", 1108, "attempt-8"),
+      ],
+      runForRoot: (id) =>
+        id === "attempt-3"
+          ? entered.has(id)
+            ? SPARK_RUN
+            : { entering: true, spark: SPARK.id }
+          : entered.has(id)
+            ? RUN_7
+            : { entering: true },
+    });
+    await h.plane.ensureStarted();
+    h.ask(1103, LIST);
+    h.ask(1108, LIST);
+    await h.settle();
+    const before = names(h.answers(1103)[0]);
+    expect(
+      names(h.answers(1108)[0]),
+      "a plain birth beside it is listed a plain run's",
+    ).not.toContain("agent_spawn");
+
+    entered.add("attempt-3");
+    entered.add("attempt-8");
+    h.clock.t += REASK_MS;
+    h.call(1103, 2, "agents_list");
+    h.call(1108, 2, "agents_list");
+    h.ask(1103, { ...LIST, id: 3 });
+    await h.settle();
+    expect(h.answers(1103)[1].result.isError).toBeUndefined();
+    expect(names(h.answers(1103)[2]), "the list it was born with stands").toEqual(before);
+    expect(h.plane.doors().get("c-spark-birth")).toMatchObject({
+      kind: "spark",
+      sparkId: SPARK.id,
+      runtimeRunId: "run-12",
+    });
+    // the plain run beside it holds no spark's row, whatever it asks
+    expect(factOf(h.answers(1108)[1])).toBe("forbidden");
+    expect(
+      h.audited.map((a) => `${a.target.kind}:${a.target.id} ${a.action} ${a.outcome}`),
+    ).toEqual([
+      `spark:${SPARK.id} tools.agents_list succeeded`,
+      "run:run-7 tools.agents_list denied",
+    ]);
+  });
+
+  it("stops listing a spark's birth that failed, or whose record names a spark no store holds", async () => {
+    const state = new Map<string, "entering" | "gone" | "forged">([
+      ["attempt-3", "entering"],
+      ["attempt-9", "entering"],
+    ]);
+    const h = harness({
+      doors: [
+        rooted("c-failed-spark", 1103, "attempt-3"),
+        rooted("c-forged-birth", 1109, "attempt-9"),
+      ],
+      runForRoot: (id) => {
+        const at = state.get(id);
+        if (at === "entering") return { entering: true, spark: SPARK.id };
+        return at === "forged"
+          ? { runtimeRunId: "run-9", verified: true, spark: "sp-forged00" }
+          : undefined;
+      },
+    });
+    await h.plane.ensureStarted();
+    h.ask(1103, LIST);
+    h.ask(1109, LIST);
+    await h.settle();
+    expect(names(h.answers(1103)[0])).toContain("agent_spawn");
+    expect(names(h.answers(1109)[0])).toContain("agent_spawn");
+
+    state.set("attempt-3", "gone");
+    state.set("attempt-9", "forged");
+    h.clock.t += REASK_MS;
+    for (const lane of [1103, 1109]) {
+      h.call(lane, 2, "agents_list");
+      h.ask(lane, { ...LIST, id: 3 });
+    }
+    await h.settle();
+    for (const lane of [1103, 1109]) {
+      expect(factOf(h.answers(lane)[1])).toBe("unavailable");
+      expect(names(h.answers(lane)[2])).toEqual([]);
+    }
+    expect(h.plane.doors().get("c-failed-spark")).toEqual({ kind: "root", rootId: "attempt-3" });
+    expect(h.plane.doors().get("c-forged-birth")).toEqual({
+      kind: "root",
+      rootId: "attempt-9",
+      unsettled: "spark-unverified",
+    });
+    expect(h.audited.map((a) => a.action)).not.toContain("tools.agents_list");
   });
 
   it("serves a root it cannot place nothing, recorded once under the root", async () => {

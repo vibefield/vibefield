@@ -174,11 +174,12 @@ const AGENT_ROWS: readonly McpTool[] = SERVED_TOOLS.filter((t) => t.audience ===
 );
 
 /** What a caller is listed (MT-D2, MT-D3): a spark every served row, a settled run the `agent` rows, anything else
- * nothing. One list per audience, so a settled caller's is the same for its whole session (MT-D4). OB-3d: a plain
- * birth `entering` is listed the rows it will hold, so a harness that lists once is not told it holds nothing; its calls
- * wait for the record (`#call`). */
+ * nothing. One list per audience, so a settled caller's is the same for its whole session (MT-D4). OB-3d: a birth
+ * `entering` is listed the rows it will hold, a plain run's or (2026-12-22) a spark's, so a harness that lists once is
+ * not told it holds nothing; its calls wait for the record (`#call`). */
 export function listFor(caller: DoorCaller): readonly McpTool[] {
-  if (caller.kind === "spark") return EVERY_ROW;
+  if (caller.kind === "spark" || (caller.kind === "root" && caller.birth === "spark"))
+    return EVERY_ROW;
   if (caller.kind === "run" && (isSettled(caller) || caller.unsettled === "entering"))
     return AGENT_ROWS;
   return [];
@@ -435,7 +436,8 @@ export class ToolPlaneService {
    * rule can place only by its persona, before fieldd has read the Agent Profiles, is unsettled (`profiles-unread`):
    * it holds none and is asked again, so the monitor's first frame places it. A run the rule places in none with the
    * profiles read is settled holding none: its record verified, and what it says is "in no profile". OB-3d: a helper
-   * root maps to its run the same way, and the same rule settles it; a pane, when a row names one, is asked alone. */
+   * root maps to its run the same way, and the same rule settles it; a pane, when a row names one, is asked alone. A
+   * spark's birth stays a root while it enters: which list it is shown is known, who it is waits for the record. */
   #identify(pane: NativeDoorPane | undefined, root: NativeDoorRoot | undefined): DoorCaller {
     if (pane) {
       const run = this.opts.runForTerminal(pane.terminalSessionId);
@@ -449,7 +451,7 @@ export class ToolPlaneService {
     if ("entering" in run)
       return run.spark === undefined
         ? { kind: "run", runtimeRunId: root.rootId, profiles: [], unsettled: "entering" }
-        : { kind: "root", rootId: root.rootId };
+        : { kind: "root", rootId: root.rootId, unsettled: "entering", birth: "spark" };
     const caller = this.#callerOf(run);
     // a run reached by a root that has not verified answers as a root does, whatever list its birth was given
     if (caller.kind === "run" && caller.unsettled !== undefined)
