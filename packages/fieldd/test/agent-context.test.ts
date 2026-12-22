@@ -1,10 +1,12 @@
 // `agent.context` (2026-12-22): what stands in a running agent's context window. These rows hold who answers it, the
-// words on an answer, its bounds, and what another screen is not sent. The agents and the record are stand-ins; a
-// running agent's answer through the daemon is `agent-session.test.ts`'s.
+// words on an answer, its bounds, and what another screen is not sent. The agents and rosetta's daemon are stand-ins; a
+// running agent's answer through fieldd's own daemon is `agent-session.test.ts`'s.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  AGENT_CATALOG,
+  AGENT_CATALOG_READERS,
   AGENT_CONTEXT,
   AgentContextResult,
   type AgentSessionSummary,
@@ -18,13 +20,18 @@ import type {
   AgentContextReading,
   AgentContextReceipt,
 } from "@vibefield/puppeteer-core";
+import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
 import { describe, expect, it } from "vitest";
-import { agentContext, type ContextSources } from "../src/agent-context";
+import { agentContext, type ContextSources, recordedContext } from "../src/agent-context";
+import { IndexService } from "../src/agent-index";
+import type { RosettadSupervisor } from "../src/rosettad-supervisor";
 import { managedSummary as summary } from "./agent-field-summary";
+import { testRecord } from "./index-record-fixture";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "contracts", "fixtures");
-const golden = (name: string): AgentContextResult =>
-  AgentContextResult.parse(JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")));
+const wire = (name: string): unknown =>
+  JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8"));
+const golden = (name: string): AgentContextResult => AgentContextResult.parse(wire(name));
 
 const RUN = summary({ runtimeRunId: "run-a", contextPercent: 41 });
 const read = (reading: AgentContextReading): AgentContextReceipt => ({ status: "read", reading });
@@ -410,9 +417,10 @@ describe("agent.context — its bounds", () => {
   });
 });
 
-describe("agent.context — who answers", () => {
-  const TOTAL = { usedTokens: 82_000, windowTokens: 200_000 };
+/** The run's own figure, which stands where nobody says the parts. */
+const TOTAL = { usedTokens: 82_000, windowTokens: 200_000 };
 
+describe("agent.context — who answers", () => {
   it("the record answers for an agent with no way to say it, and is asked of no other", async () => {
     const asked: string[] = [];
     const record = async ({ runtimeRunId }: AgentSessionSummary) => {
@@ -447,5 +455,198 @@ describe("agent.context — who answers", () => {
     expect(await refusal(ask(NO_WAY, { row: summary({ runtimeRunId: "run-new" }) }))).toMatchObject(
       { kind: "UNAVAILABLE", retryable: true },
     );
+  });
+});
+
+describe("agent.context — what rosetta reads in the agent's own record", () => {
+  const RUN_IN: AgentSessionSummary = {
+    ...RUN,
+    kind: "codex",
+    label: "Codex",
+    sessionId: "native-2",
+  };
+  /** The door's answer where rosettad gives this one, and the routes it was asked by. */
+  async function overRecord(
+    status: number,
+    body: unknown,
+    { row = RUN_IN, read = { "native-1": "codex:one", "native-2": "codex:two" } } = {},
+  ): Promise<{ answer: AgentContextResult; asked: string[] }> {
+    const asked: string[] = [];
+    const health = { phase: "ready", detail: null, pid: 1, protocolVersion: PROTOCOL_VERSION };
+    const index = new IndexService({
+      supervisor: {
+        health: () => health,
+        state: () => ({ ...health, origin: "http://127.0.0.1:65012", announce: null }),
+      } as unknown as RosettadSupervisor,
+      record: testRecord("/stand-in/enrollment.json"),
+      expectedProtocolVersion: PROTOCOL_VERSION,
+      fetchFn: async (input) => {
+        asked.push(new URL(String(input)).pathname);
+        return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+          status,
+          headers: { "x-rosetta-protocol-version": String(PROTOCOL_VERSION) },
+        });
+      },
+    });
+    const spend = {
+      sessionIdOf: async (_run: string, native: string) =>
+        (read as Record<string, string | undefined>)[native],
+    };
+    const agents = AGENT_CATALOG_READERS;
+    const answer = await ask(NO_WAY, {
+      row,
+      record: (run) => recordedContext(run, { agents, spend, index }),
+    });
+    return { answer, asked };
+  }
+
+  it("a window is worded as an agent's own is, and asked for by the conversation the run is in", async () => {
+    const { answer, asked } = await overRecord(200, wire("index-session-context.valid"));
+    expect(asked).toEqual(["/api/sessions/codex%3Atwo/context"]);
+    expect(answer).toEqual({
+      usedTokens: 61_240,
+      windowTokens: 258_400,
+      compactsAtTokens: 244_800,
+      parts: [
+        {
+          id: "system",
+          name: "System",
+          tokens: 13_100,
+          rows: [
+            { name: "Built-in tools", tokens: 7_900 },
+            { name: "System prompt", tokens: 3_500 },
+            { name: "Other instructions", tokens: 1_700 },
+          ],
+        },
+        {
+          id: "mcp",
+          name: "MCP servers",
+          tokens: 640,
+          count: 5,
+          rows: [
+            {
+              name: "boards",
+              tokens: 640,
+              count: 2,
+              holds: [
+                { name: "list_boards", tokens: 240, about: "Every board, with who made it" },
+                { name: "read_board", tokens: 400 },
+              ],
+            },
+            { name: "mail", off: "Not signed in" },
+            { name: "maps", off: "Connecting…" },
+            { name: "paper", off: "Can't connect" },
+            { name: "weather", off: "Turned off" },
+          ],
+        },
+        {
+          id: "skills",
+          name: "Skills",
+          tokens: 900,
+          count: 5,
+          rows: [
+            {
+              name: "Codex",
+              kind: "agent",
+              tokens: 420,
+              count: 2,
+              holds: [{ name: "review" }, { name: "loop" }],
+            },
+            { name: "figures", kind: "plugin", tokens: 280, count: 1, holds: [{ name: "draw" }] },
+            {
+              name: "Yours",
+              kind: "yours",
+              tokens: 200,
+              count: 1,
+              holds: [{ name: "find-a-word" }],
+            },
+            { name: "This project", kind: "project", count: 1, holds: [{ name: "release" }] },
+          ],
+        },
+        {
+          id: "instructions",
+          name: "Instructions",
+          tokens: 2_600,
+          count: 2,
+          rows: [
+            {
+              name: "AGENTS.md",
+              kind: "project",
+              of: "app",
+              path: "/srv/work/app/AGENTS.md",
+              tokens: 2_100,
+            },
+            { name: "AGENTS.md", of: "agent", path: "/etc/agent/AGENTS.md", tokens: 500 },
+          ],
+        },
+        {
+          id: "conversation",
+          name: "Conversation",
+          tokens: 44_000,
+          rows: [
+            { name: "Tool results", tokens: 38_000 },
+            { name: "Tool calls", tokens: 4_000 },
+            { name: "Reasoning", tokens: 1_200 },
+            { name: "Replies", tokens: 600 },
+            { name: "Your messages", tokens: 200 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("what it counts and names nothing of keeps its count, and what it has no figure for has none", async () => {
+    const { answer } = await overRecord(200, wire("index-session-context.counted"));
+    expect(answer).toEqual({
+      usedTokens: 9_000,
+      windowTokens: 200_000,
+      parts: [
+        { id: "system", name: "System", tokens: 4_000, rows: [] },
+        { id: "mcp", name: "MCP servers", tokens: 300, count: 2, rows: [] },
+        { id: "skills", name: "Skills", count: 14, rows: [] },
+        { id: "instructions", name: "Instructions", rows: [] },
+        { id: "conversation", name: "Conversation", tokens: 4_700, rows: [] },
+      ],
+    });
+  });
+
+  it("why there is none is one of two words: nobody can say it, or not now", async () => {
+    const refused = wire("index-session-context-unavailable.valid") as { reason: string }[];
+    const said: [status: number, body: unknown, reason: string][] = [
+      ...refused.map((one): [number, unknown, string] => [
+        200,
+        one,
+        one.reason === "unsupported" ? "unsupported" : "unread",
+      ]),
+      // a reason this build has not heard of, whatever it says of asking again
+      [200, { status: "unavailable", reason: "archived", retryable: false }, "unread"],
+      // one status, two answers: a session the daemon does not hold yet, and a daemon from before the route
+      [404, { error: { code: "not_found", message: "no session codex:two" } }, "unread"],
+      [404, "", "unsupported"],
+      [405, "", "unsupported"],
+      // no answer to the question at all
+      [500, { error: { code: "internal", message: "the read failed" } }, "unread"],
+      [200, { status: "read", reading: { used_tokens: 3 } }, "unread"],
+    ];
+    expect(refused.map(({ reason }) => reason)).toContain("unsupported");
+    for (const [status, body, reason] of said)
+      expect((await overRecord(status, body)).answer, JSON.stringify([status, body])).toEqual({
+        ...TOTAL,
+        reason,
+      });
+  });
+
+  it("a conversation rosetta has not read is asked for later, and an agent it never reads not at all", async () => {
+    const body = wire("index-session-context.valid");
+    expect(await overRecord(200, body, { row: { ...RUN_IN, sessionId: "native-3" } })).toEqual({
+      answer: { ...TOTAL, reason: "unread" },
+      asked: [],
+    });
+    const kind = AGENT_CATALOG.find((row) => row.seams.rosetta === null)?.id ?? "";
+    expect(kind).not.toBe("");
+    expect(await overRecord(200, body, { row: { ...RUN_IN, kind } })).toEqual({
+      answer: { ...TOTAL, reason: "unsupported" },
+      asked: [],
+    });
   });
 });

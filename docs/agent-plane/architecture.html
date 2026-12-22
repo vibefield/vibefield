@@ -1163,8 +1163,8 @@
               <a href="api.html">API</a> has the door and <a href="system.html">the system page</a> the seam.</p>
             <p><strong>The context window (2026-12-22):</strong> what stands in a running run's window is read through
               one more adapter service, puppeteer's <code>Agent.readContext</code>. The adapter says it by id and in
-              the agent's own names; fieldd's <code>agent.context</code> puts the words on it, once for every
-              screen.</p>
+              the agent's own names; for an agent with no such service rosetta reads the same in the agent's own
+              record. fieldd's <code>agent.context</code> puts the words on it, once for every screen.</p>
             <div class="callout boundary" id="monitor-ownership">
               <strong>Monitor ownership (MV, ruled 2026-10-03).</strong> ONE
               <code>createMonitorBackend</code> per desktop lives beside the runtime: in fieldd here,
@@ -1664,6 +1664,11 @@
                         their subagents folded in, over any window, by step, kind of token, model and subagent. The meta
                         stream's <code>usage_moved</code> names a session whose figures moved, so nothing is polled.
                         fieldd prices nothing and adds nothing to a figure.
+                      </p>
+                      <p>
+                        <em>Amended 2026-12-22 (the context window):</em> and one more <code>GET</code> route,
+                        <code>/api/sessions/{id}/context</code>: what a session's window held at its model's last
+                        request, part by part, which rosetta reads in the agent's own record when it is asked.
                       </p>
                     </td>
                     <td><span class="badge tone-built">Built</span><p>AR-0 / AR-1; search at AR-5</p></td>

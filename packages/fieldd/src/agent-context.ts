@@ -1,6 +1,7 @@
 import { basename, dirname } from "node:path";
 import {
   AGENT_CONTEXT,
+  type AgentCatalogReaders,
   type AgentContextItem,
   AgentContextParams,
   type AgentContextResult,
@@ -18,6 +19,8 @@ import type {
   AgentContextReceipt,
 } from "@vibefield/puppeteer-core";
 import { SERVER } from "./agent-briefing";
+import type { IndexService } from "./agent-index";
+import type { AgentSpend } from "./agent-spend";
 import { RpcCallError } from "./native-link";
 import { peerAnswerBytes } from "./tailnet-rows";
 
@@ -121,6 +124,49 @@ export async function agentContext(
 export const unsaid = (error: unknown): AgentContextReceipt => ({
   status: "unavailable",
   reason: error instanceof Error ? error.message : String(error),
+});
+
+/** What rosetta says of the conversation a run is in, from the agent's own record, as the agent would say it. */
+export async function recordedContext(
+  { kind, runtimeRunId, sessionId }: AgentSessionSummary,
+  {
+    agents,
+    spend,
+    index,
+  }: {
+    agents: Pick<AgentCatalogReaders, "kindFor">;
+    spend: Pick<AgentSpend, "sessionIdOf">;
+    index: Pick<IndexService, "sessionContext">;
+  },
+): Promise<AgentContextReceipt> {
+  if (agents.kindFor(kind) === undefined) return refused("unsupported");
+  const recorded = await spend.sessionIdOf(runtimeRunId, sessionId);
+  if (recorded === undefined) return refused("missing");
+  const said = await index.sessionContext(recorded);
+  if (said.status === "unavailable") return refused(said.reason);
+  const { used_tokens, window_tokens, compacts_at_tokens, parts } = said.reading;
+  return {
+    status: "read",
+    reading: {
+      usedTokens: used_tokens,
+      windowTokens: window_tokens,
+      compactsAtTokens: compacts_at_tokens,
+      parts: parts.map((part) => ({
+        ...part,
+        entries: part.entries.map((entry) => ({
+          ...entry,
+          state: entry.state === "needs_auth" ? "needs-auth" : entry.state,
+        })),
+      })),
+    },
+  };
+}
+
+/** In rosetta's words: only `unsupported` is for good. */
+const refused = (reason: string): AgentContextReceipt => ({
+  status: "unavailable",
+  reason,
+  retryable: reason !== "unsupported",
 });
 
 /** A reading in words. The rows come before what they hold where the answer is cut, so that a server with thousands of

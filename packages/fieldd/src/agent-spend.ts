@@ -81,6 +81,8 @@ export interface AgentSpend {
   recordedOf(runtimeRunId: string): MonitorRecordedUsage | undefined;
   /** Told when what `recordedOf` answers may have moved. Returns the unsubscribe. */
   onMoved(listener: () => void): () => void;
+  /** rosetta's id of a conversation the pane holds; undefined while rosetta has not read it. */
+  sessionIdOf(runtimeRunId: string, nativeSessionId: string): Promise<string | undefined>;
   /** `agent.spend`. `everySession` false answers the running panes alone. */
   read(ask: AgentSpendParams, everySession: boolean): Promise<AgentSpendResult>;
   dispose(): void;
@@ -233,6 +235,12 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       }
     }
     hold();
+  };
+
+  /** For an ask that may be as new as the pane or the conversation it names. */
+  const matchNow = async (): Promise<void> => {
+    await match();
+    if (marked.size > 0) arm();
   };
 
   const ask = async (
@@ -445,6 +453,10 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    async sessionIdOf(runtimeRunId, nativeSessionId) {
+      await matchNow();
+      return panes.get(runtimeRunId)?.roots.get(nativeSessionId) ?? undefined;
+    },
     async read({ runtimeRunId, sinceMs, untilMs = now(), stepMs }, everySession) {
       const pane = runtimeRunId === undefined ? undefined : panes.get(runtimeRunId);
       if (runtimeRunId !== undefined && pane === undefined)
@@ -454,9 +466,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
           service: "index",
           state: opts.catalog.phase,
         });
-      // a pane or a conversation as new as this ask
-      await match();
-      if (marked.size > 0) arm();
+      await matchNow();
       if (pane !== undefined) return readPane(pane, { sinceMs, untilMs, stepMs });
       const window = { sinceMs, untilMs, ...(stepMs !== undefined ? { stepMs } : {}) };
       return { ...window, ...(await readEvery(window, everySession)) };

@@ -1,0 +1,174 @@
+{
+  "status": "read",
+  "reading": {
+    "used_tokens": 61240,
+    "window_tokens": 258400,
+    "compacts_at_tokens": 244800,
+    "parts": [
+      {
+        "id": "system",
+        "tokens": 13100,
+        "entries": [
+          {
+            "kind": "section",
+            "name": "builtin-tools",
+            "tokens": 7900
+          },
+          {
+            "kind": "section",
+            "name": "system-prompt",
+            "tokens": 3500
+          },
+          {
+            "kind": "section",
+            "name": "other-instructions",
+            "tokens": 1700
+          }
+        ]
+      },
+      {
+        "id": "mcp",
+        "tokens": 640,
+        "entries": [
+          {
+            "kind": "server",
+            "name": "boards",
+            "tokens": 640,
+            "holds": [
+              {
+                "name": "list_boards",
+                "tokens": 240,
+                "about": "Every board, with who made it"
+              },
+              {
+                "name": "read_board",
+                "tokens": 400
+              }
+            ]
+          },
+          {
+            "kind": "server",
+            "name": "mail",
+            "state": "needs_auth"
+          },
+          {
+            "kind": "server",
+            "name": "maps",
+            "state": "pending"
+          },
+          {
+            "kind": "server",
+            "name": "paper",
+            "state": "failed"
+          },
+          {
+            "kind": "server",
+            "name": "weather",
+            "state": "disabled"
+          }
+        ]
+      },
+      {
+        "id": "skills",
+        "tokens": 900,
+        "entries": [
+          {
+            "kind": "skills",
+            "name": "agent",
+            "scope": "agent",
+            "tokens": 420,
+            "holds": [
+              {
+                "name": "review"
+              },
+              {
+                "name": "loop"
+              }
+            ]
+          },
+          {
+            "kind": "skills",
+            "name": "figures",
+            "scope": "plugin",
+            "tokens": 280,
+            "holds": [
+              {
+                "name": "draw"
+              }
+            ]
+          },
+          {
+            "kind": "skills",
+            "name": "user",
+            "scope": "user",
+            "tokens": 200,
+            "holds": [
+              {
+                "name": "find-a-word"
+              }
+            ]
+          },
+          {
+            "kind": "skills",
+            "name": "project",
+            "scope": "project",
+            "holds": [
+              {
+                "name": "release"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "instructions",
+        "tokens": 2600,
+        "entries": [
+          {
+            "kind": "file",
+            "name": "/srv/work/app/AGENTS.md",
+            "scope": "project",
+            "tokens": 2100
+          },
+          {
+            "kind": "file",
+            "name": "/etc/agent/AGENTS.md",
+            "scope": "managed",
+            "tokens": 500
+          }
+        ]
+      },
+      {
+        "id": "conversation",
+        "tokens": 44000,
+        "entries": [
+          {
+            "kind": "section",
+            "name": "tool-results",
+            "tokens": 38000
+          },
+          {
+            "kind": "section",
+            "name": "tool-calls",
+            "tokens": 4000
+          },
+          {
+            "kind": "section",
+            "name": "reasoning",
+            "tokens": 1200
+          },
+          {
+            "kind": "section",
+            "name": "replies",
+            "tokens": 600
+          },
+          {
+            "kind": "section",
+            "name": "your-messages",
+            "tokens": 200
+          }
+        ]
+      }
+    ]
+  }
+}

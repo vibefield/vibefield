@@ -284,7 +284,7 @@ import { projectPluginAuthority } from "@vibefield/plugin-runtime";
 import { PROTOCOL_VERSION as ROSETTA_PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
 import { localCaptureReference } from "@vibefield/users";
 import { AgentBriefings } from "./agent-briefing";
-import { agentContext } from "./agent-context";
+import { agentContext, recordedContext } from "./agent-context";
 import {
   agentListFor,
   boardFloor,
@@ -6276,7 +6276,13 @@ export async function bootstrap(
     });
     // 2026-12-22 — what stands in a running agent's context window, in words
     api.register("agent.context", (ctx, params) =>
-      agentContext(ctx.principal, params, { agents, logger }),
+      agentContext(ctx.principal, params, {
+        agents,
+        ...(spend !== null
+          ? { record: (run) => recordedContext(run, { agents: agents.catalog, spend, index }) }
+          : {}),
+        logger,
+      }),
     );
     // item 60 — the fold's rows whole for a window, their free texts bounded for
     // a caller across the tailnet (`agentListFor`)

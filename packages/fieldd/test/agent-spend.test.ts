@@ -315,6 +315,24 @@ describe("a pane's figure on its row", () => {
     expect(w.spend.recordedOf("r3")).toBeUndefined();
   });
 
+  it("names rosetta's session of a conversation it holds, one as new as the ask too", async () => {
+    const w = world({}, [
+      { id: "r1", held: ["a"] },
+      { id: "r2", held: ["a"], profileId: "work" },
+    ]);
+    w.file("a", { sessionId: "s-own" });
+    w.file("a", { sessionId: "s-work", runtime: "rt-work" });
+    expect(await w.spend.sessionIdOf("r1", "a")).toBe("s-own");
+    expect(await w.spend.sessionIdOf("r2", "a")).toBe("s-work");
+    w.bind("r1", "b");
+    expect(await w.spend.sessionIdOf("r1", "b")).toBeUndefined();
+    w.file("b");
+    expect(await w.spend.sessionIdOf("r1", "b")).toBe("s-b");
+    // another pane's conversation, and a pane that is not there
+    expect(await w.spend.sessionIdOf("r2", "b")).toBeUndefined();
+    expect(await w.spend.sessionIdOf("no-such-run", "a")).toBeUndefined();
+  });
+
   it("goes on after /clear, and says `at least` while it works in a conversation the record has not read", async () => {
     const w = world({ requests: [used("s-a", NOW - HOUR, 100)] }, [{ id: "r1", held: ["a"] }]);
     w.file("a");

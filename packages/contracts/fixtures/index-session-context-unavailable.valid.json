@@ -1,0 +1,22 @@
+[
+  {
+    "status": "unavailable",
+    "reason": "unsupported",
+    "retryable": false
+  },
+  {
+    "status": "unavailable",
+    "reason": "missing",
+    "retryable": true
+  },
+  {
+    "status": "unavailable",
+    "reason": "uncounted",
+    "retryable": true
+  },
+  {
+    "status": "unavailable",
+    "reason": "unreadable",
+    "retryable": true
+  }
+]

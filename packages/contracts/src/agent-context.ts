@@ -93,3 +93,57 @@ export const AgentContextResult = z
   })
   .passthrough();
 export type AgentContextResult = z.infer<typeof AgentContextResult>;
+
+// rosetta's `GET /api/sessions/{id}/context`, as fieldd READS it: snake_case,
+// `.passthrough()` at every level, never what a door hands on. The parts are the
+// five above, by id and in the agent's own names; a figure it does not have is
+// left out, never null. rosetta's lists of words are closed, and so are these: a
+// word it adds fails its golden here, at the pin.
+
+const tokens = z.number().int().nonnegative().optional();
+
+const contextReading = z
+  .object({
+    used_tokens: z.number().int().nonnegative(),
+    window_tokens: z.number().int().positive(),
+    compacts_at_tokens: z.number().int().positive().optional(),
+    parts: z.array(
+      z
+        .object({
+          id: z.enum(["system", "mcp", "skills", "instructions", "conversation"]),
+          tokens,
+          count: z.number().int().nonnegative().optional(),
+          entries: z.array(
+            z
+              .object({
+                kind: z.enum(["section", "server", "skills", "file"]),
+                name: z.string(),
+                scope: z.enum(["agent", "user", "project", "plugin", "managed"]).optional(),
+                tokens,
+                state: z.enum(["pending", "failed", "needs_auth", "disabled"]).optional(),
+                holds: z
+                  .array(
+                    z
+                      .object({ name: z.string(), tokens, about: z.string().optional() })
+                      .passthrough(),
+                  )
+                  .optional(),
+              })
+              .passthrough(),
+          ),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
+
+/** The body of that route: the window at the model's last request, or why there
+ * is none to show. `reason` (OPEN): `unsupported` = rosetta reads no window in
+ * this agent's records, or in one as old as this session's; `missing`,
+ * `uncounted` and `unreadable` = the record is not there, holds no count yet,
+ * could not be read. */
+export const IndexSessionContextResponse = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("read"), reading: contextReading }).passthrough(),
+  z.object({ status: z.literal("unavailable"), reason: z.string().min(1) }).passthrough(),
+]);
+export type IndexSessionContextResponse = z.infer<typeof IndexSessionContextResponse>;

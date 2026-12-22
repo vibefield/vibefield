@@ -1576,8 +1576,9 @@
                   its context window, through its adapter (puppeteer's <code>Agent.readContext</code>): no turn, no
                   request to a model, nothing typed, whatever the agent is doing. The adapter folds the agent's own
                   division into five parts by id and keeps the agent's names; <code>agent-context.ts</code> puts the
-                  words a person reads on them. An adapter with no way to ask says so for good, and the answer is then
-                  the run's own total alone, until rosetta's reading of the session's record is joined.</p>
+                  words a person reads on them. An adapter with no way to ask says so for good, and rosetta then
+                  reads the same five parts in the agent's own record of the conversation the run is in. Where
+                  neither can say them, the answer is the run's own total alone.</p>
                 <p>This source change spans VibeField, Puppeteer and Ghosttea (lifecycle protocol 1.18).
                   The sibling overlay validates them together; coordinated releases and pinned dependency
                   updates are required before distribution. The canvas and physics allocation are unchanged.</p>

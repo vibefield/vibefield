@@ -1,0 +1,34 @@
+{
+  "status": "read",
+  "reading": {
+    "used_tokens": 9000,
+    "window_tokens": 200000,
+    "parts": [
+      {
+        "id": "system",
+        "tokens": 4000,
+        "entries": []
+      },
+      {
+        "id": "mcp",
+        "tokens": 300,
+        "count": 2,
+        "entries": []
+      },
+      {
+        "id": "skills",
+        "count": 14,
+        "entries": []
+      },
+      {
+        "id": "instructions",
+        "entries": []
+      },
+      {
+        "id": "conversation",
+        "tokens": 4700,
+        "entries": []
+      }
+    ]
+  }
+}

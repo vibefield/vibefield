@@ -1951,6 +1951,17 @@ if (mode === "silent") {
       json(res, { sources });
       return;
     }
+    // 2026-12-22 — what a session's window holds: FAKE_ROSETTAD_CONTEXT, rosetta's answer for each session id. With no
+    // script the route is not there, as in a daemon from before it.
+    const asked = /^\/api\/sessions\/([^/?]+)\/context$/.exec(req.url ?? "");
+    const windows = asked === null ? null : scripted("FAKE_ROSETTAD_CONTEXT", null);
+    if (windows !== null) {
+      logRequest(req.url);
+      const answer = windows[decodeURIComponent(asked[1])];
+      if (answer === undefined) apiError(res, 404, "not_found", "no such session");
+      else json(res, answer);
+      return;
+    }
     // AR-5e — one session by canonical id: how a hit inside a delegated child
     // is walked up to the root a reader navigates to. An id the index does not
     // hold is a 404, exactly as the real server answers it.

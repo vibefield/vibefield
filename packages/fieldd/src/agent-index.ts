@@ -51,6 +51,7 @@ import {
   type IndexSearchResult,
   type IndexSearchState,
   type IndexSession,
+  IndexSessionContextResponse,
   IndexSessionResponse,
   type IndexSessionResult,
   type IndexSessionRow,
@@ -2600,6 +2601,25 @@ export class IndexService implements StoreClientPort {
     const { status, body } = await this.exchange("/api/pricing", { method: "POST", text: file });
     if (status === 200) return this.parsed("/api/pricing", IndexPriceBook, body);
     return errorMessageOf(body) ?? `it answered ${status}`;
+  }
+
+  /** 2026-12-22 — what a session's window held at its model's last request, by part, which rosetta reads in the agent's
+   * own record when it is asked. The refusal's code tells apart a session the daemon does not hold and a daemon from
+   * before the route, which has none. */
+  async sessionContext(sessionId: string): Promise<IndexSessionContextResponse> {
+    this.requireReady();
+    const path = `/api/sessions/${encodeURIComponent(sessionId)}/context`;
+    const { status, body } = await this.exchange(path);
+    if (status === 200) return this.parsed(path, IndexSessionContextResponse, body);
+    if (status !== 404 && status !== 405)
+      throw new RpcCallError(
+        "UNAVAILABLE",
+        `the agent index answered ${status} on ${routeOf(path)}`,
+        true,
+        { service: "index", state: "error" },
+      );
+    const { code } = (body as { error?: { code?: unknown } } | undefined)?.error ?? {};
+    return { status: "unavailable", reason: code === "not_found" ? "missing" : "unsupported" };
   }
 
   /** 2026-12-22 — the Agent Profile whose folder a runtime reads (`IndexCatalog.runtimeOf`): `null` for the agent's

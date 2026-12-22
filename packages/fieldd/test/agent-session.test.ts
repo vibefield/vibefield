@@ -918,6 +918,7 @@ async function setup(config: SetupConfig): Promise<Box> {
       FAKE_ROSETTAD_RUNTIMES: runtimesFile,
       FAKE_ROSETTAD_SESSION_SOURCES: sourcesFile,
       FAKE_ROSETTAD_SPEND: join(root, "rosetta-spend.json"),
+      FAKE_ROSETTAD_CONTEXT: join(root, "rosetta-context.json"),
       FAKE_ROSETTAD_META_CONTROL: join(root, "rosetta-meta-control.json"),
     }),
     rosettadHome: home,
@@ -5554,6 +5555,70 @@ describe("ST — a durable Stop (the real floor)", () => {
       expect((await win.callErr("agent.context", ask)).data).toMatchObject({
         kind: "PRECONDITION_FAILED",
       });
+    }, 60_000);
+
+    it("a run whose adapter names no way is answered from rosetta's read of its conversation, once rosetta has it", async () => {
+      const box = await setup({ floor: "real", observed: true, catalog: FILED_CATALOG });
+      const win = await window(box.daemon, DECK, "context-record");
+      const spawned = await bornRun(box, win);
+      const { runtimeRunId, sessionId } = spawned.session;
+      const said = async () =>
+        AgentContextResult.parse(await win.call("agent.context", { runtimeRunId }));
+
+      scriptedEvent(box, spawned.terminal.sessionId, {
+        type: "context-window:updated",
+        usedTokens: 1_200,
+        capacityTokens: 200_000,
+      });
+      await rowWhere(
+        win,
+        runtimeRunId,
+        (row) => row.monitor?.context !== undefined,
+        "the run's total",
+      );
+      const total = { usedTokens: 1_200, windowTokens: 200_000 };
+      expect(await said()).toEqual({ ...total, reason: "unread" });
+
+      // a rosettad from before the route
+      await indexReady(win);
+      fileConversations(box, [sessionId]);
+      await poll(
+        async () => ((await said()).reason === "unsupported" ? true : undefined),
+        15_000,
+        "the conversation read by rosetta",
+      );
+      writeFileSync(
+        join(box.root, "rosetta-context.json"),
+        JSON.stringify({
+          [`rs-${sessionId}`]: {
+            status: "read",
+            reading: {
+              used_tokens: 1_180,
+              window_tokens: 200_000,
+              parts: [
+                {
+                  id: "conversation",
+                  tokens: 1_180,
+                  entries: [{ kind: "section", name: "tool-results", tokens: 1_180 }],
+                },
+              ],
+            },
+          },
+        }),
+      );
+      expect(await said()).toEqual({
+        usedTokens: 1_180,
+        windowTokens: 200_000,
+        parts: [
+          {
+            id: "conversation",
+            name: "Conversation",
+            tokens: 1_180,
+            rows: [{ name: "Tool results", tokens: 1_180 }],
+          },
+        ],
+      });
+      await box.daemon.agents.endRun(runtimeRunId);
     }, 60_000);
   });
 });

@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type ZodTypeAny, z } from "zod";
 import { AgentCatalogResult } from "../src/agent-catalog";
-import { AgentContextParams, AgentContextResult } from "../src/agent-context";
+import {
+  AgentContextParams,
+  AgentContextResult,
+  IndexSessionContextResponse,
+} from "../src/agent-context";
 import {
   AgentsExtensionsActResult,
   AgentsExtensionsAddResult,
@@ -1313,9 +1317,13 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // `agent.context` (2026-12-22): a window whose every part has figures; the same
   // for a phone or another desktop, no file's path in it (`remote`); an agent
   // that gives one figure for all its skills (`one-figure`), or that counts them
-  // and names none (`counted`); the total alone.
+  // and names none (`counted`); the total alone. And rosetta's own answer, which
+  // fieldd words: a window with every word of its closed lists, one it counts and
+  // names nothing of, and each reason it has none to show.
   "agent-context-params": AgentContextParams,
   "agent-context": AgentContextResult,
+  "index-session-context": IndexSessionContextResponse,
+  "index-session-context-unavailable": z.array(IndexSessionContextResponse),
   // LR (2026-10-15) — what the last run left: the board whole with the rows
   // whose sessions did not survive, and nothing left; the forget's answer.
   "agent-last-run": AgentLastRunResult,
