@@ -22,6 +22,13 @@ export type PauseAct =
 
 export const NO_PAUSE: PauseAct = { state: "idle" };
 
+/** CP-5c (2026-12-22) — a press as the head still has to draw it: an accepted one only until the board holds its stop,
+ * which says from there what came of it. The turn can stop while the run works on under the same `statusSince`, and the
+ * spark's next turn begin there, so a press held longer would speak for a turn that is over. */
+export function standingPause(pressed: PauseAct, entry: SparkEntry | null): PauseAct {
+  return pressed.state === "sent" && entry?.run?.stop !== undefined ? NO_PAUSE : pressed;
+}
+
 /** The status's place when fieldd could not confirm the cancellation (§9 "A Stop's words", without End run). */
 export const STILL_RUNNING = "Still running · the cancellation was not confirmed";
 
@@ -29,7 +36,8 @@ export interface HeadAct {
   /** the one place: Jump to awake, Wake asleep, none before the spark started */
   readonly main: "jump" | "wake" | null;
   /** Pause current turn while the spark's own run works: ready, pausing (pressed, or held as sent), or held under a
-   * cancellation fieldd could not confirm, when a press would send nothing more */
+   * cancellation fieldd could not confirm, when a press would send nothing more; null once the turn has stopped, though
+   * an agent the spark started keeps the run at work (CP-5c) */
   readonly pause: "ready" | "pausing" | "held" | null;
   /** what the status's place says instead of the status word, in the attention ink, or null */
   readonly says: string | null;
@@ -69,10 +77,10 @@ export function headActOf(
         main === "wake" && wakeRefused !== null ? wakeWords(entry.spark.name, wakeRefused) : null,
     };
   const stop = entry.run?.stop;
-  const holding = stop !== undefined && stop.stage !== "heard";
-  if (holding && stop.unheardAt !== undefined) return { main, pause: "held", says: STILL_RUNNING };
+  if (stop?.stage === "heard") return { main, pause: null, says: null };
+  if (stop?.unheardAt !== undefined) return { main, pause: "held", says: STILL_RUNNING };
   const mine = pause.state !== "idle" && pause.turn === turn ? pause : NO_PAUSE;
-  if (holding || mine.state === "busy" || mine.state === "sent")
+  if (stop !== undefined || mine.state === "busy" || mine.state === "sent")
     return { main, pause: "pausing", says: null };
   return {
     main,

@@ -27,7 +27,14 @@ import { type ChatAct, ChatPanelView, shownOf } from "./ChatPanelView";
 import type { DraftMessage, DraftPart, SendCarried } from "./composer-draft";
 import { CREW_WORDS, type CrewActRefusal, type CrewCard, crewCardsOf } from "./crew-card";
 import { CREWS_READING, type CrewsDoor, type CrewsReading, useSparkCrews } from "./crews-port";
-import { NO_PAUSE, type PauseAct, pauseTurn, type SparkPauser, turnOf } from "./head-act";
+import {
+  NO_PAUSE,
+  type PauseAct,
+  pauseTurn,
+  type SparkPauser,
+  standingPause,
+  turnOf,
+} from "./head-act";
 import { useNeedsCard } from "./needs-card-stand";
 import { type NightAgentsDoor, nightProviders, useNightAgents } from "./night-agents";
 import {
@@ -364,6 +371,19 @@ export function ChatView({
       pausingNow.current.delete(spark);
     }
   }, []);
+  // CP-5c: once the board holds the stop a press asked for, the board alone says what came of it. It may hold it, and
+  // have heard it, before fieldd's answer to the press comes
+  useEffect(() => {
+    if (reading.state !== "ready") return;
+    const over = reading.entries.filter((entry) => {
+      const pressed = pauses.get(entry.spark.id);
+      return pressed !== undefined && standingPause(pressed, entry) !== pressed;
+    });
+    if (over.length > 0)
+      setPauses(
+        (held) => new Map([...held, ...over.map(({ spark }) => [spark.id, NO_PAUSE] as const)]),
+      );
+  }, [reading, pauses]);
 
   // A starter, pressed: sent as Send sends (no chips, no stills), its outcome said in Send's own words — never while an
   // act holds its thread (the send's own guard).

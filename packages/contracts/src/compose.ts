@@ -598,7 +598,8 @@ export const ComposeAgentSendOutput = z
   });
 export type ComposeAgentSendOutput = z.infer<typeof ComposeAgentSendOutput>;
 
-/** The stop was delivered to the agent, never that its turn ended (puppeteer's turn stop). */
+/** The stop was delivered to the agent, never that its turn ended (puppeteer's turn stop); or its turn had ended
+ * already, and there was nothing left to stop (CP-5c, 2026-12-22). The session stays either way. */
 export const ComposeAgentInterruptOutput = z
   .object({ session: z.string().min(1), sent: z.literal(true) })
   .passthrough();

@@ -404,6 +404,17 @@ describe("the crew's acts (SP-1e4; DESIGN.md §8 'Chat's crew card', 'The crew's
     expect(between.acts).toEqual({ stop: ["run-21", "run-22", "run-24"], pause: ["run-22"] });
   });
 
+  it("A8 · a paused member whose own agent works on reads Working with no turn to pause, so Pause all passes it over, and Paused once that agent is done (CP-5c)", () => {
+    const heard = { sentAt: AT, stage: "heard", heardBy: "turn" };
+    const on = row("run-22", { status: "working", stop: heard });
+    const card = cardOf({ rows: [row("run-21"), on, row("run-23"), row("run-24")] });
+    expect(card.rows[1]).toMatchObject({ state: "working", passing: null });
+    // before, Pause all took it again, and a press did nothing
+    expect(card.acts).toEqual({ stop: ["run-22"], pause: [] });
+    const done = row("run-22", { stop: heard });
+    expect(cardOf({ rows: [row("run-21"), done, ...ROWS.slice(2)] }).rows[1]?.state).toBe("paused");
+  });
+
   it("A7 · the acts stand while a member is at work, and leave once none is (S7)", () => {
     expect(cardOf().atWork).toBe(true);
     const idle = FOUR.map((m) => row(m.runtimeRunId));

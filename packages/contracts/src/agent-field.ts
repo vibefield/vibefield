@@ -1246,7 +1246,9 @@ export type AgentPauseParams = z.infer<typeof AgentPauseParams>;
  * (`no-terminal-host`, `human-input-conflict`, …), never a sentence composed
  * here. Q08 — the interrupt is the run's own turn stop: accepted is the floor
  * taking its key, or the agent's own control answering, and a refusal is that
- * one's word. */
+ * one's word. CP-5c (2026-12-22) — accepted too when the run has no turn of its
+ * own at work, by its agent's own word, whatever the stop was answered: the
+ * turn is over, nothing is left to stop, and the run is left as it is. */
 export const AgentInterruptResult = z.discriminatedUnion("accepted", [
   z.object({ accepted: z.literal(true) }),
   z.object({ accepted: z.literal(false), reason: z.string() }),

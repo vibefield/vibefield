@@ -1862,6 +1862,40 @@ describe("Chat, live (the feed and its acts)", () => {
     // and never End run
     expect(words($(".vf-chat-thread"))).not.toContain("End run");
   });
+
+  it("takes Pause away once Vela's turn has stopped, though an agent of its own works on, and stands it again at Vela's next turn (CP-5c)", async () => {
+    const { port, door, move } = scripted([VELA]);
+    stop = startSparksFeed(door);
+    mount(<Chat />);
+    await settle();
+    // an agent of Vela's keeps its row at `working` throughout, so `statusSince` never moves
+    const works = { ...VELA_ASKS, status: "working" as const, blockers: [], statusSince: AT };
+    const heard = { sentAt: AT, stage: "heard", heardBy: "turn" };
+    await act(async () => move([works]));
+    port.pauseAnswer = Promise.resolve({ accepted: true });
+    await act(async () => headAct("pause")?.click());
+    await settle();
+    expect(words(headAct("pause"))).toBe("Pausing current turn…");
+    await act(async () => move([{ ...works, revision: 2, stop: heard }]));
+    expect(headAct("pause")).toBeNull();
+    // the next turn, under the same status: Pause, and not the last press's word
+    await act(async () => move([{ ...works, revision: 3 }]));
+    expect(words(headAct("pause"))).toBe("Pause current turn");
+    expect(port.paused).toEqual(["run-Vela"]);
+
+    // Codex ends the turn before it answers the press: the board has said so when the answer comes
+    let answer: (result: AgentInterruptResult) => void = () => undefined;
+    port.pauseAnswer = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await act(async () => headAct("pause")?.click());
+    await act(async () => move([{ ...works, revision: 4, stop: heard }]));
+    await act(async () => answer({ accepted: true }));
+    await settle();
+    await act(async () => move([{ ...works, revision: 5 }]));
+    expect(words(headAct("pause"))).toBe("Pause current turn");
+    expect(port.paused).toEqual(["run-Vela", "run-Vela"]);
+  });
 });
 
 describe("Chat's words are DESIGN.md's (§8 \"Chat's list\", \"Chat's thread\")", () => {

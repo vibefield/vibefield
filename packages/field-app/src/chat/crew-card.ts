@@ -278,15 +278,17 @@ function cardOf(
 
 /** SP-1e4 — the members each act takes, in the rows' order. Stop all: each Working or Starting, unless it is
  * stopping already (S1). Pause all: each Working whose turn is at work (its board row says `working`: one idle between
- * two tasks is Working with no turn to pause) and that passes through no word yet (S2). Neither takes a member that
- * waits on you, nor one Done, Paused or Ended, and a crew's rows are its members alone, never the spark's own run. */
+ * two tasks is Working with no turn to pause, as is one whose turn has stopped and whose own agent works on, CP-5c) and
+ * that passes through no word yet (S2). Neither takes a member that waits on you, nor one Done, Paused or Ended, and a
+ * crew's rows are its members alone, never the spark's own run. */
 function actsOf(members: readonly Member[], rows: readonly CrewCardRow[]): CrewActs {
   const stop: string[] = [];
   const pause: string[] = [];
   for (const [index, row] of rows.entries()) {
     const taken = row.state === "working" || row.state === "starting";
     if (taken && row.passing !== "stopping") stop.push(row.runtimeRunId);
-    const turn = members[index]?.row?.status === "working";
+    const board = members[index]?.row;
+    const turn = board?.status === "working" && board.stop?.stage !== "heard";
     if (row.state === "working" && turn && row.passing === null) pause.push(row.runtimeRunId);
   }
   return stop.length === 0 && pause.length === 0 ? NO_ACTS : { pause, stop };

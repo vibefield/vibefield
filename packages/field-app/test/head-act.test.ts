@@ -14,6 +14,7 @@ import {
   pauseTurn,
   pauseWords,
   STILL_RUNNING,
+  standingPause,
   turnOf,
 } from "../src/chat/head-act";
 import { type SparkEntry, sparkEntriesOf } from "../src/chat/spark-status";
@@ -94,11 +95,33 @@ describe("Pause current turn (TH-2; TH-Q3 (b))", () => {
     expect(headActOf(entryOf([{ ...WORKS, stop: { sentAt: TURN, stage: "sent" } }])).pause).toBe(
       "pausing",
     );
-    // heard: the turn stopped (its row leaves working at once, but a heard stop alone holds nothing)
-    expect(
-      headActOf(entryOf([{ ...WORKS, stop: { sentAt: TURN, stage: "heard", heardBy: "status" } }]))
-        .pause,
-    ).toBe("ready");
+  });
+
+  it("leaves once the turn has stopped, though an agent the spark started keeps its run at work: there is no turn left to pause (CP-5c)", () => {
+    const heard = { ...WORKS, stop: { sentAt: TURN, stage: "heard", heardBy: "turn" } };
+    // before, it read "Pausing current turn…" until that agent was done
+    expect(headActOf(entryOf([heard]), { state: "sent", turn: TURN })).toEqual({
+      main: "jump",
+      pause: null,
+      says: null,
+    });
+    // the spark's next turn lets the stop go, under the same status and its time: Pause again
+    expect(headActOf(entryOf([WORKS])).pause).toBe("ready");
+  });
+
+  it("draws an accepted press only until the board holds its stop, which says from there what came of it (CP-5c)", () => {
+    const sent: PauseAct = { state: "sent", turn: TURN };
+    expect(standingPause(sent, entryOf([WORKS]))).toEqual(sent);
+    for (const stage of ["sent", "heard"]) {
+      const holding = entryOf([{ ...WORKS, stop: { sentAt: TURN, stage } }]);
+      expect(standingPause(sent, holding)).toEqual(NO_PAUSE);
+      // one fieldd has not answered, and a refusal, are the head's own to say
+      for (const own of [
+        { state: "busy", turn: TURN },
+        { state: "refused", turn: TURN, reason: "ending" },
+      ] as const)
+        expect(standingPause(own, holding)).toEqual(own);
+    }
   });
 
   it("says a cancellation fieldd could not confirm in the status's place, and holds Pause: no second send, no End run", () => {

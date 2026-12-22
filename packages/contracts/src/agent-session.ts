@@ -221,7 +221,8 @@ export type AgentSessionOrigin = z.infer<typeof AgentSessionOrigin>;
  *  - `resent`: not heard within `AGENT_STOP.HEARD_WITHIN_MS`, so the same stop was delivered once more;
  *  - `terminating`: still not heard, and the run's status can be read (ST-D3), so fieldd asked the floor to end it;
  *  - `heard`: fieldd heard the run stop, and `heardBy` says how (`exit`: the PTY exited; `status`: the status left
- *    `working`).
+ *    `working`; `turn`, CP-5c, 2026-12-22: the run's own turn ended, though its status reads `working` on for an agent
+ *    it started). It stands until the run's next turn.
  * `unheardAt` marks a Stop fieldd will take no further: a `resent` one on a run whose status cannot be read, once its
  * bound has passed again, or a `terminating` one whose ladder could not be placed. The person ends the run (ST-D3's
  * "Still running · End run"). */

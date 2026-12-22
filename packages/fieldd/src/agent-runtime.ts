@@ -150,7 +150,8 @@ import { RESUMED_WHEN_IDLE, type StartedThrough, startedThrough } from "./agent-
 import {
   afterEscalation,
   type EscalationOutcome,
-  heardByStatus,
+  heardBy,
+  letsGo,
   nextStopStep,
   type StopFacts,
   stopReadable,
@@ -695,6 +696,8 @@ interface ManagedEntry {
   /** ST — the person's Stop while this fieldd holds one (ST-D8: not across a restart), and its bound's timer */
   stop?: AgentStopState | undefined;
   stopTimer?: NodeJS.Timeout | undefined;
+  /** CP-5c — how many of the run's own turns had ended when that Stop was sent (`turnsEndedOf`) */
+  stopTurns?: number | undefined;
   /** Pause keeps the process open even when its turn cancellation is unheard. */
   stopKeepOpen?: boolean | undefined;
   pauseRequest?: Promise<AgentInterruptResult> | undefined;
@@ -737,6 +740,18 @@ type BirthIdentity = ReturnType<AgentRuntimeService["identity"]>;
 /** How a pending run's process ended, as its record is stamped (`closePending`): the floor's own
  * `session-exited`, or the inventory's backstop's unknown. */
 type PendingExit = { exitCode: number | null; signal: string | null; reason: string };
+
+/** CP-5c — how many of the run's own turns have ended, as puppeteer counts them for a host that acts on a turn. */
+function turnsEndedOf(agent: Agent): number {
+  return agent.monitor.turnsEnded ?? 0;
+}
+
+/** CP-5c — whether a turn of the run's own is at work: puppeteer's word for the run's own conversation alone, where its
+ * status is the whole run's. Absent before its session has begun: a turn may be on its way then. */
+function ownTurnOf(agent: Agent): boolean | undefined {
+  const { lifecycle } = agent;
+  return lifecycle === "running" ? true : lifecycle === "ready" ? false : undefined;
+}
 
 /** AR-4 — a run whose PTY outlived a fieldd that could NOT re-attach to it:
  * held in the fold as a pending row (live, unobserved) until its
@@ -2451,9 +2466,18 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       // the same words the host itself would answer with — no floor, no act
       return { accepted: false, reason: "no-terminal-host" };
     }
+    // CP-5c — this turn's Stop was heard by its end, and no turn of the run's own has begun since: it is not sent again.
+    // At an idle prompt the stop's key is the agent's own verb (Claude's second Escape opens its rewind menu)
+    if (entry.stop?.stage === "heard" && entry.stop.heardBy === "turn" && this.noTurn(entry)) {
+      if (keepOpen) entry.stopKeepOpen = true;
+      return { accepted: true };
+    }
     if (keepOpen) {
       if (entry.stop?.stage === "terminating") return { accepted: false, reason: "ending" };
-      if (entry.status !== "working") return { accepted: false, reason: "not-working" };
+      if (entry.status !== "working") {
+        // CP-5c — the turn ended before the press: there is nothing left to pause
+        return this.noTurn(entry) ? { accepted: true } : { accepted: false, reason: "not-working" };
+      }
       if (entry.pauseRequest !== undefined) return entry.pauseRequest;
       if (entry.stop !== undefined && entry.stop.stage !== "heard") {
         return entry.stopKeepOpen
@@ -2462,7 +2486,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       }
     }
     const deliver = async (): Promise<AgentInterruptResult> => {
+      // CP-5c — counted before the stop is sent: an agent may end the turn before it answers (`agent-stop.ts`)
+      const turns = turnsEndedOf(entry.agent);
       const result = await this.deliverStop(entry, host, keepOpen);
+      // CP-5c — refused, and no turn of the run's own is at work: the turn is over, and the run is left alone
+      const over = !result.accepted && this.noTurn(entry);
       this.logger.info("fieldd.agents.interrupted", "An agent run was interrupted", {
         runtimeRunId: params.runtimeRunId,
         sessionId: entry.info.terminalSessionId,
@@ -2470,10 +2498,13 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         stop: stopKeyOf(entry.agent.turnStop) ?? "native",
         accepted: result.accepted,
         keepOpen: keepOpen,
-        ...(result.accepted ? {} : { reason: result.reason }),
+        ...(result.accepted ? {} : { reason: result.reason, turnOver: over }),
       });
-      if (result.accepted) this.stopSent(entry, keepOpen);
-      return result.accepted ? { accepted: true } : { accepted: false, reason: result.reason };
+      if (result.accepted || (over && entry.status === "working"))
+        this.stopSent(entry, turns, keepOpen);
+      return result.accepted || over
+        ? { accepted: true }
+        : { accepted: false, reason: result.reason };
     };
     if (!keepOpen) return deliver();
     // Install before delivery: simultaneous clicks from mirrored panes send
@@ -2503,25 +2534,48 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       : await entry.agent.stopTurn();
   }
 
-  /** ST — what the run's status says to its Stop (`agent-stop.ts`). */
-  private stopFacts(entry: ManagedEntry): StopFacts {
-    let observationLevel = "unknown";
+  /** ST-D3 — whether the run's status and turns are its agent's own word. */
+  private stopReads(entry: ManagedEntry): boolean {
     try {
-      observationLevel = entry.agent.observationLevel;
+      return stopReadable(entry.agent.observationLevel);
     } catch {
       // a disposed adapter's status cannot be read
+      return false;
     }
+  }
+
+  /** CP-5c — by its agent's own word the run has no turn of its own at work, whatever its row says of an agent it
+   * started: there is nothing to stop. */
+  private noTurn(entry: ManagedEntry): boolean {
+    return this.stopReads(entry) && ownTurnOf(entry.agent) === false;
+  }
+
+  /** ST — what the run's status, and its own turns, say to its Stop (`agent-stop.ts`). */
+  private stopFacts(entry: ManagedEntry): StopFacts {
     return {
-      readable: stopReadable(observationLevel),
+      readable: this.stopReads(entry),
       known: entry.status !== "unknown",
       working: entry.status === "working",
       typed: entry.typed !== undefined,
+      ownTurn: ownTurnOf(entry.agent),
+      turnEnded: turnsEndedOf(entry.agent) > (entry.stopTurns ?? 0),
     };
   }
 
+  /** ST, CP-5c — what the run says now, read for the Stop it holds: heard, and let go once the next turn is at work.
+   * `workedBefore`: the row read `working` before it said this. */
+  private readStop(entry: ManagedEntry, workedBefore: boolean): void {
+    if (entry.stop === undefined) return;
+    const facts = this.stopFacts(entry);
+    const by = heardBy(entry.stop, facts);
+    if (by !== undefined) this.stopHeard(entry, by);
+    if (letsGo(entry.stop, facts, workedBefore)) entry.stop = undefined;
+  }
+
   /** ST — a person's Stop was delivered: it is held as SENT until the run is heard to stop, and its bound is armed. A
-   * second press while one is held changes nothing: the first Stop's clock and stage stand. */
-  private stopSent(entry: ManagedEntry, keepOpen = false): void {
+   * second press while one is held changes nothing: the first Stop's clock and stage stand. `turns`: how many of the
+   * run's own turns had ended before it was sent (CP-5c). */
+  private stopSent(entry: ManagedEntry, turns: number, keepOpen = false): void {
     // the delivery was awaited: a run that exited, was replaced, or a fieldd stopping meanwhile holds no Stop
     if (this.disposed || entry.exiting || this.managed.get(entry.info.runtimeRunId) !== entry)
       return;
@@ -2534,9 +2588,10 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       return;
     }
     entry.stopKeepOpen = keepOpen;
+    entry.stopTurns = turns;
     entry.stop = { sentAt: this.now().toISOString(), stage: "sent" };
-    if (heardByStatus(entry.stop, this.stopFacts(entry))) this.stopHeard(entry, "status");
-    else this.armStop(entry);
+    this.readStop(entry, true);
+    if (entry.stop?.stage === "sent") this.armStop(entry);
     this.publish();
   }
 
@@ -2553,8 +2608,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     entry.stopTimer = undefined;
   }
 
-  /** ST — the Stop was heard: by the PTY's exit, or by the status leaving `working`. */
-  private stopHeard(entry: ManagedEntry, heardBy: "exit" | "status"): void {
+  /** ST — the Stop was heard: by the PTY's exit, by the status leaving `working`, or by the end of the run's own turn
+   * (CP-5c). */
+  private stopHeard(entry: ManagedEntry, heardBy: "exit" | "status" | "turn"): void {
     const stop = entry.stop;
     if (stop === undefined || stop.stage === "heard") return;
     this.clearStopTimer(entry);
@@ -2575,7 +2631,14 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     const entry = this.managed.get(runtimeRunId);
     if (entry === undefined || entry.exiting || entry.stop === undefined) return;
     entry.stopTimer = undefined;
+    // CP-5c — a row says a turn's end a tenth of a second after it, and the bound may fall inside that: read first, so
+    // that a turn just over is neither asked again nor ended
+    this.readStop(entry, true);
     const stop = entry.stop;
+    if (stop === undefined || stop.stage === "heard") {
+      this.publish();
+      return;
+    }
     const step = nextStopStep(stop, this.stopFacts(entry), entry.stopKeepOpen);
     const afterMs = this.now().getTime() - Date.parse(stop.sentAt);
     if (step === "none") return;
@@ -2596,7 +2659,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     let outcome: EscalationOutcome;
     try {
       if (step === "resend") {
-        await this.audited(
+        const answer = await this.audited(
           mutation,
           async () =>
             host === null
@@ -2607,7 +2670,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
               ? { outcome: "succeeded" }
               : { outcome: "failed", reasonCode: "STOP_REFUSED", attrs: { reason: result.reason } },
         );
-        outcome = "answered";
+        // CP-5c — the agent's own control said no; a key's refusal is the floor's word, never the agent's
+        outcome =
+          !answer.accepted && entry.agent.turnStop?.kind === "native" ? "refused" : "answered";
       } else {
         // item 191 — the ladder never ends a typed run (the rule says `unheard` first): its terminal is the
         // person's shell. Held here too, whatever the rule says, so the floor's terminate cannot reach that shell.
@@ -2635,6 +2700,12 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     // heard or left while the act was in flight, or fieldd stopping: nothing is left to do
     if (this.disposed || this.managed.get(runtimeRunId) !== entry || entry.stop?.stage !== stage)
       return;
+    // CP-5c — the re-send may have found the turn over, and been refused for that: it is heard, and the run stays
+    this.readStop(entry, true);
+    if (entry.stop?.stage !== stage) {
+      this.publish();
+      return;
+    }
     const next = afterEscalation(stage, outcome);
     if (next === "rearm") this.armStop(entry);
     else if (next === "unheard") this.stopUnheard(entry, afterMs);
@@ -6286,16 +6357,15 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       entry.recordedContext = undefined;
     // its model and its effort of before go together, so that no old effort stands beside a new model
     if (mirror?.model !== undefined) entry.recordedWords = undefined;
+    const workedBefore = entry.status === "working";
     const status = foldStatus(mirror);
     if (status !== entry.status) {
       entry.status = status;
       entry.stateChangedAt = mirror?.statusSince ?? this.now().toISOString();
     }
-    // ST — the Stop is heard when a readable status leaves `working`; once heard, the next turn lets it go
-    if (entry.stop !== undefined) {
-      if (heardByStatus(entry.stop, this.stopFacts(entry))) this.stopHeard(entry, "status");
-      else if (entry.stop.stage === "heard" && status === "working") entry.stop = undefined;
-    }
+    // ST — the Stop is heard when a readable status leaves `working`, or its own turn ends (CP-5c); once heard, the next
+    // turn lets it go
+    this.readStop(entry, workedBefore);
     const evidence = mirror?.freshness?.lastEvidenceAt;
     if (evidence !== undefined) entry.lastActivityAt = evidence;
     // TU-1 (Q2) — the first turn fieldd sees is kept, once

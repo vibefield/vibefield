@@ -97,6 +97,7 @@ import {
   type AgentModelSwitchService,
   type AgentProfile,
   type AgentRunBriefing,
+  type AgentTurnStopReceipt,
   type AgentTurnStopService,
   type BoundIngress,
   defineModelService,
@@ -266,9 +267,14 @@ const SCRIPTED_TURN_STOP_TEXT = "scripted-turn-stop\n";
 /** ST — the scripted adapter's candidate listener, by terminal, for a binding that witnesses its turns (`observed`). */
 type ScriptedCandidates = Map<string, Parameters<AgentAdapterBinding["events"]["onCandidate"]>[0]>;
 
+/** CP-5c (2026-12-22) — how the scripted agent's own control answers a stop. */
+type ScriptedOwnStop = () => Promise<AgentTurnStopReceipt>;
+
 /** `turnStops` — Q08: the binding names a turn stop (an `escape` key, by
  * declaration) and records each press, by its terminal; absent, the binding
- * names none, as an adapter that has not been censused yet. `observed` — ST:
+ * names none, as an adapter that has not been censused yet. With `ownStop`
+ * (CP-5c, 2026-12-22) the stop is the agent's own control (`native`), and the
+ * row's function gives its answer. `observed` — ST:
  * the binding witnesses its turns (`native-hooks`), and a row moves its status
  * by handing the kept listener a turn (`scriptedEvent`); absent, it reads as
  * `terminal-only`, a status fieldd cannot read. */
@@ -280,6 +286,7 @@ function scriptedBinding(
   observed?: ScriptedCandidates,
   modelSwitches?: AgentModelSwitchRequest[],
   context?: AgentContextService,
+  ownStop?: ScriptedOwnStop,
 ): AgentAdapterBinding {
   // PF-3: the binding names a model switch (the model and an `effort` control, kept as the agent's default) and
   // records each request it is handed; absent, it names none
@@ -297,9 +304,10 @@ function scriptedBinding(
     turnStops === undefined
       ? undefined
       : {
-          stop: { kind: "key", key: "escape" },
+          stop: ownStop === undefined ? { kind: "key", key: "escape" } : { kind: "native" },
           async submit() {
             turnStops.push(runtimeSessionId);
+            if (ownStop !== undefined) return await ownStop();
             const result = await host.automateTerminal(runtimeSessionId, {
               kind: "text",
               text: SCRIPTED_TURN_STOP_TEXT,
@@ -526,6 +534,8 @@ function scriptedProvider(
     program?: ScriptedProgram;
     /** Q08 — each binding names a turn stop, and each press lands here (absent: none named) */
     turnStops?: string[];
+    /** CP-5c — that stop is the agent's own control, answered by the row (absent: a key) */
+    ownStop?: ScriptedOwnStop;
     /** ST — each binding witnesses its turns, its listener kept here (absent: terminal-only) */
     observed?: ScriptedCandidates;
     /** PF-3 — each binding names a model switch, and each request lands here (absent: none named) */
@@ -673,6 +683,7 @@ function scriptedProvider(
         extra.observed,
         extra.modelSwitches,
         extra.context,
+        extra.ownStop,
       );
     },
     // AR-4 — an adapter that can re-attach to its running process: it records
@@ -706,6 +717,7 @@ function scriptedProvider(
               extra.observed,
               extra.modelSwitches,
               extra.context,
+              extra.ownStop,
             );
           },
         }),
@@ -801,8 +813,9 @@ interface SetupConfig {
   beforeBirth?: () => void;
   /** item 81 — the scripted agent's own `sh -c` program */
   program?: ScriptedProgram;
-  /** Q08 — the scripted adapter names a turn stop (default: it names none) */
-  turnStop?: boolean;
+  /** Q08 — the scripted adapter names a turn stop (default: it names none): a key, or (CP-5c) the agent's own control,
+   * which answers as the row says */
+  turnStop?: boolean | ScriptedOwnStop;
   /** ST — the scripted adapter witnesses its turns, `native-hooks` (default: terminal-only, unreadable) */
   observed?: boolean;
   /** PF-3 — the scripted adapter names a model switch (default: it names none) */
@@ -960,7 +973,8 @@ async function setup(config: SetupConfig): Promise<Box> {
             ...(config.afterBirth !== undefined ? { afterBirth: config.afterBirth } : {}),
             ...(config.beforeBirth !== undefined ? { beforeBirth: config.beforeBirth } : {}),
             ...(config.program !== undefined ? { program: config.program } : {}),
-            ...(config.turnStop === true ? { turnStops } : {}),
+            ...(config.turnStop === undefined || config.turnStop === false ? {} : { turnStops }),
+            ...(typeof config.turnStop === "function" ? { ownStop: config.turnStop } : {}),
             ...(config.observed === true ? { observed } : {}),
             ...(config.modelSwitch === true ? { modelSwitches } : {}),
             ...(config.context !== undefined ? { context: config.context } : {}),
@@ -1041,8 +1055,8 @@ async function setup(config: SetupConfig): Promise<Box> {
   };
 }
 
-/** What the observed scripted agent can report, in puppeteer's own event shapes: a turn's start and end, and a
- * permission asked and answered. */
+/** What the observed scripted agent can report, in puppeteer's own event shapes: a turn's start and end, a permission
+ * asked and answered, and an agent of its own that starts and stops (CP-5c). */
 type ScriptedEvent = Extract<
   AgentEvent,
   {
@@ -1056,13 +1070,21 @@ type ScriptedEvent = Extract<
       | "effort:updated"
       | "context-window:updated"
       | "context-window:invalidated"
-      | "monitor:batch";
+      | "monitor:batch"
+      | "delegation:subagent-started"
+      | "delegation:subagent-stopped";
   }
 >;
 
 /** ST, TU-1 — the observed scripted agent reports an event, as an adapter's native hook would: `turn:started` reads
- * as `working` and `turn:completed` as idle; a permission requested reads as `blocked` until it is resolved. */
-function scriptedEvent(box: Box, runtimeSessionId: string, event: ScriptedEvent): void {
+ * as `working` and `turn:completed` as idle; a permission requested reads as `blocked` until it is resolved. `by`
+ * (CP-5c): an agent of its own reports it (`agentId`). */
+function scriptedEvent(
+  box: Box,
+  runtimeSessionId: string,
+  event: ScriptedEvent,
+  by: { agentId?: string } = {},
+): void {
   const listener = box.observed.get(runtimeSessionId);
   if (listener === undefined) throw new Error(`no observed binding on ${runtimeSessionId}`);
   const session = box.sessions.find((s) => s.runtimeSessionId === runtimeSessionId);
@@ -1074,6 +1096,7 @@ function scriptedEvent(box: Box, runtimeSessionId: string, event: ScriptedEvent)
     source: "native-hook",
     confidence: "authoritative",
     event,
+    ...by,
   } as Parameters<typeof listener>[0]);
 }
 
@@ -5171,7 +5194,7 @@ describe("ST — a durable Stop (the real floor)", () => {
     expect((await rowOf(win, runId))?.continuation?.exited).not.toBe(true);
   }, 120_000);
 
-  it("ends a run whose status reads working through the floor's ladder after two sends, and hears its exit", async () => {
+  it("ends a run whose turn goes on through the floor's ladder after two sends, and hears its exit; a turn ended before the Stop is no answer to it, nor is another agent's", async () => {
     const box = await setup({
       floor: "real",
       program: "ignore",
@@ -5185,11 +5208,17 @@ describe("ST — a durable Stop (the real floor)", () => {
     const paneId = spawned.terminal.sessionId;
     await trapped(box);
     await catReady(box, paneId);
+    // CP-5c: one turn over, the next at work, and an agent of its own beside it
     scriptedEvent(box, paneId, { type: "turn:started" });
+    scriptedEvent(box, paneId, { type: "turn:completed" });
+    scriptedEvent(box, paneId, { type: "turn:started" });
+    scriptedEvent(box, paneId, { type: "delegation:subagent-started", subagentId: "sub-1" });
     await rowWhere(win, runId, (row) => row.status === "working", "the observed run working");
 
     const pressedAt = Date.now();
     expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({ accepted: true });
+    // the end of the other agent's own turn is not this one's
+    scriptedEvent(box, paneId, { type: "turn:completed" }, { agentId: "sub-1" });
     const ending = await rowWhere(
       win,
       runId,
@@ -5309,11 +5338,10 @@ describe("ST — a durable Stop (the real floor)", () => {
     scriptedEvent(box, paneId, { type: "turn:started" });
     scriptedEvent(box, paneId, { type: "turn:completed" });
     await rowWhere(win, runId, (row) => row.status === "idle", "the turn idle");
-    expect(await win.call("agent.pause", params)).toEqual({
-      accepted: false,
-      reason: "not-working",
-    });
+    // CP-5c: the turn had ended before the press, so there is nothing left to pause; it was refused as `not-working`
+    expect(await win.call("agent.pause", params)).toEqual({ accepted: true });
     expect(turnStops).toEqual([]);
+    expect((await rowOf(win, runId))?.stop).toBeUndefined();
     scriptedEvent(box, paneId, { type: "turn:started" });
     await rowWhere(win, runId, (row) => row.status === "working", "a new turn working");
     expect(daemon.agents.pausedTurn(runId)).toBe(false);
@@ -5375,6 +5403,267 @@ describe("ST — a durable Stop (the real floor)", () => {
       "the Stop let go",
     );
   }, 120_000);
+
+  // CP-5c (2026-12-22) — a run's own turn can end while its row still reads `working`: an agent of its own works on. The
+  // status then says nothing of the turn, so a Stop is heard by the turn's own end as well (`heardBy: "turn"`). Before,
+  // a Pause said "still running" until that agent was done, and a spark's agent_interrupt, which says the session stays,
+  // ended the run after its two bounds. The same for every agent; seen on Codex, whose turn ends before its stop answers.
+  describe("CP-5c — a Stop is heard by the end of the run's own turn", () => {
+    const SUB = "sub-1";
+    const settled = (ms: number): Promise<void> =>
+      new Promise((resolve) => setTimeout(resolve, ms));
+    /** A run with its own turn at work and an agent of its own beside it. */
+    async function atWork(box: Box, win: WsRpc) {
+      const spawned = await bornRun(box, win);
+      const runId = spawned.session.runtimeRunId;
+      const paneId = spawned.terminal.sessionId;
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      scriptedEvent(box, paneId, { type: "delegation:subagent-started", subagentId: SUB });
+      await rowWhere(win, runId, (row) => row.status === "working", "the run at work");
+      return { runId, paneId };
+    }
+
+    it("Pause: heard while an agent of its own works on, never said to be still running, and the turn reads paused once the row is idle", async () => {
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        turnStop: true,
+        stopHeardWithinMs: 500,
+      });
+      const win = await window(box.daemon, [...DECK, "agent.control"], "turn-pause");
+      const { runId, paneId } = await atWork(box, win);
+
+      expect(await win.call("agent.pause", { runtimeRunId: runId })).toEqual({ accepted: true });
+      scriptedEvent(box, paneId, { type: "turn:completed", outcome: "interrupted" });
+      const heard = await rowWhere(
+        win,
+        runId,
+        (row) => row.stop?.stage === "heard",
+        "the Pause heard",
+      );
+      expect(heard.stop?.heardBy).toBe("turn");
+      expect(heard.status).toBe("working");
+      // past its bound: the same, sent once, and the run is open
+      await settled(1_200);
+      const later = await rowOf(win, runId);
+      expect(later?.stop).toEqual(heard.stop);
+      expect(later?.status).toBe("working");
+      expect(box.turnStops).toEqual([paneId]);
+
+      // its own agent is done, and only now is the row idle: the turn was paused, as the waker reads it
+      scriptedEvent(box, paneId, { type: "delegation:subagent-stopped", subagentId: SUB });
+      await rowWhere(win, runId, (row) => row.status === "idle", "the row idle");
+      expect(box.daemon.agents.pausedTurn(runId)).toBe(true);
+      // the next turn is not
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      await rowWhere(win, runId, (row) => row.stop === undefined, "the Pause let go");
+      expect(box.daemon.agents.pausedTurn(runId)).toBe(false);
+    }, 120_000);
+
+    it("agent.interrupt: the session stays, its stop sent once; the run's next turn lets it go though the row never left working", async () => {
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        turnStop: true,
+        stopHeardWithinMs: 500,
+      });
+      const win = await window(box.daemon, [...DECK, "agent.control"], "turn-interrupt");
+      const { runId, paneId } = await atWork(box, win);
+
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      scriptedEvent(box, paneId, { type: "turn:completed", outcome: "interrupted" });
+      const heard = await rowWhere(
+        win,
+        runId,
+        (row) => row.stop?.stage === "heard",
+        "the Stop heard",
+      );
+      expect(heard.stop?.heardBy).toBe("turn");
+      // past both bounds and the ladder's own time: nothing more was sent, and nothing was ended
+      await settled(2_500);
+      expect(box.turnStops).toEqual([paneId]);
+      expect(escalations(box.dataDir, runId)).toEqual([]);
+      expect((await rowOf(win, runId))?.continuation?.exited).not.toBe(true);
+
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      const next = await rowWhere(win, runId, (row) => row.stop === undefined, "the Stop let go");
+      expect(next.status).toBe("working");
+
+      // a Stop sent when that turn too is over, its agent still at work: there is nothing of its own to stop
+      scriptedEvent(box, paneId, { type: "turn:completed" });
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      expect((await rowOf(win, runId))?.stop).toMatchObject({ stage: "heard", heardBy: "turn" });
+      // and asked again it is not sent: at an idle prompt the key is the agent's own verb
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      await settled(2_500);
+      expect(box.turnStops).toEqual([paneId, paneId]);
+      expect(escalations(box.dataDir, runId)).toEqual([]);
+      expect((await rowOf(win, runId))?.continuation?.exited).not.toBe(true);
+    }, 120_000);
+
+    it("hears the end that comes before the stop's own answer, and holds nothing against the turn that began meanwhile", async () => {
+      let answer: (box: Box) => void = () => undefined;
+      const held: { box?: Box } = {};
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        turnStop: async () => {
+          if (held.box !== undefined) answer(held.box);
+          return { accepted: true };
+        },
+        stopHeardWithinMs: 500,
+      });
+      held.box = box;
+      const win = await window(box.daemon, [...DECK, "agent.control"], "turn-first");
+      const { runId, paneId } = await atWork(box, win);
+
+      // Codex: the turn has ended when the stop is answered
+      answer = (at) =>
+        scriptedEvent(at, paneId, { type: "turn:completed", outcome: "interrupted" });
+      for (const door of ["agent.pause", "agent.interrupt"]) {
+        expect(await win.call(door, { runtimeRunId: runId })).toEqual({ accepted: true });
+        const row = await rowOf(win, runId);
+        expect(row?.stop).toMatchObject({ stage: "heard", heardBy: "turn" });
+        expect(row?.status).toBe("working");
+        await settled(1_800);
+        scriptedEvent(box, paneId, { type: "turn:started" });
+        await rowWhere(win, runId, (next) => next.stop === undefined, "the Stop let go");
+      }
+      expect(box.turnStops).toEqual([paneId, paneId]);
+      expect(escalations(box.dataDir, runId)).toEqual([]);
+
+      // the turn it was sent for ended, and the next one has begun by the time it answers
+      answer = (at) => {
+        scriptedEvent(at, paneId, { type: "turn:completed", outcome: "interrupted" });
+        scriptedEvent(at, paneId, { type: "turn:started" });
+      };
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      await rowWhere(win, runId, (row) => row.stop === undefined, "nothing held against it");
+      await settled(1_800);
+      expect(box.turnStops).toEqual([paneId, paneId, paneId]);
+      expect(escalations(box.dataDir, runId)).toEqual([]);
+      expect((await rowOf(win, runId))?.continuation?.exited).not.toBe(true);
+    }, 120_000);
+
+    it("an obeyed Stop is never sent into the next turn, nor ends it, though no idle was seen between the two (the track's own residual)", async () => {
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        turnStop: true,
+        stopHeardWithinMs: 500,
+      });
+      const win = await window(box.daemon, [...DECK, "agent.control"], "turn-coalesced");
+      const spawned = await bornRun(box, win);
+      const runId = spawned.session.runtimeRunId;
+      const paneId = spawned.terminal.sessionId;
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      await rowWhere(win, runId, (row) => row.status === "working", "the turn at work");
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      // words that waited in the agent's own box start its next turn at once: the row says `working` throughout
+      scriptedEvent(box, paneId, { type: "turn:completed", outcome: "interrupted" });
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      await settled(2_500);
+      expect(box.turnStops).toEqual([paneId]);
+      expect(escalations(box.dataDir, runId)).toEqual([]);
+      const row = await rowOf(win, runId);
+      expect(row?.status).toBe("working");
+      expect(row?.stop).toBeUndefined();
+    }, 120_000);
+
+    it("a stop the agent refuses because no turn of its own runs has stopped it: said so, the session left alone, idle or with its agent at work", async () => {
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        turnStop: async () => ({ accepted: false, reason: "no turn is running" }),
+        stopHeardWithinMs: 500,
+      });
+      const win = await window(box.daemon, [...DECK, "agent.control"], "turn-none");
+      const { runId, paneId } = await atWork(box, win);
+      // its own turn is at work: a refusal is the agent's, in its words, and nothing is held
+      for (const door of ["agent.pause", "agent.interrupt"]) {
+        expect(await win.call(door, { runtimeRunId: runId })).toEqual({
+          accepted: false,
+          reason: "no turn is running",
+        });
+      }
+      expect((await rowOf(win, runId))?.stop).toBeUndefined();
+
+      scriptedEvent(box, paneId, { type: "turn:completed" });
+      for (const door of ["agent.pause", "agent.interrupt"]) {
+        expect(await win.call(door, { runtimeRunId: runId })).toEqual({ accepted: true });
+        expect((await rowOf(win, runId))?.stop).toMatchObject({ stage: "heard", heardBy: "turn" });
+      }
+      await settled(2_500);
+      // asked twice at work, and once when it was over: that answer stands until its next turn
+      expect(box.turnStops).toHaveLength(3);
+      expect(escalations(box.dataDir, runId)).toEqual([]);
+      expect((await rowOf(win, runId))?.continuation?.exited).not.toBe(true);
+
+      // idle: puppeteer asks an idle agent nothing. There was no turn, so nothing of one is held
+      scriptedEvent(box, paneId, { type: "turn:started" });
+      await rowWhere(win, runId, (row) => row.stop === undefined, "the Stop let go");
+      scriptedEvent(box, paneId, { type: "turn:completed" });
+      scriptedEvent(box, paneId, { type: "delegation:subagent-stopped", subagentId: SUB });
+      await rowWhere(win, runId, (row) => row.status === "idle", "the run idle");
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      expect(box.turnStops).toHaveLength(3);
+      expect((await rowOf(win, runId))?.stop).toBeUndefined();
+    }, 120_000);
+
+    it("never ends a run whose agent refuses the second stop: it is left to the person", async () => {
+      const answers: AgentTurnStopReceipt[] = [
+        { accepted: true },
+        { accepted: false, reason: "not now" },
+      ];
+      const box = await setup({
+        floor: "real",
+        observed: true,
+        turnStop: async () => answers.shift() ?? { accepted: false, reason: "asked again" },
+        stopHeardWithinMs: 500,
+      });
+      const win = await window(box.daemon, [...DECK, "agent.control"], "turn-refused");
+      const { runId, paneId } = await atWork(box, win);
+
+      expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
+        accepted: true,
+      });
+      const left = await rowWhere(
+        win,
+        runId,
+        (row) => row.stop?.unheardAt !== undefined,
+        "the Stop left to the person",
+      );
+      expect(left.stop?.stage).toBe("resent");
+      await settled(2_500);
+      expect(box.turnStops).toEqual([paneId, paneId]);
+      expect(escalations(box.dataDir, runId).map((entry) => entry.attrs?.["stage"])).toEqual([
+        "resent",
+      ]);
+      expect((await rowOf(win, runId))?.continuation?.exited).not.toBe(true);
+      // and its turn's end is still heard
+      scriptedEvent(box, paneId, { type: "turn:completed" });
+      const heard = await rowWhere(
+        win,
+        runId,
+        (row) => row.stop?.stage === "heard",
+        "the Stop heard after all",
+      );
+      expect(heard.stop?.heardBy).toBe("turn");
+      expect(heard.stop?.unheardAt).toBeUndefined();
+    }, 120_000);
+  });
 
   // PF-3 stands in this block for its helpers: a run born on the real floor, and its row read until it says a status.
   describe("PF-3 — the switch (agent.switchModel)", () => {

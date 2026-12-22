@@ -3311,6 +3311,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
         session runs. It sends the run's own turn cancellation once, through `agent.pause`, as Godview's pane does (§8
         "Godview", a run a Stop has not stopped). It never ends the run, never escalates, and is never sent again for
         the same turn. While it runs it reads "Pausing current turn…". It leaves once the run is no longer at work.
+        *Amended 2026-12-22 (CP-5c):* and once the turn has stopped while the run is at work still, for an agent Vela
+        started (the row's `stop` is `heard`): there is no turn left to pause. It returns with Vela's next turn.
         Its word stands alone: §13 draws no pause, and a meaning gets its drawing in §13 before an act wears it.
       - **What the head says of an act:** the status word under the name gives way, in the attention ink, until the
         next act:
@@ -4207,7 +4209,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       read.
     - Each act stands while it has a member to take: Stop all while one is Working or Starting, Pause all while one
       is Working with a turn to pause. Neither stands for a member that waits on you, so neither is ever a press
-      that does nothing (S7).
+      that does nothing (S7). *Amended 2026-12-22 (CP-5c):* a paused member whose own agent is still at work reads
+      Working, with no turn to pause; it reads **Paused** once that agent is done.
   - *Not here:* a row's task words (SPE-Q5 (a)), answering a member's ask on the card (AR-6), a member's face in
     Godview (TH-3; TH-Q20 (b)+(i)), the watch card (SP-1e3), the phone (PC).
 - **The hand — the clipboard you can see** (Cards in Hand: HN-D1…HN-D10 ruled by James 2026-10-29,
@@ -10317,7 +10320,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       running**, and **End run** hands the act to the person.
     - **Still running** (`unheardAt`): the cancellation was not confirmed, or the legacy
       interrupt's termination ladder could not be placed. This includes a Pause sent once;
-      the caption must not claim a retry. The words are
+      the caption must not claim a retry. *Amended 2026-12-22 (CP-5c):* and it includes a run
+      whose agent refused the second send: an agent that answered is never ended for it. The words are
       **Still** and **running** at 40%, in text main as item 42's are, over **the cancellation
       was not confirmed ·** and then **End run**. The light, item 42's two insets and its bloom,
       takes the attention fill (`--vf-orange`, §2.5: needs you, Godview's ring-1) in place of the
@@ -10338,7 +10342,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       run through fieldd's one end, which stops a typed run's process and never its terminal.
     - **Heard** (`heard`): by an exit, the pane shows the exit as any exit does (the frame's
       resume), and the record says the exit followed a Stop (`exited.stop`); by its status, the run
-      reads idle and its pane stays live. Neither draws anything here: **Stopped** belongs to an
+      reads idle and its pane stays live. *Added 2026-12-22 (CP-5c):* by the end of its own turn, while
+      an agent it started keeps the run at work, the pane stays live and reads at work. None of them
+      draws anything here: **Stopped** belongs to an
       exit's record and is never painted over a live pane (VF-PM's wording note, 2026-10-31 04:40Z).
     - Both entrances play at once, with no seat's 400ms: each is fieldd's fact, set once, never a
       glance. Both figures go at once when fieldd lets the hold go. The line keeps the frame's own

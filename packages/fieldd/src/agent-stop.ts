@@ -14,6 +14,14 @@
 // terminate would end, and fieldd ends nothing of a typed run by its own act (AR-7 R2): its Stop not heard after the
 // re-send is unheard, left to the person, whatever its status reads. Since 11-02 the ladder's caller is a spark's
 // agent_interrupt, whose contract says the session stays.
+// Amended 2026-12-22 (CP-5c): a Stop is also heard by the end of the run's OWN turn (`heardBy: "turn"`). The status is
+// the whole run's: it reads `working` on after that end while an agent the run started works. A Pause then read "still
+// running", and a spark's agent_interrupt ended, after its two bounds, the session it says stays. The end is
+// puppeteer's own count (`turnsEnded`: completed or failed, never a child's, each turn once), read BEFORE the stop is
+// sent: an agent may end the turn before it answers the stop (Codex, ten times of ten), and an end before the Stop is no
+// answer to it. A run with no turn of its own at work has nothing to stop, so a Stop there is heard at once, and one
+// its agent refuses then has found the turn over. ST-D2's last step stays for a run that is asked to stop and neither
+// ends its turn nor refuses.
 
 import type { AgentStopState } from "@vibefield/contracts";
 
@@ -33,12 +41,16 @@ export function stopReadable(observationLevel: string): boolean {
 
 /** What a run's status says to a Stop: whether it can be read, whether it says anything (`unknown` is no word:
  * the mirror is gone or not yet heard), and whether it reads `working` — and whether the run was typed in the
- * person's own shell (AR-7), whose terminal is never the run's to end. */
+ * person's own shell (AR-7), whose terminal is never the run's to end. CP-5c: and what its own turns say, which an
+ * agent it started does not change: `ownTurn`, whether one is at work (absent while its agent has not said: its session
+ * has not begun); `turnEnded`, one ended since the Stop was sent. */
 export interface StopFacts {
   readable: boolean;
   known: boolean;
   working: boolean;
   typed: boolean;
+  ownTurn: boolean | undefined;
+  turnEnded: boolean;
 }
 
 /** What a Stop does when its bound passes and nothing has been heard. */
@@ -63,29 +75,39 @@ export function nextStopStep(stop: AgentStopState, facts: StopFacts, keepOpen = 
 
 /** ST — a Stop is heard by the run's status when the status can be read, says something, and no longer says
  * `working` (idle, or blocked on the person). An `unknown` status is no evidence the turn stopped (the review of
- * 2026-10-31). Not while the floor's ladder is ending the run: a dying process's status is no word of its own, and
- * its exit is the fact. A ladder that could not be placed (`unheardAt`) ends nothing, so the status is the run's word
- * again. */
-export function heardByStatus(stop: AgentStopState, facts: StopFacts): boolean {
-  if (stop.stage === "heard") return false;
-  if (stop.stage === "terminating" && stop.unheardAt === undefined) return false;
-  return facts.readable && facts.known && !facts.working;
+ * 2026-10-31). CP-5c — else by its own turns: one has ended since the Stop, or none is at work. Not while the floor's
+ * ladder is ending the run: a dying process's word is none of its own, and its exit is the fact. A ladder that could
+ * not be placed (`unheardAt`) ends nothing, so what the run says is its word again. */
+export function heardBy(stop: AgentStopState, facts: StopFacts): "status" | "turn" | undefined {
+  if (stop.stage === "heard" || !facts.readable) return undefined;
+  if (stop.stage === "terminating" && stop.unheardAt === undefined) return undefined;
+  if (facts.known && !facts.working) return "status";
+  return facts.turnEnded || facts.ownTurn === false ? "turn" : undefined;
 }
 
-/** How a Stop's escalation answered: a re-send's delivery answered (accepted or refused), the floor's ladder was
- * placed or not, or the act threw. */
-export type EscalationOutcome = "answered" | "placed" | "not-placed" | "threw";
+/** ST — a heard Stop is let go by the run's next turn: its row at work again. CP-5c — one heard by its turn's end stands
+ * while the row works on for an agent the run started, and goes with the run's own next turn, or with work that begins
+ * once the row had stopped. */
+export function letsGo(stop: AgentStopState, facts: StopFacts, workedBefore: boolean): boolean {
+  if (stop.stage !== "heard" || !facts.working) return false;
+  return stop.heardBy !== "turn" || facts.ownTurn === true || !workedBefore;
+}
+
+/** How a Stop's escalation answered: a re-send's delivery answered (the floor's word, whichever), or was refused by the
+ * agent's own control (CP-5c), the floor's ladder was placed or not, or the act threw. */
+export type EscalationOutcome = "answered" | "refused" | "placed" | "not-placed" | "threw";
 
 /** What is left to do once an escalation answered. */
 export type AfterEscalation = "rearm" | "unheard" | "await-exit";
 
-/** ST-D2/D3 — a re-sent Stop gets its own bound, whatever its delivery answered, so the next bound decides. A placed
- * ladder ends the run, and its exit is the Stop heard. A ladder not placed, or one that threw, ends nothing, so the
- * Stop is left to the person. */
+/** ST-D2/D3 — a re-sent Stop gets its own bound, whatever its delivery answered, so the next bound decides. CP-5c —
+ * but an agent that REFUSED it has answered, and is never ended for it: the Stop is left to the person. A placed ladder
+ * ends the run, and its exit is the Stop heard. A ladder not placed, or one that threw, ends nothing, so the Stop is
+ * left to the person. */
 export function afterEscalation(
   stage: "resent" | "terminating",
   outcome: EscalationOutcome,
 ): AfterEscalation {
-  if (stage === "resent") return "rearm";
+  if (stage === "resent") return outcome === "refused" ? "unheard" : "rearm";
   return outcome === "placed" ? "await-exit" : "unheard";
 }
