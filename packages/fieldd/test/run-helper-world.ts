@@ -426,12 +426,22 @@ export class HelperWorld implements RowEnd {
     );
   }
 
-  /** A person's Quit, as the shell asks for it: the floor ends every session while this fieldd is up, and goes. */
+  /** A person's Quit, as the shell asks for it: the floor ends every session while this fieldd is up, and goes. A
+   * session the list did not name yet refuses the stop, and it is asked again with a new list, as the shell does. */
   async quit(): Promise<void> {
     const shell = await this.shell();
-    const { terminals } = (await shell.call("terminal.list", {})) as TerminalListResult;
-    const sessions = terminals.map(({ sessionId }) => sessionId);
-    await shell.call("system.shutdown", { reason: "quit", native: { stop: true, sessions } });
+    for (let tries = 1; ; tries += 1) {
+      const { terminals } = (await shell.call("terminal.list", {})) as TerminalListResult;
+      const sessions = terminals.map(({ sessionId }) => sessionId);
+      try {
+        await shell.call("system.shutdown", { reason: "quit", native: { stop: true, sessions } });
+        return;
+      } catch (error) {
+        const { rpc } = error as { rpc?: { data?: { kind?: string } } };
+        if (rpc?.data?.kind !== "PRECONDITION_FAILED" || tries === 20) throw error;
+        await new Promise((done) => setTimeout(done, 100));
+      }
+    }
   }
 
   /** fieldd's own stop, as an update that leaves the floor alone asks for it: with the runs that end with it. This
