@@ -3401,6 +3401,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       quiet line a turn, and called it the turn's line. Every reply of a turn is drawn (HR-D7), so the tools between
       two replies are a line of their own with their own count, as History's service gives a turn's parts and the
       shared view draws them.
+      *Added 2026-12-22 (CP-5c):* VibeField's own tools leave the count only where History names a call's server. Codex
+      calls every tool from a cell of code, and History reads the cell as one tool with no server. So a Codex spark's
+      count takes in the cells that called VibeField's own tools, and what they did stands as its own line as well,
+      until rosetta names the server.
     - *Amended 2026-11-27 (track HR; the lead, after the post-join review):* **a turn's other parts.** A request
       inside a turn, an agent's question or its ask for a permission, draws no line in the thread: the needs-you card
       holds an ask (below), and an answer given there stands as VibeField's own line (below, "VibeField's own acts").
@@ -3984,8 +3988,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **A spark wakes once.** fieldd answers an open asked while another is under way (a second window's:
       `compose.sparks.open` is this desktop's own door, its shell's and its windows') with that same wake, its run or
       its refusal, so two opens never wake one spark into two runs. A resume under way through another door
-      (`agent.resume`, as Godview's Resume asks it) is not joined yet: the wake reads that resume's refusal as a session
-      that cannot be resumed and starts the spark again. Joining it is owed to fieldd's resume wrapper.
+      (`agent.resume`, as Godview's Resume asks it) is joined too: the wake waits for it and takes its run.
+      *Corrected 2026-12-22 (CP-5c):* this said that it was not joined yet, and that the wake then started the spark
+      again. That lost the spark its conversation.
     - **While the spark waits on you** (Asking you, Needs your OK, Stuck), Send still queues. Your words wait in the
       queue, which delivers only at an idle moment with nothing blocking, so a menu never reads them as its answer.
       The receipt says "Queued · it lands after you answer Vela".

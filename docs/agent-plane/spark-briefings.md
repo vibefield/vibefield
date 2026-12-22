@@ -204,6 +204,24 @@ follows.
   facts, each once. A held run that ends without being continued drops its words, and the thread says they were not
   delivered.
 
+**What it is told, and what History hears of it.** Measured on Codex 0.179.0; these are the adapter's or rosetta's, and
+VibeField keys on none of them.
+
+- **Its brief is told once,** when its conversation starts, and again after a compaction. A change of model or effort and
+  a resume keep it. So a brief that changed while the spark slept is given at the next Wake and not read: the
+  conversation goes on under the old one until it is compacted. Claude Code is under the new one from that Wake.
+- **The brief and the tools belong to the conversation.** `/new` or `/clear` typed in its pane begins one with neither,
+  and `/resume` or `/fork` goes to one that may have neither. The door still knows the process as this spark. The next
+  Wake gives the tools back, and not the brief. Claude Code's are its process's, and stay.
+- **A home whose config names `CLAUDE.md` among its `project_doc_fallback_filenames`** reads the brief twice, once from
+  the spark's folder.
+- **History hears a turn up to 30 seconds late.** Codex holds its session's file open while it runs, macOS tells of a
+  write to a file at its close, and rosetta then finds the turn at its own look, every 30 seconds. Until it does,
+  `agent_read` says so in its `note`, and Chat's thread has the reply only from the live stream, which leaves two seconds
+  after the turn's end (DESIGN.md §8): by the code the reply goes, and comes back with History's row (not yet looked at in
+  a window).
+- **"Used n tools" counts its cells of code** (DESIGN.md §8, "A stretch's line stays a count").
+
 ## Validation
 
 - `agent-briefing.test.ts` (`agent-spark-briefing.test.ts` until MT-0): fresh endpoints and edited instructions, verified records, capability and ancestry refusals, missing briefs, and no folder MCP configuration.

@@ -54592,7 +54592,10 @@ when it was written. A commit message cannot move, so its correction lives here;
   been observed against a live Grok". No real typed Claude or Codex launch has taken the briefing.
 - A fieldd restart forgot the attempts it named, so a helper that outlived fieldd was served nothing until a new
   attempt named one. Closed since 11-09 for a re-attached run by custody's `7728e59a7` (`nameAgain`, its entry). A Grok
-  leader's lifetime across a restart is unobserved.
+  leader's lifetime across a restart is unobserved. *Corrected 2026-12-22 (CP-5c):* that closed it for no
+  agent yet. The two whose tools run under a helper are Codex and Grok, and puppeteer can re-attach neither (its one
+  `attachSession` is Claude Code's): the next fieldd holds such a run, and its old helper is nobody at the door. What
+  that means for a spark is in `docs/agent-plane/spark-briefings.md`.
 - A Codex or Grok helper does not survive a graceful app restart: the run resumes with a new helper and a new root.
 - Item 528: a dated correction at each source where the door's docs, two comments and three test comments
   (agent-runtime.test.ts:2075, agent-briefing.test.ts:33, agent-session.test.ts:543) still describe puppeteer 0.3.3, or
@@ -55113,7 +55116,8 @@ and Rust; on the OB foundations and ob/ui's re-cut: `3248f6a0b`…`f1ac537af`, l
   - fieldd remembers what it launched and tells the floor once.
   - Re-attach reads the floor's table once, and a run it vouches for is named by its entry. Every re-attached run's
     root is named again (`nameAgain`), at both levels: OB-3d's gap, a helper-rooted run holding nothing at the door
-    after fieldd restarted, is closed.
+    after fieldd restarted, is closed. *Corrected 2026-12-22 (CP-5c):* for a re-attached run alone, and puppeteer
+    re-attaches no agent whose tools run under a helper, so for Codex and Grok it still stood.
   - A spark's wake names the spark it is waking. At `sealed`, launch memory of the run being continued wins over the
     asked spark.
 - **The joins and the carry.**
