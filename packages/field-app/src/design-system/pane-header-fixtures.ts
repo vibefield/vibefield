@@ -1,4 +1,5 @@
 import {
+  type AgentContextItem,
   type AgentContextPart,
   AgentContextResult,
   type AgentContextRow,
@@ -107,10 +108,9 @@ const part = (
   rows: AgentContextRow[],
   { tokens = sum(rows.map((one) => one.tokens ?? 0)), count }: Partial<AgentContextPart> = {},
 ): AgentContextPart => ({ id, name, rows, count, tokens });
-const holding = (names: string): Pick<AgentContextRow, "count" | "holds"> => {
-  const holds = names.split(" ").map((name) => ({ name }));
-  return { count: holds.length, holds };
-};
+type Holding = Pick<AgentContextRow, "count" | "holds">;
+const held = (...holds: AgentContextItem[]): Holding => ({ count: holds.length, holds });
+const holding = (names: string): Holding => held(...names.split(" ").map((name) => ({ name })));
 const windowOf = (
   windowTokens: number,
   compactsAtTokens: number | undefined,
@@ -126,11 +126,34 @@ const windowOf = (
 const NO_INSTRUCTIONS: AgentContextPart = { id: "instructions", name: "Instructions", rows: [] };
 const VIBEFIELD = {
   kind: "vibefield",
-  ...holding("canvas_list canvas_show browser_open note_write spark_say terminal_read"),
+  ...held(
+    { name: "canvas_list", about: "Everything on the canvas, with where it stands" },
+    { name: "canvas_show", about: "Bring something on the canvas into view" },
+    { name: "browser_open", about: "Open a page in a browser on the canvas" },
+    { name: "note_write", about: "Write a note on the canvas" },
+    { name: "spark_say", about: "Say something to a spark" },
+    { name: "terminal_read", about: "The last lines of a terminal" },
+  ),
 };
 const FIGMA_SKILLS = {
   kind: "plugin",
-  ...holding("figma-use figma-swiftui figma-code-connect figma-generate-design"),
+  ...holding("figma-use figma-swiftui figma-generate-design figma-code-connect"),
+};
+const figmaSkill = (name: string, tokens: number, about: string): AgentContextItem => ({
+  name,
+  tokens,
+  about,
+  path: `/Users/kai/.claude/plugins/figma/skills/${name}/SKILL.md`,
+});
+/** the same, by an agent that says what each comes to and where it is */
+const FIGMA_SKILLS_SAID = {
+  kind: "plugin",
+  ...held(
+    figmaSkill("figma-use", 1_480, "The first step of any change to a Figma file"),
+    figmaSkill("figma-swiftui", 1_120, "Between SwiftUI and Figma, in either direction"),
+    figmaSkill("figma-generate-design", 910, "A page of the app, built again in Figma"),
+    figmaSkill("figma-code-connect", 700, "Which component in the code a Figma one is"),
+  ),
 };
 /** more tools than a list has room for */
 const FIGMA_TOOLS = holding(
@@ -191,7 +214,15 @@ const CLAUDE: HeaderAgent = {
       "MCP servers",
       [
         row("vibefield", 640, VIBEFIELD),
-        row("Claude Docs", 470, holding("read update guide")),
+        row(
+          "Claude Docs",
+          470,
+          held(
+            { name: "read", tokens: 182 },
+            { name: "update", tokens: 171 },
+            { name: "guide", tokens: 117 },
+          ),
+        ),
         row("figma", undefined, FIGMA_TOOLS),
         row("github", undefined, holding("create_issue get_file list_commits search_code")),
       ],
@@ -205,7 +236,7 @@ const CLAUDE: HeaderAgent = {
           kind: "agent",
           ...holding("code-review init loop run security-review simplify verify"),
         }),
-        row("figma", 4_210, FIGMA_SKILLS),
+        row("figma", 4_210, FIGMA_SKILLS_SAID),
         row("Yours", 1_360, { kind: "yours", ...holding("release-notes standup") }),
       ],
       { count: 13 },

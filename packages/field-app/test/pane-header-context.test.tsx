@@ -104,6 +104,9 @@ async function mount(facts: RunFacts = {}, ways: HeaderWays = {}) {
 const piecesOf = (at: Element | null): (string | null)[] =>
   [...(at?.querySelectorAll(".vf-header-piece") ?? [])].map((piece) => piece.textContent);
 const press = (at: Element | null | undefined): void => act(() => (at as HTMLElement)?.click());
+/** a press of the pointer: the first of a double-click, or its second */
+const click = (at: Element | null | undefined, detail: 1 | 2): void =>
+  act(() => void at?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })));
 const over = (at: Element | null | undefined, type = "pointerover"): void =>
   act(() => void at?.dispatchEvent(new MouseEvent(type, { bubbles: true })));
 const key = (name: string): void =>
@@ -234,7 +237,7 @@ describe("the whole window", () => {
     ]);
     for (const name of ["MCP servers1", "Instructions"]) {
       press(named(name));
-      expect(header.open()?.into).toBeUndefined();
+      expect(header.open()?.into).toEqual([]);
     }
   });
 
@@ -280,6 +283,80 @@ describe("what is in a part", () => {
     expect(card()).toBeNull();
   });
 
+  it("a server is gone into like a part, a step further: a row for each tool, and its name goes back to the part", async () => {
+    const { asked, named, head, list, rows, card } = await mount();
+    await asked[0]?.answer(read("agent-context.valid"));
+    const way = () => card()?.querySelector<HTMLElement>(".vf-header-opens")?.dataset.way;
+    const back = () => card()?.querySelector("[data-header-back]");
+    press(named("MCP servers3"));
+    // linear names nothing it holds, and opens nothing
+    expect(rows().map((row) => row.dataset.opens)).toEqual(["vibefield", "Claude Docs", undefined]);
+    press(named("vibefield56"));
+    expect(head()).toBe("vibefield635 tokens");
+    expect(list()).toEqual([["canvas_list"], ["browser_open"], ["and 54 more"]]);
+    expect(back()?.getAttribute("aria-label")).toBe("vibefield. Back to MCP servers");
+    expect(document.activeElement).toBe(back());
+    expect(way()).toBe("in");
+    press(back());
+    expect(head()).toBe("MCP servers1.1k tokens");
+    expect(document.activeElement).toBe(named("vibefield56"));
+    // it comes back from where it went, however far in it still is
+    expect(way()).toBe("back");
+    press(named("Claude Docs3"));
+    expect(list()).toEqual([
+      ["read", "182"],
+      ["update", "171"],
+      ["guide", "117"],
+    ]);
+    for (const row of ["Claude Docs3", "MCP servers3"]) {
+      key("Escape");
+      expect(document.activeElement).toBe(named(row));
+    }
+    key("Escape");
+    expect(card()).toBeNull();
+  });
+
+  it("the second press of a double-click, which lands on what the first had opened, opens nothing", async () => {
+    const { asked, named, head, pieces } = await mount();
+    await asked[0]?.answer(read("agent-context.valid"));
+    click(named("Skills5"), 1);
+    click(named("figma2"), 2);
+    expect(head()).toBe("Skills826 tokens");
+    click(pieces()[2]?.children[1], 2);
+    expect(head()).toBe("Skills826 tokens");
+    click(pieces()[2]?.children[1], 1);
+    expect(head()).toBe("Claude Code334 tokens");
+  });
+
+  it("a tool or a skill says what its author says of it, or else where its file is, never both", async () => {
+    const { asked, named, bubble } = await mount();
+    const { parts = [], ...rest } = read("agent-context.valid");
+    const about = "Find a skill and install it";
+    const path = "/Users/kai/.claude/skills/find-skills/SKILL.md";
+    const holds = [{ name: "find-skills", about, path }, { name: "standup", path }, { name: "x" }];
+    await asked[0]?.answer({
+      ...rest,
+      parts: parts.map((part) => ({
+        ...part,
+        rows: part.rows.map((row) => (row.name === "Yours" ? { ...row, holds } : row)),
+      })),
+    });
+    press(named("Skills5"));
+    press(named("Yours1"));
+    const says = async (name: string) => {
+      over(named(name));
+      await pass(90);
+      return bubble()?.textContent;
+    };
+    expect(await says("find-skills")).toBe(about);
+    expect(named("find-skills").getAttribute("aria-description")).toBe(about);
+    expect(await says("standup")).toBe(path);
+    expect(piecesOf(bubble()).at(-1)).toBe("SKILL.md");
+    over(named("standup"), "pointerout");
+    await pass(120);
+    expect(await says("x")).toBeUndefined();
+  });
+
   it("takes the whole bar, in a shade for each row that has a figure", async () => {
     const { asked, named, pieces, bar } = await mount();
     await asked[0]?.answer(read("agent-context.valid"));
@@ -297,6 +374,22 @@ describe("what is in a part", () => {
     expect(shades.map((shade) => shade.dataset.piece)).toEqual(["0", "1"]);
     expect(shades.map((shade) => shade.style.getPropertyValue("--shade"))).toEqual(["1", "0.76"]);
     expect(bar()?.getAttribute("aria-label")).toBe("vibefield 635, Claude Docs 470");
+  });
+
+  it("and so does what is gone into, in shades of its own", async () => {
+    const { asked, named, bar, lit } = await mount();
+    await asked[0]?.answer(read("agent-context.valid"));
+    const inside = () => [...(bar()?.querySelectorAll<HTMLElement>("i[data-opened] > i") ?? [])];
+    const shades = () => inside().map((one) => one.style.getPropertyValue("--shade"));
+    press(named("MCP servers3"));
+    expect(shades()).toEqual([]);
+    press(named("Claude Docs3"));
+    expect(shades()).toEqual(["1", "0.76", "0.56"]);
+    expect(bar()?.getAttribute("aria-label")).toBe("read 182, update 171, guide 117");
+    over(named("update"));
+    expect(lit()).toEqual(["1", "1"]);
+    over(inside()[2]);
+    expect(lit()).toEqual(["2", "2"]);
   });
 
   it("lights a row and its piece of the bar together, from either", async () => {
@@ -460,14 +553,29 @@ describe("what is in a part", () => {
     expect(bubble()).toBeNull();
   });
 
-  it("a part whose rows have no figures keeps the bar whole, and its head counts them", async () => {
-    const { asked, named, head, pieces, list } = await mount();
+  it("where what is gone into gives no figures there is no bar, and its head says its tokens or how many it holds", async () => {
+    const { asked, named, head, bar, card } = await mount();
+    await asked[0]?.answer(read("agent-context.valid"));
+    // it turned from the total to its colours once, and has them when one comes back to it
+    expect(bar()?.hasAttribute("data-from-total")).toBe(true);
+    press(named("MCP servers3"));
+    press(named("vibefield56"));
+    expect(bar()).toBeNull();
+    expect(head()).toBe("vibefield635 tokens");
+    press(card()?.querySelector("[data-header-back]"));
+    expect(bar()?.getAttribute("aria-label")).toBe("vibefield 635, Claude Docs 470");
+    expect(bar()?.hasAttribute("data-from-total")).toBe(false);
+    unmountHeaders();
+    const of = await mount();
     const bare = read("agent-context.one-figure");
-    await asked[0]?.answer(bare);
-    press(named("Skills3"));
-    expect(head()).toBe("Skills1.1k tokens");
-    expect(list()).toEqual([["Grok2"], ["Yours1"]]);
-    expect(pieces()[2]?.children).toHaveLength(1);
+    await of.asked[0]?.answer(bare);
+    press(of.named("Skills3"));
+    expect(of.bar()).toBeNull();
+    expect(of.head()).toBe("Skills1.1k tokens");
+    expect(of.list()).toEqual([["Grok2"], ["Yours1"]]);
+    press(of.named("Grok2"));
+    expect(of.bar()).toBeNull();
+    expect(of.head()).toBe("Grok2 skills");
     unmountHeaders();
     const uncounted = await mount();
     await uncounted.asked[0]?.answer({
@@ -485,11 +593,12 @@ describe("what is in a part", () => {
     const { parts = [], ...rest } = read("agent-context.valid");
     await asked[0]?.answer({ ...rest, parts });
     press(named("Skills5"));
+    press(named("Yours1"));
     says({ usedPercent: 4 });
     await pass(2_000);
     await asked[1]?.answer({ ...rest, parts: parts.filter((part) => part.id !== "skills") });
     expect(head()).toContain("4%");
-    expect(header.open()).toMatchObject({ card: "context", into: undefined });
+    expect(header.open()).toMatchObject({ card: "context", into: [] });
     expect(document.activeElement).toBe(named("System"));
     press(named("System"));
     says({ usedPercent: 5 });
@@ -497,6 +606,32 @@ describe("what is in a part", () => {
     await asked[2]?.answer({ ...read("agent-context.total"), reason: "unread" });
     expect(head()).toContain("5%");
     expect(document.activeElement).toBe(card());
+  });
+
+  it("the row one comes back to stands in the middle of its own list, however far down it was", async () => {
+    const { asked, named, card } = await mount();
+    const { parts = [], ...rest } = read("agent-context.valid");
+    const rows = Array.from({ length: 20 }, (_, at) => ({
+      name: `source ${at}`,
+      holds: [{ name: "a skill" }],
+    }));
+    await asked[0]?.answer({
+      ...rest,
+      parts: parts.map((part) => (part.id === "skills" ? { ...part, rows } : part)),
+    });
+    press(named("Skills5"));
+    // a list from 100 to 400, its rows 34 tall
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.className === "vf-header-rows"
+        ? new DOMRect(0, 100, 340, 300)
+        : new DOMRect(0, 100 + 34 * Number((this as HTMLElement).dataset.piece), 340, 34);
+    });
+    press(named("source 15"));
+    press(card()?.querySelector("[data-header-back]"));
+    expect(document.activeElement).toBe(named("source 15"));
+    expect(card()?.querySelector(".vf-header-rows")?.scrollTop).toBe(627 - 250);
   });
 
   it("what a row says stands beside the card, and a list takes no more than its place", async () => {

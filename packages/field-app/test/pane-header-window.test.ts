@@ -74,14 +74,13 @@ it("a part's rows are its colour, a step paler each, and the last step holds", (
   expect(new Set(shades.slice(6))).toEqual(new Set([0.2]));
 });
 
-it("a part's piece is a shade for each row with a figure, or one for all of it where none has", () => {
-  const rows = [{ name: "a", tokens: 30 }, { name: "off" }, { name: "b", tokens: 10 }];
-  expect(shadesOf(part("mcp", 40, rows))).toEqual([
-    { row: 0, tokens: 30, shade: 1 },
-    { row: 2, tokens: 10, shade: 0.56 },
+it("a piece is a shade for each thing in it with a figure, by its share of them, or one for all where none has", () => {
+  expect(shadesOf([{ tokens: 30 }, {}, { tokens: 10 }])).toEqual([
+    { row: 0, share: 75, shade: 1 },
+    { row: 2, share: 25, shade: 0.56 },
   ]);
-  expect(shadesOf(part("skills", 40, [{ name: "a" }]))).toEqual([{ tokens: 1, shade: 1 }]);
-  expect(shadesOf(part("skills", 40))).toHaveLength(1);
+  expect(shadesOf([{ tokens: 0 }])).toEqual([{ share: 100, shade: 1 }]);
+  expect(shadesOf([])).toHaveLength(1);
 });
 
 it("a part holds nothing only when nobody counted anything in it", () => {

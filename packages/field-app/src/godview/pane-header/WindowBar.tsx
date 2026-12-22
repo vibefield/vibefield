@@ -1,46 +1,73 @@
-import type { AgentContextPart, AgentContextResult } from "@vibefield/contracts";
+import type { AgentContextPart, AgentContextResult, AgentContextRow } from "@vibefield/contracts";
 import { formatPercent, formatTokens } from "@vibefield/puppeteer-view-sdk/toolkit";
-import type { CSSProperties, ReactElement } from "react";
+import { type CSSProperties, type MouseEvent, type ReactElement, useState } from "react";
 import { useSaid } from "./HeaderBubble";
-import { piecesOf, shadesOf } from "./window-parts";
+import { placeOf } from "./use-opened";
+import { piecesOf, type Shade, shadesOf } from "./window-parts";
 
 const stand = (left: number, width: number): CSSProperties =>
   ({ "--left": `${left}%`, "--width": `${width}%` }) as CSSProperties;
+const wear = ({ share, shade }: Shade): CSSProperties =>
+  ({ "--share": `${share}%`, "--shade": shade }) as CSSProperties;
 
 const figures = (of: readonly { name: string; tokens?: number | undefined }[]): string =>
   of.flatMap(({ name, tokens }) => (tokens ? [`${name} ${formatTokens(tokens)}`] : [])).join(", ");
 
-/** The whole window, or the part of it that is opened. Until its parts are read it is the total alone. */
+/** The whole window, or what is gone into: a part of it, then a row of that. Until its parts are read it is the total alone. */
 export function WindowBar({
   answer,
   percent,
-  opened,
+  inPart,
+  inRow,
   lit,
-  onOpen,
+  opens,
+  onPress,
 }: {
   answer: AgentContextResult | undefined;
   percent: number;
-  opened: AgentContextPart | undefined;
-  /** which part, or which row of the opened one, the pointer or the keyboard rests on */
+  inPart: AgentContextPart | undefined;
+  inRow: AgentContextRow | undefined;
+  /** which row of the list under it the pointer or the keyboard rests on, and what each of them goes into */
   lit: number | undefined;
-  onOpen: (part: AgentContextPart) => void;
+  opens: readonly (string | undefined)[];
+  onPress: (at: number, press: MouseEvent) => void;
 }): ReactElement {
   const {
     parts = [],
     windowTokens = 1,
     compactsAtTokens: compactsAt,
   }: Partial<AgentContextResult> = answer ?? {};
+  const [fromTotal] = useState(answer === undefined);
   const hatch = useSaid(compactsAt && `Compacts here, at ${formatTokens(compactsAt)}`);
   const pieces = piecesOf(parts, windowTokens);
-  const given = pieces.some(({ part }) => part === opened);
-  const said = opened
-    ? figures(opened.rows) || opened.name
+  const opened = inRow ?? inPart;
+  const legend = (of: AgentContextPart | AgentContextRow | undefined, at: number | undefined) =>
+    of === opened && at !== undefined
+      ? {
+          "data-piece": at,
+          "data-lit": lit === at ? "" : undefined,
+          "data-opens": opens[at] === undefined ? undefined : "",
+        }
+      : undefined;
+  const said = inPart
+    ? figures(inRow?.holds ?? inPart.rows)
     : [
         figures(parts) || `${formatPercent(percent)} full`,
         ...(compactsAt ? [`Compacts at ${formatTokens(compactsAt)}`] : []),
       ].join(". ");
   return (
-    <div className="vf-context-bar" role="img" aria-label={said} data-in={given ? "" : undefined}>
+    // biome-ignore lint/a11y: the pointer's short way to what the list's own buttons go into
+    <div
+      className="vf-context-bar"
+      role="img"
+      aria-label={said}
+      data-from-total={fromTotal ? "" : undefined}
+      data-in={inPart ? "" : undefined}
+      onClick={(press) => {
+        const at = placeOf(press.target);
+        if (at !== undefined) onPress(at, press);
+      }}
+    >
       {compactsAt && (
         <i
           className="vf-context-hatch"
@@ -53,32 +80,32 @@ export function WindowBar({
           <i />
         </span>
       )}
-      {pieces.map(({ part, left, width }) => {
-        const at = parts.indexOf(part);
-        return (
-          // biome-ignore lint/a11y: the pointer's short way to what the part's own button in the list opens
-          <span
-            key={part.id}
-            className="vf-context-piece"
-            data-part={part.id}
-            data-opens={!given && part.rows.length > 0 ? "" : undefined}
-            data-piece={given ? undefined : at}
-            data-lit={!given && lit === at ? "" : undefined}
-            data-opened={part === opened ? "" : undefined}
-            style={stand(left, width)}
-            onClick={() => onOpen(part)}
-          >
-            {shadesOf(part).map(({ row, tokens, shade }) => (
+      {pieces.map(({ part, left, width }) => (
+        <span
+          key={part.id}
+          className="vf-context-piece"
+          data-part={part.id}
+          data-opened={part === inPart ? "" : undefined}
+          style={stand(left, width)}
+          {...legend(undefined, parts.indexOf(part))}
+        >
+          {shadesOf(part.rows).map((shade) => {
+            const row = shade.row === undefined ? undefined : part.rows[shade.row];
+            return (
               <i
-                key={row ?? "all"}
-                data-piece={given ? row : undefined}
-                data-lit={part === opened && row !== undefined && lit === row ? "" : undefined}
-                style={{ flexGrow: tokens, "--shade": shade } as CSSProperties}
-              />
-            ))}
-          </span>
-        );
-      })}
+                key={shade.row ?? "all"}
+                data-opened={row && row === inRow ? "" : undefined}
+                style={wear(shade)}
+                {...legend(part, shade.row)}
+              >
+                {shadesOf(row?.holds ?? []).map((held) => (
+                  <i key={held.row ?? "all"} style={wear(held)} {...legend(row, held.row)} />
+                ))}
+              </i>
+            );
+          })}
+        </span>
+      ))}
     </div>
   );
 }

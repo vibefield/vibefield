@@ -1,43 +1,57 @@
 import { type RefObject, type SyntheticEvent, useLayoutEffect, useRef, useState } from "react";
 import { useHeaderWord, usePaneHeader } from "./header-store";
 
-/** What of a card is opened, and what its root wears: its list comes in from the side it was opened towards, and the
- * keyboard goes with it, to the way back and then to the row it came from. */
+type Trail = readonly string[];
+const NOWHERE: Trail = [];
+
+const middleOf = (element: Element): number => {
+  const { top, height } = element.getBoundingClientRect();
+  return top + height / 2;
+};
+
+/** How far into a card one has gone, and what its root wears: its list comes in from the side one went to, and the keyboard
+ * goes with it, to the way back or to the row that was gone into. */
 export function useOpened(): {
-  into: string | undefined;
-  root: { ref: RefObject<HTMLDivElement | null>; "data-into"?: string; "data-been"?: "" };
+  into: Trail;
+  root: {
+    ref: RefObject<HTMLDivElement | null>;
+    "data-into": string | undefined;
+    "data-way": "in" | "back" | undefined;
+  };
 } {
   const header = usePaneHeader();
-  const into = useHeaderWord(() => header.open()?.into);
-  const [been, setBeen] = useState(false);
-  if (into !== undefined && !been) setBeen(true);
+  const into = useHeaderWord(() => header.open()?.into ?? NOWHERE);
+  const [step, setStep] = useState<{ to: Trail; from?: Trail }>({ to: into });
+  if (step.to !== into) setStep({ to: into, from: step.to });
+  const { from } = step;
   const ref = useRef<HTMLDivElement>(null);
-  const was = useRef(into);
   useLayoutEffect(() => {
-    const from = was.current;
-    if (from === into) return;
-    was.current = into;
+    if (from === undefined) return;
     const all = (what: string): HTMLElement[] => [
       ...(ref.current?.querySelectorAll<HTMLElement>(what) ?? []),
     ];
+    if (into.length > from.length) {
+      all("[data-header-back]")[0]?.focus({ preventScroll: true });
+      return;
+    }
     const rows = all("[data-header-row]");
-    const to =
-      into === undefined
-        ? (rows.find((row) => row.dataset.opens === from) ?? rows[0])
-        : all("[data-header-back]")[0];
-    (to ?? ref.current?.closest<HTMLElement>("[role=dialog]"))?.focus({ preventScroll: true });
-  }, [into]);
-  return {
-    into,
-    root: {
-      ref,
-      ...(into === undefined ? {} : { "data-into": into }),
-      ...(been ? { "data-been": "" } : {}),
-    },
-  };
+    const row = rows.find((one) => one.dataset.opens === from[into.length]) ?? rows[0];
+    (row ?? ref.current?.closest<HTMLElement>("[role=dialog]"))?.focus({ preventScroll: true });
+    // by its own list alone: the browser would move the card too, which hasn't its new height yet
+    const list = row?.closest("ul");
+    if (row && list) list.scrollTop += middleOf(row) - middleOf(list);
+  }, [into, from]);
+  const way = from && (into.length > from.length ? "in" : "back");
+  return { into, root: { ref, "data-into": into[0], "data-way": way } };
 }
 
-/** Which row of a card's list is rested on, by its place, so that it and its piece of the picture light together. */
+/** The row of a card's list that something is or belongs to, or whose piece of the picture it is, by its place. */
+export function placeOf(target: EventTarget): number | undefined {
+  const at = (target as Element).closest<HTMLElement>("[data-piece]")?.dataset.piece;
+  return at === undefined ? undefined : Number(at);
+}
+
+/** Which row of a card's list is rested on, so that it and its piece of the picture light together. */
 export function useLit(): {
   lit: number | undefined;
   light: {
@@ -47,10 +61,7 @@ export function useLit(): {
   };
 } {
   const [lit, setLit] = useState<number>();
-  const over = ({ target }: SyntheticEvent): void => {
-    const at = (target as Element).closest<HTMLElement>("[data-piece]")?.dataset.piece;
-    setLit(at === undefined ? undefined : Number(at));
-  };
+  const over = ({ target }: SyntheticEvent): void => setLit(placeOf(target));
   return {
     lit,
     light: { onPointerOver: over, onPointerLeave: () => setLit(undefined), onFocus: over },

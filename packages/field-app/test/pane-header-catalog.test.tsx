@@ -64,7 +64,7 @@ describe("the pane header's page of the catalog", () => {
       ["41m", "~$2.34"],
       ["9m", "~$0.17"],
     ]);
-    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(25);
+    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(26);
   });
 
   it("stands the states seen seldom, each in the words the product has for it", () => {
@@ -81,6 +81,8 @@ describe("the pane header's page of the catalog", () => {
     expect(button("model", plate("ultra")).textContent).toContain("ultra");
     expect(button("model", plate("persistent")).textContent).toContain("persistent");
     expect(plate("server-off").textContent).toContain("Can't connect");
+    expect(words(".vf-header-back", plate("skills-of-one"))).toEqual(["figma"]);
+    expect(words("[data-header-row]", plate("skills-of-one"))).toHaveLength(4);
     expect(words("button[data-part]", plate("counted"))).toHaveLength(2);
     expect(words("button[data-part]", plate("context-grok"))).toHaveLength(5);
     expect(figures(plate("partly-priced"))).toEqual(["1h 05m", "~$3.20+"]);
@@ -134,7 +136,7 @@ describe("the pane header's page of the catalog", () => {
 
   it("holds every other card open and out of reach, whatever is pressed", async () => {
     const decks = [...host.querySelectorAll("[data-header-plate] .vf-ds-header-deck")];
-    expect(decks).toHaveLength(31);
+    expect(decks).toHaveLength(32);
     expect(decks.every((deck) => deck.hasAttribute("inert"))).toBe(true);
     expect(one(".vf-ds-header-live .vf-ds-header-deck").hasAttribute("inert")).toBe(false);
     act(() => {
@@ -144,7 +146,7 @@ describe("the pane header's page of the catalog", () => {
       );
     });
     await pass();
-    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(25);
+    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(26);
     expect(plate("server-off").textContent).toContain("Can't connect");
   });
 });
@@ -154,12 +156,16 @@ describe("its fixtures", () => {
   const sum = (figures: readonly (number | undefined)[]): number =>
     figures.reduce<number>((total, figure) => total + (figure ?? 0), 0);
 
-  it("come to the figures they are part of: a window's parts, a session's members and its steps", async () => {
+  it("come to the figures they are part of: a window's parts and what is in them, a session's members and its steps", async () => {
     for (const agent of all) {
       const { port } = headerDeck([agent]);
       const run = `run-${agent.kind}`;
       const { parts, usedTokens } = await port.context(run);
       if (parts) expect(sum(parts.map((part) => part.tokens))).toBe(usedTokens);
+      for (const { tokens, holds = [] } of parts?.flatMap((part) => part.rows) ?? []) {
+        const held = sum(holds.map((one) => one.tokens));
+        if (held > 0) expect(held).toBe(tokens);
+      }
       const { sessions } = await port.spend(run, 60_000);
       const [session] = sessions;
       expect(sessions).toHaveLength(1);

@@ -53,8 +53,8 @@ interface Plate {
   readonly caption: string;
   readonly agent: HeaderAgent;
   readonly card?: HeaderCard;
-  /** the part of the card that is opened */
-  readonly into?: string;
+  /** how far into the card */
+  readonly into?: readonly string[];
   readonly ask?: Ask;
   /** what fieldd says otherwise */
   readonly answers?: Partial<HeaderPort>;
@@ -128,7 +128,14 @@ const RARE: readonly Plate[] = [
     caption: "A server that can't connect: dim, and why",
     agent: serverOff,
     card: "context",
-    into: "mcp",
+    into: ["mcp"],
+  },
+  {
+    id: "skills-of-one",
+    caption: "One step further in: a source's own skills, each a shade of the bar",
+    agent: HEADER_AGENTS[0],
+    card: "context",
+    into: ["skills", "figma"],
   },
   {
     id: "counted",
@@ -260,7 +267,7 @@ function Opened({ plate: { agent, into, ask }, card }: { plate: Plate; card: Hea
   useEffect(() => {
     if (header.open() !== null) return;
     header.toggle(agent.kind, headerSessionOf(agent).id, card);
-    if (into) header.enter(into);
+    for (const step of into ?? []) header.enter(step);
     if (ask) header.ask(header.open()?.runtimeRunId ?? "", ask);
   }, [header, agent, card, into, ask]);
   return null;

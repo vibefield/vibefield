@@ -19,8 +19,8 @@ export interface OpenCard {
   /** a card is about one run, and goes with it */
   readonly runtimeRunId: string;
   readonly card: HeaderCard;
-  /** what of the card is opened: a part of the context, or the subagents */
-  readonly into?: string | undefined;
+  /** how far into the card one has gone, step by step: a part of the context and then a thing in it, or the subagents */
+  readonly into: readonly string[];
 }
 
 /** The models an agent offers, as last read; `words` stand in their place while there are none. */
@@ -46,9 +46,9 @@ export interface PaneHeader {
   open(): OpenCard | null;
   /** A press on a header's button: its card opens, takes the open one's place, or closes. */
   toggle(paneId: string, sessionId: string, card: HeaderCard): void;
-  /** Opens a part of the open card. */
-  enter(into: string): void;
-  /** Out of the part, or closed when there is none. */
+  /** Goes a step further into the open card. */
+  enter(step: string): void;
+  /** Out of the last step, or closed when there is none. */
   back(): void;
   close(): void;
   /** The models a run's agent offers under its profile, and a new read of them; the last list stands meanwhile. */
@@ -132,13 +132,17 @@ export function createPaneHeader(port: HeaderPort): PaneHeader {
     toggle(paneId, sessionId, card) {
       const runtimeRunId = run(sessionId)?.runtimeRunId;
       const again = open?.paneId === paneId && open.card === card;
-      show(again || runtimeRunId === undefined ? null : { paneId, sessionId, runtimeRunId, card });
+      show(
+        again || runtimeRunId === undefined
+          ? null
+          : { paneId, sessionId, runtimeRunId, card, into: [] },
+      );
     },
-    enter(into) {
-      if (open !== null) show({ ...open, into });
+    enter(step) {
+      if (open !== null) show({ ...open, into: [...open.into, step] });
     },
     back() {
-      show(open?.into === undefined ? null : { ...open, into: undefined });
+      show(open?.into.length ? { ...open, into: open.into.slice(0, -1) } : null);
     },
     close: () => show(null),
     models,

@@ -5445,8 +5445,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **A row** is 32 tall, 34 where it opens something, padded 0 10 with corners of 10: a mark at 16, the name at
     13/550 (a server, a file or a tool in mono 11.5/500), a count or a folder after it at 12 in the faint ink, and its
     figure at the end at 12. The row under the pointer wears the hover fill. What a row says beyond its name is said
-    in a bubble when the pointer or the keyboard rests on it. A file's place breaks there after a folder only, never
-    inside a name.
+    in a bubble when the pointer or the keyboard rests on it. A bubble says one thing, at most **190** wide, or **260**
+    for what the author of a tool or a skill says of it and for a file's place. A place breaks there after a folder
+    only, never inside a name.
   - **Model and effort.** "Model" over the agent's own models as `agent.models` lists them, the serving one checked,
     each with a dot for every effort it has. "Effort" under a hairline: the effort control below, with the levels of
     the chosen model and no fixed set. A press asks at once and the card stays open. The model, the effort and
@@ -5486,12 +5487,15 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Context.** Its head is the ring's own percent at 23/650 and "92k of 400k", all three figures the run's row's, so
     they are of one moment. Under it one bar, 22 tall with corners of 7, is the whole window: a colour for each part
     (§2.7), 2 apart, and a hatched end where the agent makes room by itself ("Compacts here, at 367k"); an agent that
-    waits until the window is full has none. The list under it is the
-    bar's legend: the part, how many, its tokens. A press on a part, in the bar or the list, gives the bar to that part
-    in shades of its colour and the list to what is in it, and its name in the head goes back. A row and its piece of
-    the bar light together. A server or a source of skills says its tools or skills in the bubble's place, one name to
-    a line; longer than that place, the list scrolls under the same fade, and the arrows read it to its end before they
-    go on to the next row. A server that can't be used is dim and says why. "None" stands where a part is empty.
+    waits until the window is full has none. The list under it is the bar's legend: the part, how many, its tokens. A
+    press on a part, in the bar or the list, gives the bar to that part in shades of its colour and the list to what is
+    in it, and its name in the head goes back. A server or a source of skills that names what it holds is gone into the
+    same way, one step further: a row for each tool or skill. Such a row says in the bubble what its author says of it,
+    or where its file is when the author says nothing. Where what is gone into gives no figures, there is no bar. A row
+    and its piece of the bar light together. Rested on from outside, a server or a source of skills says its tools or
+    skills in the bubble's place, one name to a line; longer than that place, the list scrolls under the same fade, and
+    the arrows read it to its end before they go on to the next row. A server that can't be used is dim and says why.
+    "None" stands where a part is empty.
     - Until the parts are read, and where they can't be, the bar is the total alone in one colour. Then one line says
       so: "What's in it can't be read here."
   - **Time and cost.** Two figures at 23/650: how long the session has run, over "38m working" with a 12 × 3 dash of

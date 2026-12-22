@@ -276,7 +276,7 @@ describe("the keyboard", () => {
     press(button("context"));
     act(() => header.enter("mcp"));
     key("Escape");
-    expect(header.open()).toMatchObject({ card: "context", into: undefined });
+    expect(header.open()).toMatchObject({ card: "context", into: [] });
     expect(card()).not.toBeNull();
     key("Escape");
     expect(card()).toBeNull();

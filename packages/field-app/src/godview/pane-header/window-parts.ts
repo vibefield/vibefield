@@ -23,24 +23,26 @@ export function piecesOf(parts: readonly AgentContextPart[], windowTokens: numbe
   });
 }
 
-/** What is in a part, in the part's own colour: a step paler for each row, and the rest at the last. */
+/** What is in a part, or in one of its rows, in the part's own colour: a step paler for each, and the rest at the last. */
 const SHADES = [1, 0.76, 0.56, 0.42, 0.32, 0.25];
 const LAST_SHADE = 0.2;
 export const shadeOf = (row: number): number => SHADES[row] ?? LAST_SHADE;
 
 export interface Shade {
-  /** which of the part's rows it is; none where it stands for the whole part */
+  /** which of the rows it is; none where it stands for them all */
   readonly row?: number;
-  readonly tokens: number;
+  /** in hundredths of its piece */
+  readonly share: number;
   readonly shade: number;
 }
 
-/** What a part's piece is made of: a shade for each row with a figure, or one for all of it where none has. */
-export function shadesOf({ rows }: AgentContextPart): Shade[] {
-  const shades = rows.flatMap(({ tokens }, row) =>
-    tokens ? [{ row, tokens, shade: shadeOf(row) }] : [],
+/** What a piece is made of: a shade for each of its rows with a figure, or one for all of it where none has. */
+export function shadesOf(rows: readonly { readonly tokens?: number | undefined }[]): Shade[] {
+  const all = rows.reduce((sum, { tokens = 0 }) => sum + tokens, 0);
+  if (all === 0) return [{ share: 100, shade: 1 }];
+  return rows.flatMap(({ tokens }, row) =>
+    tokens ? [{ row, share: (tokens / all) * 100, shade: shadeOf(row) }] : [],
   );
-  return shades.length > 0 ? shades : [{ tokens: 1, shade: 1 }];
 }
 
 /** Whether a part is empty: some agents count what one holds and name none of it, which is not nothing. */

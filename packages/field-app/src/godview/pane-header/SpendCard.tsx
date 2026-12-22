@@ -76,7 +76,7 @@ export function SpendCard({
   const { lit, light } = useLit();
   const [moment, setMoment] = useState<number>();
 
-  const opened = inside.into !== undefined;
+  const opened = inside.into.length > 0;
   const shown = session && (opened ? session.subagents : session.steps);
   const stood = shown && stoodAt(shown, moment);
   const priced = now.usd !== undefined;
@@ -147,7 +147,7 @@ export function SpendCard({
         />
       )}
       {session && stood && (
-        <HeaderRows key={inside.into}>
+        <HeaderRows key={inside.into[0]}>
           {opened
             ? session.members.map(({ member, steps }, at) => (
                 <MemberRow key={member.id ?? "others"} at={at} member={member}>

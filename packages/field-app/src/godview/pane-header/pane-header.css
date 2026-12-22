@@ -291,15 +291,18 @@
   gap: 5px;
   align-items: center;
   align-self: center;
+  min-width: 0;
   margin: 0 -3px 0 -6px;
   padding: 0 9px 0 4px;
 }
 
 .vf-header-back > b {
+  overflow: hidden;
   color: var(--vf-text-primary);
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
+  text-overflow: ellipsis;
 }
 
 .vf-header-back:hover,
@@ -344,7 +347,7 @@
   list-style: none;
 }
 
-/* a card whose rows open: what is opened comes in from the right, and the whole back from the left */
+/* a card whose rows open: what is gone into comes in from the right, and what it was in back from the left */
 .vf-header-opens {
   display: flex;
   flex-direction: column;
@@ -357,12 +360,12 @@
   animation: vf-header-rows-in 240ms var(--vf-ease-island);
 }
 
-.vf-header-opens[data-been] > .vf-header-rows {
-  --from: -18px;
+.vf-header-opens[data-way="in"] > .vf-header-rows {
+  --from: 18px;
 }
 
-.vf-header-opens[data-into] > .vf-header-rows {
-  --from: 18px;
+.vf-header-opens[data-way="back"] > .vf-header-rows {
+  --from: -18px;
 }
 
 @keyframes vf-header-rows-in {
@@ -390,11 +393,6 @@
   font-size: 12px;
   line-height: 20px;
   text-align: left;
-}
-
-/* one that opens something, and its neighbours */
-.vf-header-row[data-part] {
-  height: 34px;
 }
 
 button.vf-header-row {
@@ -495,10 +493,16 @@ button.vf-header-row > .vf-glyph:last-child {
   animation: vf-header-bubble-in 130ms ease;
 }
 
-/* a piece of a tool's name or of a file's place, whole on its line; one longer than a line goes on inside */
+/* an author's own words run longer than ours, and so does a file's place */
+.vf-header-bubble:has(.vf-header-says) {
+  max-width: 260px;
+}
+
+/* a piece of a tool's name or of a file's place, whole on its line; one longer than a line fills it and goes on inside */
 .vf-header-piece {
   display: inline-block;
   text-indent: 0;
+  text-wrap: wrap;
 }
 
 @keyframes vf-header-bubble-in {

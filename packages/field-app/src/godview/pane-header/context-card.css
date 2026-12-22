@@ -29,19 +29,22 @@
   --part: var(--vf-part-conversation);
 }
 
-/* ── the bar: the whole window, its parts 2 apart ── */
+/* ── the bar: the whole window, its parts 2 apart. Its colours are mixed with its ground and never clear, so that two that
+   touch as they move can't add up to a line ── */
 .vf-context-bar {
-  --total: color-mix(in srgb, var(--vf-foreground) 72%, transparent);
+  --ground: color-mix(in srgb, var(--vf-foreground) 6%, var(--vf-profiles-solid));
+  --total: color-mix(in srgb, var(--vf-foreground) 72%, var(--ground));
   position: relative;
   flex: none;
   height: 22px;
   margin: 9px 16px 6px;
   overflow: hidden;
   border-radius: 7px;
-  background: var(--row-fill);
+  background: var(--ground);
 }
 
 .vf-context-piece {
+  --part: var(--total);
   position: absolute;
   top: 0;
   bottom: 0;
@@ -53,20 +56,28 @@
   transition:
     left 380ms var(--vf-ease-island),
     width 380ms var(--vf-ease-island),
-    opacity 160ms ease,
-    gap 260ms ease 120ms;
+    opacity 160ms ease;
 }
 
-.vf-context-piece > i {
-  flex: 1 1 0;
-  background: var(--total);
-  transition: opacity 200ms ease;
+/* its rows, and what each of them holds, by their shares. The innermost wear the colour: whole, until something is gone into,
+   and then as strong as `--wears` says */
+.vf-context-piece i {
+  display: flex;
+  flex: 0 1 var(--share, 100%);
+  transition:
+    flex-basis 380ms var(--vf-ease-island),
+    margin-left 260ms ease 120ms,
+    background-color 200ms ease;
 }
 
-/* the total stands first, and takes its parts' colours as they are read */
-.vf-context-piece[data-part] > i {
-  background: var(--part);
-  animation: vf-context-colour 420ms ease;
+/* the total stands first, and takes its parts' colours as they are read; a bar one comes back to has them */
+.vf-context-bar[data-from-total] {
+  --takes: vf-context-colour;
+}
+
+.vf-context-piece i:empty {
+  background: color-mix(in srgb, var(--part) calc(var(--wears, 1) * 100%), var(--ground));
+  animation: var(--takes, none) 420ms ease;
 }
 
 @keyframes vf-context-colour {
@@ -75,7 +86,7 @@
   }
 }
 
-.vf-context-piece[data-opens] {
+.vf-context-bar [data-opens] {
   cursor: pointer;
 }
 
@@ -112,7 +123,6 @@
 }
 
 .vf-context-bar[data-in] > [data-opened] {
-  gap: 2px;
   width: 100%;
   opacity: 1;
 }
@@ -121,16 +131,29 @@
   left: 100%;
 }
 
-.vf-context-bar[data-in] > [data-opened] > i {
-  opacity: var(--shade);
+/* ── and so has a row of it: a shade for each thing in what has the bar, the first of them 2 apart and the palest as one ── */
+.vf-context-bar [data-opened] > i {
+  --wears: var(--shade);
 }
 
-.vf-context-bar[data-in]:has([data-lit]) > [data-opened] > i:not([data-lit]) {
-  opacity: calc(var(--shade) * 0.3);
+.vf-context-bar [data-opened]:has(> [data-lit]) > i:not([data-lit]) {
+  --wears: calc(var(--shade) * 0.3);
 }
 
-.vf-context-bar[data-in] > [data-opened] > i[data-lit] {
-  opacity: 1;
+.vf-context-bar [data-opened] > i[data-lit] {
+  --wears: 1;
+}
+
+.vf-context-bar [data-opened]:has(> [data-opened]) > i:not([data-opened]) {
+  flex-basis: 0;
+}
+
+.vf-context-bar [data-opened] > i[data-opened] {
+  flex-basis: 100%;
+}
+
+.vf-context-bar [data-opened]:not(:has(> [data-opened])) > i + i:nth-child(-n + 7) {
+  margin-left: 2px;
 }
 
 /* ── its list ── */
@@ -144,14 +167,18 @@
   opacity: var(--shade, 1);
 }
 
-/* a part that opens nothing keeps its figure in the others' column */
-li.vf-header-row[data-part] > b {
+/* where one of its rows opens they are all as tall, and one that opens nothing keeps its figure in the others' column */
+.vf-header-context > .vf-header-rows:has([data-opens]) .vf-header-row {
+  height: 34px;
+}
+
+.vf-header-context > .vf-header-rows:has([data-opens]) li.vf-header-row > b {
   margin-right: 20px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vf-context-piece,
-  .vf-context-bar > .vf-context-piece > i,
+  .vf-context-bar > .vf-context-piece i,
   .vf-context-hatch {
     transition: none;
     animation: none;
@@ -159,7 +186,7 @@ li.vf-header-row[data-part] > b {
 }
 
 .vf-godview[data-godview-animations="off"]
-  :is(.vf-context-piece, .vf-context-piece > i, .vf-context-hatch) {
+  :is(.vf-context-piece, .vf-context-piece i, .vf-context-hatch) {
   transition: none;
   animation: none;
 }
