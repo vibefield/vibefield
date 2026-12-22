@@ -28,6 +28,7 @@ import {
   type AgentAdapterBinding,
   type AgentBriefingCapabilities,
   type AgentEvent,
+  AgentLaunchRefusedError,
   type AgentRunBriefing,
   announceRunHelper,
 } from "@vibefield/puppeteer-core";
@@ -278,6 +279,8 @@ export class HelperWorld implements RowEnd {
   readonly births: HelperBirth[] = [];
   /** what the next turn comes to: it ends at once, it fails, or it works on */
   turns: "end" | "fail" | "work" = "end";
+  /** the code an adapter refuses a launch that carries the door with, by its agent's config or its age; none unless set */
+  refusesDoor: string | undefined;
   /** runs as a birth begins, before its helper starts: a row looks at the world then, or holds the birth */
   beforeBirth: (() => void | Promise<void>) | undefined;
   readonly stops: Array<() => void | Promise<void>> = [];
@@ -379,7 +382,11 @@ export class HelperWorld implements RowEnd {
               rosettadSpawn: ((_bin: string, args: readonly string[], options: SpawnOptions) =>
                 spawn(process.execPath, [INDEX, ...args], {
                   ...options,
-                  env: { ...options.env, FAKE_ROSETTAD_SESSIONS: this.sessionsFile },
+                  env: {
+                    ...options.env,
+                    FAKE_ROSETTAD_SESSIONS: this.sessionsFile,
+                    FAKE_ROSETTAD_SESSION_SOURCES: this.sourcesFile,
+                  },
                 })) as unknown as typeof spawn,
               rosettadHome: join(this.root, "home"),
               agentResumeWhenIdle: { afterMs: 30_000, pollMs: 100 },
@@ -472,6 +479,15 @@ export class HelperWorld implements RowEnd {
     writeFileSync(this.sessionsFile, JSON.stringify([row]));
   }
 
+  private get sourcesFile(): string {
+    return join(this.root, "index-sources.json");
+  }
+
+  /** …and whether its agent still holds it: its own copy is there, or is gone. */
+  agentHolds(sessionId: string, held: boolean): void {
+    writeFileSync(this.sourcesFile, JSON.stringify({ [`rs-${sessionId}`]: held }));
+  }
+
   /** The index beside this fieldd answers. */
   async indexed(win: WsRpc): Promise<void> {
     await this.until("the index ready", async () => {
@@ -486,6 +502,10 @@ export class HelperWorld implements RowEnd {
     await this.beforeBirth?.();
     const helper = this.held(await HelperProcess.start(this.control()));
     await announceRunHelper(options.ingress, helper, SCRIPTED_ROW.label);
+    if (this.refusesDoor !== undefined && options.mcpServers !== undefined) {
+      await helper.stop();
+      throw new AgentLaunchRefusedError(this.refusesDoor, "the adapter's own sentence");
+    }
     const briefing: AgentRunBriefing = {
       mcpServers: options.mcpServers,
       allowTools: options.allowTools,

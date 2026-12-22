@@ -192,6 +192,8 @@ function service(
   // OB custody — the spark each resume was asked FOR: the wake's own last argument
   const resumedFor: Array<string | undefined> = [];
   let resumable = true;
+  // the next first session's birth fails, after it did what the row says
+  let refusal: ((folder: string, spark: string) => Error) | undefined;
   // a resume that takes its time until the test lets it answer, or refuse
   let held: Promise<void> = Promise.resolve();
   // the runtime's claim (claimConversation): a second resume of a conversation already being resumed is refused, and
@@ -206,6 +208,9 @@ function service(
     spawn: async (launch, sparkId) => {
       calls.push("spawn");
       launched.push({ launch, spark: sparkId });
+      const refused = refusal;
+      refusal = undefined;
+      if (refused !== undefined) throw refused(launch.cwd, sparkId);
       return { runtimeRunId: `run-${launched.length}` };
     },
     resume: async (runtimeRunId, _principal, spark) => {
@@ -232,6 +237,9 @@ function service(
     principal,
     notResumable: () => {
       resumable = false;
+    },
+    refuseSpawn: (how: (folder: string, spark: string) => Error) => {
+      refusal = how;
     },
     /** Hold every resume until the returned call: it answers, or refuses with `error`. */
     holdResume: () => {
@@ -337,6 +345,37 @@ describe("hatch, list and open (CP-1c; NS-D1, NS-D5, CR-D11)", () => {
       details: { reason: "name-taken" },
     });
     expect(h.launched).toHaveLength(1);
+  });
+
+  it("a hatch whose first session does not start leaves no spark: no record, no brief, no folder, and its name is free (CP-5c)", async () => {
+    const h = service();
+    h.refuseSpawn(() => new Error("the agent did not start"));
+    await expect(h.svc.hatch(HATCH, h.principal)).rejects.toThrow("the agent did not start");
+    expect(h.svc.list()).toEqual([]);
+    expect(readdirSync(join(h.root, "sparks"))).toEqual([]);
+    const vela = await h.svc.hatch(HATCH, h.principal);
+    expect(vela.folder).toBe(join(h.root, "sparks", "vela"));
+    expect(h.svc.list().map(({ name }) => name)).toEqual(["Vela"]);
+  });
+
+  it("…what something else wrote in that folder stays, and a spark whose run lives is kept (CP-5c)", async () => {
+    const runs: AgentSessionSummary[] = [];
+    const h = service(runs);
+    h.refuseSpawn((folder) => {
+      writeFileSync(join(folder, "notes.md"), "the agent's own");
+      return new Error("the agent stopped");
+    });
+    await expect(h.svc.hatch(HATCH, h.principal)).rejects.toThrow("the agent stopped");
+    expect(h.svc.list()).toEqual([]);
+    expect(readdirSync(join(h.root, "sparks", "vela"))).toEqual(["notes.md"]);
+
+    h.refuseSpawn((_folder, spark) => {
+      runs.push({ runtimeRunId: "run-2", spark, state: "running" } as never);
+      return new Error("its answer was lost");
+    });
+    await expect(h.svc.hatch(HATCH, h.principal)).rejects.toThrow("its answer was lost");
+    expect(h.svc.list().map(({ folder }) => folder)).toEqual([join(h.root, "sparks", "vela-2")]);
+    expect(existsSync(join(h.root, "sparks", "vela-2", "CLAUDE.md"))).toBe(true);
   });
 
   it("answers a live spark as it is, wakes a sleeping one in its last session, and starts one again that cannot be", async () => {

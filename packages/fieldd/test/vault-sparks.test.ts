@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { LAYOUT, type SparkId, type SparkRecord } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { RpcCallError } from "../src/native-link";
@@ -220,6 +220,42 @@ describe("a vault whose drive went away", () => {
     expect(started).toEqual([]);
     expect(existsSync(join(w.profile, "sparks", "nova"))).toBe(false);
     expect(existsSync(w.root)).toBe(false);
+  });
+
+  it("a hatch whose first session does not start because it went keeps its record there, with its folder and brief (CP-5c)", async () => {
+    const w = await world();
+    const away = join(w.base, "unplugged");
+    const service = new SparkService({
+      store: w.records,
+      homes: join(w.profile, "sparks"),
+      requireSupport: () => {},
+      profileSets: async () =>
+        [
+          { id: "native", personas: [{ provider: "claude", identity: { loggedIn: true } }] },
+        ] as never,
+      runs: () => [],
+      spawn: async () => {
+        unplug(w.vault, w.root, away);
+        throw new Error("the agent did not start");
+      },
+      resume: async () => undefined,
+      now: () => new Date(AT),
+    });
+    const hatch = { name: "Nova", face: { seed: 1 }, agent: "claude", profiles: ["native"] };
+    await expect(
+      service.hatch(
+        { ...hatch, thinksUnder: "native" } as never,
+        {
+          kind: "shell-main",
+        } as unknown as GrantPrincipal,
+      ),
+    ).rejects.toThrow("the agent did not start");
+    // its record is on the drive, and nothing here is taken away without it: with the drive back it is a spark that
+    // never started, whole
+    expect(existsSync(w.root)).toBe(false);
+    const there = readdirSync(join(away, relative(w.root, w.home.records)));
+    expect(there.filter((name) => name.endsWith(".json"))).toHaveLength(3);
+    expect(existsSync(join(w.profile, "sparks", "nova", "CLAUDE.md"))).toBe(true);
   });
 
   it("a record half written when it went stays a temp file: the record before it stands, and the next open sweeps it", async () => {

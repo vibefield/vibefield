@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   type AgentModelSelection,
@@ -147,6 +147,13 @@ export class SparkStore {
     const { session: _session, ...kept } = current;
     this.write({ ...kept, historyClearedAt: at });
     return true;
+  }
+
+  /** CP-5c (2026-12-22) — a spark that was never born: its record goes, and its name is free. Throws the store's refusal
+   * while the home it is in is gone. */
+  forget(id: SparkId): void {
+    this.#guard.here();
+    rmSync(this.path(id), { force: true });
   }
 
   #read(id: SparkId): SparkRecord | undefined {
@@ -330,7 +337,30 @@ export class SparkService {
       turnedAt: null,
     };
     this.opts.store.write(spark);
-    return this.#summary(await this.#launch(spark, principal), this.opts.runs());
+    try {
+      return this.#summary(await this.#launch(spark, principal), this.opts.runs());
+    } catch (error) {
+      if (this.#liveRun(spark, this.opts.runs()) === undefined) this.#unhatch(spark, brief);
+      throw error;
+    }
+  }
+
+  /** CP-5c (2026-12-22) — a hatch whose first session did not start leaves nothing: its record, its brief and its folder
+   * go, so the sheet that says why can be asked again by the same name. It left a spark that had never started, and
+   * Create then answered that the name was taken. A folder something else wrote in stays; so does all of it where the
+   * record cannot be taken back. */
+  #unhatch(spark: SparkRecord, brief: string): void {
+    try {
+      this.opts.store.forget(spark.id);
+      rmSync(brief, { force: true });
+      rmdirSync(spark.folder);
+    } catch (error) {
+      this.#logger.warn(
+        "fieldd.compose.spark_unhatch_failed",
+        "A spark whose first session did not start could not be put away whole",
+        { spark: spark.id, reason: error instanceof Error ? error.message : String(error) },
+      );
+    }
   }
 
   /** Wake a spark: a live session is answered as it is; a sleeping one is resumed in its last session, or started

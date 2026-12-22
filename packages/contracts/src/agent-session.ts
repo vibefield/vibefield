@@ -361,9 +361,10 @@ export const AgentSessionSummary = z
     spark: SparkId.optional(),
     /** Item 124 (2026-10-31) — the door is OFF for this process: its executable refused a field of its briefing
      * (puppeteer's `UNSUPPORTED_LAUNCH_FIELD`; a Claude older than `--mcp-config`), so fieldd started it once more
-     * without one. A plain run holds no tool plane, and a spark thinks without its tools. A fact of this process,
-     * never of the signed record: the next birth is briefed afresh. OPEN, like `spawnedBy`: `off` is the one word
-     * today, and absent is the door as briefed (or none asked). */
+     * without one, and it holds no tool plane. A fact of this process, never of the signed record: the next birth is
+     * briefed afresh. OPEN, like `spawnedBy`: `off` is the one word today, and absent is the door as briefed (or none
+     * asked). *Corrected 2026-12-22 (CP-5c):* this said a spark thinks without its tools then. A spark's birth is
+     * refused instead (`spark-door-refused`), so its row never says `off`. */
     door: z.string().min(1).max(32).optional(),
     /** ST — the person's Stop while this fieldd holds one for the run (`AgentStopState`); absent otherwise. */
     stop: AgentStopState.optional(),

@@ -108,6 +108,7 @@ import {
   type HelperRootFloor,
   RunHelperRoots,
   refusedTheDoor,
+  sparkDoorRefused,
   UNSUPPORTED_LAUNCH_FIELD,
   withHelperProcess,
 } from "./agent-door-launch";
@@ -1873,6 +1874,18 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     }
   }
 
+  /** CP-5c (2026-12-22) — the by-id resume's last question (2026-12-19), asked of a run's own conversation too: whether
+   * its agent has cleared it. That refuses, before anything starts; an index that is not up, has never read the
+   * conversation or cannot say, and an agent whose folder may be on a drive that is away, leave the resume as it was.
+   * A spark's wake then starts a new conversation, where every one had failed as an agent that would not start. */
+  private async requireConversationHeld(record: AgentSessionRecord): Promise<void> {
+    const { index } = this.opts;
+    const { providerId, nativeSessionId } = record.continuation;
+    const filed = await index.nativeSessionAgent(nativeSessionId).catch(() => undefined);
+    if (filed !== undefined && (await index.agentSessionCleared(filed.sessionId, providerId)))
+      throw conversationGone(providerId, nativeSessionId);
+  }
+
   private async resumeNativeClaimed(
     params: AgentResumeNativeParams,
     principal: GrantPrincipal,
@@ -1942,18 +1955,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     // continues a session from its own copy, and History keeps one its agent
     // has cleared. The index is asked fresh, just before the birth, and only
     // its plain "no" refuses: "cannot say" starts the agent as before.
-    if ((await this.opts.index.agentSessionHeld(filed.sessionId)) === false) {
-      throw new RpcCallError(
-        "PRECONDITION_FAILED",
-        "the agent no longer holds this conversation on this device; it can be read, not resumed",
-        false,
-        {
-          provider: params.provider,
-          nativeSessionId: params.nativeSessionId,
-          reason: "missing-session",
-        },
-      );
-    }
+    if ((await this.opts.index.agentSessionHeld(filed.sessionId)) === false)
+      throw conversationGone(params.provider, params.nativeSessionId);
     // PJ-6 (Q4) — a conversation a run of ours launched at a model resumes at
     // it, in the account the index files it under
     const { record: previous, modelSelection: launched } = this.launchedContext(
@@ -2244,6 +2247,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     let entry: ManagedEntry;
     try {
       await this.requireHelperEnded(record);
+      await this.requireConversationHeld(record);
       // Item 192 (RV #6) — the gate again, at the birth: `awaitExitCleanup` above is outside `creating`, so a
       // consented stop that closed the launches meanwhile counted no birth for this resume
       this.requireLaunchesOpen();
@@ -4419,7 +4423,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   /** ITEM 124 — a briefed birth (`agent-door-launch.ts`). Refused for the door by its executable
    * (`UNSUPPORTED_LAUNCH_FIELD`), it is made once more without the briefing: in the ledger as the daemon's own act
    * (`tools.door.withheld`), and in the log in puppeteer's own sentence. Each attempt is its own identity, so the
-   * second is a fresh creation request; the answer names the attempt that answered. */
+   * second is a fresh creation request; the answer names the attempt that answered.
+   * CP-5c (2026-12-22) — a spark's is refused instead (`spark-door-refused`), in words for the person. */
   private async briefedBirth(
     briefing: AgentRunBriefing,
     context: { readonly provider: string; readonly spark?: SparkId | undefined },
@@ -4446,27 +4451,35 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       (attempt) => refusedTheDoor(attempt.result),
       (refused, again) => {
         const failure = isSessionFailure(refused.result) ? refused.result : undefined;
-        const spark = context.spark !== undefined ? { spark: context.spark } : {};
+        const refusal = doorRefusalCode(refused.result) ?? UNSUPPORTED_LAUNCH_FIELD;
+        const { provider, spark } = context;
+        const said =
+          failure !== undefined
+            ? { runtimeRunId: failure.runtimeRunId, error: failure.error.message }
+            : {};
+        if (spark !== undefined) {
+          this.logger.warn(
+            "fieldd.agents.spark_door_refused",
+            "A spark was not started: its agent takes no door",
+            { provider, spark, refusal, ...said },
+          );
+          throw new RpcCallError(
+            "PRECONDITION_FAILED",
+            sparkDoorRefused(this.labelFor(provider, provider), refusal),
+            false,
+            { reason: "spark-door-refused", provider, refusal },
+          );
+        }
         this.logger.warn(
           "fieldd.agents.door_withheld",
           "The agent's executable takes no door; the run starts without it",
-          {
-            provider: context.provider,
-            ...spark,
-            ...(failure !== undefined
-              ? { runtimeRunId: failure.runtimeRunId, error: failure.error.message }
-              : {}),
-          },
+          { provider, ...said },
         );
         return this.audited(
           {
             action: "tools.door.withheld",
-            target: { kind: "agent-session", id: failure?.runtimeRunId ?? context.provider },
-            attrs: {
-              provider: context.provider,
-              ...spark,
-              refusal: doorRefusalCode(refused.result) ?? UNSUPPORTED_LAUNCH_FIELD,
-            },
+            target: { kind: "agent-session", id: failure?.runtimeRunId ?? provider },
+            attrs: { provider, refusal },
           },
           again,
           (attempt) =>
@@ -7079,6 +7092,16 @@ function conversationUnsaved(record: AgentSessionRecord): RpcCallError {
     "the agent has not saved this conversation yet, so it cannot be resumed; it keeps running",
     false,
     { runtimeRunId: record.runtimeRunId, state: "not-yet-resumable" },
+  );
+}
+
+/** 2026-12-19 — a conversation History keeps and its agent has cleared. */
+function conversationGone(provider: string, nativeSessionId: string): RpcCallError {
+  return new RpcCallError(
+    "PRECONDITION_FAILED",
+    "the agent no longer holds this conversation on this device; it can be read, not resumed",
+    false,
+    { provider, nativeSessionId, reason: "missing-session" },
   );
 }
 

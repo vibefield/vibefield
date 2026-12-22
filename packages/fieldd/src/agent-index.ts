@@ -1986,6 +1986,15 @@ export class IndexService implements StoreClientPort {
     }
   }
 
+  /** CP-5c (2026-12-22) — whether the agent has cleared the session: `agentSessionHeld`'s plain "no", while every root
+   * the index reads for that agent is here. A root on a drive that is away answers "no" of all it holds
+   * (`agentsWithARootAway`), and a caller that would begin a new conversation in its place asks this. */
+  async agentSessionCleared(sessionId: string, agent: string): Promise<boolean> {
+    if ((await this.agentSessionHeld(sessionId)) !== false) return false;
+    const away = await this.agentsWithARootAway();
+    return away !== null && !away.has(agent);
+  }
+
   // ── AR-5e — the find sheet's two doors ─────────────────────────────────
   //
   // One keystroke is TWO asks, the way the reference client asks them: the

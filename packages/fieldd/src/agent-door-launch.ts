@@ -18,6 +18,9 @@ import {
 // Such a birth is made ONCE more with no briefing — a fresh attempt, so a fresh creation request — and says so: the
 // row's `door: "off"`, the ledger's `tools.door.withheld`, and puppeteer's own sentence in the log. A second refusal
 // is the launch's own and surfaces as before; nothing loops.
+// *Corrected 2026-12-22 (CP-5c):* a plain run's birth, and no longer a spark's. A spark is its brief and its tools: one
+// born with neither was a plain agent in the spark's folder, read as Ready (Claude Code reads the folder's brief itself;
+// Codex does not). It is refused instead, in words that say what to do (`sparkDoorRefused`).
 
 /** puppeteer's refusal code for a launch field the executable does not advertise (puppeteer-core's launch service). */
 export const UNSUPPORTED_LAUNCH_FIELD = "UNSUPPORTED_LAUNCH_FIELD";
@@ -29,6 +32,14 @@ const DOOR_REFUSALS: ReadonlySet<unknown> = new Set([
   UNSUPPORTED_LAUNCH_FIELD,
   CONFLICTING_LAUNCH_FIELD,
 ]);
+
+/** DESIGN.md §9, "When a spark can't be given VibeField's tools" — why a spark was not started, by the refusal's code.
+ * The agent is named by its label, never by a literal here (R23b). */
+export function sparkDoorRefused(label: string, refusal: string): string {
+  return refusal === CONFLICTING_LAUNCH_FIELD
+    ? `${label} already has an MCP server named vibefield in its config, the name a spark's tools need. Rename or remove it, then try again.`
+    : `This ${label} can't take VibeField's tools. Update ${label}, then try again.`;
+}
 
 /** A briefing that carries any field an executable could refuse. */
 export function carriesDoor(briefing: AgentRunBriefing): boolean {

@@ -15752,6 +15752,18 @@ name typed in a pane is refused as every launcher's refusal is said, the kit's l
 ‹command› again." No line names an interpreter, a wrapper, a path or Python. Any other refusal of an adapter's
 keeps its own sentence.
 
+**When a spark can't be given VibeField's tools** (CP-5c, 2026-12-22). A spark is its brief and its tools, so it is not
+started without them: Create and Wake are refused, and fieldd says why, naming the agent by its label, with what to do.
+Two causes, each an adapter's neutral code:
+- the agent's own config names a server `vibefield` (`CONFLICTING_LAUNCH_FIELD`; Codex): "Codex already has an MCP
+  server named vibefield in its config, the name a spark's tools need. Rename or remove it, then try again."
+- the installed agent takes no such server (`UNSUPPORTED_LAUNCH_FIELD`; an old one): "This Codex can't take VibeField's
+  tools. Update Codex, then try again."
+
+Each is said as any refusal of that act is: at the New spark sheet's foot, and after "Couldn't wake Vela: " where the
+wake was asked. A refused Create leaves no spark, so the same name can be created again. A person's own run of the
+agent is never refused for this (item 124): it starts, without VibeField's tools.
+
 **The link's words** (track TS, TS-D1 and TS-D2 ruled 2026-10-27). The act is **Continue with
 Tailscale** on every button that starts it — the Connect pane, Settings → Devices, the phone — and
 the place that holds it says **Connect your devices**; the state is **Connected**. A desktop that

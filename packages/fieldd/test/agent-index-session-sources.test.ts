@@ -485,3 +485,29 @@ describe("agentSessionHeld — the exact ask before a resume", () => {
     expect(await service("starting").index.agentSessionHeld("a")).toBeUndefined();
   });
 });
+
+describe("agentSessionCleared — what a new conversation may be begun on (CP-5c, 2026-12-22)", () => {
+  it("is the exact ask's plain no, while every root of that agent is here; never a cannot say", async () => {
+    const { index, script, sourceAsks } = service();
+    script.verdicts = { cleared: false, held: true, "cannot-say": null };
+    expect(await index.agentSessionCleared("cleared", "claude")).toBe(true);
+    expect(sourceAsks()).toEqual([{ ids: ["cleared"], fresh: true }]);
+    expect(await index.agentSessionCleared("held", "claude")).toBe(false);
+    expect(await index.agentSessionCleared("cannot-say", "claude")).toBe(false);
+  });
+
+  it("a root of the agent on a drive that is away has cleared nothing; nor has one that cannot be read", async () => {
+    const { index, script, dir } = service();
+    script.runtimes = [
+      { id: "rt-claude", kind: "claude-code", data_root: join(dir, "unplugged", ".claude") },
+      { id: "rt-codex", kind: "codex", data_root: dir, provenance: "enrolled" },
+    ];
+    script.verdicts = { gone: false, "codex-gone": false };
+    expect(await index.agentSessionCleared("gone", "claude")).toBe(false);
+    expect(await index.agentSessionCleared("codex-gone", "codex")).toBe(true);
+    const unread = service();
+    unread.script.runtimes = 500;
+    unread.script.verdicts = { gone: false };
+    expect(await unread.index.agentSessionCleared("gone", "claude")).toBe(false);
+  });
+});
