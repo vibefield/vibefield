@@ -513,6 +513,11 @@ describe("IndexService.recent — the join", () => {
       ["s2", ROW.id, "p-work"],
       ["s3", undefined, undefined],
     ]);
+    // 2026-12-22 — and whose folder a runtime reads, for a session matched by more than its id (agent-spend.ts)
+    expect(await index.profileOf("rt-persona")).toBe("p-work");
+    expect(await index.profileOf("rt-native")).toBeNull();
+    expect(await index.profileOf("rt-nobody-listed")).toBeUndefined();
+
     // a persona's root is fieldd's business: no row names it
     expect(JSON.stringify(rows)).not.toContain(personaRoot);
     // …and the native resume's provenance reads the SAME join: the agent and

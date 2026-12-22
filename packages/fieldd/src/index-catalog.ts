@@ -268,6 +268,11 @@ export class IndexCatalog extends EventEmitter {
     return this.#opts.deviceId();
   }
 
+  /** The runtime a root session is filed under: one agent's data folder (`IndexService.profileOf` says whose). */
+  runtimeOf(sessionId: string): string | undefined {
+    return this.#sessionRuntime.get(sessionId);
+  }
+
   start(): void {
     if (this.#started || this.#disposed) return;
     this.#started = true;
@@ -588,6 +593,8 @@ export class IndexCatalog extends EventEmitter {
         },
       );
     this.#changed(movedProjects, movedSessions, movedThreads, first);
+    // whatever was used while no stream was open was said to nobody
+    this.emit("usage-moved", null);
   }
 
   #armResnapshot(): void {
@@ -606,6 +613,12 @@ export class IndexCatalog extends EventEmitter {
     if (type === "artifacts_changed") {
       // MA-3f (RO-35): the library moved. Carried as a signal, with no row of its own to fold.
       this.emit("library-changed");
+      return;
+    }
+    if (type === "usage_moved") {
+      // 2026-12-22 — what one root session used moved, its subagents' part too; null is every session's
+      const root = (raw as { root_session_id?: unknown }).root_session_id;
+      this.emit("usage-moved", typeof root === "string" ? root : null);
       return;
     }
     if (type === "session") {

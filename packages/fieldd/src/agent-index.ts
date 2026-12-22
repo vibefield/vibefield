@@ -56,6 +56,7 @@ import {
   IndexSessionSourcesResponse,
   IndexSessionsResponse,
   type IndexSessionsResult,
+  IndexSpendResponse,
   type IndexStatus,
   type IndexStorage,
   IndexTimelinePageResponse,
@@ -583,6 +584,20 @@ interface RecentRuntime {
   /** the root on this machine: an enrolled root as it is, an agent's own with its `~` read against the home the
    * daemon scans; absent where the daemon named none */
   root?: string;
+}
+
+/** What `IndexService.spend` asks. */
+export interface SpendAsk {
+  readonly sinceMs: number;
+  /** absent: the daemon's now */
+  readonly untilMs?: number | undefined;
+  readonly stepMs?: number | undefined;
+  /** rosetta's ids of root sessions */
+  readonly sessions?: readonly string[] | undefined;
+  /** every figure by kind of token, and the root and its subagents apart */
+  readonly parts?: boolean | undefined;
+  /** the working time beside each */
+  readonly worked?: boolean | undefined;
 }
 
 /** Where a root the index reads stands now (2026-12-19). `here`: a folder. `gone`: no folder there, under a parent
@@ -2553,6 +2568,32 @@ export class IndexService implements StoreClientPort {
     };
   }
 
+  /** 2026-12-22 — what root sessions used and what it costs, over their whole life and in one window, from rosetta's
+   * one read (`GET /api/spend`), as rosetta says it: `agent-spend.ts` folds it. At most `AGENT_SPEND.MAX_SESSIONS`
+   * named; none named is every session active in the window. */
+  async spend(ask: SpendAsk): Promise<IndexSpendResponse> {
+    this.requireReady();
+    const query = [
+      `since_ms=${ask.sinceMs}`,
+      ...(ask.untilMs !== undefined ? [`until_ms=${ask.untilMs}`] : []),
+      ...(ask.stepMs !== undefined ? [`step_ms=${ask.stepMs}`] : []),
+      ...(ask.sessions !== undefined
+        ? [`sessions=${ask.sessions.map(encodeURIComponent).join(",")}`]
+        : []),
+      ...(ask.parts === true ? ["split=kind", "members=true"] : []),
+      ...(ask.worked === true ? ["worked=true"] : []),
+    ].join("&");
+    const path = `/api/spend?${query}`;
+    return this.parsed(path, IndexSpendResponse, await this.getBody(path));
+  }
+
+  /** 2026-12-22 — the Agent Profile whose folder a runtime reads (`IndexCatalog.runtimeOf`): `null` for the agent's
+   * own folder, undefined while the daemon lists no such runtime. */
+  async profileOf(runtimeId: string): Promise<string | null | undefined> {
+    const runtime = (await this.recentRuntimeTable([{ runtime_id: runtimeId }])).get(runtimeId);
+    return runtime === undefined ? undefined : (runtime.profileId ?? null);
+  }
+
   /** SP-6 — `index.timeline`: one backward page of one session's rows, read
    * from rosetta's `/api/sessions/{id}/timeline` and PROJECTED (`index-timeline.ts`).
    * `limit` is the DOOR's number (a tailnet caller's bound applied there,
@@ -2804,7 +2845,7 @@ export class IndexService implements StoreClientPort {
    * the generated type promises is skipped (its sessions carry no provider),
    * never a refusal of the list. */
   private async recentRuntimeTable(
-    rows: readonly IndexSessionRow[],
+    rows: readonly Pick<IndexSessionRow, "runtime_id">[],
   ): Promise<ReadonlyMap<string, RecentRuntime>> {
     const wanted = rows.flatMap((row) =>
       typeof row.runtime_id === "string" ? [row.runtime_id] : [],

@@ -371,6 +371,34 @@ describe("IndexCatalog — following rosetta's /ws/meta (DS-6)", () => {
     expect(catalog.phase).toBe("live");
   });
 
+  it("rosetta's usage_moved names the session that used something, and a fresh snapshot says any may have", async () => {
+    const world = await startFake({ sessions: [session("s1")] });
+    const { catalog } = follower(world.origin);
+    const moved: Array<string | null> = [];
+    catalog.on("usage-moved", (root: string | null) => moved.push(root));
+    await until(() => catalog.ready, 5_000, "the first snapshot");
+    // what was used while nobody listened was said to nobody
+    expect(moved).toEqual([null]);
+    const before = catalog.sessions.revision;
+    world.write("control", { usageMoved: { n: 1, root: "s1" } });
+    await until(() => moved.length === 2, 5_000, "a session's usage");
+    world.write("control", { usageMoved: { n: 2, root: null } });
+    await until(() => moved.length === 3, 5_000, "every session's usage");
+    expect(moved).toEqual([null, "s1", null]);
+    expect(catalog.sessions.revision).toBe(before);
+    world.write("control", { usageMoved: { n: 2, root: null }, drop: 1 });
+    await until(() => moved.length === 4, 5_000, "the stream that came back");
+    expect(moved[3]).toBeNull();
+  });
+
+  it("names the store runtime a session was read from, and none for a session it does not hold", async () => {
+    const world = await startFake({ sessions: [session("s1")] });
+    const { catalog } = follower(world.origin);
+    await until(() => catalog.ready, 5_000, "the first snapshot");
+    expect(catalog.runtimeOf("s1")).toBe(session("s1").runtime_id);
+    expect(catalog.runtimeOf("s9")).toBeUndefined();
+  });
+
   it("keeps its tables when the stream drops, reads stale, and re-dials to live", async () => {
     const world = await startFake({ sessions: [session("s1")] });
     const { catalog } = follower(world.origin);

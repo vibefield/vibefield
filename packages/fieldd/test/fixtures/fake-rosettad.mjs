@@ -83,7 +83,8 @@
 // time n changes (the barrier a subscriber 1,024 items behind gets), and
 // `{"drop": n}` closes every meta socket each time n changes (a daemon that
 // dropped the stream), and `{"artifactsChanged": n}` sends rosetta's
-// `artifacts_changed` mutation, revision n, each time n changes. The upgrade answers with the protocol header, and a
+// `artifacts_changed` mutation, revision n, each time n changes; `{"usageMoved": {"n": n, "root": id|null}}` sends its
+// `usage_moved` (protocol 31) the same way. The upgrade answers with the protocol header, and a
 // browser Origin that is not loopback is refused 403, as the real guard does.
 // Bare `/api/sessions` answers the ROOTS (no parent) newest first, 100 by
 // default, and every list clamps its limit to rosetta's 1..1,000.
@@ -243,6 +244,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep, win32 } from "node:path";
 import { verifyGrant } from "@vibefield/rosetta-protocol/grants";
 import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
+import { spendAnswer } from "./fake-spend.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -1633,6 +1635,15 @@ if (mode === "silent") {
       }
       return;
     }
+    // protocol 31, 2026-12-22 — what sessions used: FAKE_ROSETTAD_SPEND, counted by fake-spend.mjs
+    if (req.url !== undefined && /^\/api\/spend(?:\?.*)?$/.test(req.url)) {
+      logRequest(req.url);
+      const query = new URL(req.url, "http://127.0.0.1").searchParams;
+      const { status, body } = spendAnswer(scripted("FAKE_ROSETTAD_SPEND", {}), query);
+      res.statusCode = status;
+      json(res, body);
+      return;
+    }
     // TL (protocol 27) — the activity route (see the header)
     if (req.url !== undefined && /^\/api\/activity(?:\?.*)?$/.test(req.url)) {
       logRequest(req.url);
@@ -2061,7 +2072,12 @@ if (mode === "silent") {
     }
     return out;
   };
-  let control = { resync: undefined, drop: undefined, artifactsChanged: undefined };
+  let control = {
+    resync: undefined,
+    drop: undefined,
+    artifactsChanged: undefined,
+    usageMoved: undefined,
+  };
   const readControl = () => {
     const next = scripted("FAKE_ROSETTAD_META_CONTROL", {});
     return next !== null && typeof next === "object" ? next : {};
@@ -2094,6 +2110,14 @@ if (mode === "silent") {
         frame: "mutation",
         stamp: null,
         mutation: { type: "artifacts_changed", revision: next.artifactsChanged },
+      });
+      for (const ws of metaSockets) ws.send(frame);
+    }
+    if (next.usageMoved !== undefined && next.usageMoved.n !== control.usageMoved?.n) {
+      const frame = JSON.stringify({
+        frame: "mutation",
+        stamp: null,
+        mutation: { type: "usage_moved", root_session_id: next.usageMoved.root },
       });
       for (const ws of metaSockets) ws.send(frame);
     }
