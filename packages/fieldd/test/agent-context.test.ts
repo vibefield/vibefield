@@ -1,7 +1,16 @@
 // `agent.context` (2026-12-22): what stands in a running agent's context window. These rows hold who answers it, the
 // words on an answer, its bounds, and what another screen is not sent. The agents and rosetta's daemon are stand-ins; a
 // running agent's answer through fieldd's own daemon is `agent-session.test.ts`'s.
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,7 +30,7 @@ import type {
   AgentContextReceipt,
 } from "@vibefield/puppeteer-core";
 import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { agentContext, type ContextSources, recordedContext } from "../src/agent-context";
 import { IndexService } from "../src/agent-index";
 import type { RosettadSupervisor } from "../src/rosettad-supervisor";
@@ -32,6 +41,19 @@ const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "cont
 const wire = (name: string): unknown =>
   JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8"));
 const golden = (name: string): AgentContextResult => AgentContextResult.parse(wire(name));
+
+/** The golden's home, with its files: a path is said only while a file stands there. */
+const KAI = "/Users/kai";
+const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-context-")));
+afterAll(() => rmSync(home, { recursive: true, force: true }));
+const inHome = <T>(value: T): T =>
+  JSON.parse(JSON.stringify(value), (_key, one) => {
+    if (typeof one !== "string" || !one.startsWith(KAI)) return one;
+    const file = join(home, one.slice(KAI.length));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "");
+    return file;
+  });
 
 const RUN = summary({ runtimeRunId: "run-a", contextPercent: 41 });
 const read = (reading: AgentContextReading): AgentContextReceipt => ({ status: "read", reading });
@@ -79,8 +101,13 @@ const holding = (
   read({ usedTokens: 1_000, windowTokens: 100_000, parts: [{ id, entries }] });
 const rowsOf = async (said: AgentContextReceipt) => (await ask(said)).parts?.[0]?.rows ?? [];
 
+const FOUND = {
+  name: "find-skills",
+  tokens: 91,
+  path: `${KAI}/.claude/skills/find-skills/SKILL.md`,
+};
 /** The golden's window as the agent's own reader says it: ids, its own names, whole paths, in no order of size. */
-const CLAUDE: AgentContextReading = {
+const CLAUDE: AgentContextReading = inHome({
   usedTokens: 81_852,
   windowTokens: 400_000,
   compactsAtTokens: 367_000,
@@ -128,7 +155,7 @@ const CLAUDE: AgentContextReading = {
           name: "user",
           scope: "user",
           tokens: 91,
-          holds: [{ name: "find-skills", tokens: 91 }],
+          holds: [FOUND],
         },
         {
           kind: "skills",
@@ -191,10 +218,10 @@ const CLAUDE: AgentContextReading = {
       ],
     },
   ],
-};
+});
 /** The golden names two of our server's 56 tools; the reading above has those two. */
 const drawn = (name: string): AgentContextResult => {
-  const answer = golden(name);
+  const answer = inHome(golden(name));
   const ours = answer.parts?.find((part) => part.id === "mcp")?.rows[0];
   expect(ours).toMatchObject({ name: "vibefield", count: 56 });
   if (ours) ours.count = ours.holds?.length;
@@ -217,6 +244,28 @@ describe("agent.context — the words, and who reads them", () => {
     expect(await refusal(ask(read(CLAUDE), { caller: "plugin" }))).toMatchObject({
       kind: "FORBIDDEN_SCOPE",
     });
+  });
+
+  it("a row and a skill say where their file really is, and only while one stands there", async () => {
+    const file = inHome(`${KAI}/.claude/skills/find-skills/SKILL.md`);
+    // a profile's skills are the person's own, linked
+    symlinkSync(dirname(dirname(file)), join(home, "profile-skills"), "junction");
+    const linked = join(home, "profile-skills", "find-skills", "SKILL.md");
+    for (const [path, stands] of [
+      [file, file],
+      [linked, file],
+      [join(home, "gone", "SKILL.md"), undefined],
+      [dirname(file), undefined],
+      // a name with no folder is nobody's place, though a file of that name stands where fieldd runs
+      ["package.json", undefined],
+    ] as const) {
+      const held = { name: "one", path };
+      const [row] = await rowsOf(holding([{ kind: "file", name: path }], "instructions"));
+      const [source] = await rowsOf(
+        holding([{ kind: "skills", name: "user", holds: [held] }], "skills"),
+      );
+      expect([row?.path, source?.holds?.[0]?.path], path).toEqual([stands, stands]);
+    }
   });
 
   it("an agent that counts what a part holds and names none of it is told as it says it", async () => {
@@ -505,7 +554,11 @@ describe("agent.context — what rosetta reads in the agent's own record", () =>
   }
 
   it("a window is worded as an agent's own is, and asked for by the conversation the run is in", async () => {
-    const { answer, asked } = await overRecord(200, wire("index-session-context.valid"));
+    const file = inHome(`${KAI}/.codex/skills/find-a-word/SKILL.md`);
+    const body = JSON.parse(JSON.stringify(wire("index-session-context.valid")), (_key, one) =>
+      one?.name === "find-a-word" ? { ...one, path: file } : one,
+    );
+    const { answer, asked } = await overRecord(200, body);
     expect(asked).toEqual(["/api/sessions/codex%3Atwo/context"]);
     expect(answer).toEqual({
       usedTokens: 61_240,
@@ -562,7 +615,7 @@ describe("agent.context — what rosetta reads in the agent's own record", () =>
               kind: "yours",
               tokens: 200,
               count: 1,
-              holds: [{ name: "find-a-word" }],
+              holds: [{ name: "find-a-word", path: file }],
             },
             { name: "This project", kind: "project", count: 1, holds: [{ name: "release" }] },
           ],
@@ -573,14 +626,9 @@ describe("agent.context — what rosetta reads in the agent's own record", () =>
           tokens: 2_600,
           count: 2,
           rows: [
-            {
-              name: "AGENTS.md",
-              kind: "project",
-              of: "app",
-              path: "/srv/work/app/AGENTS.md",
-              tokens: 2_100,
-            },
-            { name: "AGENTS.md", of: "agent", path: "/etc/agent/AGENTS.md", tokens: 500 },
+            // no file stands at either place here
+            { name: "AGENTS.md", kind: "project", of: "app", tokens: 2_100 },
+            { name: "AGENTS.md", of: "agent", tokens: 500 },
           ],
         },
         {

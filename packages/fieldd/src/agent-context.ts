@@ -1,4 +1,5 @@
-import { basename, dirname } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute } from "node:path";
 import {
   AGENT_CONTEXT,
   type AgentCatalogReaders,
@@ -76,6 +77,11 @@ const WHOSE: Record<
   managed: { skills: "Managed" },
 };
 
+/** A server's tool, a source's skill. The runtime's type has no `path` until its next release. */
+type Held = NonNullable<AgentContextEntry["holds"]>[number] & {
+  readonly path?: string | undefined;
+};
+
 export interface ContextSources {
   agents: {
     /** what the agent says of itself, and the run's row, which has the total where it says nothing */
@@ -105,7 +111,8 @@ export async function agentContext(
   const { said: own, row } = await agents.readContext(runtimeRunId);
   const noWay = own.status === "unavailable" && own.retryable === false;
   const said = noWay && record !== undefined ? await record(row).catch(unsaid) : own;
-  if (said.status === "read") return worded(said.reading, row, caller);
+  if (said.status === "read")
+    return worded(said.reading, row, caller, await filesIn(said.reading, caller));
 
   logger.debug("fieldd.agent_context.unsaid", "What stands in an agent's window was not said", {
     runtimeRunId,
@@ -173,12 +180,42 @@ const refused = (reason: string): AgentContextReceipt => ({
   retryable: reason !== "unsupported",
 });
 
+/** Where the files a reading names really are, for this desktop's own windows alone (EL7 B1). A reader names the best
+ * path it knows and checks nothing. A window opens a file through a door that refuses a linked folder, and a profile's
+ * skills are links. */
+async function filesIn(
+  { parts }: AgentContextReading,
+  caller: Principal,
+): Promise<ReadonlyMap<string, string>> {
+  const files = new Map<string, string>();
+  if (MONITOR_AUDIENCE[caller.kind] !== "window") return files;
+  const named = parts
+    .flatMap(({ entries }) => entries)
+    .flatMap(({ kind, name, holds = [] }) => [
+      ...(kind === "file" ? [name] : []),
+      ...holds.flatMap(({ path }: Held) => path ?? []),
+    ])
+    .filter((path) => isAbsolute(path));
+  await Promise.all(
+    named.slice(0, AGENT_CONTEXT.MAX_ITEMS).map(async (path) => {
+      try {
+        const real = await realpath(path);
+        if ((await stat(real)).isFile()) files.set(path, real);
+      } catch {
+        // no file stands there
+      }
+    }),
+  );
+  return files;
+}
+
 /** A reading in words. The rows come before what they hold where the answer is cut, so that a server with thousands of
  * tools hides no other part. */
 function worded(
   reading: AgentContextReading,
   { label }: AgentSessionSummary,
   caller: Principal,
+  files: ReadonlyMap<string, string>,
 ): AgentContextResult {
   let things: number = AGENT_CONTEXT.MAX_ITEMS;
   let bytes = peerAnswerBytes(caller) ?? Number.POSITIVE_INFINITY;
@@ -192,7 +229,7 @@ function worded(
     ...part,
     rows: [...part.entries]
       .sort(biggestFirst)
-      .map((entry) => ({ row: rowOf(entry, label, caller), holds: entry.holds }))
+      .map((entry) => ({ row: rowOf(entry, label, files), holds: entry.holds }))
       .filter(({ row }) => fits(row)),
   }));
   return {
@@ -204,7 +241,10 @@ function worded(
       name: PARTS[id],
       tokens,
       count: count ?? (entries.reduce((sum, entry) => sum + thingsOf(entry), 0) || undefined),
-      rows: rows.map(({ row, holds }) => ({ ...row, holds: holds?.map(itemOf).filter(fits) })),
+      rows: rows.map(({ row, holds }) => ({
+        ...row,
+        holds: holds?.map((one) => itemOf(one, files)).filter(fits),
+      })),
     })),
   };
 }
@@ -221,18 +261,22 @@ const biggestFirst = (a: AgentContextEntry, b: AgentContextEntry): number =>
 const thingsOf = ({ kind, holds }: AgentContextEntry): number =>
   kind === "section" ? 0 : kind === "skills" ? (holds?.length ?? 0) : 1;
 
-const itemOf = ({
-  name,
-  tokens,
-  about,
-}: NonNullable<AgentContextEntry["holds"]>[number]): AgentContextItem => ({
+const itemOf = (
+  { name, tokens, about, path }: Held,
+  files: ReadonlyMap<string, string>,
+): AgentContextItem => ({
   name: nameOf(name),
   tokens,
   about: line(about ?? "") || undefined,
+  path: path && files.get(path),
 });
 
 /** A row without what it holds. */
-function rowOf(entry: AgentContextEntry, agent: string, caller: Principal): AgentContextRow {
+function rowOf(
+  entry: AgentContextEntry,
+  agent: string,
+  files: ReadonlyMap<string, string>,
+): AgentContextRow {
   const { name, tokens, scope, state, holds } = entry;
   const kind = scope && WHOSE[scope].kind;
   switch (entry.kind) {
@@ -258,8 +302,7 @@ function rowOf(entry: AgentContextEntry, agent: string, caller: Principal): Agen
         name: nameOf(basename(name)),
         kind,
         of: folderOf(entry),
-        // this desktop's own windows' alone (EL7 B1)
-        path: MONITOR_AUDIENCE[caller.kind] === "window" ? name : undefined,
+        path: files.get(name),
         tokens,
       };
   }

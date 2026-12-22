@@ -85,10 +85,11 @@ describe("agent.context", () => {
     const here = answer("agent-context.valid");
     const there = answer("agent-context.remote");
     expect(part(here, "instructions")?.rows.every((row) => row.path !== undefined)).toBe(true);
+    const skills = part(here, "skills")?.rows.flatMap((row) => row.holds ?? []) ?? [];
+    expect(skills.filter((one) => one.path !== undefined)).toHaveLength(1);
     expect(JSON.stringify(there)).not.toContain("/");
-    expect(there.parts?.map(({ rows }) => rows)).toEqual(
-      here.parts?.map(({ rows }) => rows.map(({ path: _path, ...row }) => row)),
-    );
+    const unplaced = (key: string, value: unknown) => (key === "path" ? undefined : value);
+    expect(there).toEqual(JSON.parse(JSON.stringify(here, unplaced)));
   });
 
   it("the total alone says why, and a window of no size is refused", () => {

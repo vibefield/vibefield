@@ -114,7 +114,8 @@
           "holds": [
             {
               "name": "find-skills",
-              "tokens": 91
+              "tokens": 91,
+              "path": "/Users/kai/.claude/skills/find-skills/SKILL.md"
             }
           ]
         }

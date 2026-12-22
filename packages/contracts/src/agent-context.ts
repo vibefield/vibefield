@@ -10,7 +10,7 @@ import { z } from "zod";
 // request, and whoever reads the parts closes their sum on it.
 //
 // A program the agent started could have written any name or number here (EL7):
-// they are shown, and nothing acts on them.
+// they are shown, and nothing acts on them but a person who opens a row's file.
 //
 // TS-only, like the rest of the agent plane: field-native reads no context.
 
@@ -28,12 +28,18 @@ const named = {
   tokens: z.number().int().nonnegative().optional(),
 };
 
+/** The file a row or a skill is: where it really is, links followed, while one
+ * stands there. For this desktop's own windows alone: never on an answer to a
+ * phone or another desktop (EL7 B1). */
+const path = z.string().optional();
+
 /** One thing a row holds: a server's tool, a source's skill. */
 export const AgentContextItem = z
   .object({
     ...named,
     /** what it does, in one line of its author's */
     about: z.string().optional(),
+    path,
   })
   .passthrough();
 export type AgentContextItem = z.infer<typeof AgentContextItem>;
@@ -49,9 +55,7 @@ export const AgentContextRow = z
     /** the word after a file's name that tells two of them apart: the folder it
      * stands in, by name, or whose it is */
     of: z.string().optional(),
-    /** the file, for this desktop's own windows alone: never on an answer to a
-     * phone or another desktop (EL7 B1) */
-    path: z.string().optional(),
+    path,
     /** how many things it holds, those not in `holds` too */
     count: z.number().int().nonnegative().optional(),
     holds: z.array(AgentContextItem).optional(),
@@ -124,7 +128,12 @@ const contextReading = z
                 holds: z
                   .array(
                     z
-                      .object({ name: z.string(), tokens, about: z.string().optional() })
+                      .object({
+                        name: z.string(),
+                        tokens,
+                        about: z.string().optional(),
+                        path: z.string().optional(),
+                      })
                       .passthrough(),
                   )
                   .optional(),
