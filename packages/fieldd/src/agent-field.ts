@@ -332,6 +332,24 @@ function stringAt(source: Record<string, unknown> | undefined, key: string): str
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/** The model and the effort a run's row names. */
+export type RunWords = Pick<AgentFieldRow, "model" | "effort">;
+
+/** They are read tolerantly: `effort` is not in the mirror's named fields (it rides `.passthrough()`), and its `intent`
+ * says whether its value is evidence or only launch intent. The run ledger keeps the same words. */
+export function wordsOf(source: unknown): RunWords {
+  const model = objectAt(source, "model");
+  const effort = objectAt(source, "effort");
+  const id = stringAt(model, "id");
+  const displayName = stringAt(model, "displayName");
+  const value = stringAt(effort, "value");
+  const intent = stringAt(effort, "intent");
+  return {
+    ...(id !== undefined && { model: { id, ...(displayName !== undefined && { displayName }) } }),
+    ...(value !== undefined && { effort: { value, ...(intent !== undefined && { intent }) } }),
+  };
+}
+
 /** One blocker, content-free. The tool comes from puppeteer's real shape —
  * `blockers[].permission.tool` (its `MonitorBlocker` union nests it in the
  * `kind: "permission"` arm beside a `requestId` we drop) — NOT from a `tool`
@@ -375,12 +393,6 @@ export function folderNameOf(path: string | undefined): string | undefined {
  * revision counter above it can trust JSON equality. */
 export function projectFieldRow(summary: AgentSessionSummary): ProjectedFieldRow {
   const monitor = summary.monitor;
-  // `effort` is not in the mirror's named fields (it rides `.passthrough()`),
-  // so it is read tolerantly: a `value` string is the whole requirement, and
-  // `intent` says whether that value is evidence or only launch intent.
-  const effortRaw = objectAt(monitor, "effort");
-  const effortValue = stringAt(effortRaw, "value");
-  const effortIntent = stringAt(effortRaw, "intent");
   const environment = monitor?.environment;
   // EL7 B1 — the FOLDER, never the path
   const name = folderNameOf(environment?.cwd);
@@ -393,7 +405,6 @@ export function projectFieldRow(summary: AgentSessionSummary): ProjectedFieldRow
   const branch = git === undefined ? undefined : git === null ? null : git.branch;
   const usage = monitor?.usage;
   const { usedPercent, usedTokens, capacityTokens } = monitor?.context ?? {};
-  const model = monitor?.model;
   const project =
     name !== undefined || branch !== undefined
       ? {
@@ -463,22 +474,7 @@ export function projectFieldRow(summary: AgentSessionSummary): ProjectedFieldRow
           },
         }
       : {}),
-    ...(model !== undefined
-      ? {
-          model: {
-            id: model.id,
-            ...(model.displayName !== undefined ? { displayName: model.displayName } : {}),
-          },
-        }
-      : {}),
-    ...(effortValue !== undefined
-      ? {
-          effort: {
-            value: effortValue,
-            ...(effortIntent !== undefined ? { intent: effortIntent } : {}),
-          },
-        }
-      : {}),
+    ...wordsOf(monitor),
     ...(project !== undefined ? { project } : {}),
     // PJ-7 (Q3 (a)) — the provider-native id the fold joins on, so the phone's
     // History row finds the card it jumps to. The id, never the folder: the

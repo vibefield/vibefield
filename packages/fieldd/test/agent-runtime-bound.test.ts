@@ -1003,7 +1003,8 @@ describe("the run ledger keeps every conversation a pane has held", () => {
 });
 
 // 2026-12-22 — how full a run's window is stands on its row after a restart: its line of the run ledger keeps the row's
-// own figures with the conversation they are of, for the run that goes on from there.
+// own figures with the conversation they are of, for the run that goes on from there. A run met again, which is the same
+// process, has its model and its effort from there too.
 describe("a run's window stands after VibeField was quit or fieldd was killed, until its agent says its own", () => {
   const HALF = { usedTokens: 100_000, capacityTokens: 200_000, usedPercent: 50 };
   /** The run's state, with what its agent says of its window. */
@@ -1062,6 +1063,47 @@ describe("a run's window stands after VibeField was quit or fieldd was killed, u
     }
     await h.service.dispose();
     for (const id of ["r-3", "r-4"]) expect(line(h, id)).toBeUndefined();
+  });
+
+  it("a run met again has the model and the effort its row had, until its agent names a model; a resumed one hasn't", () => {
+    const words = (h: Harness, runtimeRunId: string) => {
+      const row = h.service.list().sessions.find((one) => one.runtimeRunId === runtimeRunId);
+      return { model: row?.monitor?.model, effort: row?.monitor?.["effort"] };
+    };
+    const had = {
+      model: { id: "model-a", displayName: "Model A" },
+      effort: { value: "medium", intent: "observed" },
+    };
+    const first = harness();
+    for (const id of ["r-1", "r-2"]) {
+      first.fold.enter(fakeRun(first, id, `sess-${id}`).agent, birth);
+      says(first, id, {
+        model: { ...had.model, configured: { id: "a" }, intent: "observed", asOf: T0 },
+        effort: { ...had.effort, asOf: T0 },
+      });
+    }
+    first.fold.keepLedger();
+
+    const h = harness(first.root);
+    resume(h, "r-1", "r-3", "sess-r-1");
+    says(h, "r-3");
+    expect(words(h, "r-3")).toEqual({});
+    // the process is the same whatever conversation it is in by now, and however often fieldd was killed meanwhile
+    meet(h, "r-2", "sess-later");
+    h.fold.keepLedger();
+    const again = harness(first.root);
+    meet(again, "r-2", "sess-later");
+    says(again, "r-2");
+    expect(words(again, "r-2")).toEqual(had);
+    // an effort its agent says first stands over the old one; a model ends both, for good
+    says(again, "r-2", { effort: { value: "high" } });
+    expect(words(again, "r-2")).toEqual({ model: had.model, effort: { value: "high" } });
+    says(again, "r-2", { model: { id: "model-b" } });
+    expect(words(again, "r-2")).toEqual({ model: { id: "model-b" } });
+    says(again, "r-2");
+    expect(words(again, "r-2")).toEqual({});
+    again.fold.keepLedger();
+    expect(again.service.ledger.read("r-2")).toMatchObject({ model: undefined, effort: undefined });
   });
 
   it("a compaction ends them where only its end is heard, and ends nothing recorded after it", () => {

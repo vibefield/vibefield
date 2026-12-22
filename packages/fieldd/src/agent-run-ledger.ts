@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import type { AgentMonitorMirror, AgentSessionCarried } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
+import { type RunWords, wordsOf } from "./agent-field";
 
 // PF-21 (2026-11-23) — THE RUN LEDGER: what each run has run and used so far.
 //
@@ -41,8 +41,9 @@ export interface OpenStretch {
   toMs: number;
 }
 
-/** One run's line: the session's totals as of `asOf`, the run's carried figures included. */
-export interface RunTotals {
+/** One run's line: the session's totals as of `asOf`, the run's carried figures included; and the model and the effort
+ * its row has, for the fieldd that meets the run again. */
+export interface RunTotals extends RunWords {
   /** how long the session has been running, ms */
   ranMs: number;
   /** estimated API-equivalent USD */
@@ -81,7 +82,7 @@ export interface RecordedTotals {
 /** How often a live run's line is written. A crash or a power cut costs at most this much of a clock. */
 export const RUN_LEDGER_WRITE_MS = 30_000;
 
-/** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 450 bytes. */
+/** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 550 bytes. */
 export const RUN_LEDGER_MAX_RUNS = 4_000;
 
 /** The most conversations one line names; past it a later one is not kept, so nothing an agent starts grows the file
@@ -284,14 +285,12 @@ export class RunLedger {
     const coverage = totals.coverage ?? held?.coverage;
     const open = stretched(held?.open, totals.open);
     const next: RunTotals = {
+      ...held,
       ranMs: Math.max(Math.floor(ranMs), held?.ranMs ?? 0),
       ...(usd !== undefined ? { usd } : {}),
       ...(usd !== undefined && coverage !== undefined ? { coverage } : {}),
       ...(tokens !== undefined ? { tokens } : {}),
-      ...(held?.conversations !== undefined ? { conversations: held.conversations } : {}),
-      ...(held?.recorded !== undefined ? { recorded: held.recorded } : {}),
       ...(open.length > 0 ? { open } : {}),
-      ...(held?.context !== undefined ? { context: held.context } : {}),
       asOf: this.now().toISOString(),
     };
     if (
@@ -334,11 +333,15 @@ export class RunLedger {
     this.dirty = true;
   }
 
-  /** Take what the row of a run that has a line says of its window, or that it says nothing. */
-  keepContext(runtimeRunId: string, context: RunContext | undefined): void {
+  /** Take what the row of a run that has a line says of its window, its model and its effort: a line keeps none that
+   * its row has no more. */
+  keepRow(
+    runtimeRunId: string,
+    { context, model, effort }: Pick<RunTotals, "context" | "model" | "effort">,
+  ): void {
     const line = this.runs.get(runtimeRunId);
-    if (line === undefined || isDeepStrictEqual(line.context, context)) return;
-    this.runs.set(runtimeRunId, { ...line, context, asOf: this.now().toISOString() });
+    if (line === undefined) return;
+    this.runs.set(runtimeRunId, { ...line, context, model, effort });
     this.dirty = true;
   }
 
@@ -459,6 +462,7 @@ function lineOf(value: unknown): RunTotals | undefined {
       : {}),
     ...(open.length > 0 ? { open } : {}),
     ...(context !== undefined ? { context } : {}),
+    ...wordsOf(raw),
     asOf: typeof raw["asOf"] === "string" ? raw["asOf"] : "",
   };
 }

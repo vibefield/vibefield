@@ -288,12 +288,16 @@ describe("PF-21 — the run ledger's file", () => {
     });
   });
 
-  it("keeps what stands in a run's window as long as its row has it, across a daemon, and no longer", () => {
+  it("keeps a run's window, model and effort as long as its row has them, across a daemon, and no longer", () => {
     const { ledger, path } = ledgerAt();
-    const context = { sessionId: "sess-a", usedPercent: 50, usedTokens: 9, capacityTokens: 18 };
-    ledger.keepContext("run-9", context); // no line: a run it never heard of
+    const row = {
+      context: { sessionId: "sess-a", usedPercent: 50, usedTokens: 9, capacityTokens: 18 },
+      model: { id: "model-a", displayName: "Model A" },
+      effort: { value: "medium", intent: "observed" },
+    };
+    ledger.keepRow("run-9", row); // no line: a run it never heard of
     ledger.note("run-1", { ranMs: 90_000 });
-    ledger.keepContext("run-1", context);
+    ledger.keepRow("run-1", row);
     // a run no one can observe moves its clock alone
     ledger.note("run-1", { ranMs: 91_000 });
     ledger.flush();
@@ -301,14 +305,33 @@ describe("PF-21 — the run ledger's file", () => {
     next.load();
     expect(next.read("run-1")).toEqual({
       ranMs: 91_000,
-      context,
+      ...row,
       asOf: "2026-11-23T10:00:00.000Z",
     });
     expect(next.size).toBe(1);
     expect(carriedFrom(next.read("run-1")!)).toEqual({ ranMs: 91_000 });
-    next.keepContext("run-1", undefined);
+    next.keepRow("run-1", {});
     next.flush();
-    expect(readFileSync(path, "utf8")).not.toContain("context");
+    expect(readFileSync(path, "utf8")).not.toMatch(/context|model|effort/);
+  });
+
+  it("leaves an odd model or effort out alone", () => {
+    const { ledger, path } = ledgerAt();
+    ledger.note("seed", { ranMs: 1 });
+    ledger.flush();
+    const [model, effort] = [{ id: "model-a" }, { value: "high" }];
+    const odd = [5, null, "model-a", {}, { id: "", value: "" }, { id: 5, value: 5 }];
+    const runs = odd.flatMap((one, n) => [
+      [`model-${n}`, { ranMs: 1, model: one, effort: { ...effort, intent: 5 } }],
+      [`effort-${n}`, { ranMs: 1, model: { ...model, displayName: 5 }, effort: one }],
+    ]);
+    writeFileSync(path, JSON.stringify({ v: 1, runs: Object.fromEntries(runs) }), { mode: 0o600 });
+    const next = new RunLedger({ path });
+    next.load();
+    for (const n of odd.keys()) {
+      expect(next.read(`model-${n}`)).toEqual({ ranMs: 1, effort, asOf: "" });
+      expect(next.read(`effort-${n}`)).toEqual({ ranMs: 1, model, asOf: "" });
+    }
   });
 
   it("reads an odd window as none, and one with a share alone as that share", () => {

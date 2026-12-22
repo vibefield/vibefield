@@ -1053,6 +1053,7 @@ type ScriptedEvent = Extract<
       | "interaction:permission-requested"
       | "interaction:permission-resolved"
       | "model:updated"
+      | "effort:updated"
       | "context-window:updated"
       | "context-window:invalidated"
       | "monitor:batch";
@@ -5818,8 +5819,8 @@ describe("ST — a durable Stop (the real floor)", () => {
       await box.daemon.agents.endRun(runtimeRunId);
     }, 60_000);
 
-    it("a run's share stands after its pane is closed, VibeField is quit or fieldd restarts, until its agent gives one", async () => {
-      const config = { floor: "real", observed: true, attach: true } as const;
+    it("a run's share stands after its pane is closed, VibeField is quit or fieldd restarts, until its agent gives one; a run met again has its model and effort too", async () => {
+      const config = { floor: "real", observed: true, attach: true, modelSwitch: true } as const;
       const first = await setup(config);
       const before = await window(first.daemon, DECK, "context-before");
       const quit = await bornRun(first, before);
@@ -5842,6 +5843,23 @@ describe("ST — a durable Stop (the real floor)", () => {
           "its agent's share",
         );
       }
+      const model = { id: "claude-opus-5-6", displayName: "Opus 5.6" };
+      scriptedEvent(first, alive.terminal.sessionId, {
+        type: "effort:updated",
+        intent: "observed",
+        effort: "medium",
+      });
+      scriptedEvent(first, alive.terminal.sessionId, {
+        type: "model:updated",
+        intent: "observed",
+        model,
+      });
+      await rowWhere(
+        before,
+        alive.session.runtimeRunId,
+        (row) => row.monitor?.model !== undefined,
+        "its model",
+      );
       const closedId = closed.session.runtimeRunId;
       await first.daemon.agents.endRun(closedId);
       await rowWhere(before, closedId, (row) => row.continuation?.exited === true, "its exit");
@@ -5865,7 +5883,12 @@ describe("ST — a durable Stop (the real floor)", () => {
         (await born(win, "agent.resume", {
           runtimeRunId: run.session.runtimeRunId,
         })) as AgentSpawnResult;
-      await share(alive.session.runtimeRunId, 30, "the share of the run met again");
+      expect(
+        await share(alive.session.runtimeRunId, 30, "the share of the run met again"),
+      ).toMatchObject({
+        monitor: { model, effort: { value: "medium", intent: "observed" } },
+        modelSwitch: { now: { model: model.id } },
+      });
       const reopened = (await resumed(closed)).session.runtimeRunId;
       await share(reopened, 40, "the share of the run whose pane was closed");
       const { session, terminal } = await resumed(quit);

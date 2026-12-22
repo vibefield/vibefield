@@ -113,6 +113,7 @@ import {
 } from "./agent-door-launch";
 import { AgentExtensionStore } from "./agent-extension-store";
 import { AgentExtensionService } from "./agent-extensions";
+import { type RunWords, wordsOf } from "./agent-field";
 import { agentEnvironment, createTerminalAgentHost, type TerminalAgentHost } from "./agent-host";
 import type { IndexService } from "./agent-index";
 import { AgentModelCatalogs } from "./agent-models";
@@ -698,6 +699,8 @@ interface ManagedEntry {
   /** 2026-12-22 — what is known of a window whose agent gives no share of it: what its record says
    * (`keepRecordedContext`), or what the run ledger kept from before this run, or this fieldd */
   recordedContext?: RunContext | undefined;
+  /** 2026-12-22 — the model and the effort that the row of a run met again had, until its agent names a model */
+  recordedWords?: RunWords | undefined;
 }
 
 /** What stands in a run's window: its agent's own share, else what is recorded of the conversation it is in. */
@@ -708,11 +711,13 @@ function windowOf({ info, mirror, recordedContext }: ManagedEntry): RunContext |
   return recordedContext?.sessionId === sessionId ? recordedContext : undefined;
 }
 
-/** A run's state as its agent says it, with what is recorded of its window where the agent gives no share of it. */
+/** A run's state as its agent says it, over what is recorded of its model and its effort, and of its window where the
+ * agent gives no share of it. */
 function rowMirror(entry: ManagedEntry): AgentMonitorMirror | undefined {
-  const { mirror } = entry;
+  if (!entry.mirror) return undefined;
+  const mirror = { ...entry.recordedWords, ...entry.mirror };
   const recorded = windowOf(entry);
-  if (!mirror || mirror.context?.usedPercent !== undefined || !recorded) return mirror;
+  if (mirror.context?.usedPercent !== undefined || !recorded) return mirror;
   const { sessionId: _, ...figures } = recorded;
   return { ...mirror, context: { ...figures, percentageSource: "derived" } };
 }
@@ -3851,6 +3856,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+    const line = this.ledger.read((launch.continues ?? info).runtimeRunId);
     const entry: ManagedEntry = {
       agent,
       info,
@@ -3882,7 +3888,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       carried:
         launch.reattached === undefined ? carried : this.carriedAgain(launch.reattached.record),
       // the window as the run it continues left it, or, for a run met again, as this one's own line has it
-      recordedContext: this.ledger.read((launch.continues ?? info).runtimeRunId)?.context,
+      recordedContext: line?.context,
+      // a run met again is the same process; a resumed one's launch names its model
+      recordedWords: launch.reattached && wordsOf(line),
     };
     if (this.disposed) {
       // the service stopped while this run was being born or attached: the
@@ -5881,7 +5889,10 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         own: ownUsage(entry.mirror),
       }),
     );
-    this.ledger.keepContext(runtimeRunId, windowOf(entry));
+    this.ledger.keepRow(runtimeRunId, {
+      context: windowOf(entry),
+      ...wordsOf({ ...entry.recordedWords, ...entry.mirror }),
+    });
   }
 
   /** PF-21 — a pending run (alive, unobserved) moves its clock alone, and its line keeps the usage it had. */
@@ -6095,6 +6106,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       state.compaction?.lastAt !== before?.lastAt
     )
       entry.recordedContext = undefined;
+    // its model and its effort of before go together, so that no old effort stands beside a new model
+    if (mirror?.model !== undefined) entry.recordedWords = undefined;
     const status = foldStatus(mirror);
     if (status !== entry.status) {
       entry.status = status;
@@ -6616,10 +6629,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     } catch {
       // a disposed adapter has no level to report
     }
+    const monitor = rowMirror(entry);
     return this.withCatalogWord(
       summarizeManaged({
         info: entry.info,
-        monitor: rowMirror(entry),
+        monitor,
         observationLevel,
         device: this.opts.deviceId?.() ?? "local",
         terminal: overrides?.terminal ?? entry.terminal,
@@ -6635,7 +6649,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         spark: entry.spark,
         door: entry.door,
         stopKey: stopKeyOf(entry.agent.turnStop),
-        modelSwitch: modelSwitchOf(entry.agent, entry.mirror?.model?.id),
+        modelSwitch: modelSwitchOf(entry.agent, monitor?.model?.id),
         stop: entry.stop,
         turnedAt: entry.turnedAt,
         carried: entry.carried,
