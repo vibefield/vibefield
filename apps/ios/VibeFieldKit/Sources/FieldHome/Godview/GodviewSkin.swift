@@ -54,10 +54,12 @@ struct GodviewSkin: Equatable, Sendable {
     return scheme == .dark ? line.dark : line.light
   }
 
-  /// The key's colour in this look: opaque sRGB.
-  subscript(key: Key) -> Color {
-    let value = rgb(key)
-    return Color(
+  /// The key's colour in this look.
+  subscript(key: Key) -> Color { Self.color(rgb(key)) }
+
+  /// `0xRRGGBB` as opaque sRGB.
+  static func color(_ value: UInt32) -> Color {
+    Color(
       .sRGB, red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
       blue: Double(value & 0xFF) / 255, opacity: 1)
   }

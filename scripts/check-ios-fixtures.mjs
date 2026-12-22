@@ -1214,9 +1214,12 @@ const OS_MARKS_IOS = join(
 // `GodviewSkin.swift` carries one line each as `(.key, 0xLIGHT, 0xDARK)`. Each
 // value is held to tokens.css's `--vf-godview-{light,dark}-<key>`, all 18, and
 // a red names the key. (field-app's phone-parity row holds the key names to
-// the SDK's own list; this script reads no package.)
-{
-  const SKIN_SWIFT = "apps/ios/VibeFieldKit/Sources/FieldHome/Godview/GodviewSkin.swift";
+// the SDK's own list; this script reads no package.) PF-25 — and the pane
+// header's colours, `HeaderSkin.swift`, in the same shape.
+for (const SKIN_SWIFT of [
+  "apps/ios/VibeFieldKit/Sources/FieldHome/Godview/GodviewSkin.swift",
+  "apps/ios/VibeFieldKit/Sources/FieldHome/Godview/HeaderSkin.swift",
+]) {
   const TOKENS = "packages/design-kit/src/tokens.css";
   const read = (file) => {
     try {
@@ -1259,6 +1262,55 @@ const OS_MARKS_IOS = join(
             "  fix: copy the token's value exactly (DESIGN.md §2.7 first, if the token moved)",
         );
       }
+    }
+  }
+}
+
+// PF-25 — a level's gradient is a list under its token's name, held to the hexes in the token's own order; and every
+// colour tokens.css has for a context part or an effort level has its copy, so a new one reds here until the phone
+// has it.
+{
+  const SKIN_SWIFT = "apps/ios/VibeFieldKit/Sources/FieldHome/Godview/HeaderSkin.swift";
+  const TOKENS = "packages/design-kit/src/tokens.css";
+  const read = (file) => {
+    try {
+      return readFileSync(join(root, file), "utf8");
+    } catch {
+      return "";
+    }
+  };
+  const swift = read(SKIN_SWIFT);
+  const keys = new Set([...swift.matchAll(/^ {4}case \w+ = "([a-z-]+)"$/gm)].map(([, raw]) => raw));
+  const lists = new Map(
+    [
+      ...swift.matchAll(
+        /^ {2}\/\/\/ `--vf-([a-z-]+)`[^\n]*\n {2}static let \w+: \[UInt32\] = \[([^\]]+)\]$/gm,
+      ),
+    ].map(([, name, colors]) => [
+      name,
+      [...colors.matchAll(/0x([0-9A-Fa-f]{6})/g)].map(([, hex]) => hex.toLowerCase()).join(" "),
+    ]),
+  );
+  const named = [
+    ...read(TOKENS).matchAll(
+      /^ {2}--vf-((?:godview-(?:light|dark)-)?((?:part|effort)-[a-z-]+)):([^;]+);/gm,
+    ),
+  ];
+  if (named.length === 0)
+    problems.push(`${TOKENS} has no part or effort colour this script can read`);
+  for (const [, name, key, value] of named) {
+    // a token that is another one's name has that one's copy, and a line of the table is held above
+    if (/^\s*var\(/.test(value) || (name !== key && keys.has(key))) continue;
+    checked += 1;
+    const origin = [...value.matchAll(/#([0-9a-fA-F]{6})/g)]
+      .map(([, hex]) => hex.toLowerCase())
+      .join(" ");
+    const copy = lists.get(name);
+    if (copy !== origin) {
+      problems.push(
+        `${SKIN_SWIFT}'s \`--vf-${name}\` is ${copy ?? "missing"} but ${TOKENS} says ${origin}\n` +
+          "  fix: a line of the table, or a list under the token's name, with its hexes in its own order",
+      );
     }
   }
 }
