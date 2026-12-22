@@ -5500,6 +5500,13 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     "None" stands where a part is empty.
     - Until the parts are read, and where they can't be, the bar is the total alone in one colour. Then one line says
       so: "What's in it can't be read here."
+    - **A row that names a file**, an instruction file or a skill, opens it: a double-click, both presses on that row,
+      or Enter where the keyboard rests on it. One press does nothing, since the second press of a double-click would
+      land on what the first had opened. The bubble ends with "Double-click to open" in a fainter ink, and nothing else
+      in the card says so. The file opens in History's viewer (§8 "History"), over the deck and the status line and
+      under the head band, its marker in the pane's colour. The card stays open under it: the keyboard is the viewer's
+      until it closes, and then that row's again. A file that can't be opened says why there: "There is no file at this
+      path.", "VibeField can't open files in this folder.", or the files door's own words.
   - **Time and cost.** Two figures at 23/650: how long the session has run, over "38m working" with a 12 × 3 dash of
     the ink; and `~$3.35`, over "214k tokens, at API prices". The time is read when the header reads its own, so the
     two never say different minutes. Under them the money climbs from the session's start to now, a band for each

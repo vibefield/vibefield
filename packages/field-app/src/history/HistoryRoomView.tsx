@@ -1,4 +1,6 @@
 import {
+  FileViewerDialog,
+  type FileViewerDialogProps,
   type HistoryRoomHandle,
   type KeyValueStore,
   type ReaderAddress,
@@ -17,6 +19,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -301,6 +304,38 @@ export function PeekReaderView({
         storage={null}
         unavailableTitle={HISTORY_UNAVAILABLE_TITLE}
       />
+    </div>
+  );
+}
+
+export interface FileViewProps
+  extends Pick<
+    FileViewerDialogProps,
+    "source" | "tint" | "homeDirectory" | "copyText" | "onClose"
+  > {
+  /** the file, by its absolute path on this desktop */
+  readonly path: string;
+}
+
+/** A file opened over another view, in the viewer History opens one in (DESIGN.md §8 "The pane header's cards"). No room
+ * is around it, so it brings a layer of its own, which starts at the head band's foot as the room's does. */
+export function FileView({ path, ...viewer }: FileViewProps): ReactElement {
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
+  const handle = useMemo(
+    // its size is read with it
+    () => ({ key: path, name: path.split(/[\\/]/).at(-1) ?? path, path, size: -1 }),
+    [path],
+  );
+  return (
+    <div ref={setLayer} className="vf-file-layer" style={{ top: HEAD_BAND_PX }}>
+      {layer && (
+        <FileViewerDialog
+          {...viewer}
+          handle={handle}
+          portalContainer={layer}
+          openInBrowser={null}
+        />
+      )}
     </div>
   );
 }

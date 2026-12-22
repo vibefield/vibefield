@@ -8,12 +8,16 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { getRendererLogger } from "../logging";
+import { terminalBootstrapHome } from "../terminal/pool";
 import { HistoryOpenFailedState, HistoryOpeningState } from "./HistoryOpening";
-import type { HistoryRoomViewProps } from "./HistoryRoomView";
+import type { FileViewProps, HistoryRoomViewProps } from "./HistoryRoomView";
+import { copyFromFile } from "./window-ports";
 
 // THE HISTORY ROOM'S CHUNK (AR-8c's follow-up, 2026-10-04; DESIGN.md §8
 // "History" — "Its first open says 'Opening History'"). The room —
@@ -158,10 +162,9 @@ export function HistoryRoomMount({
  * component for the window. */
 const PEEK_READER = lazy(async () => ({ default: (await HISTORY_ROOM.load()).PeekReaderView }));
 
-/** Holds a reader that cannot load or draw in `fallback`'s place: the Peek
- * keeps the matched lines rather than a hole. */
-class PeekReaderBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode },
+/** Holds a part of the room that cannot load or draw in `fallback`'s place. */
+class RoomPartBoundary extends Component<
+  { fallback: ReactNode; onFailed: (error: unknown) => void; children: ReactNode },
   { failed: boolean }
 > {
   override state = { failed: false };
@@ -169,13 +172,17 @@ class PeekReaderBoundary extends Component<
     return { failed: true };
   }
   override componentDidCatch(error: unknown): void {
-    getRendererLogger()
-      .child({ component: "history" })
-      .error("renderer.history.reader_failed", "the Peek's reader could not draw", error);
+    this.props.onFailed(error);
   }
   override render(): ReactNode {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+
+function readerFailed(error: unknown): void {
+  getRendererLogger()
+    .child({ component: "history" })
+    .error("renderer.history.reader_failed", "the Peek's reader could not draw", error);
 }
 
 /** The Peek's past picture (PK3): the room's reader at `at`, `fallback` (the
@@ -190,10 +197,47 @@ export function PeekReaderMount({
   fallback: ReactNode;
 }): ReactElement {
   return (
-    <PeekReaderBoundary fallback={fallback}>
+    <RoomPartBoundary fallback={fallback} onFailed={readerFailed}>
       <Suspense fallback={fallback}>
         <PEEK_READER ports={ports} at={at} />
       </Suspense>
-    </PeekReaderBoundary>
+    </RoomPartBoundary>
+  );
+}
+
+/** A file opened over another view (`FileView`), through the room's chunk and on the page's body, over all that the view
+ * draws. One that cannot load or draw closes again, so that nothing waits on a viewer that isn't there. */
+export function FileViewMount({
+  loader = HISTORY_ROOM,
+  onClose,
+  ...file
+}: Omit<FileViewProps, "homeDirectory" | "copyText"> & {
+  loader?: HistoryRoomLoader;
+}): ReactElement | null {
+  const [room, setRoom] = useState<RoomModule | null>(null);
+  const failed = useCallback(
+    (error: unknown) => {
+      getRendererLogger()
+        .child({ component: "history" })
+        .error("renderer.history.file_failed", "a file could not be shown", error);
+      onClose();
+    },
+    [onClose],
+  );
+  // not `lazy`, which React would hold back for 300 ms at the first file, and which keeps a refusal for life
+  useEffect(() => {
+    loader.load().then(setRoom, failed);
+  }, [loader, failed]);
+  if (room === null) return null;
+  return createPortal(
+    <RoomPartBoundary fallback={null} onFailed={failed}>
+      <room.FileView
+        {...file}
+        homeDirectory={terminalBootstrapHome()}
+        copyText={copyFromFile}
+        onClose={onClose}
+      />
+    </RoomPartBoundary>,
+    document.body,
   );
 }

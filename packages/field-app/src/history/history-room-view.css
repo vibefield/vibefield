@@ -41,8 +41,19 @@
   pointer-events: none;
 }
 
-.vf-history-layers > * {
+.vf-history-layers > *,
+.vf-file-layer > * {
   pointer-events: auto;
+}
+
+/* The same for a file opened over another view: as high as the frame's own popups, down to the window's foot. */
+.vf-file-layer {
+  position: fixed;
+  z-index: 64;
+  inset: 0;
+  contain: layout;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
 }
 
 /* The host's words in the room's state slot: the consent line. */
@@ -171,7 +182,8 @@
    scoped to the room and its layers): motion collapses under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   .vf-history *,
-  .vf-history-layers * {
+  .vf-history-layers *,
+  .vf-file-layer * {
     /* biome-ignore lint/complexity/noImportantStyles: the room's own transitions are scoped rules this floor must outrank. */
     animation-duration: 0.01ms !important;
     /* biome-ignore lint/complexity/noImportantStyles: as above. */

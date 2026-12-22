@@ -1,5 +1,7 @@
 import { COPY_DOOR_WORDS } from "../frame/cards/cards-words";
 import { copyWords } from "../frame/cards/copy-door";
+import { sayOnLine } from "../frame/line-door";
+import { getActiveView } from "../frame/view-state";
 import { getHost } from "../host";
 import { terminalBootstrapHome } from "../terminal/pool";
 import {
@@ -42,6 +44,13 @@ export function windowHistoryPorts(
 export async function copyFromHistory(text: string): Promise<void> {
   const copied = await copyWords(text, { view: "history", how: "copy" }, null);
   if (!copied.ok) throw new Error(COPY_DOOR_WORDS.refused(copied.reason));
+}
+
+/** The same from a file opened over another view (`FileViewMount`): its card says that view, and no room is there to say
+ * a refusal, so the line does. */
+export async function copyFromFile(text: string): Promise<void> {
+  const copied = await copyWords(text, { view: getActiveView(), how: "copy" }, null);
+  if (!copied.ok) sayOnLine(COPY_DOOR_WORDS.refused(copied.reason));
 }
 
 /** The product's ports for this window: the platform from the preload, the
