@@ -219,6 +219,11 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
   };
 
   const match = async (): Promise<void> => {
+    // one the index holds no more (its History was cleared) is looked for again, as one it never had
+    for (const pane of panes.values())
+      for (const [id, root] of pane.roots)
+        if (root !== null && opts.catalog.sessions.get(root) === undefined)
+          pane.roots.set(id, null);
     const wanted = unmatched();
     if (wanted.size === 0) return;
     for (const row of opts.catalog.sessions.rows()) {

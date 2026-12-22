@@ -363,6 +363,33 @@ describe("a pane's figure on its row", () => {
     expect(w.spend.recordedOf("r1")).toMatchObject({ tokens: 1, coverage: "complete" });
   });
 
+  it("stands still once the index holds its conversation no more, asks for it no longer, and goes on when it is back", async () => {
+    const w = world({ requests: [used("s-a", NOW - MIN, 400)] }, [{ id: "r1", held: ["a"] }]);
+    w.file("a");
+    await w.after();
+    expect(w.spend.recordedOf("r1")).toMatchObject({ tokens: 400, coverage: "complete" });
+    // its History is cleared while the pane is open
+    w.script.withheld = ["s-a"];
+    w.forget("s-a");
+    w.catalog.emit("changed");
+    w.moved(null);
+    await w.after(MIN);
+    const asked = w.asks.length;
+    await w.after(10 * MIN);
+    expect(w.asks.length).toBe(asked);
+    expect(w.spend.recordedOf("r1")).toMatchObject({ usd: 0.4, tokens: 400, coverage: "partial" });
+    // and rosetta reads it again
+    w.script.withheld = [];
+    w.script.requests?.push(used("s-a", NOW + 11 * MIN, 50));
+    w.file("a");
+    await w.after(SECOND);
+    expect(w.spend.recordedOf("r1")).toMatchObject({
+      usd: 0.45,
+      tokens: 450,
+      coverage: "complete",
+    });
+  });
+
   it("stands at the last figure known after a restart, until each of its conversations is read again", async () => {
     const requests = [used("s-a", NOW - HOUR, 900), used("s-b", NOW - HOUR, 100)];
     const w = world({ requests }, [{ id: "r1", held: ["a", "b"] }]);
