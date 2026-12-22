@@ -99,7 +99,7 @@ struct SpendCard: View {
           figure(HeaderWords.time(ran)) {
             if let worked = story?.session.workedMs {
               RoundedRectangle(cornerRadius: 1.5).fill(ChromePalette.inkSecondary).frame(width: 12, height: 3)
-              Text("\(HeaderWords.time((moment == nil ? Double(worked) : at(story?.whole).worked) / 1000)) working")
+              Text(HeaderWords.worked(moment == nil ? Double(worked) : at(story?.whole).worked))
             }
           }
         }

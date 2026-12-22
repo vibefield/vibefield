@@ -24,6 +24,9 @@ enum HeaderWords {
     return "\(minutes / 1440)d \(two(minutes / 60 % 24))h"
   }
 
+  /// How long the agent worked: `38m working`, and `<1m working` under a minute, where "0m" would say it didn't.
+  static func worked(_ ms: Double) -> String { "\(ms < 60_000 ? "<1m" : time(ms / 1000)) working" }
+
   /// What the tokens would cost at API list prices, an estimate: `~$3.35`, or `~$3.35+` where part of them has no
   /// price. With no price the tokens stand there, never $0. nil: nothing was used.
   static func cost(usd: Double?, partial: Bool, tokens: Double?) -> String? {

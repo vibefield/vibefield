@@ -52,6 +52,12 @@ struct PaneHeaderWordsTests {
     for (ran, words) in said { #expect(HeaderWords.time(ran) == words) }
   }
 
+  @Test("under a minute of work is said as that, never as none")
+  func theWork() {
+    let said = [0, 41_000, 59_999, 60_000, 2_280_000, 3_900_000].map(HeaderWords.worked)
+    #expect(said == ["<1m working", "<1m working", "<1m working", "1m working", "38m working", "1h 05m working"])
+  }
+
   @Test("the clock goes on from a session's earlier runs, and stands once the run has ended")
   func theClock() {
     func ran(_ running: AgentRunning?, exited: Bool = false, after: TimeInterval = 600) -> TimeInterval? {
