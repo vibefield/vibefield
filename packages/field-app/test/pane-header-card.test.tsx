@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bubblePlace,
   cardPlace,
-  cardSide,
+  cardRoom,
   listRoom,
   type Size,
 } from "../src/godview/pane-header/card-place";
@@ -70,11 +70,12 @@ describe("where it stands", () => {
     expect(cardPlace(deck, 200, 455, card, "under")).toEqual({ left: 455, top: 227 });
   });
 
-  it("over its button where there is no room under it, and under it with room at neither", () => {
-    expect(cardSide(600, 267, 300)).toBe("under");
-    expect(cardSide(600, 268, 300)).toBe("under");
-    expect(cardSide(600, 308, 300)).toBe("under");
-    expect(cardSide(600, 309, 300)).toBe("over");
+  it("over its button where there is no room under it, and in the whole deck with room at neither", () => {
+    expect(cardRoom(600, 0, 300)).toEqual({ side: "under", most: 567 });
+    expect(cardRoom(600, 267, 300)).toEqual({ side: "under", most: 300 });
+    expect(cardRoom(600, 268, 300)).toEqual({ side: "under", most: 588 });
+    expect(cardRoom(600, 308, 300)).toEqual({ side: "under", most: 588 });
+    expect(cardRoom(600, 309, 300)).toEqual({ side: "over", most: 300 });
     // its foot stays 3 from its pane's top, however tall it is
     expect(cardPlace(deck, 400, 95, card, "over")).toEqual({ left: 95, top: 97 });
     expect(cardPlace(deck, 400, 95, { ...card, height: 120 }, "over").top).toBe(277);
@@ -201,10 +202,18 @@ describe("where it stands", () => {
     expect(style()?.left).toBe("90px");
     expect(style()?.top).toBe("227px");
     expect(style()?.height).toBe("300px");
-    at.height = 420;
+    // a taller deck gives it more room, and moves nothing
+    at.deck = 700;
     moved();
-    expect(style()?.height).toBe("420px");
-    expect(style()?.top).toBe("174px");
+    expect(style()?.getPropertyValue("--most")).toBe("467px");
+    at.deck = 600;
+    moved();
+    // a long list opened in it scrolls in the room under its button, and never pushes it over that
+    at.height = 1400;
+    moved();
+    expect(style()?.height).toBe("367px");
+    expect(style()?.getPropertyValue("--most")).toBe("367px");
+    expect(style()?.top).toBe("227px");
     buttonAt(new DOMRect(150, 244, 40, 18));
     moved();
     expect(style()?.left).toBe("50px");
@@ -222,12 +231,15 @@ describe("where it stands", () => {
     at.height = 280;
     moved();
     expect(style()?.top).toBe("97px");
+    at.height = 1400;
+    moved();
+    expect(style()?.height).toBe("371px");
+    expect(style()?.top).toBe("6px");
+    // a long list says nothing of the side
     at.deck = 900;
     moved();
+    expect(style()?.height).toBe("487px");
     expect(style()?.top).toBe("407px");
-    at.height = 500;
-    moved();
-    expect(style()?.top).toBe("394px");
   });
 });
 

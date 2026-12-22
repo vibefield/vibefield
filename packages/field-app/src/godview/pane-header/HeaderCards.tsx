@@ -15,7 +15,7 @@ import {
 } from "react";
 import type { ChromeRun } from "../monitor/chrome-facts";
 import { ContextCard } from "./ContextCard";
-import { boxIn, type CardSide, cardPlace, cardSide } from "./card-place";
+import { boxIn, cardPlace, cardRoom } from "./card-place";
 import { HeaderBubble, RestProvider, useBubble } from "./HeaderBubble";
 import type { HeaderWays } from "./HeaderWay";
 import {
@@ -34,7 +34,7 @@ import "./pane-header.css";
 
 interface CardKind {
   readonly name: string;
-  /** how tall it is once its answer is in: it opens before that, and its side is chosen once */
+  /** how tall it is once its answer is in, which its side is chosen by: it opens before that */
   readonly filled: number;
   /** what of a run's row it reads: it draws again when that changes */
   reads(run: ChromeRun): unknown;
@@ -98,8 +98,12 @@ export function HeaderCards({
   const card = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLElement | null>(null);
-  const side = useRef<{ of: string; is: CardSide }>(undefined);
-  const [place, setPlace] = useState<{ left: number; top: number; height: number }>();
+  const [place, setPlace] = useState<{
+    left: number;
+    top: number;
+    height: number;
+    "--most": string;
+  }>();
   const { said, rest, hush } = useBubble();
 
   // it goes with its pane, and when the deck does
@@ -139,36 +143,31 @@ export function HeaderCards({
     const pane = [
       ...(deckRef.current?.querySelectorAll<HTMLElement>(GHOSTTEA_PANE_SELECTOR) ?? []),
     ].find((element) => element.dataset.paneId === paneId);
-    if (box === null || shown === null || pane === undefined || kind === undefined) {
-      side.current = undefined;
-      return;
-    }
+    if (box === null || shown === null || pane === undefined || kind === undefined) return;
     const stand = (): void => {
       const deck = { width: box.offsetWidth, height: box.offsetHeight };
       const from = boxIn(box, pane);
       const button = pane.querySelector(`[data-header-card="${kind}"]`);
       const by = button === null ? undefined : boxIn(box, button);
-      const height = shown.offsetHeight;
-      // chosen as it opens, and again when the deck or its pane moves: never because the card grew
-      const of = [paneId, kind, deck.height, Math.round(from.top)].join();
-      if (side.current?.of !== of) {
-        side.current = {
-          of,
-          is: cardSide(deck.height, from.top, Math.max(height, CARDS[kind].filled)),
-        };
-      }
-      const next = cardPlace(
+      // by what it will hold, never by what it holds: its side must not change because it grew
+      const { side, most } = cardRoom(deck.height, from.top, CARDS[kind].filled);
+      const height = Math.min(shown.offsetHeight, most);
+      const { left, top } = cardPlace(
         deck,
         from.top,
         // a button a narrow pane has dropped has no box
         (by?.width ? by : from).left,
         { width: shown.offsetWidth, height },
-        side.current.is,
+        side,
       );
+      const next = { left, top, height, "--most": `${most}px` };
       setPlace((now) =>
-        now?.left === next.left && now.top === next.top && now.height === height
+        now?.left === left &&
+        now.top === top &&
+        now.height === height &&
+        now["--most"] === next["--most"]
           ? now
-          : { ...next, height },
+          : next,
       );
     };
     stand();

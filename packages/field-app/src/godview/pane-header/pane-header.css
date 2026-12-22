@@ -188,8 +188,6 @@
   position: absolute;
   z-index: 9;
   inset: 0;
-  /* a card is never taller than this */
-  container-type: size;
   pointer-events: none;
 }
 
@@ -214,12 +212,12 @@
   animation: vf-header-card-in 200ms var(--vf-ease-island);
 }
 
-/* the card's height follows its contents', which end where the deck does */
+/* the card's height follows its contents', which end where its room does: a longer list scrolls there */
 .vf-header-contents {
   display: flex;
   flex-direction: column;
+  max-height: var(--most);
   color: var(--vf-text-primary);
-  max-height: calc(100cqh - 12px);
 }
 
 @keyframes vf-header-card-in {

@@ -44,12 +44,19 @@ const within = (at: number, size: number, room: number, edge: number): number =>
 
 export type CardSide = "under" | "over";
 
-/** Under its button, or over it where there is no room under it and there is over it. */
-export const cardSide = (deckHeight: number, paneTop: number, height: number): CardSide =>
-  paneTop + UNDER_PANE_TOP + height > deckHeight - DECK_EDGE &&
-  paneTop - OVER_PANE_TOP - height >= DECK_EDGE
-    ? "over"
-    : "under";
+/** The side of its button a card this tall stands on, and the most it may take there: under it, or over it where there is
+ * no room under it and there is over it. With room at neither it has the whole deck. */
+export function cardRoom(
+  deckHeight: number,
+  paneTop: number,
+  height: number,
+): { side: CardSide; most: number } {
+  const under = deckHeight - paneTop - UNDER_PANE_TOP - DECK_EDGE;
+  const over = paneTop - OVER_PANE_TOP - DECK_EDGE;
+  if (height <= under) return { side: "under", most: under };
+  if (height <= over) return { side: "over", most: over };
+  return { side: "under", most: deckHeight - 2 * DECK_EDGE };
+}
 
 /** On its side of its button, over its own pane and the ones beside it, and never past the deck. */
 export const cardPlace = (
