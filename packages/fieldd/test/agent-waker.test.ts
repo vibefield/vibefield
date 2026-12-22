@@ -1,7 +1,7 @@
 import { AGENT_WAKE, type AgentSessionOrigin } from "@vibefield/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentInputQueues } from "../src/agent-input-queue";
-import { AgentWaker, isIdleRow, sparkOfOrigin, stateOf } from "../src/agent-waker";
+import { AgentWaker, hearsWords, isIdleRow, sparkOfOrigin, stateOf } from "../src/agent-waker";
 
 // CP-2 — the waker (CP-D4, CP2-D6 A; `draft/compose-plane/cp2-talk-room.md`, ruled 2026-10-31): it reads the monitor
 // rows fieldd already hears, wakes a spark for the runs it started and the ones it watches, says the run's state and
@@ -49,6 +49,32 @@ describe("the waker (CP-D4, CP2-D6)", () => {
     expect(isIdleRow(row("idle"))).toBe(true);
     expect(isIdleRow(row("idle", "permission"))).toBe(false);
     expect(isIdleRow(undefined)).toBe(false);
+  });
+
+  it("CP-5c — a session hears words at its idle, and after a failed turn it can go on from; never past an ask of the person's", () => {
+    const failed = (...recoverable: (boolean | undefined)[]) => ({
+      status: "blocked",
+      blockers: recoverable.map((one) => ({
+        kind: "failure",
+        failure: { code: "turn-failed", recoverable: one },
+      })),
+    });
+    expect(hearsWords(row("idle"))).toBe(true);
+    expect(hearsWords(failed(true))).toBe(true);
+    expect(hearsWords(failed(true, false)), "one of them it cannot go on from").toBe(false);
+    expect(hearsWords(failed(undefined))).toBe(false);
+    expect(hearsWords(row("blocked", "failure")), "a failure that says nothing of itself").toBe(
+      false,
+    );
+    const asking = {
+      status: "blocked",
+      blockers: [...failed(true).blockers, { kind: "question" }],
+    };
+    expect(hearsWords(asking)).toBe(false);
+    expect(hearsWords(row("blocked"))).toBe(false);
+    expect(hearsWords(row("working"))).toBe(false);
+    expect(hearsWords(undefined)).toBe(false);
+    expect(stateOf(failed(true)), "a crew's spark is still told its member failed").toBe("failed");
   });
 
   it("wakes the spark that started a run when it finishes, asks or fails, and once more when it ends", () => {

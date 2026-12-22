@@ -225,3 +225,23 @@ describe("CP-5c — a helper that dies while its run lives", () => {
     await ended(world, run.runId);
   }, 150_000);
 });
+
+describe("CP-5c — a turn that failed", () => {
+  it("leaves its spark able to hear the words that waited for its end, and the next ones", async () => {
+    world = await HelperWorld.open();
+    const win = await world.window();
+    const spark = await world.hatch(win, "Vela");
+    world.turns = "work";
+    await delivered(world, win, spark.id, "one", "words-one");
+    expect(await world.say(win, spark.id, "two", "words-two")).toBe("queued");
+    world.turns = "fail";
+    spark.birth.tell({ type: "turn:failed", error: "the model did not answer" });
+    await delivered(world, win, spark.id, "two", "words-two");
+    await world.until("the failure on its row", async () =>
+      (await world?.row(win, spark.runId))?.monitor?.status === "blocked" ? true : undefined,
+    );
+    world.turns = "end";
+    await delivered(world, win, spark.id, "three", "words-three");
+    expect(spark.birth.typed).toHaveLength(3);
+  }, 150_000);
+});

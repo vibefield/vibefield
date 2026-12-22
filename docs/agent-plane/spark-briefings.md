@@ -45,6 +45,9 @@ reach, and is written to the audit log before it acts.
 - **One queue per session** (`fieldd/src/agent-input-queue.ts`; CP-L5). `agent_send` and a spawn's tasks join it, and
   so do fieldd's own wakes. The head is delivered when the session's monitor reads idle with no blocker, through
   puppeteer's `submitPrompt`, one input per idle moment.
+  *Corrected 2026-12-22 (CP-5c):* and after a turn that failed in a way the session can go on from (every blocker a
+  `failure` the agent calls `recoverable`), for every agent. That blocker leaves the row only when the next turn
+  starts, so words sent after a failed turn waited forever. A permission or a question is still waited out.
 - **Marked by source** (CP2-D1). A spark's words land as "Vela (your spark) on your behalf:" and then the words. A wake
   lands as "VibeField: …". The words count as the person's, by proxy (CP-D2), but no wording is a boundary. The door's
   naming, the holds and the record are.

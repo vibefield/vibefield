@@ -316,7 +316,7 @@ import { AgentRuntimeService, type AgentRuntimeServiceOptions } from "./agent-ru
 import { type AgentScreens, createAgentScreens } from "./agent-screens";
 import { clipSpend, createAgentSpend, peerSpend } from "./agent-spend";
 import { type AccountUsagePollOptions, AccountUsageService } from "./agent-usage";
-import { AgentWaker, isIdleRow } from "./agent-waker";
+import { AgentWaker, hearsWords, isIdleRow } from "./agent-waker";
 import { carryUnlinkedAppData } from "./app-data-carry";
 import { createAppDataPlane, servedAppDataApps } from "./app-data-plane";
 import {
@@ -4343,7 +4343,7 @@ export async function bootstrap(
       },
       // Spark QA F12 (2026-11-25) — and the run takes input: a new run's first row already reads idle
       isIdle: (runtimeRunId) =>
-        isIdleRow(agents.monitorOf(runtimeRunId)) && agents.takesInput(runtimeRunId),
+        hearsWords(agents.monitorOf(runtimeRunId)) && agents.takesInput(runtimeRunId),
       onOutcome: (runtimeRunId, input, outcome, reason) => {
         // IOS-12a — the person's own words: their receipt (`compose.sparks.say` answers it again by request id)
         sayReceipts.heard(input, outcome);

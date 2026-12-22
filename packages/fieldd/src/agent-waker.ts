@@ -21,7 +21,10 @@ export type RunState = "working" | "idle" | "asking" | "failed";
 /** The monitor row's shape the waker reads (contracts' AgentMonitorMirror). */
 export interface MonitorRow {
   readonly status: string;
-  readonly blockers: readonly { readonly kind: string }[];
+  readonly blockers: readonly {
+    readonly kind: string;
+    readonly failure?: unknown;
+  }[];
 }
 
 export const stateOf = (row: MonitorRow): RunState =>
@@ -36,6 +39,20 @@ export const stateOf = (row: MonitorRow): RunState =>
 /** The monitor's idle: the turn has ended and nothing waits on the person (CP-L5). */
 export const isIdleRow = (row: MonitorRow | undefined): boolean =>
   row !== undefined && row.status === "idle" && row.blockers.length === 0;
+
+/** CP-5c (2026-12-22) — whether a session hears words now: at its idle, and after a turn of its own that failed in a way
+ * it can go on from (the agent's own word, `recoverable`), which nothing but its next turn takes off the row. A failure
+ * is never the person's to answer first, as a permission or a question is, and words sent after one waited forever. */
+export const hearsWords = (row: MonitorRow | undefined): boolean =>
+  isIdleRow(row) ||
+  (row !== undefined &&
+    row.status === "blocked" &&
+    row.blockers.length > 0 &&
+    row.blockers.every(
+      ({ kind, failure }) =>
+        kind === "failure" &&
+        (failure as { recoverable?: unknown } | undefined)?.recoverable === true,
+    ));
 
 /** CP-4a2b slice 11 (Q11, R35b; D6) — the spark a run's origin says started it (CP-D15): a spark's own `agent_spawn`
  * (`by: "spark"`) alone. A flow's step is the flow's (`by: "flow"`), though its origin names the spark whose run made
