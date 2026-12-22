@@ -1,6 +1,7 @@
 // rosetta's `GET /api/spend` in miniature (protocol 31, 2026-12-22), for the scripted daemon and for the rows that need
 // no daemon. It really counts: the script is a list of requests, and every figure in an answer is a sum of them, cut by
-// the ask's window and steps as the real route cuts them. Its fields are rosetta's golden `spend.json`'s.
+// the ask's window and steps as the real route cuts them. Its fields are those of the `spend` entry of rosetta's wire
+// golden, which is contracts' `index-spend-response.valid.json`.
 //
 //   { "requests": [ { "root", "member"?, "kind"?, "model", "at", "tokens": {input…}, "cost"?: {input…, other}, … } ],
 //     "worked": { "<session>": [[from, to], …] },   // its turns, epoch ms

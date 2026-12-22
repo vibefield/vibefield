@@ -135,12 +135,17 @@ describe("agent.spend — the answer", () => {
 });
 
 describe("rosetta's /api/spend, as fieldd reads it", () => {
-  it("reads the body, a price left out or null, and a field a newer rosetta added", () => {
+  it("reads rosetta's own golden, a price left out or null, and a field a newer rosetta added", () => {
     const body = fixture("index-spend-response.valid.json") as {
       sessions: Record<string, unknown>[];
     };
     const read = IndexSpendResponse.parse(body);
-    expect(read.sessions.map((session) => session.id)).toEqual(["ses_a", "ses_b"]);
+    // the root, one subagent said apart, and the three that share the last member
+    expect(read.sessions[0]?.members?.map(({ id, others }) => id ?? others)).toEqual([
+      "s1",
+      "s1-explore",
+      3,
+    ]);
     const [first] = body.sessions;
     const later = {
       ...body,
