@@ -237,6 +237,20 @@ describe("asking", () => {
     expect(calls()).toHaveLength(2);
   });
 
+  it("and though the clock says that the second isn't over as its timer fires", async () => {
+    const {
+      model,
+      calls,
+      answer: say,
+    } = await ask("agent-models.resolved", runs("claude-opus-5-6"));
+    model("sonnet");
+    await say(no("working"));
+    const clock = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => clock() - 1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls()).toHaveLength(2);
+  });
+
   it("says any other refusal in the phone's words, until the next ask", async () => {
     const {
       model,

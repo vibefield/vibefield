@@ -150,7 +150,11 @@ export function createSwitchAsks({
     if (outcome === "waits") {
       mine.again = Date.now() + AGAIN_MS;
       turn(mine, going, "waits");
-      setTimeout(() => next(id), AGAIN_MS);
+      setTimeout(() => {
+        // the clock may stand a moment short of it, and nothing else asks again while the row is still
+        mine.again = 0;
+        next(id);
+      }, AGAIN_MS);
     } else if (outcome === "sent") {
       const sent = turn(mine, going, "sent");
       setTimeout(() => without(mine, sent), WORN_MS);
