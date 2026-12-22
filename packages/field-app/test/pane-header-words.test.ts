@@ -41,6 +41,7 @@ describe("the header's words for money (DESIGN.md §2.7)", () => {
     expect(words({ usd: 9, coverage: "unavailable" }, 214_300)).toBe("214k");
     expect(words({ usd: 0, coverage: "complete" }, 0)).toBe("");
     expect(words()).toBe("");
+    expect(moneyWords({ tokens: 0, usd: 0, partial: false })).toBe("");
     expect(moneyWords(usedOfRun(undefined))).toBe("");
     expect(moneyWords(usedOfRun({} as ChromeRun))).toBe("");
   });

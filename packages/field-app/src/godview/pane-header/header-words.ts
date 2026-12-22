@@ -35,13 +35,13 @@ export const dollarWords = (usd: number): string =>
 
 /** `~$3.35`, `~$3.35+`, `214k` where nothing has a price, and nothing where nothing was used. */
 export function moneyWords({ tokens, usd, partial }: Used): string {
-  if (usd !== undefined) return `${usd < CENT ? "" : "~"}${dollarWords(usd)}${partial ? "+" : ""}`;
+  if (usd) return `${usd < CENT ? "" : "~"}${dollarWords(usd)}${partial ? "+" : ""}`;
   return tokens > 0 ? formatTokens(tokens) : "";
 }
 
 /** The same, for a screen reader. */
 export function moneySpoken({ tokens, usd, partial }: Used): string {
-  if (usd === undefined) return tokens > 0 ? `${formatTokens(tokens)} tokens` : "";
-  if (usd < CENT) return usd > 0 ? "less than a cent" : "";
+  if (!usd) return tokens > 0 ? `${formatTokens(tokens)} tokens` : "";
+  if (usd < CENT) return "less than a cent";
   return `${partial ? "at least" : "about"} ${formatUsd(usd)}`;
 }

@@ -5501,7 +5501,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     it. The list is the kinds, each with its tokens and dollars, and a **Subagents** row that opens the same card
     for them, the 40 dearest and the rest as one row.
     - Pointing at a moment, or the arrow keys, Home and End on the picture, turns the whole card to that moment: what
-      came after it fades, and the head and the list say what stood then. Leaving it is now again.
+      came after it fades, and the head and the list say what stood then ("nothing yet" in the head before anything was
+      used). Leaving it is now again.
     - A kind that comes to less than a cent has no row. Beside a part with no price nobody can say that it does, so the
       kind says its tokens, as the head says a moment's there (§2.7 "The time"). With no price at all the bands are
       tokens, and the head says the tokens alone.

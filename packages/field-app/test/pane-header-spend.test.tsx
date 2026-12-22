@@ -424,7 +424,7 @@ describe("any moment of it", () => {
     expect(Number.parseFloat(at() ?? "")).toBeCloseTo(100 - 100 / 60);
     key("Home");
     expect(at()).toBe("0%");
-    expect(head()).toEqual(["0m0m working", "$0.000 tokens, at API prices"]);
+    expect(head()).toEqual(["0m0m working", "nothing yet"]);
     expect(picture()?.getAttribute("aria-valuetext")).toBe("0m in, nothing yet");
     key("ArrowLeft");
     expect(at()).toBe("0%");
@@ -453,6 +453,7 @@ describe("its subagents", () => {
     expect(document.activeElement).toBe(all("[data-header-back]")[0]);
     // before its one step, in the second minute
     point(10 / 720);
+    expect(text(".vf-header-head p")).toEqual(["Subagentsnothing yet"]);
     expect(list()).toEqual([["Explore", "$0.00"]]);
     point(0, "pointerout");
     press(all("[data-header-back]")[0]);

@@ -42,6 +42,8 @@ const MINUTE = 60_000;
 const RESTS_MS = 5_000;
 /** how many steps the time so far is asked in */
 const STEPS = 120;
+/** what a moment says before anything was used */
+const NOTHING = "nothing yet";
 
 const KIND_WORDS: Readonly<Record<Kind, readonly [name: string, says: string]>> = {
   input: ["Input", "New text sent to the model"],
@@ -98,8 +100,8 @@ export function SpendCard({
         {opened ? (
           <p>
             <HeaderBack word="Subagents" to="the whole session" />
-            {moneyWords(used) || "0"}
-            {used.usd === undefined && " tokens"}
+            {moneyWords(used) || NOTHING}
+            {!used.usd && used.tokens > 0 && " tokens"}
           </p>
         ) : (
           <p>
@@ -139,7 +141,7 @@ export function SpendCard({
           said={
             moment === undefined
               ? "Now"
-              : `${formatRunTime(moment)} in, ${moneySpoken(used) || "nothing yet"}`
+              : `${formatRunTime(moment)} in, ${moneySpoken(used) || NOTHING}`
           }
           onRead={setMoment}
         />
@@ -236,15 +238,18 @@ const Figure = ({
 
 /** What it used in money, or in tokens where nothing has a price. */
 function Money({ used }: { used: Used }): ReactElement {
+  const { tokens, usd = 0, partial } = used;
   const said = useSaid(
-    used.usd !== undefined &&
+    usd > 0 &&
       `An estimate at the provider's API price list. A subscription isn't billed for it.${
-        used.partial ? " Part of it has no price." : ""
+        partial ? " Part of it has no price." : ""
       }`,
   );
+  const figure = moneyWords(used);
+  if (!figure) return <span className="vf-spend-figure">{NOTHING}</span>;
   return (
-    <Figure figure={moneyWords(used) || "0"} {...said}>
-      {used.usd === undefined ? "tokens" : `${formatTokens(used.tokens)} tokens, at API prices`}
+    <Figure figure={figure} {...said}>
+      {usd > 0 ? `${formatTokens(tokens)} tokens, at API prices` : "tokens"}
     </Figure>
   );
 }
