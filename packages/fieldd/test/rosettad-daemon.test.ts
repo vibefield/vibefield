@@ -12,6 +12,7 @@
 // bounce the daemon only when the record changed. The last block runs the
 // same doors against the REAL rosettad when FIELDD_ROSETTAD_BIN names it.
 import { type SpawnOptions, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -22,6 +23,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,6 +103,8 @@ async function setup(
     stores?: IndexEnrollmentRecordV2;
     /** AC-3: the catalog the doors and the record answer from (default: THE table) */
     catalog?: readonly AgentCatalogEntry[];
+    /** 2026-12-22: where the published prices are read */
+    priceBookUrl?: string;
   } = {},
 ): Promise<{ dataDir: string; mock: MockMgmtServer; daemon: FielddDaemon }> {
   const dataDir = mkdtempSync(join(tmpdir(), "vf-rosettad-daemon-"));
@@ -148,6 +153,7 @@ async function setup(
     ...(config.onFatal === undefined ? {} : { onFatal: config.onFatal }),
     ...(config.real ? {} : { rosettadSpawn: fakeSpawner(config.mode ?? "ok") }),
     ...(config.catalog !== undefined ? { agentCatalog: config.catalog } : {}),
+    ...(config.priceBookUrl !== undefined ? { priceBookUrl: config.priceBookUrl } : {}),
     // an EMPTY home: even the real daemon discovers nothing installed here
     // and never reads the developer's own vendor roots
     rosettadHome: home,
@@ -403,6 +409,42 @@ const seeded = (dataDir: string): boolean => {
     return false;
   }
 };
+
+// 2026-12-22 — the published prices, from the shell's word on the update switch to the daemon's own door
+describe("the published prices reach the history daemon", () => {
+  it("as they came, once the shell says updates may be checked: never before, and on nobody else's word", async () => {
+    const file = '{\n"date": "2026-12-22T05:12:37Z", "name": "Qwen – Max",  "hash": "00"\n}\n';
+    let asked = 0;
+    const server = createServer((_req, res) => {
+      asked += 1;
+      res.end(file);
+    }).listen(0, "127.0.0.1");
+    cleanup.push(() => void server.close());
+    await once(server, "listening");
+    const kept = join(mkdtempSync(join(tmpdir(), "vf-prices-")), "prices.json");
+    process.env["FAKE_ROSETTAD_PRICES"] = kept;
+    cleanup.push(() => {
+      delete process.env["FAKE_ROSETTAD_PRICES"];
+      rmSync(dirname(kept), { recursive: true, force: true });
+    });
+    const { daemon } = await setup({
+      priceBookUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/prices.json`,
+    });
+    const shell = await openRpc(daemon.controlPort);
+    await helloAs(shell, daemon.shellToken, "shell-main");
+    const other = await openRpc(daemon.controlPort);
+    await helloAs(other, daemon.tokens.mint(["native.admin"], "not-the-shell").token);
+    await ready(daemon);
+    const refused = await other.callErr("system.shell.updateChecks", { automatic: true });
+    expect(refused.data?.kind).toBe("FORBIDDEN_SCOPE");
+    await expect(shell.call("system.shell.updateChecks", {})).rejects.toThrow("automatic");
+    await shell.call("system.shell.updateChecks", { automatic: false });
+    expect(asked).toBe(0);
+    await shell.call("system.shell.updateChecks", { automatic: true });
+    await until(() => existsSync(kept) && readFileSync(kept, "utf8") === file);
+    expect(asked).toBe(1);
+  });
+});
 
 describe("the index doors (AR-1, HR-V2) — against the scripted rosettad", () => {
   it("a fresh user root is a lost record: the daemon starts on the start record, its stores are read at its ready, and the seeded record is published and taken; no consent is waited for", async () => {

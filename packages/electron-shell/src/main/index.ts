@@ -277,6 +277,7 @@ import {
   updateMenuEntry,
 } from "./tray-model";
 import { createElectronTrayRuntime } from "./tray-native";
+import { tellUpdateChecks } from "./updates/automatic-checks";
 import { wordsBox } from "./updates/controller";
 import { readUpdateIdentity } from "./updates/identity";
 import { createElectronApplyPort, installUpdateController } from "./updates/install";
@@ -1406,6 +1407,9 @@ async function main(
   // 2026-12-19 — Eject of the vault's drive (vault-eject.ts), made below beside the vault's door: every pair's
   // change and the quit's latch tell it to read again which vaults run on which drives
   let vaultEject: VaultEject | null = null;
+  // 2026-12-22 — tells each fieldd how the switch in Settings → Updates stands (automatic-checks.ts); null in a build
+  // that has no updates
+  let updateChecks: ReturnType<typeof tellUpdateChecks> | null = null;
   // Item 290 (D4; DESIGN.md §9 "The quit's words") — the quit's latch: the quit gate's hold sets it and its release
   // clears it (the gate port below). A switch or a new user is refused under it in James's words; the log hears which.
   // Item 315 — the hold and its release republish the window's desktop state, which carries `quitting`, so the window
@@ -1496,6 +1500,7 @@ async function main(
       },
     });
     handles.onHandle((handle) => void claimLease(userId, handle));
+    handles.onHandle((handle) => updateChecks?.tell(handle.client));
     handles.onHandle((handle) => {
       handle.client.onStatusChange(() => void vaultEject?.refresh());
       void vaultEject?.refresh();
@@ -3601,6 +3606,14 @@ async function main(
           platformKey: releasePlatformKey(process.platform, process.arch),
           appName: app.getName(),
         });
+  if (updates !== null) {
+    updateChecks = tellUpdateChecks(
+      updates,
+      () => [...pairBundles.values()].flatMap(({ handles }) => handles.currentHandle?.client ?? []),
+      logger,
+    );
+    shellDisposers.add(updateChecks.dispose);
+  }
   if (updateIdentity?.originOverridden === true) {
     logger.warn(
       "desktop.update.origin_override",

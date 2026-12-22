@@ -51,6 +51,7 @@ export * from "./plugin-runtime";
 export * from "./plugin-update";
 export * from "./plugin-words";
 export * from "./plugins";
+export * from "./price-book";
 export * from "./project-doors";
 export * from "./project-places";
 export * from "./publish";

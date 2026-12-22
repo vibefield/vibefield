@@ -368,6 +368,7 @@ import {
   SettingsRowItems,
   SettingsRowRequest,
 } from "../src/plugins";
+import { IndexPriceBook, SystemShellUpdateChecksParams } from "../src/price-book";
 import {
   ProjectChangesDelta,
   ProjectChangesOpen,
@@ -591,6 +592,9 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // AT-D2 (a) (IN-3, 2026-12-04) — the shell's installed apps, a whole set per desktop (TS-only: fieldd and the shell)
   "system-shell-apps-installed-params": SystemShellAppsInstalledParams,
   "system-shell-apps-installed-result": SystemShellAppsInstalledResult,
+  // 2026-12-22 — the published prices: the shell's word on the update switch, and rosetta's on the book in use
+  "system-shell-update-checks-params": SystemShellUpdateChecksParams,
+  "index-price-book": IndexPriceBook,
   // IN-3 (2026-12-04) — the two facts fieldd tells its shell about a thing this desktop installed, and main's answer
   "shell-apps-retitled-params": ShellAppsRetitledParams,
   "shell-apps-gone-params": ShellAppsGoneParams,

@@ -29,6 +29,7 @@ import {
   type IndexMutationResult,
   type IndexPhase,
   IndexPhase as IndexPhaseSchema,
+  IndexPriceBook,
   type IndexProjectBackfill,
   type IndexProjectDayResult,
   type IndexProjectResult,
@@ -342,6 +343,8 @@ export interface IndexServiceOptions {
   /** the home the daemon's discovery scans (rosettad `--home`), where an agent's own root's `~` stands; absent:
    * this process's own */
   home?: string;
+  /** 2026-12-22 — told when a figure comes back with tokens that no price covers (price-book.ts looks for a newer one) */
+  unpriced?: () => void;
   /** test seam: one look at a root (default: `stat` and `lstat` of it and its parent) */
   lookAtRoot?: (root: string) => Promise<RootStanding>;
   logger?: Logger;
@@ -2584,7 +2587,19 @@ export class IndexService implements StoreClientPort {
       ...(ask.worked === true ? ["worked=true"] : []),
     ].join("&");
     const path = `/api/spend?${query}`;
-    return this.parsed(path, IndexSpendResponse, await this.getBody(path));
+    const answer = this.parsed(path, IndexSpendResponse, await this.getBody(path));
+    if (answer.sessions.some(({ total }) => total.unpriced_tokens > 0)) this.opts.unpriced?.();
+    return answer;
+  }
+
+  /** 2026-12-22 — `POST /api/pricing`: a published price file as it came, since its hash covers every byte. The daemon
+   * checks it before it uses it. Answers the prices then in use, or the daemon's reason for refusing the file: a
+   * refused one changes nothing. */
+  async adoptPrices(file: string): Promise<IndexPriceBook | string> {
+    this.requireReady();
+    const { status, body } = await this.exchange("/api/pricing", { method: "POST", text: file });
+    if (status === 200) return this.parsed("/api/pricing", IndexPriceBook, body);
+    return errorMessageOf(body) ?? `it answered ${status}`;
   }
 
   /** 2026-12-22 — the Agent Profile whose folder a runtime reads (`IndexCatalog.runtimeOf`): `null` for the agent's
@@ -3103,6 +3118,8 @@ export class IndexService implements StoreClientPort {
       post?: unknown;
       /** HR-V2 (vfs-3b, 2026-11-28) — a POST with no body (the reload and the delete doors, S3, S4.1) */
       method?: "POST";
+      /** with `method`: the body, as it is */
+      text?: string;
       /** HR-V2 (vfs-3b) — answer every status with its body (`exchange`), never throw for one */
       answer?: true;
     } = {},
@@ -3134,7 +3151,7 @@ export class IndexService implements StoreClientPort {
         ...(opts.post !== undefined
           ? { method: "POST", body: JSON.stringify(opts.post) }
           : opts.method === "POST"
-            ? { method: "POST" }
+            ? { method: "POST", ...(opts.text !== undefined ? { body: opts.text } : {}) }
             : {}),
       });
     } catch (error) {
@@ -3215,7 +3232,7 @@ export class IndexService implements StoreClientPort {
    * daemon that does not answer still throw, as every read here does. */
   private async exchange(
     path: string,
-    opts: { method?: "POST" } = {},
+    opts: { method?: "POST"; text?: string } = {},
   ): Promise<{ status: number; body: unknown }> {
     return (await this.getBody(path, { ...opts, answer: true })) as {
       status: number;

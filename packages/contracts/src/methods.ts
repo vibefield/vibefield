@@ -345,6 +345,15 @@ export const METHODS: MethodDef[] = [
     idempotent: true,
     locality: "local",
   }),
+  // 2026-12-22 — whether VibeField may check for updates by itself (`SystemShellUpdateChecksParams`, price-book.ts):
+  // the lease verbs' posture, fieldd answers it for a `shell-main` principal on loopback alone.
+  defineMethod({
+    surface: "product",
+    method: "system.shell.updateChecks",
+    scope: "native.admin",
+    idempotent: true,
+    locality: "local",
+  }),
   // OB custody (C5) — the marks fieldd holds (custody.ts `CustodyMarksFrame`): every mark, whole at the open and whole
   // again at every rise, so the shell can hand the highest it heard to the next fieldd it spawns
   // (`CustodyHandoff.expect`). Gated as `system.mintWindowToken` is: `tokens.mint`, the shell's scope and local-only

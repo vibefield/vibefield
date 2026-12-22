@@ -236,6 +236,7 @@ import {
   type SystemShellAttachResult,
   SystemShellLeaveParams,
   type SystemShellLeaveResult,
+  SystemShellUpdateChecksParams,
   type SystemShutdownCensusResult,
   SystemShutdownParams,
   TERMINAL_INVENTORY_REFUSALS,
@@ -464,6 +465,7 @@ import type { PluginUpdateDeadlines } from "./plugin-update-coordinator";
 import { PluginUpdateManager } from "./plugin-update-manager";
 import { PluginUpdateTransport } from "./plugin-update-transport";
 import { PresenceRoomRouter } from "./presence-room";
+import { PriceBook } from "./price-book";
 import { MCP_STDIO_CHILDREN, ProcessService, spawnMcpStdio } from "./process-service";
 import { ProductApi } from "./product-api";
 import { ProfileDraftsStore } from "./profile-drafts";
@@ -672,6 +674,8 @@ export interface FielddConfig {
   /** AR-1 test seam: the home rosettad's discovery scans (`--home`).
    * Production passes the OS user's own home, explicitly (topology R7). */
   rosettadHome?: string;
+  /** 2026-12-22 test seam: where the published prices are read (default: `PRICE_BOOK_URL`). */
+  priceBookUrl?: string;
   /** F1 (thinking-freeway.md v0.3 §4.3) — the owner's word on off-device terminals over the
    * freeway (`exposure.terminals`; today's `FIELD_NATIVE_TERMINAL_MESH`, moved into fieldd's
    * policy). ON unless this says `false`, per the bump's interim ruling; off, the host refuses the
@@ -1449,6 +1453,7 @@ export async function bootstrap(
     // item 3): the folder mover and its keep list are retired with the record of stores; the sweep of what an older
     // clear left stays.
     files: { dir: join(config.dataDir, ...LAYOUT.INDEX_DIR) },
+    unpriced: () => void prices.look(true),
     ...(config.agentCatalog !== undefined ? { catalog: config.agentCatalog } : {}),
     // where an agent's own root's `~` stands, to tell whether that root is there (2026-12-19)
     home: indexHome,
@@ -1497,6 +1502,13 @@ export async function bootstrap(
     deviceId: () => devicesForAgents?.currentDeviceId() ?? "local",
     serves: () => meshForTickets?.serves() ?? [],
     ...(config.indexTicketTtlMs !== undefined ? { ttlMs: config.indexTicketTtlMs } : {}),
+  });
+  // 2026-12-22 — what models cost, kept current between releases (price-book.ts)
+  const prices = new PriceBook({
+    supervisor: rosettad,
+    index,
+    url: config.priceBookUrl,
+    logger,
   });
   // DS-6 — the history catalog's source (index-catalog.ts): rosetta's topology
   // stream followed into rows. Constructed beside the index service, STARTED
@@ -3608,6 +3620,15 @@ export async function bootstrap(
       }
       const result: SystemShellAppsInstalledResult = await appsInstalled.set(parsed.data, "shell");
       return result;
+    });
+    // 2026-12-22 — the switch in Settings → Updates, which fieldd's own fetch of the prices follows: the lease's gate
+    api.register("system.shell.updateChecks", (ctx, params) => {
+      leaseConnection(ctx);
+      const parsed = SystemShellUpdateChecksParams.safeParse(params ?? {});
+      if (!parsed.success)
+        throw new RpcCallError("PRECONDITION_FAILED", "expected { automatic: boolean }", false);
+      void prices.follow(parsed.data.automatic);
+      return {};
     });
     api.register("system.shell.attach", async (ctx) => {
       const lastExit = await shellLease.attach(leaseConnection(ctx));
@@ -10843,6 +10864,7 @@ export async function bootstrap(
         indexTail.dispose(); // SP-6 — the session sockets close with the daemon they follow
         indexLive.dispose(); // HR-V2 (vfs-4) — no publish after the daemon it reloads
         sparkSpine.dispose(); // HR-V2 (vfs-6) — and no line after the listing it reads
+        prices.dispose();
         indexCatalog.dispose();
         indexApps.dispose(); // MA-3e — no library read outlives the catalog it follows
         runtimeDiagnostics.dispose();
@@ -10969,6 +10991,7 @@ export async function bootstrap(
       void projectRecords.dispose();
       projectGroups.dispose();
       offActed();
+      prices.dispose();
       indexCatalog.dispose();
       indexApps.dispose(); // MA-3e
       indexMesh?.dispose();
@@ -12161,6 +12184,7 @@ export async function bootstrap(
               () => {
                 indexLive.dispose();
                 sparkSpine.dispose(); // HR-V2 (vfs-6) — the spine reads the same listing
+                prices.dispose(); // 2026-12-22 — and no price file for a daemon that is stopping
                 index.dispose();
               },
             ],

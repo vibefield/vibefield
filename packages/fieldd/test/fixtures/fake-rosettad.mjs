@@ -1869,6 +1869,23 @@ if (mode === "silent") {
       json(res, timelinePage(id, limit, before));
       return;
     }
+    // 2026-12-22 — a price file: kept byte for byte where FAKE_ROSETTAD_PRICES says, or refused as the real one does
+    if (req.method === "POST" && req.url === "/api/pricing") {
+      logRequest(req.url);
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const file = Buffer.concat(chunks);
+        try {
+          const { date } = JSON.parse(file.toString("utf8"));
+          writeFileSync(process.env.FAKE_ROSETTAD_PRICES, file);
+          json(res, { version: `prices@${date}`, date, built_in: false });
+        } catch (error) {
+          apiError(res, 400, "bad_request", `it does not parse: ${error.message}`);
+        }
+      });
+      return;
+    }
     const exportRoute =
       req.method === "POST" && req.url !== undefined ? ARTIFACT_EXPORT.exec(req.url) : null;
     if (exportRoute !== null) {
