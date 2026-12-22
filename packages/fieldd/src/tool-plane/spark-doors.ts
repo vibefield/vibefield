@@ -138,7 +138,6 @@ export async function mergeAtHome<Row extends { device?: string | undefined }>(o
 /** What one say asked, kept to answer its request id again (a retry, or a reader asking for its receipt). */
 interface SayEntry {
   readonly spark: SparkId;
-  readonly runtimeRunId: string;
   readonly inputId: string;
   /** the last word of the queue about it: `waiting` while a delivery was turned away, else how it ended */
   outcome?: DeliveryOutcome | undefined;
@@ -161,7 +160,6 @@ export class SayReceipts {
 
   constructor(
     private readonly queue: {
-      pending(runtimeRunId: string): readonly QueuedInput[];
       findRequest(requestId: string):
         | {
             runtimeRunId: string;
@@ -175,9 +173,9 @@ export class SayReceipts {
   ) {}
 
   /** A say just queued. */
-  queued(requestId: string, spark: SparkId, runtimeRunId: string, inputId: string): void {
+  queued(requestId: string, spark: SparkId, inputId: string): void {
     this.#byRequest.delete(requestId);
-    this.#byRequest.set(requestId, { spark, runtimeRunId, inputId });
+    this.#byRequest.set(requestId, { spark, inputId });
     this.#byInput.set(inputId, requestId);
     while (this.#byRequest.size > SAY_RECEIPTS_KEPT) {
       const oldest = this.#byRequest.keys().next().value as string;
@@ -228,9 +226,9 @@ export class SayReceipts {
         false,
       );
     if (entry.outcome !== undefined && entry.outcome !== "waiting") return { state: entry.outcome };
-    const pending = this.queue.pending(entry.runtimeRunId);
-    const at = pending.findIndex((input) => input.id === entry.inputId);
-    if (at < 0) return { state: "dropped" };
-    return { state: entry.outcome === "waiting" ? "waiting" : "queued", position: at + 1 };
+    // by its request id, in whichever queue holds it now: it goes with its run to the one that continues it (CP-5c)
+    const found = this.queue.findRequest(requestId);
+    if (found?.input.id !== entry.inputId) return { state: "dropped" };
+    return { state: entry.outcome === "waiting" ? "waiting" : "queued", position: found.position };
   }
 }

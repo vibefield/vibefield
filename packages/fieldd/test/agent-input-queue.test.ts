@@ -704,3 +704,115 @@ describe("CP-4a2b — a flow's lines in the queue (§13a slice 8a)", () => {
     ]);
   });
 });
+
+// CP-5c (2026-12-22) — a held run (AR-4: alive, and no adapter attached to it) takes no input, and is ended when a new
+// run continues it. What waited for it goes to that run.
+describe("CP-5c — what waited for a held run goes with it to the run that continues it", () => {
+  const YOU = { kind: "you" } as const;
+  const VELA = { kind: "spark", spark: "sp-vela00000000", name: "Vela" } as const;
+  const FLOW = {
+    kind: "flow",
+    flow: "review",
+    name: "Review",
+    run: "fr-0123456789abcdef",
+    call: 1,
+  } as const;
+  const ITEM = "ny-0123456789abcdef";
+
+  it("F1 · your words, a spark's and a wake go in their order, ahead of what the new run was sent since, and are delivered there once each, nobody told they were lost", async () => {
+    const h = harness();
+    h.queues.enqueue("run-held", "one", YOU, "say-held000001");
+    h.queues.enqueue("run-held", "two", VELA);
+    h.queues.wake("run-held", "Ada finished");
+    h.queues.enqueue("run-next", "after", YOU, "say-next000001");
+    h.queues.follow("run-held", "run-next");
+    expect(h.queues.pending("run-held")).toEqual([]);
+    expect(h.queues.pending("run-next").map((i) => i.text)).toEqual([
+      "one",
+      "two",
+      "Ada finished",
+      "after",
+    ]);
+    // and the disk says the same, so a restart now delivers them to the new run alone
+    expect(h.kept("run-held")).toEqual([]);
+    expect(h.kept("run-next").map((i) => i.text)).toEqual(["one", "two", "Ada finished", "after"]);
+    expect(h.queues.findRequest("say-held000001")).toMatchObject({
+      runtimeRunId: "run-next",
+      position: 1,
+    });
+    expect(h.outcomes).toEqual([]);
+
+    h.idle.add("run-next");
+    for (let i = 0; i < 4; i++) await h.queues.poke("run-next");
+    expect(h.delivered).toEqual([
+      { run: "run-next", text: "one" },
+      { run: "run-next", text: "Vela (your spark) on your behalf:\ntwo" },
+      { run: "run-next", text: "VibeField: Ada finished" },
+      { run: "run-next", text: "after" },
+    ]);
+    expect(h.outcomes.map((o) => [o.run, o.text, o.outcome])).toEqual([
+      ["run-next", "one", "delivered"],
+      ["run-next", "two", "delivered"],
+      ["run-next", "Ada finished", "delivered"],
+      ["run-next", "after", "delivered"],
+    ]);
+  });
+
+  it("F2 · a flow's line and an answer's fact are dropped as at any end: their senders send them again to the run that takes over", () => {
+    const h = harness();
+    h.queues.enqueue("run-held", "Review the diff", FLOW);
+    h.queues.wake("run-held", "you answered Vela's question", ITEM);
+    h.queues.enqueue("run-held", "mine", YOU);
+    h.queues.follow("run-held", "run-next");
+    expect(h.queues.pending("run-next").map((i) => i.text)).toEqual(["mine"]);
+    expect(h.outcomes).toEqual([
+      { run: "run-held", text: "Review the diff", outcome: "dropped" },
+      {
+        run: "run-held",
+        text: "you answered Vela's question",
+        outcome: "dropped",
+        items: [ITEM],
+      },
+    ]);
+  });
+
+  it("F3 · a head a restart broke into stays behind, uncertain; nothing goes ahead of a head in flight in the new run", async () => {
+    // a fieldd stopped mid-delivery, then the words after it
+    const killed = harness([], undefined, () => new Promise(() => undefined));
+    killed.idle.add("run-held");
+    killed.queues.enqueue("run-held", "broken into", YOU);
+    killed.queues.enqueue("run-held", "behind it", YOU);
+    await killed.flush();
+
+    let answer: (receipt: DeliveryReceipt) => void = () => undefined;
+    const h = harness(
+      [],
+      killed.root,
+      () => new Promise<DeliveryReceipt>((resolve) => (answer = resolve)),
+    );
+    expect(h.queues.restore()).toBe(1);
+    h.idle.add("run-next");
+    h.queues.enqueue("run-next", "in flight", YOU);
+    await h.flush();
+    h.queues.follow("run-held", "run-next");
+    expect(h.queues.pending("run-next").map((i) => i.text)).toEqual(["in flight", "behind it"]);
+    expect(h.outcomes).toEqual([
+      { run: "run-held", text: "broken into", outcome: "uncertain", reason: "restarted" },
+    ]);
+    answer({ status: "confirmed" });
+    await h.flush();
+    expect(h.outcomes.at(-1)).toEqual({ run: "run-next", text: "in flight", outcome: "delivered" });
+    expect(h.queues.pending("run-next").map((i) => i.text)).toEqual(["behind it"]);
+  });
+
+  it("F4 · with nothing waiting it changes nothing, and an idle new run is given its first words at once", async () => {
+    const h = harness();
+    h.idle.add("run-next");
+    h.queues.follow("run-none", "run-next");
+    expect(h.queues.pending("run-next")).toEqual([]);
+    h.queues.enqueue("run-held", "at once", YOU);
+    h.queues.follow("run-held", "run-next");
+    await h.flush();
+    expect(h.delivered).toEqual([{ run: "run-next", text: "at once" }]);
+  });
+});

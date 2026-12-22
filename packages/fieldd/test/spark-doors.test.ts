@@ -213,7 +213,7 @@ describe("your words to a spark (PC-D3 A, CP2-D2)", () => {
   it("answer a receipt by request id: queued with its place, waiting when turned away, then how it ended", async () => {
     const { inputs, receipts, idle } = queues([{ status: "rejected", reason: "a dialog" }]);
     const { id } = inputs.enqueue("run-1", "Push it", { kind: "you" }, "say-01JC4M8Q2V");
-    receipts.queued("say-01JC4M8Q2V", VELA, "run-1", id);
+    receipts.queued("say-01JC4M8Q2V", VELA, id);
     expect(receipts.receipt(VELA, "say-01JC4M8Q2V")).toEqual({ state: "queued", position: 1 });
     idle.add("run-1");
     await inputs.poke("run-1");
@@ -229,14 +229,26 @@ describe("your words to a spark (PC-D3 A, CP2-D2)", () => {
   it("say uncertain and dropped as they are, and a send its session forgot as dropped", async () => {
     const { inputs, receipts, idle } = queues([{ status: "uncertain" }]);
     const first = inputs.enqueue("run-1", "one", { kind: "you" }, "say-uncertain1");
-    receipts.queued("say-uncertain1", VELA, "run-1", first.id);
+    receipts.queued("say-uncertain1", VELA, first.id);
     idle.add("run-1");
     await inputs.poke("run-1");
     expect(receipts.receipt(VELA, "say-uncertain1")).toEqual({ state: "uncertain" });
     const second = inputs.enqueue("run-2", "two", { kind: "you" }, "say-dropped001");
-    receipts.queued("say-dropped001", VELA, "run-2", second.id);
+    receipts.queued("say-dropped001", VELA, second.id);
     inputs.forget("run-2");
     expect(receipts.receipt(VELA, "say-dropped001")).toEqual({ state: "dropped" });
+  });
+
+  // CP-5c (2026-12-22) — a held spark's words go with it to the run that continues it (`AgentInputQueues.follow`)
+  it("follow a send to the run that continues its session: still queued there, never dropped, then delivered", async () => {
+    const { inputs, receipts, idle } = queues();
+    const { id } = inputs.enqueue("run-held", "Push it", { kind: "you" }, "say-follow0001");
+    receipts.queued("say-follow0001", VELA, id);
+    inputs.follow("run-held", "run-next");
+    expect(receipts.receipt(VELA, "say-follow0001")).toEqual({ state: "queued", position: 1 });
+    idle.add("run-next");
+    await inputs.poke("run-next");
+    expect(receipts.receipt(VELA, "say-follow0001")).toEqual({ state: "delivered" });
   });
 
   it("find a send still waiting after a restart, by the request id its kept input carries", () => {
@@ -260,7 +272,7 @@ describe("your words to a spark (PC-D3 A, CP2-D2)", () => {
     for (let i = 0; i <= SAY_RECEIPTS_KEPT; i++) {
       const requestId = `say-${String(i).padStart(8, "0")}`;
       const { id } = inputs.enqueue("run-1", `n${i}`, { kind: "you" }, requestId);
-      receipts.queued(requestId, VELA, "run-1", id);
+      receipts.queued(requestId, VELA, id);
     }
     // the oldest is no longer kept here, but its input still waits in the queue, so it is found there
     expect(receipts.receipt(VELA, "say-00000000")).toEqual({ state: "queued", position: 1 });

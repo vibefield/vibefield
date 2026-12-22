@@ -38,6 +38,8 @@ import {
 //   broke into its delivery: it is never sent again, and nothing behind it moves until its run's first monitor row,
 //   where it is said uncertain (`restarted`) with the run known, or the settle reconcile, for a run that never came
 //   back. A run that ends while its head is in flight leaves that head to its receipt, so it is said once.
+// - A held run takes no input (AR-4: alive, and no adapter attached to it). CP-5c (2026-12-22): what waits for one goes
+//   with it to the run that continues it (`follow`), and is dropped only when none does.
 // - A wake's line carries the needs-you items whose facts it holds (CO-Q9 (b)), so the needs queue hears what became
 //   of them: wakes that wait join, their items with them, up to NEEDS_JOINED_ITEMS_MAX; a stamped head joins none.
 // - Each file is signed (CP-3, LEANS P3) by the one record signer under a key of the queue's own
@@ -112,6 +114,15 @@ const isRunsLine = (input: QueuedInput, run: string): boolean =>
   input.from.kind === "flow"
     ? input.from.run === run
     : input.from.kind === "fieldd" && input.from.flow?.run === run;
+
+/** Whether an input goes with its run to the one that continues it (`AgentInputQueues.follow`): yours, a spark's, and the
+ * waker's own facts. A flow's lines and an answer's facts do not: the flow runs and the needs queue each send theirs
+ * again to the run that takes over. Nor does a head a restart broke into, which is never sent again. */
+const goesOn = (input: QueuedInput): boolean =>
+  input.sending === undefined &&
+  input.items === undefined &&
+  input.from.kind !== "flow" &&
+  !(input.from.kind === "fieldd" && input.from.flow !== undefined);
 
 /** A file name a run id can be kept under; ids are fieldd's own, and anything else is refused. */
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -344,6 +355,24 @@ export class AgentInputQueues {
       if (input.sending !== undefined) this.#restarted(runtimeRunId, input);
       else this.opts.onOutcome?.(runtimeRunId, input, "dropped");
     }
+  }
+
+  /** CP-5c (2026-12-22) — a held run was ended and continued in a new one: what waited for it (`goesOn`) waits for that
+   * run, in its order, ahead of what the new one was sent since and behind a head it has in flight; the rest ends with
+   * the old run (`forget`). The new run's file is written first, so a fieldd that dies in between loses no words. */
+  follow(ended: string, next: string): void {
+    const going = (this.#queues.get(ended) ?? []).filter(goesOn);
+    if (going.length > 0 && this.#guard.keeps(next)) {
+      const queue = this.#queueOf(next);
+      queue.splice(queue[0]?.sending === undefined ? 0 : 1, 0, ...going);
+      this.#keep(next);
+      this.#queues.set(
+        ended,
+        this.pending(ended).filter((input) => !goesOn(input)),
+      );
+    }
+    this.forget(ended);
+    void this.#deliver(next);
   }
 
   /** CP-4a2b (13a's D4 and D19; W2) — a flow run's Stop: the lines it has waiting in any session's queue are

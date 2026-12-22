@@ -239,6 +239,9 @@ export interface SparkServiceOptions {
     /** OB custody — the spark this wake is waking */
     spark?: SparkId,
   ): Promise<{ runtimeRunId: string } | undefined>;
+  /** CP-5c (2026-12-22) — whether the agent of a run fieldd only holds may still be at work
+   * (`AgentRuntimeService.heldAtWork`). Absent: none is. */
+  atWork?(runtimeRunId: string): Promise<boolean>;
   /** HR-V4 (2026-11-27): the Sparks clears asked and not yet answered
    * (`HistoryBulks.sparksClearUnderWay`; the daemon wires it), undefined when none is. A wake waits for them before
    * it reads the spark's session, so it never resumes the session such a clear drops. */
@@ -345,9 +348,15 @@ export class SparkService {
    * sleeping spark's item resumes it to tell it (`NeedsQueue`'s `open`, CP3-D7 A). That door is this desktop's too, and
    * audits the answer before the queue asks, so an answer and a window's open at once are one wake and one run.
    *
-   * Not joined yet: a resume of the spark's session already under way through another door (`agent.resume`, as
-   * Godview's Resume asks it). The daemon's resume wrapper reads its PRECONDITION_FAILED (state `resuming` or
-   * `replaced`) as cannot-be-resumed, so this wake starts the spark again beside it; the wrapper owes the fix. */
+   * *Corrected 2026-12-22 (CP-5c):* this said a resume of the spark's session through another door (`agent.resume`, as
+   * Godview's Resume asks it) was not joined, so a wake beside one started the spark again, in a new conversation. The
+   * daemon's resume wrapper waits for it now, and hands on the run it made.
+   *
+   * CP-5c (2026-12-22) — a spark whose run fieldd's restart left HELD (AR-4: its pane lives, and nothing fieldd says
+   * reaches it) is not awake: asked for, it goes on in a new run of the same conversation at once, as Godview's Resume
+   * takes it there. Unless its agent may still be at work (`atWork`): then it is answered as it stands, and fieldd's
+   * own resume at idle takes it there once it is still. A resume that is refused is the caller's to read: no second
+   * session is ever started beside a run that lives. */
   open(id: SparkId, principal: GrantPrincipal): Promise<SparkSummary> {
     const under = this.#opening.get(id);
     if (under !== undefined) return under;
@@ -391,13 +400,20 @@ export class SparkService {
   }
 
   async #wakeNow(id: SparkId, principal: GrantPrincipal): Promise<SparkSummary> {
+    // asked first, so that everything below reads the spark as it stands when it is taken
+    const held = this.opts.runs().find((r) => r.spark === id && r.continuation?.pending);
+    const atWork = held !== undefined && (await this.opts.atWork?.(held.runtimeRunId)) === true;
     const spark = this.opts.store.get(id);
     if (!spark) throw new RpcCallError("NOT_FOUND", "no such spark", false);
     const runs = this.opts.runs();
-    if (this.#liveRun(spark, runs)) return this.#summary(spark, runs);
+    const live = this.#liveRun(spark, runs);
+    if (live && (atWork || !live.continuation?.pending)) return this.#summary(spark, runs);
     const waking = this.#afterUnfinishedClear(spark);
-    if (waking.session) {
-      const resumed = await this.opts.resume(waking.session.runtimeRunId, principal, id);
+    // a held run whose conversation a Sparks clear took is left as it is, as that clear's own finish leaves it
+    if (live && waking.session === undefined) return this.#summary(waking, runs);
+    const last = live?.runtimeRunId ?? waking.session?.runtimeRunId;
+    if (last !== undefined) {
+      const resumed = await this.opts.resume(last, principal, id);
       if (resumed) return this.#summary(this.#keep(waking, resumed.runtimeRunId), this.opts.runs());
     }
     return this.#summary(await this.#launch(waking, principal), this.opts.runs());

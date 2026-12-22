@@ -543,6 +543,8 @@ export class SparkTranscriptRecorder {
   constructor(
     readonly store: SparkTranscripts,
     readonly logger: Logger = createNoopLogger(),
+    /** CP-5c (2026-12-22) — the spark of a run this fieldd never entered (one a restart left held), by its record */
+    readonly sparkOf: (runtimeRunId: string) => SparkId | undefined = () => undefined,
   ) {}
 
   /** A spark's own run entered the agent runtime (agent-runtime.ts's `enter`). A birth's file opens with its run line,
@@ -722,12 +724,13 @@ export class SparkTranscriptRecorder {
     });
   }
 
-  /** What became of an input in a spark's run, as the input queue told it. A run the recorder never entered is no
-   * spark's it holds, and nothing is written. */
+  /** What became of an input in a spark's run, as the input queue told it. Nothing is written for a run that is no
+   * spark's. *Corrected 2026-12-22 (CP-5c):* nor was it for a run the recorder never entered, so words that waited for
+   * a run a restart left held ended with it and the thread never said so. Its record names its spark (`sparkOf`). */
   outcome(runtimeRunId: string, of: string, state: string, reason?: string): void {
-    const recording = this.#runs.get(runtimeRunId);
-    if (recording === undefined) return;
-    this.store.append(recording.spark, runtimeRunId, {
+    const spark = this.#runs.get(runtimeRunId)?.spark ?? this.sparkOf(runtimeRunId);
+    if (spark === undefined) return;
+    this.store.append(spark, runtimeRunId, {
       kind: "outcome",
       of,
       state,
@@ -741,11 +744,10 @@ export class SparkTranscriptRecorder {
    * - a line not pasted (`waiting`, `dropped`): its prompt is no longer waited for.
    * A spark's words to another spark's run are SP-1e's crew, not recorded at TH-1. */
   heard(runtimeRunId: string, input: QueuedInput, outcome: string, reason?: string): void {
-    const recording = this.#runs.get(runtimeRunId);
-    if (recording === undefined) return;
     if (outcome === "waiting" || outcome === "dropped") this.letGo(runtimeRunId, markedText(input));
+    const recording = this.#runs.get(runtimeRunId);
     if (input.from.kind === "you") this.outcome(runtimeRunId, input.id, outcome, reason);
-    else if (input.from.kind === "fieldd" && outcome === "delivered")
+    else if (recording !== undefined && input.from.kind === "fieldd" && outcome === "delivered")
       this.act(recording.spark, runtimeRunId, "wake", input.text);
   }
 

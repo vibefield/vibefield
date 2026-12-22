@@ -1712,6 +1712,7 @@ export async function bootstrap(
   const transcriptRecorder = new SparkTranscriptRecorder(
     sparkTranscripts,
     logger.child({ component: "compose.transcripts" }),
+    (runtimeRunId) => agents.sparkOf(runtimeRunId),
   );
   // TH-1 (TH0-Q5 (b)) — the worker that serves a window the spark's transcript on a loopback socket of its own (EL2),
   // mille-free, its key handed on its pipe; it starts once boot has committed and stops with the daemon, as the files
@@ -1865,7 +1866,7 @@ export async function bootstrap(
     if (state.phase === "ready") sparkSpine.listingChanged();
   });
   // TH-1 — the transcript hears a spark's own runs from their entry, a re-attach's included (before the inventory that
-  // re-attaches them), and lets each go at its end
+  // re-attaches them), and lets each go at its end, once the input queue has said what became of its words (below)
   agents.onRunEntered(({ spark, ...entered }) => {
     // D6 — a spark's OWN run alone, read by its own-session `spark`, never by `origin`
     if (spark === undefined) return;
@@ -1873,7 +1874,6 @@ export async function bootstrap(
     // HR-V2 (vfs-6) — its file now holds its first line: a move that waited for it is written
     sparkSpine.drain();
   });
-  agents.onRunEnded((runtimeRunId) => transcriptRecorder.forget(runtimeRunId));
   // HR-V1 (vfm-3, 2026-11-28; S14.2, S14.3) — every statement that a run holds an agent session is a mark (the store
   // appends one only for a session it does not hold live, and none that a standing tomb outranks); then the seed: one
   // mark for each verified session record whose bound id has no line yet, at EVERY boot, so a mark a crash lost before
@@ -4261,7 +4261,14 @@ export async function bootstrap(
           );
           return { runtimeRunId: result.session.runtimeRunId };
         },
-        resume: async (runtimeRunId, principal, spark) => {
+        atWork: (runtimeRunId) => agents.heldAtWork(runtimeRunId),
+        resume: async (named, principal, spark) => {
+          // CP-5c (2026-12-22) — the session may have gone on in another run than the one the spark's record names:
+          // fieldd's own resume at idle, or a Resume through another door, waited for while it is under way. That run
+          // is the spark's, as it lives; or the one to resume
+          const runtimeRunId = await agents.continuing(named);
+          const live = spark !== undefined ? sparkSessionOf(spark) : undefined;
+          if (live !== undefined) return { runtimeRunId: live };
           try {
             // OB custody (rule 6; the resume rule's case 1) — the spark the wake is waking, handed
             // on as the launch call's own argument. A caller that names none resumes exactly as before
@@ -4269,10 +4276,14 @@ export async function bootstrap(
             const resumed = await agents.resume({ runtimeRunId }, principal, undefined, asked);
             return { runtimeRunId: resumed.session.runtimeRunId };
           } catch (error) {
-            // a session that cannot be resumed (gone, never resumable) is started again in the spark's folder
+            // a session that cannot be resumed (gone, never resumable) is started again in the spark's folder; never
+            // one that may be asked again, and never beside a run of it that lives (CP-5c)
+            const row = runRow(runtimeRunId);
             if (
               error instanceof RpcCallError &&
               (error.kind === "PRECONDITION_FAILED" || error.kind === "NOT_FOUND") &&
+              !error.retryable &&
+              (row === undefined || row.continuation?.exited !== undefined) &&
               !String((error.details as { reason?: string } | undefined)?.reason ?? "").startsWith(
                 "spark-",
               )
@@ -4514,7 +4525,23 @@ export async function bootstrap(
       crews.ended(runtimeRunId, runLabel(runtimeRunId));
       waker.onEnded(runtimeRunId);
       needs.onRunEnded(runtimeRunId);
-      inputs.forget(runtimeRunId);
+      // CP-5c (2026-12-22) — a held run its replacement ended: the words that waited for it go on with its conversation
+      if (agents.replacing(runtimeRunId))
+        agents
+          .continuing(runtimeRunId)
+          .then((next) =>
+            next === runtimeRunId ? inputs.forget(runtimeRunId) : inputs.follow(runtimeRunId, next),
+          )
+          .catch((error: unknown) =>
+            logger.warn("fieldd.inputs.follow_failed", "A held run's waiting words were not kept", {
+              runtimeRunId,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+      else inputs.forget(runtimeRunId);
+      // TH-1 — last, so the thread says what became of the words that waited for the run (CP-5c: it went first, and
+      // "not delivered" was never written)
+      transcriptRecorder.forget(runtimeRunId);
     });
     // TU-1 (Q1) — a spark has worked once one of its own sessions has: its record keeps the first time told
     agents.onSparkTurned((spark, at) => sparks.turned(spark, at));
@@ -4541,8 +4568,9 @@ export async function bootstrap(
     );
     // once the re-attach has settled, on the one poll: the needs queue's reconcile, then each joiner in the order it
     // joined (item 159, X5). The input queue's (D3): queues for runs the fold no longer holds are forgotten, a stamped
-    // head said uncertain and the rest dropped
-    needs.reconcileWhenSettled(() => agents.reattachSettled());
+    // head said uncertain and the rest dropped. CP-5c (2026-12-22): and once no held run is being replaced, whose words
+    // go to the run that continues it
+    needs.reconcileWhenSettled(() => agents.reattachSettled() && agents.replacementsSettled());
     needs.joinSettle("inputs", () =>
       inputs.reconcile((runtimeRunId) => needsRun(runtimeRunId) !== undefined),
     );
@@ -9398,9 +9426,11 @@ export async function bootstrap(
             attrs: { requestId, chars: text.length },
           },
           async (): Promise<ComposeSparksSayResult> => {
-            const asleep = sparks.list().find((one) => one.id === spark)?.session?.live !== true;
+            const before = sparks.list().find((one) => one.id === spark)?.session;
             const awake = await sparks.open(spark, ctx.principal);
             const runtimeRunId = awake.session?.runtimeRunId;
+            // CP-5c — a run a restart left held reads live, and was continued in a new one for these words
+            const asleep = before?.live !== true || before.runtimeRunId !== runtimeRunId;
             if (runtimeRunId === undefined)
               throw new RpcCallError(
                 "UNAVAILABLE",
@@ -9409,7 +9439,7 @@ export async function bootstrap(
                 { service: "compose", state: "no-session" },
               );
             const { id, position } = inputs.enqueue(runtimeRunId, text, { kind: "you" }, requestId);
-            sayReceipts.queued(requestId, spark, runtimeRunId, id);
+            sayReceipts.queued(requestId, spark, id);
             // TH-1 — your words in the spark's transcript, with their receipt and chips, before any paste of them
             transcriptRecorder.said(spark, runtimeRunId, {
               text,
