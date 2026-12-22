@@ -290,6 +290,11 @@ const R23B_ALLOW = [
     why: "the mark atlas: build-time glyph tiles keyed by provider id — presentation; AC-5 keys it by the mirrored catalog fixture",
   },
   {
+    file: "apps/ios/VibeFieldKit/Sources/FieldHome/PaneHeader/EffortLook.swift",
+    count: 3,
+    why: "the effort control's looks on the phone (DESIGN.md §8 \"The effort control\"): each agent's own signs for its levels, keyed by its id — presentation; which levels there are, and their order, come from the agent's own list",
+  },
+  {
     file: "packages/field-app/src/design-system/PaneFramePreview.tsx",
     count: 6,
     why: "the design catalog's fixture adapter (docs/UI_SYSTEM.md): sample agent.subscribe rows fed to the shipping pane frame — fixture data, never compared",
