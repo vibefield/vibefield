@@ -439,6 +439,11 @@ export const ProjectFiguresTotals = z
     messages: z.number().finite(),
     tokens: z.number().finite(),
     costMicroUsd: z.number().finite().nullable(),
+    /** 2026-12-22: why the cost is a lower bound, as every row says it: tokens
+     * no price reached, and replies whose output was never recorded. Absent
+     * from an answer of an earlier build, which can't say it is whole */
+    unpricedTokens: z.number().finite().optional(),
+    unrecordedOutput: z.number().finite().optional(),
   })
   .passthrough();
 export type ProjectFiguresTotals = z.infer<typeof ProjectFiguresTotals>;

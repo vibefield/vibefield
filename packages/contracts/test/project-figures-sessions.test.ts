@@ -56,6 +56,9 @@ describe("item 398 — project.figures asked by id", () => {
       messages: 6210,
       tokens: 9184000,
       costMicroUsd: 61530000,
+      // 2026-12-22 — why the cost is a lower bound, so whoever draws it can say so
+      unpricedTokens: 48200,
+      unrecordedOutput: 3,
     });
     // the page is cut, the totals are not
     expect(withTotals.clipped).toBe(true);

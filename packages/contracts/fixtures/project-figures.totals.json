@@ -112,6 +112,8 @@
     "conversations": 142,
     "messages": 6210,
     "tokens": 9184000,
-    "costMicroUsd": 61530000
+    "costMicroUsd": 61530000,
+    "unpricedTokens": 48200,
+    "unrecordedOutput": 3
   }
 }

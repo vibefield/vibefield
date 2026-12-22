@@ -301,12 +301,23 @@ function totalsOf(rows: readonly ProjectContribution[]): ProjectFiguresTotals {
   let messages = 0;
   let tokens = 0;
   let costMicroUsd: number | null = null;
+  let unpricedTokens = 0;
+  let unrecordedOutput = 0;
   for (const row of rows) {
     messages += row.messages;
     tokens += row.tokens;
     costMicroUsd = plus(costMicroUsd, row.costMicroUsd);
+    unpricedTokens += row.unpricedTokens;
+    unrecordedOutput += row.unrecordedOutput;
   }
-  return { conversations: rows.length, messages, tokens, costMicroUsd };
+  return {
+    conversations: rows.length,
+    messages,
+    tokens,
+    costMicroUsd,
+    unpricedTokens,
+    unrecordedOutput,
+  };
 }
 
 /** PJ-4 — fold the answered parts into one project's figures (pure). Daily

@@ -189,6 +189,8 @@ private func withoutNote(_ value: JSONValue) -> JSONValue {
     let totals = try #require(cut.totals)
     #expect(totals.conversations == 142 && totals.messages == 6_210)
     #expect(totals.tokens == 9_184_000 && totals.costMicroUsd == 61_530_000)
+    // 2026-12-22 — why the cost is a lower bound
+    #expect(totals.unpricedTokens == 48_200 && totals.unrecordedOutput == 3)
     #expect(cut.clipped && cut.lifetimePartial)
     #expect(!cut.unknownFields.contains("totals"))
     // an answer of an earlier build carries none

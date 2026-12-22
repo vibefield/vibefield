@@ -966,6 +966,8 @@ interface Usage {
   model: string;
   tokens: number;
   cost: number | null;
+  /** replies whose output the agent never wrote down */
+  unrecorded?: number;
 }
 
 const USAGE: Usage[] = [
@@ -1039,6 +1041,7 @@ const USAGE: Usage[] = [
     model: "opus",
     tokens: 30,
     cost: 3,
+    unrecorded: 1,
   },
 ];
 
@@ -1052,7 +1055,7 @@ function rosettaOver(usage: readonly Usage[], device: string) {
       : rows.reduce((n, r) => n + (r.cost ?? 0), 0),
     billedMicroUsd: null,
     unpricedTokens: rows.reduce((n, r) => n + (r.cost === null ? r.tokens : 0), 0),
-    unrecordedOutput: 0,
+    unrecordedOutput: rows.reduce((n, r) => n + (r.unrecorded ?? 0), 0),
     reportedCostAdjustmentMicroUsd: 0,
   });
   const by = <K extends string | number>(rows: readonly Usage[], key: (r: Usage) => K) => {
@@ -1204,7 +1207,7 @@ describe("PJ-4 — project.figures: one merged figure, honest when partial (H2)"
         costMicroUsd: 3,
         billedMicroUsd: null,
         unpricedTokens: 20,
-        unrecordedOutput: 0,
+        unrecordedOutput: 1,
         reportedCostAdjustmentMicroUsd: 0,
       },
     ]);
@@ -1434,7 +1437,11 @@ describe("item 398 — project.figures asked by id; its totals over every row ga
       messages: sum((c) => c.messages),
       tokens: f.lifetime(["dev-a s1", "dev-a s2", "dev-a s5", "dev-b t1", "dev-b t2"]),
       costMicroUsd: sum((c) => c.costMicroUsd ?? 0),
+      unpricedTokens: sum((c) => c.unpricedTokens),
+      unrecordedOutput: sum((c) => c.unrecordedOutput),
     };
+    expect(expected.unpricedTokens, "a row the price list could not price").toBeGreaterThan(0);
+    expect(expected.unrecordedOutput, "a row with output never recorded").toBeGreaterThan(0);
     // the clipped page's sum would say 2 conversations and t1's and t2's figures alone
     expect(cut.totals).toEqual(expected);
     expect(whole.totals).toEqual(expected);

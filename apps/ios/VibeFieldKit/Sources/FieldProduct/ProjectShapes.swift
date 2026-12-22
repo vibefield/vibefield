@@ -317,6 +317,10 @@ public struct ProjectFiguresTotals: Sendable, Equatable {
   public let messages: Double
   public let tokens: Double
   public let costMicroUsd: Double?
+  /// 2026-12-22 — why the cost is a lower bound: tokens no price reached, and replies whose output was never recorded.
+  /// Nil from an earlier build, which can't say it is whole.
+  public let unpricedTokens: Double?
+  public let unrecordedOutput: Double?
 
   public init(json: JSONValue) throws {
     var object = try WireObject(shape: "ProjectFiguresTotals", value: json)
@@ -327,6 +331,8 @@ public struct ProjectFiguresTotals: Sendable, Equatable {
     conversations = object.int("conversations") ?? 0
     tokens = object.double("tokens") ?? 0
     costMicroUsd = object.double("costMicroUsd")
+    unpricedTokens = object.double("unpricedTokens")
+    unrecordedOutput = object.double("unrecordedOutput")
   }
 }
 
