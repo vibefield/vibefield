@@ -256,8 +256,7 @@ function PartRow({
     <Row {...inList} data-part={part.id} data-off={empty ? "" : undefined}>
       {coloured || !thing ? <Swatch /> : <FieldGlyph name={thing.mark} size={14} />}
       <Named name={part.name} after={empty ? undefined : part.count} />
-      {part.tokens !== undefined && <b>{formatTokens(part.tokens)}</b>}
-      {empty && <em>None</em>}
+      {empty ? <em>None</em> : part.tokens !== undefined && <b>{formatTokens(part.tokens)}</b>}
     </Row>
   );
 }

@@ -220,7 +220,9 @@ describe("the whole window", () => {
     // some count what is not there, and None says it
     await asked[0]?.answer({
       ...counted,
-      parts: parts.map((part) => (part.id === "instructions" ? { ...part, count: 0 } : part)),
+      parts: parts.map((part) =>
+        part.id === "instructions" ? { ...part, count: 0, tokens: 0 } : part,
+      ),
     });
     expect(list().slice(1, 4)).toEqual([
       ["MCP servers1", "114"],
