@@ -10610,10 +10610,16 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   A fifth monitor view (`SPEND`, after the timeline), painted into a canvas like the timeline:
   what each agent spent in the last ten minutes, a line each from $0, an estimate of
   API-equivalent USD and never an invoice. **A line is the backend's ten-minute series**
-  (`cost.series`, twenty 30 s steps, kept in its memory: runtime only). A row without a series
-  draws no line, and a peer's row never draws one (the view reads a series only on its own
-  desktop's rows). The burn is the five-minute rate off that series, the same definition now and
-  at a set moment, so the hero sums the printed rates (SV-D7's lean, M178).
+  (`cost.series`, twenty 30 s steps, kept in its memory: runtime only): it climbs across a step
+  that holds spend and stands still between two. A row without a series spent nothing in the ten
+  minutes, and its line lies flat at $0. A conversation taken up again begins where its earlier
+  run's spend does. A peer's row never draws a line (the view reads a series only on its own
+  desktop's rows), and at a set moment it says "not recorded". The burn at now is the record's own
+  figure where the row carries one, its last five minutes by the hour, which every surface prints;
+  at a set moment, and for a run the record does not count, it is the five-minute rate off the
+  line. The hero sums the printed rates (SV-D7's lean, M178). *(Amended 2026-12-22, when the
+  record became the one count: this said that a row without a series draws no line, and that the
+  burn is read off the series at now too.)*
   - The list beside the chart names each run. **The line under a name is the toolkit's
     `detailLine`** (M178, M4's one rule): the wait while blocked, else the reply, else the status;
     a peer's leads with its desktop. The task as a model fact goes to the SV refinement round.
@@ -10645,6 +10651,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the plot's top. The caption has no ground, so a line drawn from the plot's top crossed its
     words. The phone carries the rule from item 518. The window's half is owed by puppeteer-views,
     whose `paintCross` and `paintStart` draw from the plot's top at 0.4.2 (a petition, 2026-11-17).
+  - **The line pointed at, and its tag** (added 2026-12-22, in the window and on the phone). It is
+    the nearest line as it is drawn, within 16 px, so a steep climb is reached from its side. A
+    head's tag stands at its left and a start's at its right, or on the other side where that one
+    has no room.
 - **History is rosetta's room, on the cover's glass** (AR-8c, built 2026-10-03; One Frame §9
   "History, joined"; FC-D6, FC-D15, FC-D16; AR-D36…AR-D43): History is rosetta's own room — the
   projects, the sessions, the panels and charts, the transcript and its folds — mounted from the
