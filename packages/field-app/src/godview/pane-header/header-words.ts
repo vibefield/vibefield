@@ -16,26 +16,22 @@ export interface Used {
   readonly partial: boolean;
 }
 
+/** A priced part under a cent says nothing of the part with no price, so it counts as no price at all. */
+function used(tokens: number, usd: number, whole: boolean): Used {
+  const says = usd >= 0.01 || (usd > 0 && whole);
+  return { tokens, ...(says ? { usd } : {}), partial: says && !whole };
+}
+
 /** What a run's own row says it has used. */
 export function usedOfRun(run: ChromeRun | undefined): Used {
   const { cost, tokens } = run?.monitorRow ?? {};
-  const priced = cost !== undefined && cost.coverage !== "unavailable" && cost.usd > 0;
-  return {
-    tokens: tokens?.total ?? 0,
-    ...(priced ? { usd: cost.usd } : {}),
-    partial: priced && cost.coverage !== "complete",
-  };
+  const usd = cost === undefined || cost.coverage === "unavailable" ? 0 : cost.usd;
+  return used(tokens?.total ?? 0, usd, cost?.coverage === "complete");
 }
 
 /** The same of a figure `agent.spend` answers. */
-export function usedOfFigure(figure: AgentSpendFigure): Used {
-  const micro = figure.costMicroUsd ?? 0;
-  return {
-    tokens: figure.tokens,
-    ...(micro > 0 ? { usd: micro / MICRO } : {}),
-    partial: micro > 0 && figure.coverage !== "complete",
-  };
-}
+export const usedOfFigure = (figure: AgentSpendFigure): Used =>
+  used(figure.tokens, (figure.costMicroUsd ?? 0) / MICRO, figure.coverage === "complete");
 
 /** Dollars in words. Under a cent it says that. */
 export const dollarWords = (usd: number): string => (usd < 0.01 ? "<$0.01" : formatUsd(usd));
@@ -49,6 +45,6 @@ export function moneyWords({ tokens, usd, partial }: Used): string {
 /** The same, for a screen reader. */
 export function moneySpoken({ tokens, usd, partial }: Used): string {
   if (usd === undefined) return tokens > 0 ? `${formatTokens(tokens)} tokens` : "";
-  if (usd < 0.01) return partial ? "at least part of a cent" : "less than a cent";
+  if (usd < 0.01) return "less than a cent";
   return `${partial ? "at least" : "about"} ${formatUsd(usd)}`;
 }

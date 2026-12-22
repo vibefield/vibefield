@@ -29,6 +29,11 @@ describe("the header's words for money (DESIGN.md §2.7)", () => {
     expect(words({ usd: 0.004, coverage: "complete" }, 900)).toBe("<$0.01");
     expect(words({ usd: 0.01, coverage: "complete" }, 900)).toBe("~$0.01");
     expect(dollarWords(0.0099)).toBe("<$0.01");
+    // a cent's worth that has a price says nothing of the part that has none: the tokens do
+    expect(words({ usd: 0.004, coverage: "partial" }, 214_300)).toBe("214k");
+    expect(moneySpoken(usedOfRun(run({ usd: 0.004, coverage: "partial" }, 214_300)))).toBe(
+      "214k tokens",
+    );
   });
 
   it("says the tokens where nothing has a price, and nothing where nothing was used", () => {
@@ -47,6 +52,7 @@ describe("the header's words for money (DESIGN.md §2.7)", () => {
       moneyWords(usedOfFigure({ ...figure, coverage: "complete", ...more }));
     expect(said({ costMicroUsd: 604_262 })).toBe("~$0.60");
     expect(said({ costMicroUsd: 604_262, coverage: "partial" })).toBe("~$0.60+");
+    expect(said({ costMicroUsd: 4_262, coverage: "partial" })).toBe("139k");
     expect(said({})).toBe("139k");
   });
 
