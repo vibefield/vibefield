@@ -6687,10 +6687,12 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         ? { stop: { sentAt: entry.stop.sentAt, heardBy: "exit" } }
         : {}),
     });
-    this.managed.delete(runtimeRunId);
     this.byTerminal.delete(entry.info.terminalSessionId);
     this.terminalHost?.forget(entry.info.terminalSessionId);
+    // CP-5c (2026-12-22) — told while the run is still in the fold, as a held run's end is (item 201): it is named as
+    // fieldd names it (CO-Q4 (b)), and whoever started it can be told. It had left first, so neither was known
     this.ended(runtimeRunId, entry.creationRequestId);
+    this.managed.delete(runtimeRunId);
     // OB custody (rule 6) — a TYPED run closed while its shell lives on: the floor still lists that terminal as
     // running, so its entry would stand. It is cleared, once and unawaited. (A spawned run's terminal exits with
     // it, and the floor drops the entry itself.) If fieldd dies before the clear, the stale entry vouches nothing:

@@ -63,6 +63,9 @@ reach, and is written to the audit log before it acts.
 - **Wakes** (CP2-D6, `fieldd/src/agent-waker.ts`). They come from the monitor rows fieldd already hears: a run finished,
   is asking, failed, or ended. They wake the spark that started it and the sparks watching it, and a spark with no live
   session keeps its wakes until one opens.
+  *Corrected 2026-12-22 (CP-5c):* "ended" reached only a spark that watched the run, never the one that started it, and
+  a watcher, and the crew's kept record, had the run's id for its name: the run had left the fold before its end was
+  told. It is told first now, for every agent.
 - **Not yet:**
   - CP2-D7's "wait for his quiet" needs the time of the person's last keystroke in the pane, which the floor does not
     give fieldd. Until it does, the terminal service's ordering against accepted human input is the guard (the mark's
