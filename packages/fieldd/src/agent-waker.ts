@@ -75,6 +75,8 @@ export interface WakerOptions {
   /** SP-1e4 (S4) — the run's current turn was ended by the person's Pause (the runtime's own record, never a mark a
    * door sets): its idle is told as paused by the user. Absent: no turn is told paused. */
   pausedTurn?(runtimeRunId: string): boolean;
+  /** CP-5c (2026-12-22) — the run's end was asked for and has not come (the runtime's `ending`). Absent: none is. */
+  ending?(runtimeRunId: string): boolean;
   /** how long an ask stands before it is told (absent: AGENT_WAKE.ASK_STANDS_MS; zero: told at once) */
   readonly askStandsMs?: number | undefined;
   readonly logger?: Logger;
@@ -133,8 +135,10 @@ export class AgentWaker {
     this.#asking.delete(runtimeRunId);
   }
 
-  /** `lives`, CP-5c (2026-12-22): an idle row of a process that is gone is no turn's end, and its end is told of itself. */
+  /** `lives`, CP-5c (2026-12-22): an idle row of a process that is gone is no turn's end, and its end is told of
+   * itself. Nor is any row of a session whose end was asked for, which the floor interrupts first: its state stands. */
   #settle(runtimeRunId: string, next: RunState, lives = true): void {
+    if (this.opts.ending?.(runtimeRunId) === true) return;
     const prev = this.#state.get(runtimeRunId);
     this.#state.set(runtimeRunId, next);
     if (prev === undefined || prev === next) return;

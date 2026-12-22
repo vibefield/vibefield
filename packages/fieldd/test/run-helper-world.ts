@@ -285,6 +285,15 @@ export class HelperWorld implements RowEnd {
   refusesDoor: string | undefined;
   /** runs as a birth begins, before its helper starts: a row looks at the world then, or holds the birth */
   beforeBirth: (() => void | Promise<void>) | undefined;
+  /** where the next pane notes that it was interrupted: it lives on then, as an agent's screen does, until a signal
+   * ends it. None: the interrupt ends it */
+  interrupted: string | undefined;
+  /** the road its words take: pasted into its pane, or handed to its helper, as Codex's are */
+  words: "pane" | "helper" = "pane";
+  /** runs before words reach it: a row holds them on their way there, and may answer for the agent */
+  beforeWords:
+    | ((text: string) => Promise<{ status: "rejected"; reason: string }> | undefined)
+    | undefined;
   readonly stops: Array<() => void | Promise<void>> = [];
   readonly floors: RowFloor[] = [];
   readonly roots = [this.root];
@@ -503,6 +512,14 @@ export class HelperWorld implements RowEnd {
     });
   }
 
+  /** What an agent's pane runs. */
+  private get pane(): string {
+    const reads = "process.stdin.resume()";
+    if (this.interrupted === undefined) return reads;
+    const notes = `require("node:fs").writeFileSync(${JSON.stringify(this.interrupted)}, "")`;
+    return `process.on("SIGINT", () => ${notes}); ${reads}`;
+  }
+
   private async birth(options: AgentProviderSessionOptions): Promise<AgentAdapterBinding> {
     await this.beforeBirth?.();
     const helper = this.held(await HelperProcess.start(this.control()));
@@ -524,7 +541,7 @@ export class HelperWorld implements RowEnd {
         : { tools: await bridge.tools(), call: await bridge.call("agents_list") };
     const { runtimeSessionId } = await options.host.spawnTerminal({
       command: process.execPath,
-      args: ["-e", "process.stdin.resume()"],
+      args: ["-e", this.pane],
       cwd: options.cwd,
       env: { ...options.environment },
     });
@@ -568,12 +585,16 @@ export class HelperWorld implements RowEnd {
       services: {
         prompt: {
           submit: async (submission) => {
-            const pasted = await options.host.automateTerminal(runtimeSessionId, {
-              kind: "paste",
-              text: submission.text,
-              submit: submission.mode !== "paste-only",
-            });
-            if (!pasted.accepted) return { status: "rejected", reason: pasted.reason };
+            const refused = await this.beforeWords?.(submission.text);
+            if (refused !== undefined) return refused;
+            if (this.words === "pane") {
+              const pasted = await options.host.automateTerminal(runtimeSessionId, {
+                kind: "paste",
+                text: submission.text,
+                submit: submission.mode !== "paste-only",
+              });
+              if (!pasted.accepted) return { status: "rejected", reason: pasted.reason };
+            }
             typed.push(submission.text);
             tell({ type: "turn:started", prompt: submission.text });
             if (this.turns === "end")

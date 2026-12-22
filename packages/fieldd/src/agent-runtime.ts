@@ -2747,10 +2747,27 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   }
 
   /** Spark QA F12 (2026-11-25) — the run takes input: it is live, and it is not still starting (`agent-boot.ts`). The
-   * input queue's idle reads it beside the monitor's row, whose first word for a new run is already `idle`. */
+   * input queue's idle reads it beside the monitor's row, whose first word for a new run is already `idle`. CP-5c: nor
+   * is it `ending`. */
   takesInput(runtimeRunId: string): boolean {
     const entry = this.managed.get(runtimeRunId);
-    return entry !== undefined && !entry.exiting && this.boots.takesInput(runtimeRunId);
+    return (
+      entry !== undefined &&
+      !entry.exiting &&
+      !this.ending(runtimeRunId) &&
+      this.boots.takesInput(runtimeRunId)
+    );
+  }
+
+  /** CP-5c (2026-12-22) — the run's end was asked for, and its exit is still owed. The floor interrupts it first
+   * (TERMINATION_LADDER_MS), so an agent that lives through that reads idle until a signal ends it: its turn did not
+   * finish, and words handed to it then would go with it. An end the floor refused is no end (`terminationAskedAt`). */
+  ending(runtimeRunId: string): boolean {
+    const sessionId = this.managed.get(runtimeRunId)?.info.terminalSessionId;
+    return (
+      sessionId !== undefined &&
+      this.opts.terminals?.()?.terminationAskedAt(sessionId) !== undefined
+    );
   }
 
   /** CP-2 — the run is live under this daemon: it can take input, a stop or an end. */
@@ -3042,6 +3059,20 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   /** CP-5c — the spark a run's record says it is the own session of, whether or not the run is still in the fold. */
   sparkOf(runtimeRunId: string): SparkId | undefined {
     return this.records.read(runtimeRunId)?.spark;
+  }
+
+  /** CP-5c (2026-12-22) — what a run's record has to name it by, whether or not the run is still in the fold. */
+  recordedAs(
+    runtimeRunId: string,
+  ): { title: string | undefined; provider: string; cwd: string } | undefined {
+    const record = this.records.read(runtimeRunId);
+    return (
+      record && {
+        title: record.title,
+        provider: record.provider,
+        cwd: record.workspace?.root || record.cwd,
+      }
+    );
   }
 
   /** What a run's record says for the door, either way the door reached it. */

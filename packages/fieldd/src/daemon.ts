@@ -4331,8 +4331,19 @@ export async function bootstrap(
         folder: folderNameOf(row?.monitor?.environment?.cwd),
         id: runtimeRunId,
       });
-    const runLabel = (runtimeRunId: string): string =>
-      nameOfRow(runRow(runtimeRunId), runtimeRunId);
+    /** CP-5c (2026-12-22): a run that has left the fold is named by its record. What became of words on their way to it
+     * can be told after its end, and said its id. */
+    const runLabel = (runtimeRunId: string): string => {
+      const row = runRow(runtimeRunId);
+      if (row !== undefined) return nameOfRow(row, runtimeRunId);
+      const was = agents.recordedAs(runtimeRunId);
+      return sessionName({
+        title: was?.title,
+        label: agentLabelOf(was?.provider),
+        folder: folderNameOf(was?.cwd),
+        id: runtimeRunId,
+      });
+    };
     const inputs = new AgentInputQueues({
       dir: join(config.dataDir, ...LAYOUT.AGENT_INPUTS_DIR),
       keyPath: join(config.dataDir, ...LAYOUT.AGENT_INPUTS_KEY_FILE),
@@ -4417,6 +4428,7 @@ export async function bootstrap(
       label: runLabel,
       // SP-1e4 (S4) — a turn the person paused wakes as paused by the user, never as finished
       pausedTurn: (runtimeRunId) => agents.pausedTurn(runtimeRunId),
+      ending: (runtimeRunId) => agents.ending(runtimeRunId),
       logger: logger.child({ component: "waker" }),
     });
     // SP-1e2 — each spark's crews: minted by the talk room, kept in the spark's kept record (tool-plane/crews.ts), and

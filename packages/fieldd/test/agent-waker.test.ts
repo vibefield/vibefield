@@ -26,6 +26,8 @@ function harness(
   const spawned: Record<string, string> = { "run-ada": "sp-vela" };
   // SP-1e4 (S4) — the runs whose current turn the person's Pause ended, as the runtime's own record says it
   const paused = new Set<string>();
+  // CP-5c — the runs whose end was asked for and has not come
+  const ending = new Set<string>();
   const options = {
     queues,
     spawnerOf: (run: string) =>
@@ -33,10 +35,11 @@ function harness(
     sparkSession: (spark: string) => live[spark],
     label: (run: string) => ({ "run-ada": "Ada", "run-ben": "Ben" })[run] ?? run,
     pausedTurn: (run: string) => paused.has(run),
+    ending: (run: string) => ending.has(run),
     askStandsMs,
   };
   const waker = new AgentWaker(options);
-  return { waker, woken, live, paused };
+  return { waker, woken, live, paused, ending };
 }
 
 describe("the waker (CP-D4, CP2-D6)", () => {
@@ -197,6 +200,25 @@ describe("the waker (CP-D4, CP2-D6)", () => {
       h.waker.onEnded("run-ada");
       expect(h.woken).toEqual([{ run: "run-vela", fact: "Ada ended" }]);
     }
+  });
+
+  it("CP-5c — of a session whose end was asked for, its end alone is told, never what its interrupt made of a turn", () => {
+    for (const cut of [row("idle"), row("blocked", "failure"), row("blocked", "permission")]) {
+      const h = harness();
+      h.waker.onMonitor("run-ada", row("working"));
+      h.ending.add("run-ada");
+      h.waker.onMonitor("run-ada", cut);
+      h.waker.onEnded("run-ada");
+      expect(h.woken).toEqual([{ run: "run-vela", fact: "Ada ended" }]);
+    }
+    // the end was refused, and the session lives on: its next row says what its turn came to
+    const h = harness();
+    h.waker.onMonitor("run-ada", row("working"));
+    h.ending.add("run-ada");
+    h.waker.onMonitor("run-ada", row("idle"));
+    h.ending.delete("run-ada");
+    h.waker.onMonitor("run-ada", row("idle"));
+    expect(h.woken).toEqual([{ run: "run-vela", fact: "Ada finished" }]);
   });
 
   it("CP-5c — tells a session's end once: a spark whose words went with it hears that alone, and a watcher hears the end", () => {

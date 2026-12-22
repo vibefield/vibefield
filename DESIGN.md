@@ -15427,7 +15427,8 @@ below), and the spark's next session hears it; a line VibeField cannot confirm i
   not be sent again". It is said once, when that session is next heard, or once VibeField finds the session gone;
 - *Added 2026-12-22 (CP-5c; the words are open, as the rest are):* a spark's words that waited for a session which ended
   first: "VibeField: your words to Claude Code were not delivered: its session ended before it took them". It is said
-  once for that session, however many of them waited, and in place of "Claude Code ended";
+  once for that session, however many of them waited, and in place of "Claude Code ended". Words already on their way
+  to it then are told once their receipt is in, after that line;
 - an act a restart finds begun and never recorded done (the restart broke into it, or the disk did not take the record
   of its end): "VibeField: VibeField restarted, and cannot tell whether it finished acting on your answer about Vela's
   words to Claude Code (read the session to see); Vela's later words to Claude Code are held again", and for a spawn,

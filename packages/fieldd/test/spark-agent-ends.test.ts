@@ -85,4 +85,103 @@ describe("CP-5c — an agent a spark started", () => {
     const queue = join(on.dataDir, ...LAYOUT.AGENT_INPUTS_DIR, `${spark.runId}.json`);
     await on.until("nothing more for the spark", () => (existsSync(queue) ? undefined : true));
   }, 120_000);
+
+  // The floor ends a session by steps, an interrupt first. An agent's screen lives through that one: its turn stops,
+  // and for two seconds it reads idle. That was the spark's word that it had finished, and the queue's to hand it what
+  // waited. The floor refuses a paste into a pane it is ending; an agent whose words go to its helper took them.
+  it.each(["pane", "helper"] as const)(
+    "takes none of the words that waited once its end is asked for, and its end alone is told: words by its %s",
+    async (words) => {
+      const on = await HelperWorld.open();
+      world = on;
+      const win = await on.window();
+      const spark = await on.hatch(win, "Vela");
+      on.words = words;
+      on.turns = "work";
+      on.interrupted = join(on.root, "interrupted");
+      const { agent, born } = await started(on, spark, [
+        "count the stones",
+        "paint them",
+        "sell them",
+      ]);
+      on.turns = "end";
+
+      await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
+      await on.until("the floor's interrupt", () =>
+        existsSync(on.interrupted as string) ? true : undefined,
+      );
+      born.tell({ type: "turn:completed", lastAssistantMessage: "Interrupted." });
+      await on.until("its turn over, while it lives", async () =>
+        (await on.row(win, agent))?.status === "idle" ? true : undefined,
+      );
+      await on.until("its end", async () => ((await on.row(win, agent)) ? undefined : true));
+
+      expect(born.typed.slice(1), "what it was handed while it ended").toEqual([]);
+      const queue = join(on.dataDir, ...LAYOUT.AGENT_INPUTS_DIR, `${spark.runId}.json`);
+      await on.until("the spark told, and nothing more for it", () =>
+        spark.birth.typed.length > 0 && !existsSync(queue) ? true : undefined,
+      );
+      expect(spark.birth.typed).toEqual([
+        `VibeField: your words to ${SCRIPTED_ROW.label} in work were not delivered: its session ended before it took them`,
+      ]);
+    },
+    120_000,
+  );
+
+  it("has the name it had in what is told after it is gone: words on their way to it when it ended", async () => {
+    const on = await HelperWorld.open();
+    world = on;
+    const win = await on.window();
+    const spark = await on.hatch(win, "Vela");
+    let sent = false;
+    let answer: (receipt: { status: "rejected"; reason: string }) => void = () => undefined;
+    on.beforeWords = (text) => {
+      if (!text.includes("paint them")) return undefined;
+      sent = true;
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    };
+    const { agent, born } = await started(on, spark, ["count the stones", "paint them"]);
+    await on.until("the second on its way", () => (sent ? true : undefined));
+
+    await win.call("terminal.terminate", { sessionId: born.runtimeSessionId });
+    await on.until("its row gone", async () => ((await on.row(win, agent)) ? undefined : true));
+    answer({ status: "rejected", reason: "the session is gone" });
+
+    const told = await on.until("the untaken words told", () =>
+      spark.birth.typed.find((text) => text.includes("your words to")),
+    );
+    expect(told).toContain(
+      `your words to ${SCRIPTED_ROW.label} in work were not delivered: its session ended before it took them`,
+    );
+  }, 120_000);
+
+  it("has that name too when a restart broke into the sending and it never came back", async () => {
+    const on = await HelperWorld.open();
+    world = on;
+    const win = await on.window();
+    const spark = await on.hatch(win, "Vela");
+    let sent = false;
+    on.beforeWords = (text) => {
+      if (!text.includes("paint them")) return undefined;
+      sent = true;
+      return new Promise(() => undefined);
+    };
+    await started(on, spark, ["count the stones", "paint them"]);
+    await on.until("the second on its way", () => (sent ? true : undefined));
+
+    await on.crashFieldd();
+    await on.stopFloor();
+    await on.startFloor();
+    await on.bootFieldd();
+    const woken = await on.wake(await on.window(), spark.id);
+
+    const told = await on.until("the broken sending told", () =>
+      woken.birth.typed.find((text) => text.includes("were being sent")),
+    );
+    expect(told).toContain(
+      `VibeField restarted while your words to ${SCRIPTED_ROW.label} in work were being sent`,
+    );
+  }, 120_000);
 });
