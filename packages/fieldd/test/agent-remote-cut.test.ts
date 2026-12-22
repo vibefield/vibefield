@@ -12,6 +12,7 @@ import type { AgentMonitorState } from "@vibefield/puppeteer-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   boardFloor,
+  localFactsOf,
   peerMonitorRow,
   projectRemoteRow,
   remoteUrgentMs,
@@ -197,6 +198,26 @@ describe("PG-2 — the remote cut, as its owner cuts it", () => {
       revision: 1,
     });
     expect(bare).not.toHaveProperty("modelSwitch");
+    monitor.service.dispose();
+  });
+
+  // 2026-12-22 — a phone could not say how long a session has run: only the window's own row said what it ran before
+  it("a session's running time rides the remote row as it rides the window's: a resumed run's, and an ended one's whole", async () => {
+    const monitor = await testMonitor({ summaries: [working] });
+    const cut = (summary: AgentSessionSummary) =>
+      AgentRemoteRow.parse({
+        ...projectRemoteRow(summary, monitor.row("run-working")),
+        revision: 1,
+      });
+    const resumed: AgentSessionSummary = { ...working, carried: { ranMs: 11_340_000, usd: 4 } };
+    const ended: AgentSessionSummary = { ...resumed, ranMs: 12_000_000 };
+    expect(cut(working).ran).toEqual({ beforeMs: 0 });
+    expect(cut(resumed).ran).toEqual({ beforeMs: 11_340_000 });
+    expect(cut(ended).ran).toEqual({ beforeMs: 11_340_000, totalMs: 12_000_000 });
+    for (const summary of [working, resumed, ended])
+      expect(cut(summary).ran).toEqual(localFactsOf(summary).ran);
+    // what it carried in money stays where it is: the row's own cost says it
+    expect(cut(resumed)).not.toHaveProperty("carried");
     monitor.service.dispose();
   });
 

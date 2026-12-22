@@ -8,6 +8,9 @@
     "workloadClass": "agent"
   },
   "nativeSessionId": "5f0d2c4e-8a1b-4e6f-9c3d-2b7a1e0f4d68",
+  "ran": {
+    "beforeMs": 11340000
+  },
   "monitorRow": {
     "id": "run-studio-q",
     "kind": "agent",

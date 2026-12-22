@@ -111,7 +111,7 @@ enum Remote {
     let monitor = row.monitorRow
     let levels: [(String, [String]?)] = [
       ("row", row.unknownFields), ("terminal", row.terminal?.unknownFields), ("stop", row.stop?.unknownFields),
-      ("origin", row.origin?.unknownFields),
+      ("origin", row.origin?.unknownFields), ("ran", row.ran?.unknownFields),
       ("monitorRow", monitor.unknownFields), ("activity", monitor.activity?.unknownFields),
       ("project", monitor.project.unknownFields), ("provider", monitor.provider?.unknownFields),
       ("effort", monitor.effort?.unknownFields), ("context", monitor.context?.unknownFields),
@@ -256,6 +256,8 @@ enum Remote {
     #expect(agent.monitorRow.project.seq == nil)
     #expect(agent.monitorRow.project.branch == .named("ds/c"))
     #expect(agent.monitorRow.writable == true)
+    // 2026-12-22 — what the session ran before this run's terminal, for a clock on the phone; a terminal says none
+    #expect(agent.ran?.beforeMs == 11_340_000 && agent.ran?.totalMs == nil)
 
     let terminal = try AgentRemoteRow(json: try Fixture.json("agent-remote-row.terminal"))
     #expect(terminal.isTerminal)
@@ -263,7 +265,7 @@ enum Remote {
     #expect(terminal.monitorRow.cost == nil)
     #expect(terminal.monitorRow.tier == nil)
     #expect(terminal.monitorRow.project.branch == .notLooked)
-    #expect(agent.spark == nil && agent.origin == nil && terminal.spark == nil)
+    #expect(agent.spark == nil && agent.origin == nil && terminal.spark == nil && terminal.ran == nil)
 
     // IOS-12a — a spark's own run: Chat on the phone reads the spark's status by it
     let spark = try AgentRemoteRow(json: try Fixture.json("agent-remote-row.spark"))

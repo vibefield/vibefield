@@ -12,6 +12,7 @@ import {
   type AgentModelLocalFacts,
   type AgentRecordedLanesResult,
   AgentRemoteRow,
+  type AgentRunningTime,
   type AgentSessionOrigin,
   type AgentSessionSummary,
   type AgentSessionTerminal,
@@ -736,6 +737,15 @@ export function projectModelTerminalRow(
 // `monitorRow` never does, the phone's field row never does — which is what lets
 // `cwd` be a PATH (EL7 B1).
 
+/** PF-21 — the session's running time: the time before this run's terminal, and the whole of it once the run has
+ * ended. */
+function runningTimeOf(summary: AgentSessionSummary): AgentRunningTime {
+  return {
+    beforeMs: Math.floor(summary.carried?.ranMs ?? 0),
+    ...(summary.ranMs !== undefined ? { totalMs: summary.ranMs } : {}),
+  };
+}
+
 /** The fold's facts the window's chrome reads of one run, beside the model.
  * Pure, key order fixed, so the board's change detection (the projected row's
  * JSON) moves exactly when one of them does. */
@@ -758,11 +768,7 @@ export function localFactsOf(summary: AgentSessionSummary): AgentModelLocalFacts
     ...(summary.stopKey !== undefined ? { stopKey: summary.stopKey } : {}),
     // OB — the door is off for this process: a card's Live face cannot land on it
     ...(summary.door !== undefined ? { door: summary.door } : {}),
-    // PF-21 — the pane frame's clock: the time before this run's terminal, and the whole of it once the run has ended
-    ran: {
-      beforeMs: Math.floor(summary.carried?.ranMs ?? 0),
-      ...(summary.ranMs !== undefined ? { totalMs: summary.ranMs } : {}),
-    },
+    ran: runningTimeOf(summary),
     ...(monitor !== undefined
       ? {
           mirror: {
@@ -891,6 +897,7 @@ export function projectRemoteRow(
           },
         }
       : {}),
+    ran: runningTimeOf(summary),
     monitorRow: peerMonitorRow(monitorRow, chars),
   };
 }

@@ -848,6 +848,19 @@ describe("PG-2 — the remote cut: the model's row for every other screen, cut b
     expect(JSON.stringify(bare)).not.toMatch(/"\/Users\/|"\/home\/|"[A-Za-z]:\\\\/);
   });
 
+  it("2026-12-22 — the session's running time rides it, as it rides this desktop's own row", () => {
+    // with `monitorRow.createdAt`, the birth it counts on from, a phone draws the pane's clock
+    expect(agent.ran).toEqual({ beforeMs: 11_340_000 });
+    expect(agent.monitorRow.createdAt).toBeGreaterThan(0);
+    // absent on a bare terminal's row (its own birth is its clock) and from an earlier daemon
+    expect(bare.ran).toBeUndefined();
+    const row = golden("agent-remote-row.valid.json") as object;
+    const says = (ran: unknown) => AgentRemoteRow.safeParse({ ...row, ran }).success;
+    expect(says({ beforeMs: 0, totalMs: 60_000 })).toBe(true);
+    expect(says({ beforeMs: -1 })).toBe(false);
+    expect(says({ totalMs: 60_000 })).toBe(false);
+  });
+
   it("item 464 — the pane join may say which session's body the row continues: `succeeds`, beside `inputUsed`", () => {
     const successor = AgentRemoteRow.parse(golden("agent-remote-row.succeeds.json"));
     expect(successor.terminal).toMatchObject({ runtimeSessionId: "pty-s11", succeeds: "pty-s9" });

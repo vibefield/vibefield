@@ -595,6 +595,22 @@ public struct AgentModelSwitchOffer: Sendable, Equatable {
   }
 }
 
+/// 2026-12-22 — a session's running time (`AgentRunningTime`, `agent-field.ts`): `beforeMs` is the time it ran before
+/// this run's terminal was born, and `totalMs` the whole of it once the run has ended. A live run's is `beforeMs` and
+/// the time since the model row's `createdAt`.
+public struct AgentRunningTime: Sendable, Equatable {
+  public let beforeMs: Int64
+  public let totalMs: Int64?
+  public let unknownFields: [String]
+
+  init(remote json: JSONValue) throws {
+    var object = try WireObject(shape: "AgentRunningTime", value: json)
+    beforeMs = try object.integer("beforeMs", atLeast: 0)
+    totalMs = try object.typedInt("totalMs", atLeast: 0)
+    unknownFields = object.unknownFields
+  }
+}
+
 /// A row of the remote cut (`AgentRemoteRow`): an agent, or (`kind: "terminal"`) a bare terminal. Keyed on the board
 /// by `runtimeRunId`, which is NOT `monitorRow.id`.
 public struct AgentRemoteRow: Sendable, Equatable, Identifiable {
@@ -621,6 +637,9 @@ public struct AgentRemoteRow: Sendable, Equatable, Identifiable {
   /// PF-3 — what `agent.switchModel` can change on this run. Absent: none is offered, a bare terminal's row, or a row
   /// from a daemon before PF-3.
   public let modelSwitch: AgentModelSwitchOffer?
+  /// 2026-12-22 — the session's running time, as the desktop's own window reads it. Absent: a bare terminal's row, whose
+  /// own birth is its clock, or a row from a daemon before it.
+  public let ran: AgentRunningTime?
   public let monitorRow: MonitorAgentRow
   public let unknownFields: [String]
 
@@ -641,19 +660,21 @@ public struct AgentRemoteRow: Sendable, Equatable, Identifiable {
     monitorRow = try object.requiredObject("monitorRow", MonitorAgentRow.init(json:))
     if isTerminal, terminal != nil {
       // The window's union reads a bare terminal with a pane join as `AgentDeskTerminalRow`, which does not look at
-      // `nativeSessionId`, `stop`, `spark` or `origin`: kept when they read, named unknown when they do not, never a
+      // `nativeSessionId`, `stop`, `spark`, `origin` or `ran`: kept when they read, named unknown when they do not, never a
       // refusal.
       nativeSessionId = object.tolerant("nativeSessionId", Self.sessionId)
       stop = object.tolerant("stop", AgentFieldStop.init(remote:))
       spark = object.tolerant("spark") { try Self.sparkId($0, shape: "AgentRemoteRow", key: "spark") }
       origin = object.tolerant("origin", AgentSessionOrigin.init(remote:))
       modelSwitch = object.tolerant("modelSwitch", AgentModelSwitchOffer.init(remote:))
+      ran = object.tolerant("ran", AgentRunningTime.init(remote:))
     } else {
       nativeSessionId = try object.strict("nativeSessionId", Self.sessionId)
       stop = try object.strictObject("stop", AgentFieldStop.init(remote:))
       spark = try object.strict("spark") { try Self.sparkId($0, shape: "AgentRemoteRow", key: "spark") }
       origin = try object.strictObject("origin", AgentSessionOrigin.init(remote:))
       modelSwitch = try object.strictObject("modelSwitch", AgentModelSwitchOffer.init(remote:))
+      ran = try object.strictObject("ran", AgentRunningTime.init(remote:))
     }
     unknownFields = object.unknownFields
   }
