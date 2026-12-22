@@ -1955,6 +1955,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         ...(previous?.origin !== undefined ? { origin: previous.origin } : {}),
         // TU-1 (Q5) — History lists conversations that have worked: this one is born turned
         turnedAt: this.now().toISOString(),
+        // 2026-12-22 — History and the launcher resume by this form: its clock and totals go on as the record form's do
+        continues: previous,
         // TH-1 — it continues a conversation: the spark's transcript does not begin a new one here
         resumed: true,
       });
@@ -3747,8 +3749,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       resumed?: true | undefined;
       /** Item 502 — the door it came through, said on its start line alone (never on the record) */
       through?: StartedThrough | undefined;
-      /** PF-21 — a resume: what the session had run and used before this run (`carriedOnward`) */
-      carried?: AgentSessionCarried | undefined;
+      /** PF-21 — a resume: the run it continues, whose clock and totals go on in this one (`carriedOnward`) */
+      continues?: AgentSessionRecord | undefined;
     } & (
       | {
           /** AR-4 — the record already exists: this run was re-attached, and the
@@ -3767,6 +3769,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     const info = agent.info;
     const now = this.now().toISOString();
     let turnedAt: string | null | undefined;
+    const carried = launch.continues && this.carriedOnward(launch.continues);
     // HR-V1 (2026-11-26) — the record as this entry writes it: the session the run holds is said from it
     let written: AgentSessionRecord;
     if (launch.reattached === undefined) {
@@ -3792,7 +3795,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         origin: launch.origin,
         spark: launch.spark,
         turnedAt,
-        carried: launch.carried,
+        carried,
       });
       this.records.write(written);
       if (placement !== undefined) this.ledgerPlacement(info, placement);
@@ -3857,9 +3860,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       // PF-21 — a birth carries what its launch names; a run met again carries its record's time and, for its usage,
       // its own ledger line, because this fieldd's monitor counts it again from nothing
       carried:
-        launch.reattached === undefined
-          ? launch.carried
-          : this.carriedAgain(launch.reattached.record),
+        launch.reattached === undefined ? carried : this.carriedAgain(launch.reattached.record),
     };
     if (this.disposed) {
       // the service stopped while this run was being born or attached: the
@@ -4184,7 +4185,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         // TU-1 (Q1, Q5) — the same conversation continued: whether it has worked is the record's, absent kept absent
         turnedAt: record.turnedAt,
         // PF-21 — and its clock and its totals go on from where the run it continues left them
-        carried: this.carriedOnward(record),
+        continues: record,
         resumed: true,
       });
       // OB custody (rule 6) — who the successor is, for launch memory and the floor's entry ONLY (`resumedAs`): the

@@ -5973,6 +5973,53 @@ describe("PF-21 — a session's clock and totals go on across a resume (the real
     expect(after?.tokens).toBe(540);
     expect(after?.ranMs).toBeGreaterThan(line?.ranMs ?? Number.NaN);
   }, 120_000);
+
+  it("a conversation resumed by its native id (History, the launcher) goes on from the same clock and totals", async () => {
+    const box = await setup({ floor: "real", observed: true, catalog: FILED_CATALOG });
+    const { daemon, dataDir, envOut } = box;
+    const win = await window(daemon, DECK, "cu1");
+    const spawned = (await born(win, "agent.spawn", {
+      provider: "scripted",
+      cwd: envOut,
+    })) as AgentSpawnResult;
+    const runId = spawned.session.runtimeRunId;
+    await joinedRow(win, runId);
+    scriptedEvent(box, spawned.terminal.sessionId, {
+      type: "usage:tokens-used",
+      usageId: "cu1-first",
+      boundary: "response",
+      canonical: true,
+      totalTokens: 500,
+    } as unknown as ScriptedEvent);
+    await poll(
+      async (seen) => {
+        const usage = (await rowOf(win, runId))?.monitor?.usage;
+        seen({ usage: usage ?? null });
+        return usage?.cumulativeTokens === 500 ? true : undefined;
+      },
+      15_000,
+      "the run's tokens on its row",
+    );
+    await win.call("terminal.terminate", { sessionId: spawned.terminal.sessionId });
+    await poll(
+      async () => (readRecord(dataDir, runId).exited ? true : undefined),
+      15_000,
+      "the run's exit on its record",
+    );
+    const line = ledgerOf(dataDir).runs[runId];
+    expect(line?.tokens).toBe(500);
+
+    fileConversations(box, [spawned.session.sessionId]);
+    const resumed = (await born(win, "agent.resume", {
+      provider: "scripted",
+      nativeSessionId: spawned.session.sessionId,
+      cwd: envOut,
+    })) as AgentSpawnResult;
+    const nextId = resumed.session.runtimeRunId;
+    expect(readRecord(dataDir, nextId).carried).toMatchObject({ ranMs: line?.ranMs, tokens: 500 });
+    expect((await modelRowOf(win, nextId))?.local?.ran).toEqual({ beforeMs: line?.ranMs });
+    await win.call("terminal.terminate", { sessionId: resumed.terminal.sessionId });
+  }, 120_000);
 });
 
 // Item 97 — an exit fieldd never heard. AR-6-0 reddened three times after item 87 with its run never
