@@ -118,7 +118,7 @@ final class PaneHeader {
         asks[run]?.refused(ask.number, ModelSwitch.refusal(answer.reason ?? ""))
       }
     } catch {
-      asks[run]?.refused(ask.number, ModelSwitch.unreachable(door.desktop))
+      asks[run]?.unanswered(ModelSwitch.unreachable(door.desktop))
     }
   }
 

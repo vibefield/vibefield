@@ -441,6 +441,24 @@ struct PaneHeaderStoreTests {
     #expect(asks().refusal == "Couldn't reach studio.")
   }
 
+  @Test("an ask nobody answers takes along what waited behind it, and what was sent stays")
+  func nobodyAnswers() async throws {
+    ask(HeaderFixture.mode("on"))
+    try await until("the mode was sent") { asks()[.mode]?.state == .sent }
+    desk.gone = true
+    desk.holds = true
+    ask(HeaderFixture.model("sonnet"))
+    ask(HeaderFixture.level("max"))
+    try await until("the model is asked for") { desk.asked.count == 2 }
+    desk.holds = false
+    try await until("it is said") { asks().refusal != nil }
+    let left = asks().all.map { $0.dial }
+    #expect(left == [.mode])
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(desk.asked.count == 2)
+    #expect(asks().refusal == "Couldn't reach studio.")
+  }
+
   @Test("an ask that was sent and that the row never says gives way to the row's own word")
   func anAskTheRowNeverSays() async throws {
     let header = PaneHeader(askedFor: .milliseconds(30))

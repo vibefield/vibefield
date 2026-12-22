@@ -575,6 +575,36 @@ private func desktopLive(_ key: String, in link: FieldLink) -> Bool? {
     #expect(asked.map { $0.params } == [context, .object(peers)])
   }
 
+  /// PF-25 — a running model is changed now or not at all: while the home's connection is gone the ask is refused, and
+  /// it isn't sent when that is back.
+  @Test func aModelSwitchIsNotHeldForAConnectionThatIsGone() async throws {
+    let door = LinkDoor(script: selfDoor)
+    await door.route(studioDoorHost) { method, id, params in
+      if method == "agent.switchModel" { return [frame(id: id, .object(["status": .string("sent")]))] }
+      return homeDoor(studioBoard)(method, id, params)
+    }
+    let (link, _) = try await homedLink(peers: [mine(studio)], door: door)
+    defer { link.stop() }
+    try await waitUntil("the field through the studio") { link.fieldIsLive }
+
+    await door.refuse(studioDoorHost)
+    await door.latest(to: studioDoorHost)?.drop()
+    try await waitUntil("the home away") { !link.fieldIsLive }
+    var refused = false
+    let ask = Task {
+      let change: JSONValue = .object(["kind": .string("model"), "id": .string("sonnet")])
+      do { _ = try await link.switchModel(runtimeRunId: "run-1", on: "dev-studio", change: change) } catch {
+        refused = true
+      }
+    }
+    try await waitUntil("a refusal") { refused }
+
+    await door.admit(studioDoorHost)
+    try await waitUntil("the home back") { link.fieldIsLive }
+    await ask.value
+    #expect(await door.requests("agent.switchModel").isEmpty)
+  }
+
   /// SP-7b's 7b-2b — a session's read ticket rides the HOME, `{device}` added for another desktop's session, as the
   /// terminal's does; the owner mints it, and the home's own session is asked with nothing more.
   @Test func aHistoryTicketRidesTheHomesDoor() async throws {

@@ -943,12 +943,14 @@ public final class FieldLink {
   /// of the HOME's door as Resume is (`homeAsk`): `{device}` added for another desktop's run, which the home forwards
   /// whole, and the owner's adapter makes the change. The answer comes back unread: `sent`, or the owner's refusal in
   /// its own word. Nothing is put on the field here: what the agent serves next is its row's, a beat later and true.
+  /// PF-25 — it is made now or not at all: every other ask waits for a lost connection to come back, and this one would
+  /// change the run long after a person asked for it.
   public func switchModel(runtimeRunId: String, on deviceId: String, change: JSONValue) async throws -> JSONValue {
-    try await homeAsk(
+    let refusal = FieldProductError(kind: "UNAVAILABLE", message: "no door to \(deviceId)", retryable: true)
+    guard let homeClient, case .ready = homeClient.state else { throw refusal }
+    return try await homeAsk(
       "agent.switchModel", on: deviceId,
-      params: ["runtimeRunId": .string(runtimeRunId), "change": change],
-      refusal: FieldProductError(
-        kind: "UNAVAILABLE", message: "no door to \(deviceId)", retryable: true))
+      params: ["runtimeRunId": .string(runtimeRunId), "change": change], refusal: refusal)
   }
 
   /// PF-3 — an agent's own picker on the desktop that owns a run (`agent.models`, `federate`), asked of the HOME's

@@ -68,6 +68,12 @@ struct HeaderAsks: Equatable {
     all.removeAll { $0.number == number || (ask.dial == .model && !$0.outlives) }
   }
 
+  /// Nobody answered, and nobody would what waits behind it. What was sent stays: its row may say it yet.
+  mutating func unanswered(_ words: String) {
+    refusal = words
+    all.removeAll { $0.state != .sent }
+  }
+
   /// The row has said it, or it was sent long enough ago.
   mutating func settle(_ says: (HeaderAsk) -> Bool) {
     all.removeAll { $0.state == .sent && says($0) }

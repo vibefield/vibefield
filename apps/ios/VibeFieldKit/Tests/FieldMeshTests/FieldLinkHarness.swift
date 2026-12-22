@@ -337,6 +337,8 @@ actor LinkDoor: ProductTransport {
   /// The door at `host` stops answering: every later dial THROWS, as a dial to
   /// a desktop whose fieldd has gone does.
   func refuse(_ host: String) { refused.insert(host) }
+  /// And answers again.
+  func admit(_ host: String) { refused.remove(host) }
 
   func connect(to url: URL) async throws -> any ProductConnection {
     dialed.append(url)
