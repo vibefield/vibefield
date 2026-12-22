@@ -23,6 +23,11 @@ import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/log
 // fieldd restart reads its own. The monitor then adds a run's own live count to
 // what it was handed (`MonitorHostRun.carried`, puppeteer 0.4.12).
 //
+// Beside its figures a line keeps which conversations the pane has held
+// (2026-12-22): the one it began with, each one its agent moved on to, and those
+// of the run it continues. A pane's time, tokens and cost cover all of them, and
+// the record of each lives under its own id.
+//
 // Figures to draw and nothing to act on (as the last-board picture is): the
 // file is unsigned, parsed tolerantly, and a line that is no figure is left
 // out. A lost or unreadable ledger costs the figures and nothing else.
@@ -36,6 +41,8 @@ export interface RunTotals {
   /** how much of that work was priced (OPEN: `complete` · `partial`) */
   coverage?: string | undefined;
   tokens?: number | undefined;
+  /** the agent's own ids of the conversations the pane has held, oldest first */
+  conversations?: readonly string[] | undefined;
   asOf: string;
 }
 
@@ -44,6 +51,10 @@ export const RUN_LEDGER_WRITE_MS = 30_000;
 
 /** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 120 bytes. */
 export const RUN_LEDGER_MAX_RUNS = 4_000;
+
+/** The most conversations one line names; past it a later one is not kept, so nothing an agent starts grows the file
+ * without end. A pane cleared ten times a day takes a year to reach it. */
+export const RUN_LEDGER_MAX_CONVERSATIONS = 4_096;
 
 function amount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -57,6 +68,16 @@ export function combineCoverage(
   if (left === undefined) return right;
   if (right === undefined) return left;
   return left === "complete" && right === "complete" ? "complete" : "partial";
+}
+
+/** Ids laid after those held, each once; the same list when they bring nothing new. */
+function joined(held: readonly string[], ids: readonly unknown[]): readonly string[] {
+  const all = new Set(held);
+  for (const id of ids) {
+    if (all.size >= RUN_LEDGER_MAX_CONVERSATIONS) break;
+    if (typeof id === "string" && id !== "") all.add(id);
+  }
+  return all.size === held.length ? held : [...all];
 }
 
 /** What a run's own mirror has counted, in the ledger's words: nothing a mirror does not say. */
@@ -144,7 +165,7 @@ export function recordedRanMs(record: {
   return Math.floor(amount(record.carried?.ranMs) ?? 0) + Math.floor(ended - born);
 }
 
-/** A line as what the run that continues it carries in. */
+/** A line's figures as what the run that continues it carries in. */
 export function carriedFrom(totals: Omit<RunTotals, "asOf">): AgentSessionCarried {
   return {
     ranMs: totals.ranMs,
@@ -218,6 +239,7 @@ export class RunLedger {
       ...(usd !== undefined ? { usd } : {}),
       ...(usd !== undefined && coverage !== undefined ? { coverage } : {}),
       ...(tokens !== undefined ? { tokens } : {}),
+      ...(held?.conversations !== undefined ? { conversations: held.conversations } : {}),
       asOf: this.now().toISOString(),
     };
     if (
@@ -231,6 +253,23 @@ export class RunLedger {
     }
     this.runs.set(runtimeRunId, next);
     this.dirty = true;
+  }
+
+  /** Conversations the run holds, laid after those its line already names. True when one of them is new to it: a
+   * caller writes the file then, because a pane moves on rarely and a lost id is a lost part of its figures. */
+  hold(runtimeRunId: string, ids: readonly string[]): boolean {
+    if (runtimeRunId === "") return false;
+    const line = this.runs.get(runtimeRunId);
+    const before = line?.conversations ?? [];
+    const conversations = joined(before, ids);
+    if (conversations === before) return false;
+    this.runs.set(runtimeRunId, {
+      ...(line ?? { ranMs: 0 }),
+      conversations,
+      asOf: this.now().toISOString(),
+    });
+    this.dirty = true;
+    return true;
   }
 
   /** Drop a run's line (its record is gone: a deleted profile's, `forgetUnder`). */
@@ -296,11 +335,13 @@ function lineOf(value: unknown): RunTotals | undefined {
   const usd = amount(raw["usd"]);
   const tokens = amount(raw["tokens"]);
   const coverage = typeof raw["coverage"] === "string" ? raw["coverage"] : undefined;
+  const conversations = Array.isArray(raw["conversations"]) ? joined([], raw["conversations"]) : [];
   return {
     ranMs: Math.floor(ranMs),
     ...(usd !== undefined ? { usd } : {}),
     ...(usd !== undefined && coverage !== undefined && coverage !== "" ? { coverage } : {}),
     ...(tokens !== undefined ? { tokens } : {}),
+    ...(conversations.length > 0 ? { conversations } : {}),
     asOf: typeof raw["asOf"] === "string" ? raw["asOf"] : "",
   };
 }

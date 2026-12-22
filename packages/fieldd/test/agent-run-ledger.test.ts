@@ -231,6 +231,52 @@ describe("PF-21 — the run ledger's file", () => {
     expect(ledger.size).toBe(1);
   });
 
+  it("keeps the conversations a run has held beside its figures, each once, across a daemon", () => {
+    const { ledger, path } = ledgerAt();
+    // held before the run has counted anything
+    expect(ledger.hold("run-1", ["sess-a"])).toBe(true);
+    expect(ledger.hold("run-1", ["sess-a"])).toBe(false);
+    ledger.note("run-1", { ranMs: 90_000, usd: 1.5, coverage: "complete", tokens: 400 });
+    expect(ledger.hold("run-1", ["sess-a", "sess-b"])).toBe(true);
+    ledger.note("run-1", { ranMs: 91_000 });
+    ledger.flush();
+    const next = new RunLedger({ path });
+    next.load();
+    expect(next.read("run-1")).toEqual({
+      ranMs: 91_000,
+      usd: 1.5,
+      coverage: "complete",
+      tokens: 400,
+      conversations: ["sess-a", "sess-b"],
+      asOf: "2026-11-23T10:00:00.000Z",
+    });
+    // what the next run carries is the figures; the list is the ledger's own
+    expect(carriedFrom(next.read("run-1")!)).not.toHaveProperty("conversations");
+  });
+
+  it("reads a list tolerantly: what is no id is left out, and a list of none is none", () => {
+    const { ledger, path } = ledgerAt();
+    ledger.note("seed", { ranMs: 1 });
+    ledger.flush();
+    writeFileSync(
+      path,
+      JSON.stringify({
+        v: 1,
+        runs: {
+          mixed: { ranMs: 1, conversations: ["sess-a", 7, "", null, "sess-a", "sess-b"] },
+          notAList: { ranMs: 1, conversations: "sess-a" },
+          empty: { ranMs: 1, conversations: [] },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const next = new RunLedger({ path });
+    next.load();
+    expect(next.read("mixed")?.conversations).toEqual(["sess-a", "sess-b"]);
+    expect(next.read("notAList")).toEqual({ ranMs: 1, asOf: "" });
+    expect(next.read("empty")).toEqual({ ranMs: 1, asOf: "" });
+  });
+
   it("writes nothing while no line moved", () => {
     const { ledger, path } = ledgerAt();
     ledger.note("run-1", { ranMs: 10 });

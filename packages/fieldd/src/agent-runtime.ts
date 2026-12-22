@@ -3749,7 +3749,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       resumed?: true | undefined;
       /** Item 502 — the door it came through, said on its start line alone (never on the record) */
       through?: StartedThrough | undefined;
-      /** PF-21 — a resume: the run it continues, whose clock and totals go on in this one (`carriedOnward`) */
+      /** a resume: the run it continues, whose clock, totals (PF-21) and conversations (2026-12-22) go on in this one */
       continues?: AgentSessionRecord | undefined;
     } & (
       | {
@@ -3886,6 +3886,10 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     }
     this.managed.set(info.runtimeRunId, entry);
     this.byTerminal.set(info.terminalSessionId, info.runtimeRunId);
+    // the pane's line from its first moment: what it carries in, and the conversations of the run it continues
+    this.ledger.note(info.runtimeRunId, this.totalsOf(entry, this.now().getTime()));
+    const before = launch.continues && this.ledger.read(launch.continues.runtimeRunId);
+    if (this.ledger.hold(info.runtimeRunId, before?.conversations ?? [])) this.ledger.flush();
     this.armLedger();
     this.settleEarlyExit(info.terminalSessionId);
     // TU-1 (D7) — a spark's session that enters having worked tells its spark again
@@ -4184,7 +4188,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         ...(record.spark !== undefined ? { spark: record.spark } : {}),
         // TU-1 (Q1, Q5) — the same conversation continued: whether it has worked is the record's, absent kept absent
         turnedAt: record.turnedAt,
-        // PF-21 — and its clock and its totals go on from where the run it continues left them
+        // PF-21 — and its clock, its totals and its conversations go on from where the run it continues left them
         continues: record,
         resumed: true,
       });
@@ -6252,6 +6256,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * logged and the next still hears it. Nothing is said once the service has stopped. */
   private sayBound(bound: SessionBound | undefined): void {
     if (bound === undefined || this.disposed) return;
+    // 2026-12-22 — the pane's figures cover every conversation it has held, so its line keeps each; written at once
+    if (this.ledger.hold(bound.runtimeRunId, [bound.nativeSessionId])) this.ledger.flush();
     for (const listener of this.sessionBoundListeners) {
       try {
         listener(bound);

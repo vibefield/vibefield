@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -893,5 +893,84 @@ describe("a listener that throws (HR-V1)", () => {
     // the run entered whole: its record was written, and it can be continued
     expect(h.records.read("r-throws")?.continuation.nativeSessionId).toBe("sess-t");
     expect(h.service.continuable("r-throws")).toBe(true);
+  });
+});
+
+// 2026-12-22 — a pane's time, tokens and cost cover every conversation it has held, so its line of the run ledger keeps
+// their ids: from the same statements the marks are made of, written at once (this harness arms no timer).
+describe("the run ledger keeps every conversation a pane has held", () => {
+  const held = (h: Harness, runtimeRunId: string): unknown =>
+    (
+      JSON.parse(readFileSync(join(h.root, ...LAYOUT.AGENT_RUN_LEDGER_FILE), "utf8")) as {
+        runs: Record<string, { conversations?: unknown }>;
+      }
+    ).runs[runtimeRunId]?.conversations;
+
+  it("the one it began with, each one its agent moved on to, and a fork of one; each once, oldest first", () => {
+    const h = harness();
+    const run = fakeRun(h, "r-pane", "sess-a");
+    h.fold.enter(run.agent, birth);
+    expect(held(h, "r-pane")).toEqual(["sess-a"]);
+    // `/clear`: heard on the rail, and again at the state after it
+    run.started("sess-b");
+    h.state("r-pane");
+    expect(held(h, "r-pane")).toEqual(["sess-a", "sess-b"]);
+    // a branch goes on under an id of its own while the run keeps its own
+    run.forked("sess-c");
+    expect(held(h, "r-pane")).toEqual(["sess-a", "sess-b", "sess-c"]);
+    // back to one it held before
+    run.started("sess-a");
+    h.state("r-pane");
+    expect(held(h, "r-pane")).toEqual(["sess-a", "sess-b", "sess-c"]);
+  });
+
+  it("no id that names no session yet, and no subagent's", () => {
+    const h = harness();
+    const run = fakeRun(h, "r-young", "scripted-pending-1");
+    h.fold.enter(run.agent, birth);
+    run.started("sess-child", { agentId: "child-1" });
+    run.started("sess-y");
+    expect(held(h, "r-young")).toEqual(["sess-y"]);
+  });
+
+  it("a resume goes on from the list of the run it continues, and so does the next one", () => {
+    const h = harness();
+    const run = fakeRun(h, "r-1", "sess-a");
+    h.fold.enter(run.agent, birth);
+    run.started("sess-b");
+    h.fold.enter(fakeRun(h, "r-2", "sess-b").agent, {
+      ...birth,
+      resumed: true,
+      continues: h.records.read("r-1"),
+    });
+    expect(held(h, "r-2")).toEqual(["sess-a", "sess-b"]);
+    h.fold.enter(fakeRun(h, "r-3", "sess-b2").agent, {
+      ...birth,
+      resumed: true,
+      continues: h.records.read("r-2"),
+    });
+    expect(held(h, "r-3")).toEqual(["sess-a", "sess-b", "sess-b2"]);
+    // the runs it continued keep their own
+    expect(held(h, "r-1")).toEqual(["sess-a", "sess-b"]);
+  });
+
+  it("a run met again after a restart keeps its list", async () => {
+    const root = mkdtempSync(join(tmpdir(), "vf-bound-"));
+    roots.push(root);
+    const first = harness(root);
+    const run = fakeRun(first, "r-again", "sess-a");
+    first.fold.enter(run.agent, birth);
+    run.started("sess-b");
+    first.state("r-again");
+    await first.service.dispose();
+    const h = harness(root);
+    h.fold.enter(fakeRun(h, "r-again", "sess-b").agent, {
+      cwd: CWD,
+      reattached: {
+        record: first.records.read("r-again"),
+        terminal: { sessionId: "term-r-again" } as unknown as TerminalInfo,
+      },
+    });
+    expect(held(h, "r-again")).toEqual(["sess-a", "sess-b"]);
   });
 });
