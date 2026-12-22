@@ -15767,8 +15767,9 @@ started without them: Create and Wake are refused, and fieldd says why, naming t
 Two causes, each an adapter's neutral code:
 - the agent's own config names a server `vibefield` (`CONFLICTING_LAUNCH_FIELD`; Codex): "Codex already has an MCP
   server named vibefield in its config, the name a spark's tools need. Rename or remove it, then try again."
-- the installed agent takes no such server (`UNSUPPORTED_LAUNCH_FIELD`; an old one): "This Codex can't take VibeField's
-  tools. Update Codex, then try again."
+- the installed agent takes no such server, or its adapter could not read its config to know (`UNSUPPORTED_LAUNCH_FIELD`
+  for both: an old one, or a config with an error): "Codex can't take VibeField's tools: it is too old, or its config
+  has an error. Update it or fix the config, then try again."
 
 Each is said as any refusal of that act is: at the New spark sheet's foot, and after "Couldn't wake Vela: " where the
 wake was asked. A refused Create leaves no spark, so the same name can be created again. A person's own run of the

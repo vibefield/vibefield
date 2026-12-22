@@ -38,12 +38,12 @@ launch's own.
 *Corrected 2026-12-22 (CP-5c):* a plain run's birth alone. A spark's birth without its briefing gave the person a plain
 agent in the spark's folder, read as Ready. That was so for every agent, and worse where the agent does not read the
 folder's `CLAUDE.md` itself (Codex): it had neither its tools nor its brief. A spark is born with both or not at all. An
-executable that takes no door (`UNSUPPORTED_LAUNCH_FIELD`), or a config of the person's own that names a server
-`vibefield` (`CONFLICTING_LAUNCH_FIELD`), refuses its hatch and its wake: `PRECONDITION_FAILED {reason:
-"spark-door-refused", refusal, provider}`, in DESIGN.md §9's words, with puppeteer's own sentence in the log
-(`fieldd.agents.spark_door_refused`). A refused wake leaves the spark asleep in its conversation. A hatch whose first
-session did not start, for any reason, leaves no record, no brief and no empty folder, so its name is free. Until then
-the record stayed, and Create asked again was answered "name-taken".
+executable that takes no door or a config its adapter cannot read (`UNSUPPORTED_LAUNCH_FIELD` for both), or a config of
+the person's own that names a server `vibefield` (`CONFLICTING_LAUNCH_FIELD`), refuses its hatch and its wake:
+`PRECONDITION_FAILED {reason: "spark-door-refused", refusal, provider}`, in DESIGN.md §9's words, with puppeteer's own
+sentence in the log (`fieldd.agents.spark_door_refused`). A refused wake leaves the spark asleep in its conversation. A
+hatch whose first session did not start, for any reason, leaves no record, no brief and no empty folder, so its name is
+free. Until then the record stayed, and Create asked again was answered "name-taken".
 
 ## The talk room (CP-2)
 

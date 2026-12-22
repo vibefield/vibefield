@@ -76,7 +76,7 @@ describe("CP-5c — a spark whose agent cannot be given VibeField's tools", () =
       details: { reason: "spark-door-refused", refusal: "UNSUPPORTED_LAUNCH_FIELD" },
     });
     expect(refused.message).toBe(
-      `This ${SCRIPTED_ROW.label} can't take VibeField's tools. Update ${SCRIPTED_ROW.label}, then try again.`,
+      `${SCRIPTED_ROW.label} can't take VibeField's tools: it is too old, or its config has an error. Update it or fix the config, then try again.`,
     );
     expect(world.births, "and no new conversation beside it").toHaveLength(1);
     expect((await sparksOf(win))[0]?.session?.live).toBe(false);

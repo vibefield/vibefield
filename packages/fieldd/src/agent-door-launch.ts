@@ -34,11 +34,12 @@ const DOOR_REFUSALS: ReadonlySet<unknown> = new Set([
 ]);
 
 /** DESIGN.md §9, "When a spark can't be given VibeField's tools" — why a spark was not started, by the refusal's code.
+ * `UNSUPPORTED_LAUNCH_FIELD` is an old executable and a config its adapter could not read alike, so the words name both.
  * The agent is named by its label, never by a literal here (R23b). */
 export function sparkDoorRefused(label: string, refusal: string): string {
   return refusal === CONFLICTING_LAUNCH_FIELD
     ? `${label} already has an MCP server named vibefield in its config, the name a spark's tools need. Rename or remove it, then try again.`
-    : `This ${label} can't take VibeField's tools. Update ${label}, then try again.`;
+    : `${label} can't take VibeField's tools: it is too old, or its config has an error. Update it or fix the config, then try again.`;
 }
 
 /** A briefing that carries any field an executable could refuse. */
