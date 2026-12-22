@@ -507,7 +507,7 @@ export function deskRowOf(summary: AgentSessionSummary, revision: number): Agent
   const git = environment?.git;
   const branch = git === undefined ? undefined : git === null ? null : git.branch;
   const usage = monitor?.usage as Record<string, unknown> | undefined;
-  const context = monitor?.context;
+  const { usedPercent, usedTokens, capacityTokens } = monitor?.context ?? {};
   const model = monitor?.model;
   const project =
     name !== undefined || branch !== undefined
@@ -569,12 +569,12 @@ export function deskRowOf(summary: AgentSessionSummary, revision: number): Agent
     ...(fieldUsage !== undefined || cost !== undefined
       ? { usage: { ...fieldUsage, ...cost } }
       : {}),
-    ...(context !== undefined
+    ...(usedPercent !== undefined
       ? {
           context: {
-            usedPercent: context.usedPercent,
-            usedTokens: context.usedTokens,
-            ...(context.usedTokens > 0 ? { windowTokens: context.capacityTokens } : {}),
+            usedPercent,
+            ...(usedTokens !== undefined ? { usedTokens } : {}),
+            ...(usedTokens && capacityTokens !== undefined ? { windowTokens: capacityTokens } : {}),
           },
         }
       : {}),

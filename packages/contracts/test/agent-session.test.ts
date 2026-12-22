@@ -250,6 +250,17 @@ describe("the monitor mirror (AR-D4) against puppeteer's own fixture", () => {
     expect(JSON.parse(JSON.stringify(parsed))).toEqual(golden);
   });
 
+  it("reads a window's figures as far as the agent gives them: any one of the three may be missing", () => {
+    const { usedTokens, capacityTokens, usedPercent, ...rest } = golden["context"] as Record<
+      string,
+      unknown
+    >;
+    for (const figures of [{ usedTokens }, { capacityTokens }, { usedPercent }, {}]) {
+      const state = { ...golden, context: { ...rest, ...figures } };
+      expect(AgentMonitorMirror.parse(state)).toEqual(state);
+    }
+  });
+
   it("keeps the headline status OPEN — a fourth upstream value parses and folds later", () => {
     expect(AgentMonitorMirror.safeParse({ ...golden, status: "paused" }).success).toBe(true);
     expect(AgentStatus.safeParse("paused").success).toBe(false);

@@ -175,16 +175,25 @@ describe("the two cuts of the model's row (M16, M21)", () => {
   it("both say the share the fold's row has where the model has none, which reads the agent alone", async () => {
     const own = summary({ runtimeRunId: "run-own", contextPercent: 41 });
     const said = summary({ runtimeRunId: "run-said" });
+    const counted = summary({ runtimeRunId: "run-counted" });
     const none = summary({ runtimeRunId: "run-none" });
-    const monitor = await testMonitor({ summaries: [own, said, none] });
+    const monitor = await testMonitor({ summaries: [own, said, counted, none] });
     monitor.rows();
-    const context = { usedTokens: 50_000, capacityTokens: 200_000, usedPercent: 25 };
-    const withShare = (row: AgentSessionSummary) =>
+    const holding = (row: AgentSessionSummary, context: object) =>
       ({ ...row, monitor: { ...row.monitor, context } }) as AgentSessionSummary;
+    const share = { usedTokens: 50_000, capacityTokens: 200_000, usedPercent: 25 };
     const sources = {
       fold: {
         ...monitor.fold,
-        list: () => ({ sessions: [withShare(own), withShare(said), none] }),
+        list: () => ({
+          sessions: [
+            holding(own, share),
+            holding(said, share),
+            // it counts its tokens and names no window
+            holding(counted, { usedTokens: 48 }),
+            none,
+          ],
+        }),
       },
       monitor: monitor.service,
       emit: () => undefined,
@@ -193,7 +202,7 @@ describe("the two cuts of the model's row (M16, M21)", () => {
     const peer = createRemoteSubscription(sources);
     const shares = (board: { snapshot: { rows: readonly unknown[] } }) =>
       board.snapshot.rows.map((row) => (row as AgentRemoteRow).monitorRow.context);
-    const wanted = [{ usedPercent: 41 }, { usedPercent: 25 }, undefined];
+    const wanted = [{ usedPercent: 41 }, { usedPercent: 25 }, undefined, undefined];
     expect(shares(window)).toEqual(wanted);
     expect(shares(peer)).toEqual(wanted);
     window.dispose();

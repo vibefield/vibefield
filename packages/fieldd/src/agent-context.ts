@@ -120,7 +120,7 @@ export async function agentContext(
     reason: said.reason,
   });
   const total = row.monitor?.context;
-  if (total === undefined)
+  if (total?.usedTokens === undefined || total.capacityTokens === undefined)
     throw new RpcCallError("UNAVAILABLE", "the agent has given no figure yet", true, {
       service: "agent.context",
       state: "no-figure",
@@ -174,7 +174,7 @@ export async function recordedContext(
   };
 }
 
-/** An agent that gives no figure of its window has its record's on its row: read when rosetta has read more of the run's
+/** An agent that gives no share of its window has its record's on its row: read when rosetta has read more of the run's
  * sessions and when its turn ends, one at a time, and no more for a run whose record can't say. */
 export function keepRecordedContext({
   agents,

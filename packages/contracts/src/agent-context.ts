@@ -83,8 +83,8 @@ export type AgentContextPart = z.infer<typeof AgentContextPart>;
 /** `agent.context`'s answer. Without `parts` it is the total alone, and `reason`
  * says why (OPEN): `unread` = nothing has been read yet, a later ask may answer;
  * `unsupported` = nobody can say this agent's parts. Where every part has a
- * figure they add up to `usedTokens`. A run with no figure at all refuses
- * UNAVAILABLE: it has no ring either. */
+ * figure they add up to `usedTokens`. A run that has not said how many tokens
+ * of which window refuses UNAVAILABLE. */
 export const AgentContextResult = z
   .object({
     usedTokens: z.number().int().nonnegative(),

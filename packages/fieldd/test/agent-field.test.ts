@@ -9,6 +9,7 @@ import {
   AgentSubscribeParams,
   type Principal,
 } from "@vibefield/contracts";
+import type { AgentMonitorState } from "@vibefield/puppeteer-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attachableRows,
@@ -18,11 +19,24 @@ import {
   FieldProjection,
   folderNameOf,
   malformedBoardAsk,
+  projectDeskRow,
   projectFieldRow,
   refuseBoardAsk,
   routedBoardAsk,
 } from "../src/agent-field";
+import { foldStatus, mirrorOf } from "../src/agent-sessions";
 import { managedSummary as summary } from "./agent-field-summary";
+
+/** puppeteer's own state, at the pinned revision. */
+const STATE = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../contracts/fixtures/agent-monitor-state.valid.json",
+    ),
+    "utf8",
+  ),
+) as AgentMonitorState;
 
 // S2 (the landing review, 2026-10-01) — who may ask which board, as ONE pure
 // function the handler and the subscription forwarder both ask: every refusal,
@@ -327,6 +341,37 @@ describe("projectFieldRow — facts kept, content dropped (§10.1)", () => {
       usedTokens: 0,
     });
   });
+
+  // 2026-12-22 — puppeteer's state gives a window's figures as far as the agent does. Kimi's adapter counts a request's
+  // tokens and never knows the window; OpenCode's knows it only where it is configured, and nothing here configures it.
+  it.each([
+    ["Kimi's", { usedTokens: 48, percentageSource: "unavailable" }, undefined],
+    [
+      "OpenCode's, no window configured",
+      { usedTokens: 1_200, percentageSource: "unavailable" },
+      undefined,
+    ],
+    [
+      "one that says all of it",
+      { usedTokens: 18, capacityTokens: 100, usedPercent: 18, percentageSource: "derived" },
+      { usedPercent: 18, usedTokens: 18, windowTokens: 100 },
+    ],
+    ["one that says its share alone", { usedPercent: 18 }, { usedPercent: 18 }],
+  ])(
+    "a state keeps its row whatever it says of its window, and has a share only where it says one: %s",
+    (_whose, context, share) => {
+      const usage = { ...STATE.usage, costUsd: 0.5, costCoverage: "complete" };
+      const { mirror } = mirrorOf({ ...STATE, usage, context } as AgentMonitorState);
+      const row = projectDeskRow({ ...summary({}), monitor: mirror, status: foldStatus(mirror) });
+      expect(row).toMatchObject({
+        status: "blocked",
+        statusSince: STATE.statusSince,
+        model: { id: "model-card-v2" },
+        usage: { cumulativeTokens: 12_345, costUsd: 0.5 },
+      });
+      expect(row.context).toEqual(share);
+    },
+  );
 
   it("reads effort tolerantly — it rides the mirror's passthrough, not its schema", () => {
     expect(

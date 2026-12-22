@@ -76,11 +76,13 @@ export const AgentMonitorMirror = z
       })
       .passthrough()
       .optional(),
+    /** 2026-12-22 — each figure as far as the agent gives it, as in puppeteer's own state: some count their tokens and
+     * name no window. */
     context: z
       .object({
-        usedTokens: z.number(),
-        capacityTokens: z.number(),
-        usedPercent: z.number(),
+        usedTokens: z.number().optional(),
+        capacityTokens: z.number().optional(),
+        usedPercent: z.number().optional(),
       })
       .passthrough()
       .optional(),

@@ -510,10 +510,18 @@ describe("agent.context — who answers", () => {
     expect(await ask(NO_WAY, { record: down })).toEqual({ ...TOTAL, reason: "unread" });
   });
 
-  it("a run with no figure at all is refused, and may be asked again", async () => {
-    expect(await refusal(ask(NO_WAY, { row: summary({ runtimeRunId: "run-new" }) }))).toMatchObject(
-      { kind: "UNAVAILABLE", retryable: true },
-    );
+  it("a run that has not said how much of which window is refused, and may be asked again", async () => {
+    const saying = (context: object) =>
+      ({ ...RUN, monitor: { ...RUN.monitor, context } }) as AgentSessionSummary;
+    for (const row of [
+      summary({ runtimeRunId: "run-new" }),
+      saying({ usedTokens: 48 }),
+      saying({ capacityTokens: 200_000 }),
+    ])
+      expect(await refusal(ask(NO_WAY, { row }))).toMatchObject({
+        kind: "UNAVAILABLE",
+        retryable: true,
+      });
   });
 });
 

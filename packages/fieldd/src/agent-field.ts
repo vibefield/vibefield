@@ -392,7 +392,7 @@ export function projectFieldRow(summary: AgentSessionSummary): ProjectedFieldRow
   const git = environment?.git;
   const branch = git === undefined ? undefined : git === null ? null : git.branch;
   const usage = monitor?.usage;
-  const context = monitor?.context;
+  const { usedPercent, usedTokens, capacityTokens } = monitor?.context ?? {};
   const model = monitor?.model;
   const project =
     name !== undefined || branch !== undefined
@@ -454,12 +454,12 @@ export function projectFieldRow(summary: AgentSessionSummary): ProjectedFieldRow
           },
         }
       : {}),
-    ...(context !== undefined
+    ...(usedPercent !== undefined
       ? {
           context: {
-            usedPercent: context.usedPercent,
-            usedTokens: context.usedTokens,
-            ...(context.usedTokens > 0 ? { windowTokens: context.capacityTokens } : {}),
+            usedPercent,
+            ...(usedTokens !== undefined ? { usedTokens } : {}),
+            ...(usedTokens && capacityTokens !== undefined ? { windowTokens: capacityTokens } : {}),
           },
         }
       : {}),

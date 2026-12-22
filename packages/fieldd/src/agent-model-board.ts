@@ -88,8 +88,9 @@ function rowOf(
   model: ModelBoardSources["monitor"],
 ): MonitorAgentRow | undefined {
   const row = model.rowForRun(runtimeRunId);
-  if (row === undefined || row.context !== undefined || monitor?.context === undefined) return row;
-  return { ...row, context: { usedPercent: monitor.context.usedPercent } };
+  const usedPercent = monitor?.context?.usedPercent;
+  if (row === undefined || row.context !== undefined || usedPercent === undefined) return row;
+  return { ...row, context: { usedPercent } };
 }
 
 function itemsOf(sources: ModelBoardSources): ModelItem[] {

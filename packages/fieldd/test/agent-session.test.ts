@@ -1053,7 +1053,8 @@ type ScriptedEvent = Extract<
       | "interaction:permission-requested"
       | "interaction:permission-resolved"
       | "model:updated"
-      | "context-window:updated";
+      | "context-window:updated"
+      | "monitor:batch";
   }
 >;
 
@@ -5623,7 +5624,7 @@ describe("ST — a durable Stop (the real floor)", () => {
       await box.daemon.agents.endRun(runtimeRunId);
     }, 60_000);
 
-    it("the row of an agent that gives no figure has its record's, of the conversation it is in, until the agent gives one", async () => {
+    it("the row of an agent that gives no share of its window has its record's, of the conversation it is in, until the agent gives one", async () => {
       const box = await setup({ floor: "real", observed: true, catalog: FILED_CATALOG });
       const win = await window(box.daemon, DECK, "context-row");
       const spawned = await bornRun(box, win);
@@ -5714,6 +5715,37 @@ describe("ST — a durable Stop (the real floor)", () => {
       // the agent goes on in another conversation, which begins with no share, and then has its own
       scriptedEvent(box, paneId, { type: "session:started", nativeSessionId: "conv-next" });
       await said(undefined, "no share in the next conversation");
+      // it counts its tokens and names no window, as Kimi's adapter does: the row stands, its share still the record's
+      scriptedEvent(box, paneId, {
+        type: "monitor:batch",
+        batch: {
+          schemaVersion: 1,
+          batchId: "request:1",
+          producer: { id: "scripted:monitor", epoch: "1" },
+          phase: "live",
+          observedAt: new Date().toISOString(),
+          quality: "exact",
+          completeness: "complete",
+          provisional: false,
+          updates: [
+            {
+              family: "context",
+              operation: "upsert",
+              key: "root",
+              value: { kind: "context", usedTokens: 48, percentageSource: "unavailable" },
+            },
+          ],
+          sourceWatermarks: [],
+          evidence: [],
+        },
+      });
+      const counted = await rowWhere(
+        win,
+        runtimeRunId,
+        (row) => row.monitor?.context?.usedTokens === 48,
+        "its tokens, of no window",
+      );
+      expect(counted.status).toBe("idle");
       holds(8_000, "conv-next");
       await turn();
       await said(4, "the next conversation's share");

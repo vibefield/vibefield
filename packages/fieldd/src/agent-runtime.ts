@@ -696,20 +696,20 @@ interface ManagedEntry {
    * a new epoch of the same run, what the last epoch counted (`applyMonitor`). Absent: nothing came before. */
   carried?: AgentSessionCarried | undefined;
   /** 2026-12-22 — what the record says is in the window of the conversation `sessionId`, for an agent that gives no
-   * figure of it (`keepRecordedContext`) */
+   * share of it (`keepRecordedContext`) */
   recordedContext?:
     | { sessionId: string; context: NonNullable<AgentMonitorMirror["context"]> }
     | undefined;
 }
 
-/** A run's state as its agent says it, with its record's figure of the window where the agent gives none. */
+/** A run's state as its agent says it, with its record's figures of the window where the agent gives no share of it. */
 function rowMirror({
   info,
   mirror,
   recordedContext: recorded,
 }: ManagedEntry): AgentMonitorMirror | undefined {
   return mirror === undefined ||
-    mirror.context !== undefined ||
+    mirror.context?.usedPercent !== undefined ||
     recorded?.sessionId !== info.nativeSession.id
     ? mirror
     : { ...mirror, context: recorded.context };
@@ -5839,15 +5839,15 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.publish();
   }
 
-  /** 2026-12-22 — a run whose agent gives no figure of its context window (`keepRecordedContext`). */
+  /** 2026-12-22 — a run whose agent gives no share of its context window (`keepRecordedContext`). */
   withoutContext(runtimeRunId: string): AgentSessionSummary | undefined {
     const entry = this.managed.get(runtimeRunId);
-    return entry?.mirror !== undefined && entry.mirror.context === undefined
+    return entry?.mirror !== undefined && entry.mirror.context?.usedPercent === undefined
       ? this.summarize(entry)
       : undefined;
   }
 
-  /** What the record says of it: on the run's row while it is in that conversation, until its agent gives a figure. */
+  /** What the record says of it: on the run's row while it is in that conversation, until its agent gives a share. */
   keepContext(
     { runtimeRunId, sessionId }: AgentSessionSummary,
     { usedTokens, windowTokens }: AgentContextReading,
