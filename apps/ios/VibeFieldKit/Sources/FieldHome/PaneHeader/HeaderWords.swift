@@ -1,4 +1,5 @@
 import FieldAgents
+import FieldProduct
 import Foundation
 
 // PF-23, PF-25 — WHAT THE PANE HEADER SAYS (DESIGN.md §2.7; §8 "The phone's live card is its terminal"), kept pure. The
@@ -54,6 +55,15 @@ enum HeaderWords {
   static let underACent = "<$0.01"
 
   static func tokens(_ count: Int64) -> String { formatTokens(Double(count)) }
+
+  /// How much of which window. The row a phone is sent has the ring's percent and not these two, which are an answer's:
+  /// they are said while both agree within a point. Before anything is used, an agent may name a window it won't work
+  /// in.
+  static func window(_ answer: AgentContextResult, ring percent: Int) -> String? {
+    let share = 100 * Double(answer.usedTokens) / Double(answer.windowTokens)
+    guard answer.usedTokens > 0, abs(share - Double(percent)) <= 1 else { return nil }
+    return "\(tokens(answer.usedTokens)) of \(tokens(answer.windowTokens))"
+  }
 
   /// A cost with its unit: money has one, and tokens are said to be that.
   static func named(_ cost: String) -> String { cost.contains("$") ? cost : "\(cost) tokens" }

@@ -98,6 +98,20 @@ struct PaneHeaderWordsTests {
     #expect(said == ["about $3.35", "at least $3.35", "less than a cent", "$0.00", "214k tokens"])
   }
 
+  @Test("a window's two figures are said while their share is the ring's within a point, and once something is used")
+  func theWindow() throws {
+    func said(_ used: Int64, of window: Int64, ring: Int) throws -> String? {
+      let answer = JSONValue.object(["usedTokens": .int(used), "windowTokens": .int(window)])
+      return HeaderWords.window(try AgentContextResult(json: answer), ring: ring)
+    }
+    #expect(try said(92_000, of: 400_000, ring: 23) == "92k of 400k")
+    #expect(try said(95_600, of: 400_000, ring: 23) == "96k of 400k", "the ring's percent is rounded down")
+    #expect(try said(92_000, of: 400_000, ring: 24) == "92k of 400k", "the answer comes after the ring's row")
+    #expect(try said(92_000, of: 400_000, ring: 25) == nil)
+    #expect(try said(92_000, of: 1_000_000, ring: 23) == nil, "another window than the ring's")
+    #expect(try said(0, of: 400_000, ring: 0) == nil)
+  }
+
   @Test("a moment's money under a cent wears no sign of an estimate, and nothing yet is nothing")
   func theMoney() {
     let then = [0, 0.004, 3.35, 1234.5].map { HeaderWords.money($0, partial: true) }

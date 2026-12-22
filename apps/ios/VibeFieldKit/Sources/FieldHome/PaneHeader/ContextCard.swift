@@ -76,7 +76,7 @@ struct ContextCard: View {
             .font(ChromeType.sans(23, .semibold).monospacedDigit())
             .tracking(ChromeType.tracking(-0.02, of: 23))
             .foregroundStyle(ChromePalette.ink)
-          words(window.map { "\(HeaderWords.tokens($0.usedTokens)) of \(HeaderWords.tokens($0.windowTokens))" })
+          words(window.flatMap { HeaderWords.window($0, ring: percent) })
         }
       }
       Spacer(minLength: 0)
