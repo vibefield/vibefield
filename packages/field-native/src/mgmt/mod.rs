@@ -57,7 +57,7 @@ use crate::local_ipc;
 use crate::orphan::Departure;
 use crate::pairing;
 use crate::registries::{mesh_control_limits, native_floor_tick, native_refusals};
-use crate::services::door::peer::Kernel;
+use crate::services::door::peer::{peer_pid, Kernel};
 use crate::services::mesh::NodePresence;
 use crate::services::terminal;
 use crate::services::terminal_client::ControlClient;
@@ -277,6 +277,8 @@ pub async fn serve(mut listener: local_ipc::Listener, state: Arc<DaemonState>) {
 
 async fn handle_conn(stream: local_ipc::Stream, state: Arc<DaemonState>, mesh_queue: MeshQueue) {
     let conn_id = state.conn_id();
+    // CP-5c — who is on the other end, by the kernel's word: a run's helper is named only below it
+    let client_pid = peer_pid(&stream);
     // io::split, not into_split: a NamedPipeServer has no owned split, and the
     // generic halves serve both transports identically.
     let (read_half, mut write_half) = tokio::io::split(stream);
@@ -609,7 +611,7 @@ async fn handle_conn(stream: local_ipc::Stream, state: Arc<DaemonState>, mesh_qu
             // the honest answer: the door is gone, not temporarily unavailable.
             // CP-1a — the floor's door (`services/door`, `mgmt/door.rs`).
             m if m.starts_with("native.door.") => {
-                door::handle(&state, &tx, method.as_str(), params, id);
+                door::handle(&state, &tx, client_pid, method.as_str(), params, id);
             }
             // OB custody (C5) — a mark only rises (`crate::marks`, `mgmt/marks.rs`). Authorized as every mutating
             // verb here is: the hello above, and the single-client rule, which refused a superseded connection

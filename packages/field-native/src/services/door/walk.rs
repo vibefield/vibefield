@@ -26,6 +26,11 @@
 //! `START_RESOLUTION_MS`, so a reused pid is never the root. A pane anywhere on the chain wins over a root anywhere on
 //! it: a caller that reaches a pane resolves exactly as it did before helper roots existed.
 //!
+//! CP-5c (2026-12-22) — A HELPER IS NAMED ONLY BELOW THE PROCESS THAT NAMES IT. Which pid is a run's helper is the agent
+//! adapter's word, passed on by fieldd. That fieldd started it is the kernel's: the floor reads who holds the management
+//! connection and walks the named pid up to it. A pid that does not descend from it is no helper of a run, and is
+//! refused, as is that process itself: everything fieldd starts would be named with it.
+//!
 //! OB custody (§8.1.12) — A PANE THE FLOOR HOLDS AN ENTRY FOR (`started_for.rs`) is known the way a helper root is: by
 //! its root's pid AND the start the floor read from the kernel when fieldd said what the pane was started for
 //! (`PaneRoot.root_started_at_ms`). The birth rule gives a pid a minute either side of the row's `createdAt`, and a row
@@ -34,7 +39,7 @@
 //! has another start. A pane with no entry keeps the birth rule: nothing has been said of it, and its run holds
 //! nothing.
 
-use super::peer::ProcessTable;
+use super::peer::{ProcessFacts, ProcessTable};
 use crate::contracts::ObservedState;
 use crate::registries::native_door::{
     ROOT_BIRTH_TOLERANCE_MS, START_RESOLUTION_MS, WALK_MAX_STEPS,
@@ -97,6 +102,8 @@ pub enum Reached {
 pub enum RootRefused {
     /// no such process, the system's first process, or the kernel will not say
     Unreadable,
+    /// it does not stand below the management client that names it, or the kernel will not say who that is
+    NotDescended,
     /// another live root holds this pid
     Held,
 }
@@ -106,6 +113,7 @@ impl RootRefused {
     pub fn reason(self) -> &'static str {
         match self {
             Self::Unreadable => "pid-unreadable",
+            Self::NotDescended => "pid-not-descended",
             Self::Held => "pid-held",
         }
     }
@@ -116,12 +124,15 @@ impl RootRefused {
 pub struct HelperRoots(HashMap<String, HelperRoot>);
 
 impl HelperRoots {
-    /// Name a helper: its start is read here, from the table, never taken from the caller. The system's first process
-    /// is refused with the unreadable: no walk ever stands on it. Another pid under the same id replaces the root (a
-    /// helper reborn), and the dead are dropped first, so a pid the system handed on is free to be named.
+    /// Name a helper: its start is read here, from the table, never taken from the caller, and so is its descent from
+    /// `client`, the process that holds the management connection (`None` when the kernel did not name it, which names
+    /// no helper). The system's first process is refused with the unreadable: no walk ever stands on it. Another pid
+    /// under the same id replaces the root (a helper reborn), and the dead are dropped first, so a pid the system handed
+    /// on is free to be named.
     pub fn set(
         &mut self,
         table: &impl ProcessTable,
+        client: Option<u32>,
         root_id: &str,
         pid: u32,
     ) -> Result<u64, RootRefused> {
@@ -130,6 +141,9 @@ impl HelperRoots {
             return Err(RootRefused::Unreadable);
         }
         let facts = table.process(pid).ok_or(RootRefused::Unreadable)?;
+        if !client.is_some_and(|client| descends(table, pid, client)) {
+            return Err(RootRefused::NotDescended);
+        }
         if self
             .0
             .values()
@@ -212,33 +226,46 @@ pub fn born_with(started_at_ms: u64, created_at_ms: u64) -> bool {
     started_at_ms.abs_diff(created_at_ms) <= ROOT_BIRTH_TOLERANCE_MS
 }
 
-/// From `caller` up its parents, at most `WALK_MAX_STEPS` of them, to the first pane whose root it reaches, or, with no
-/// pane on the chain, the nearest helper root passed on the way. It ends at the system's first process (pid 1, or 0), at
-/// a process the table no longer knows, or on a cycle, which a live table never holds and a racing read can; a root
-/// passed before the end still names the caller.
+/// `pid` and its parents, nearest first, at most `WALK_MAX_STEPS` of them. It ends at the system's first process (pid 1,
+/// or 0), at a process the table no longer knows, at a parent born after its child (a parent's pid can be recycled once
+/// it exits, and a later process cannot vouch for a child it never had), or on a cycle, which a live table never holds
+/// and a racing read can.
+fn ancestry(table: &impl ProcessTable, pid: u32) -> impl Iterator<Item = (u32, ProcessFacts)> + '_ {
+    let mut next = pid;
+    let mut seen = HashSet::new();
+    let mut child_start = None;
+    std::iter::from_fn(move || {
+        let pid = next;
+        if pid <= 1 || seen.len() > WALK_MAX_STEPS as usize || !seen.insert(pid) {
+            return None;
+        }
+        let facts = table.process(pid)?;
+        if child_start.is_some_and(|start| facts.started_at_ms > start) {
+            return None;
+        }
+        child_start = Some(facts.started_at_ms);
+        next = facts.parent;
+        Some((pid, facts))
+    })
+}
+
+/// Does `pid` stand below `ancestor`: its child, or further down? Never the ancestor itself.
+fn descends(table: &impl ProcessTable, pid: u32, ancestor: u32) -> bool {
+    ancestry(table, pid)
+        .skip(1)
+        .any(|(above, _)| above == ancestor)
+}
+
+/// From `caller` up its parents (`ancestry`) to the first pane whose root it reaches, or, with no pane on the chain, the
+/// nearest helper root passed on the way: a root passed before the chain ends still names the caller.
 pub fn walk(
     table: &impl ProcessTable,
     caller: u32,
     panes: &[PaneRoot],
     roots: &[HelperRoot],
 ) -> Option<Reached> {
-    let mut pid = caller;
-    let mut seen = HashSet::new();
     let mut nearest_root = None;
-    let mut child_start = None;
-    for depth in 0..=WALK_MAX_STEPS as u32 {
-        if pid <= 1 || !seen.insert(pid) {
-            break;
-        }
-        let Some(facts) = table.process(pid) else {
-            break;
-        };
-        // A parent PID can be recycled after its process exits. A process born
-        // after its child cannot authenticate that child, even when the PID matches.
-        if child_start.is_some_and(|start| facts.started_at_ms > start) {
-            break;
-        }
-        child_start = Some(facts.started_at_ms);
+    for (depth, (pid, facts)) in (0u32..).zip(ancestry(table, caller)) {
         let root = panes
             .iter()
             .find(|pane| pane.pid == pid && pane.is_rooted_at(facts.started_at_ms));
@@ -259,14 +286,12 @@ pub fn walk(
                     })
                 });
         }
-        pid = facts.parent;
     }
     nearest_root
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::peer::ProcessFacts;
     use super::*;
     use std::collections::HashMap;
 
@@ -514,23 +539,71 @@ mod tests {
         );
     }
 
+    /// fieldd in `helper_desk`: the process on the other end of the management connection.
+    const FIELDD: Option<u32> = Some(400);
+
     #[test]
     fn naming_a_root_reads_its_start_from_the_table() {
         let mut roots = HelperRoots::default();
-        assert_eq!(roots.set(&helper_desk(), "attempt-a", 600), Ok(BIRTH));
+        assert_eq!(
+            roots.set(&helper_desk(), FIELDD, "attempt-a", 600),
+            Ok(BIRTH)
+        );
         assert_eq!(roots.rows(), vec![root("attempt-a", 600, BIRTH)]);
+    }
+
+    #[test]
+    fn a_pid_that_does_not_stand_below_the_client_is_refused() {
+        let mut roots = HelperRoots::default();
+        let desk = helper_desk();
+        // a process under it, however far down
+        assert_eq!(
+            roots.set(&desk, FIELDD, "attempt-a", 620),
+            Ok(BIRTH + 3_000)
+        );
+        // the client itself; one beside the client; and, with no client the kernel names, anything
+        for (client, pid) in [
+            (FIELDD, 400),
+            (Some(600), 700),
+            (Some(610), 600),
+            (None, 600),
+        ] {
+            assert_eq!(
+                roots.set(&desk, client, "attempt-b", pid),
+                Err(RootRefused::NotDescended),
+                "{client:?} naming {pid}"
+            );
+        }
+        assert_eq!(RootRefused::NotDescended.reason(), "pid-not-descended");
+        assert_eq!(roots.rows(), vec![root("attempt-a", 620, BIRTH + 3_000)]);
+    }
+
+    #[test]
+    fn a_helper_whose_parents_pid_was_reused_does_not_descend() {
+        // 600's parent went, and 400's number is now a process born after 600: it never started it
+        let reused = Tree::new(&[(600, 400, BIRTH), (400, 1, BIRTH + 60_000)]);
+        assert_eq!(
+            HelperRoots::default().set(&reused, FIELDD, "attempt-a", 600),
+            Err(RootRefused::NotDescended)
+        );
+        // and one the system took over when its parent went is nobody's helper
+        let orphaned = Tree::new(&[(600, 1, BIRTH), (400, 1, BIRTH - 3_600_000)]);
+        assert_eq!(
+            HelperRoots::default().set(&orphaned, FIELDD, "attempt-a", 600),
+            Err(RootRefused::NotDescended)
+        );
     }
 
     #[test]
     fn a_pid_the_table_cannot_read_is_refused() {
         let mut roots = HelperRoots::default();
         assert_eq!(
-            roots.set(&helper_desk(), "attempt-a", 99_999),
+            roots.set(&helper_desk(), FIELDD, "attempt-a", 99_999),
             Err(RootRefused::Unreadable)
         );
         // the system's first process is in the table, and no walk ever reaches it
         assert_eq!(
-            roots.set(&helper_desk(), "attempt-a", 1),
+            roots.set(&helper_desk(), FIELDD, "attempt-a", 1),
             Err(RootRefused::Unreadable)
         );
         assert_eq!(RootRefused::Unreadable.reason(), "pid-unreadable");
@@ -540,16 +613,19 @@ mod tests {
     #[test]
     fn a_pid_held_by_another_root_is_refused_and_one_root_may_move() {
         let mut roots = HelperRoots::default();
-        roots.set(&helper_desk(), "attempt-a", 600).unwrap();
+        roots.set(&helper_desk(), FIELDD, "attempt-a", 600).unwrap();
         assert_eq!(
-            roots.set(&helper_desk(), "attempt-b", 600),
+            roots.set(&helper_desk(), FIELDD, "attempt-b", 600),
             Err(RootRefused::Held)
         );
         assert_eq!(RootRefused::Held.reason(), "pid-held");
         // the same id again is the same root; another pid under it is a helper reborn
-        assert_eq!(roots.set(&helper_desk(), "attempt-a", 600), Ok(BIRTH));
         assert_eq!(
-            roots.set(&helper_desk(), "attempt-a", 610),
+            roots.set(&helper_desk(), FIELDD, "attempt-a", 600),
+            Ok(BIRTH)
+        );
+        assert_eq!(
+            roots.set(&helper_desk(), FIELDD, "attempt-a", 610),
             Ok(BIRTH + 2_000)
         );
         assert_eq!(roots.rows(), vec![root("attempt-a", 610, BIRTH + 2_000)]);
@@ -558,12 +634,13 @@ mod tests {
     #[test]
     fn a_root_is_dropped_when_cleared_and_when_its_process_is_gone() {
         let mut roots = HelperRoots::default();
-        roots.set(&helper_desk(), "attempt-a", 600).unwrap();
+        let desk = helper_desk();
+        roots.set(&desk, FIELDD, "attempt-a", 600).unwrap();
         assert!(roots.clear("attempt-a"));
         assert!(!roots.clear("attempt-a"));
 
-        roots.set(&helper_desk(), "attempt-a", 600).unwrap();
-        roots.set(&helper_desk(), "attempt-b", 610).unwrap();
+        roots.set(&desk, FIELDD, "attempt-a", 600).unwrap();
+        roots.set(&desk, FIELDD, "attempt-b", 610).unwrap();
         // 600 ended; 610's number is now a later process's
         let after = Tree::new(&[(610, 1, BIRTH + 60_000)]);
         roots.prune(&after);
@@ -573,10 +650,13 @@ mod tests {
     #[test]
     fn a_dead_root_does_not_hold_its_pid_against_a_new_one() {
         let mut roots = HelperRoots::default();
-        roots.set(&helper_desk(), "attempt-a", 600).unwrap();
+        roots.set(&helper_desk(), FIELDD, "attempt-a", 600).unwrap();
         // 600's number now belongs to a later process, and a new attempt names it
-        let reused = Tree::new(&[(600, 1, BIRTH + 60_000)]);
-        assert_eq!(roots.set(&reused, "attempt-b", 600), Ok(BIRTH + 60_000));
+        let reused = Tree::new(&[(400, 1, BIRTH - 3_600_000), (600, 400, BIRTH + 60_000)]);
+        assert_eq!(
+            roots.set(&reused, FIELDD, "attempt-b", 600),
+            Ok(BIRTH + 60_000)
+        );
         assert_eq!(roots.rows(), vec![root("attempt-b", 600, BIRTH + 60_000)]);
     }
 

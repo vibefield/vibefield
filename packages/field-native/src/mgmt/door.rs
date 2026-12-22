@@ -11,7 +11,8 @@
 //!
 //! OB-3d — `native.door.roots.set` and `.clear`: fieldd names a run's helper process, before its first MCP-bearing
 //! request, so a door it opens is walked to the run (`services/door/walk.rs`). They are answered here and nowhere
-//! else, so nothing a caller does at the door can reach them (EL7).
+//! else, so nothing a caller does at the door can reach them (EL7). CP-5c (2026-12-22): a set is taken only for a
+//! process below the one that holds this connection, whose pid the kernel named when it was accepted.
 
 use super::{err, ok, send};
 use crate::contracts::{
@@ -33,6 +34,7 @@ const SNAPSHOT_RETRY: Duration = Duration::from_millis(100);
 pub(super) fn handle(
     state: &Arc<DaemonState>,
     tx: &MgmtOutbox,
+    client_pid: Option<u32>,
     method: &str,
     params: Value,
     id: Option<Value>,
@@ -72,7 +74,7 @@ pub(super) fn handle(
         {
             Ok(set) => match u32::try_from(set.pid.get())
                 .map_err(|_| RootRefused::Unreadable)
-                .and_then(|pid| state.door.set_root(&set.root_id, pid))
+                .and_then(|pid| state.door.set_root(client_pid, &set.root_id, pid))
             {
                 Ok(started_at_ms) => ok(id, json!(NativeDoorRootsSetResult { started_at_ms })),
                 Err(refused) => err(
@@ -81,6 +83,9 @@ pub(super) fn handle(
                     -32005,
                     match refused {
                         RootRefused::Unreadable => "the kernel cannot read that process",
+                        RootRefused::NotDescended => {
+                            "that process does not descend from this connection's client"
+                        }
                         RootRefused::Held => "another helper root holds that process",
                     },
                     false,

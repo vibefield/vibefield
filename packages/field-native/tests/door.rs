@@ -465,38 +465,69 @@ async fn a_burst_of_doors_coalesces_into_a_snapshot_and_never_closes_the_managem
     daemon.shutdown().await;
 }
 
-/// THE FLOOR WALKS, on the real kernel: this test process's parent stands in for a pane root the floor lists, so the
-/// door from this process resolves to that pane one step up. A row whose root started at another time is not the
-/// pane (the 60 s birth rule), and the door outside it names none.
-// OB-3d — on a real floor: the caller here is this test process itself, named as a helper root over the management
-// channel, and the kernel's reading of its start decides the match.
+/// A run's helper as fieldd starts one: a child of this test process, which is the management client. It waits for a
+/// line on its stdin, so it can be named before anything under it dials, and then runs the bridge as its own child.
+fn helper(endpoint: &str) -> tokio::process::Child {
+    tokio::process::Command::new("/bin/sh")
+        // not exec'd: the bridge is the helper's child, as an app-server's MCP server is
+        .args(["-c", "read go; \"$0\" door --endpoint \"$1\"; true"])
+        .args([env!("CARGO_BIN_EXE_field-native"), endpoint])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("the helper starts")
+}
+
+/// Lets the helper's bridge dial, and waits for the `count`th open door. The bridge ends with the stdin this answers.
+/// Ten seconds: the first run of a binary just built waits for the system's own check of it.
+async fn dials(
+    daemon: &RunningDaemon,
+    helper: &mut tokio::process::Child,
+    count: usize,
+) -> tokio::process::ChildStdin {
+    let mut stdin = helper.stdin.take().expect("a piped stdin");
+    stdin.write_all(b"go\n").await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while daemon.state.door.open_count() < count {
+        assert!(
+            Instant::now() < deadline,
+            "the helper's bridge opens a door"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    stdin
+}
+
+// OB-3d — on a real floor: a child of this test process is named as a helper root over the management channel, and the
+// kernel's reading of its start decides the match for the bridge it runs.
 #[tokio::test]
 async fn a_door_from_a_named_helper_says_its_root_and_a_cleared_root_says_nothing() {
     let (_dir, daemon) = boot().await;
     let endpoint = door_endpoint(&daemon);
     let mut mgmt = Mgmt::paired(&daemon).await;
-    let own = std::process::id();
+    let mut named = helper(&endpoint);
+    let pid = named.id().expect("a live helper");
     let set = mgmt
         .call(
             "native.door.roots.set",
-            json!({"rootId": "attempt-1", "pid": own}),
+            json!({"rootId": "attempt-1", "pid": pid}),
         )
         .await;
     assert_eq!(
         set["result"]["startedAtMs"],
         json!(
-            process_facts(own)
-                .expect("this process has facts")
+            process_facts(pid)
+                .expect("the helper has facts")
                 .started_at_ms
         ),
         "the floor answers the start it read: {set}"
     );
 
-    let _named = UnixStream::connect(&endpoint).await.unwrap();
-    assert!(settles(|| daemon.state.door.open_count() == 1).await);
+    let _named_stdin = dials(&daemon, &mut named, 1).await;
     let opened = daemon.state.door.snapshot().doors.remove(0);
     let root = opened.root.expect("the door names its root");
-    assert_eq!((root.root_id.as_str(), root.depth), ("attempt-1", 0));
+    assert_eq!((root.root_id.as_str(), root.depth), ("attempt-1", 1));
     assert!(opened.pane.is_none());
 
     let clear = mgmt
@@ -508,8 +539,8 @@ async fn a_door_from_a_named_helper_says_its_root_and_a_cleared_root_says_nothin
         .await;
     assert_eq!(again["result"]["cleared"], json!(false), "{again}");
 
-    let _unnamed = UnixStream::connect(&endpoint).await.unwrap();
-    assert!(settles(|| daemon.state.door.open_count() == 2).await);
+    let mut unnamed = helper(&endpoint);
+    let _unnamed_stdin = dials(&daemon, &mut unnamed, 2).await;
     let doors = daemon.state.door.snapshot().doors;
     assert!(doors[1].root.is_none(), "{:?}", doors[1]);
     assert!(doors[1].pane.is_none(), "{:?}", doors[1]);
@@ -520,7 +551,8 @@ async fn a_door_from_a_named_helper_says_its_root_and_a_cleared_root_says_nothin
 async fn a_pid_the_kernel_cannot_read_or_another_root_holds_is_refused_by_name() {
     let (_dir, daemon) = boot().await;
     let mut mgmt = Mgmt::paired(&daemon).await;
-    let own = std::process::id();
+    let child = helper(&door_endpoint(&daemon));
+    let pid = child.id().expect("a live helper");
     let gone = mgmt
         .call(
             "native.door.roots.set",
@@ -540,14 +572,14 @@ async fn a_pid_the_kernel_cannot_read_or_another_root_holds_is_refused_by_name()
     let first = mgmt
         .call(
             "native.door.roots.set",
-            json!({"rootId": "attempt-1", "pid": own}),
+            json!({"rootId": "attempt-1", "pid": pid}),
         )
         .await;
     assert!(first.get("result").is_some(), "{first}");
     let held = mgmt
         .call(
             "native.door.roots.set",
-            json!({"rootId": "attempt-2", "pid": own}),
+            json!({"rootId": "attempt-2", "pid": pid}),
         )
         .await;
     assert_eq!(
@@ -558,6 +590,55 @@ async fn a_pid_the_kernel_cannot_read_or_another_root_holds_is_refused_by_name()
     daemon.shutdown().await;
 }
 
+// CP-5c (2026-12-22) — a helper is named only below the process that names it, by the kernel's word: the floor reads
+// the management client's pid itself, and walks the named pid up to it.
+#[tokio::test]
+async fn a_pid_that_does_not_descend_from_the_management_client_is_refused_by_name() {
+    let (_dir, daemon) = boot().await;
+    let endpoint = door_endpoint(&daemon);
+    let mut mgmt = Mgmt::paired(&daemon).await;
+    let own = std::process::id();
+    let above = process_facts(own).expect("this process has facts").parent;
+    // the client itself (fieldd is no helper: everything it starts would be named with it), and a process above it
+    for (who, pid) in [("the client", own), ("its parent", above)] {
+        let refused = mgmt
+            .call(
+                "native.door.roots.set",
+                json!({"rootId": "attempt-1", "pid": pid}),
+            )
+            .await;
+        assert_eq!(
+            refused["error"]["data"]["kind"],
+            json!("PRECONDITION_FAILED"),
+            "{who}: {refused}"
+        );
+        assert_eq!(
+            refused["error"]["data"]["details"]["reason"],
+            json!("pid-not-descended"),
+            "{who}: {refused}"
+        );
+    }
+    // nothing was named: this process's own door reaches no root
+    let _door = UnixStream::connect(&endpoint).await.unwrap();
+    assert!(settles(|| daemon.state.door.open_count() == 1).await);
+    let opened = daemon.state.door.snapshot().doors.remove(0);
+    assert!(opened.root.is_none(), "{opened:?}");
+
+    // its child is a helper, and so is a process further down
+    let child = helper(&endpoint);
+    let named = mgmt
+        .call(
+            "native.door.roots.set",
+            json!({"rootId": "attempt-1", "pid": child.id().expect("a live helper")}),
+        )
+        .await;
+    assert!(named.get("result").is_some(), "{named}");
+    daemon.shutdown().await;
+}
+
+/// THE FLOOR WALKS, on the real kernel: this test process's parent stands in for a pane root the floor lists, so the
+/// door from this process resolves to that pane one step up. A row whose root started at another time is not the
+/// pane (the 60 s birth rule), and the door outside it names none.
 #[tokio::test]
 async fn a_door_from_inside_a_listed_pane_names_the_pane_and_how_far_up_its_root_stood() {
     let (_dir, daemon) = boot().await;

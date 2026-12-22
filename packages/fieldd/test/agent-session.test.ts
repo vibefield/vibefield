@@ -542,8 +542,8 @@ function scriptedProvider(
     doorCalls?: readonly DoorCall[];
     /** RV #1 (item 203) — every launch is refused, as the adapter refuses it (its code and its sentence) */
     launchRefusal?: { code: string; message: string };
-    /** OB-3d — the adapter names this process as the run's helper, awaited, before anything launches */
-    helperProcess?: boolean;
+    /** OB-3d — the adapter names this process (its pid) as the run's helper, awaited, before anything launches */
+    helperProcess?: number;
     /** OB-3d review — a launch carrying the door is refused with this code, as a person's own config refuses it */
     refuseDoor?: string;
   } = {},
@@ -592,12 +592,12 @@ function scriptedProvider(
       // listener is ever really bound, and nothing here assumes uniqueness.)
       const ingress: BoundIngress = { port: 40_000 + n, token: `bearer-${n}` };
       options.ingress?.onBound?.(ingress);
-      if (extra.helperProcess === true) {
+      if (extra.helperProcess !== undefined) {
         // puppeteer-core's HostIngress declares the hook since 0.4.2 (item 528, 2026-11-18); the row types it locally
         const named = options.ingress as
           | { onHelperProcess?: (h: { pid: number; startedAtMs: number }) => Promise<void> }
           | undefined;
-        await named?.onHelperProcess?.({ pid: process.pid, startedAtMs: Date.now() });
+        await named?.onHelperProcess?.({ pid: extra.helperProcess, startedAtMs: Date.now() });
       }
       if (extra.facts === true) {
         options.ingress?.onAttachRecord?.({
@@ -760,7 +760,7 @@ interface SetupConfig {
   briefing?: AgentBriefingCapabilities;
   exerciseDoor?: boolean;
   doorCalls?: readonly DoorCall[];
-  helperProcess?: boolean;
+  helperProcess?: number;
   refuseDoor?: string;
   /** AR-S4d — the keychain fieldd keeps server values in (default: a map; never the machine's) */
   secretStore?: SecretStore;
@@ -2129,13 +2129,19 @@ describe("managed sessions over the REAL floor (field-native)", () => {
 
   // OB-3d — fieldd and the floor meeting: the attempt's helper is named over the real management channel, the run maps
   // back from its root, and the floor forgets the root when the run ends. The floor's own answer is the witness: while
-  // the root stands, this pid is held against any other root.
+  // the root stands, the helper's pid is held against any other root.
+  // *Corrected 2026-12-22 (CP-5c):* the helper is a child of fieldd's own, as an adapter's is. This row named fieldd's
+  // own process, which the floor now refuses as a root (`pid-not-descended`).
   it("OB-3d — a run's helper is held by the real floor from its birth to its end, and its root names the run", async () => {
-    const box = await setup({ floor: "real", helperProcess: true });
+    const helper = spawn(process.execPath, ["-e", "setInterval(() => undefined, 60_000)"], {
+      stdio: "ignore",
+    });
+    cleanup.push(() => void helper.kill());
+    const pid = helper.pid as number;
+    const box = await setup({ floor: "real", helperProcess: pid });
     const { daemon } = box;
     const win = await window(daemon, DECK, "ob3d");
-    const probe = () =>
-      daemon.native.request("native.door.roots.set", { rootId: "probe", pid: process.pid });
+    const probe = () => daemon.native.request("native.door.roots.set", { rootId: "probe", pid });
     const spawned = (await born(win, "agent.spawn", {
       provider: "scripted",
       cwd: box.envOut,
@@ -2143,7 +2149,7 @@ describe("managed sessions over the REAL floor (field-native)", () => {
     const runId = spawned.session.runtimeRunId;
     await joinedRow(win, runId);
     await catReady(box, spawned.terminal.sessionId);
-    await expect(probe()).rejects.toThrow();
+    await expect(probe()).rejects.toMatchObject({ details: { reason: "pid-held" } });
     const attempt = readRecord(box.dataDir, runId).creationRequestId as string;
     expect(daemon.agents.runForRoot(attempt)).toMatchObject({
       runtimeRunId: runId,

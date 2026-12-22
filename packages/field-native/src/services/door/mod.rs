@@ -597,13 +597,19 @@ impl DoorHandle {
         }
     }
 
-    /// `native.door.roots.set`: this pid is `root_id`'s helper. Answers the start the floor read, or why it refused.
-    pub fn set_root(&self, root_id: &str, pid: u32) -> Result<u64, walk::RootRefused> {
+    /// `native.door.roots.set`: this pid is `root_id`'s helper, on the word of the management client `client`. Answers
+    /// the start the floor read, or why it refused.
+    pub fn set_root(
+        &self,
+        client: Option<u32>,
+        root_id: &str,
+        pid: u32,
+    ) -> Result<u64, walk::RootRefused> {
         self.shared
             .roots
             .lock()
             .unwrap()
-            .set(&peer::Kernel, root_id, pid)
+            .set(&peer::Kernel, client, root_id, pid)
     }
 
     /// `native.door.roots.clear`. `false` for a root already gone.

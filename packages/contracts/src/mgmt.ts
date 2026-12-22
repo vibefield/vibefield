@@ -1418,7 +1418,9 @@ export type NativeDoorInfoResult = z.infer<typeof NativeDoorInfoResult>;
 /** `native.door.roots.set` — this process is the root of `rootId`'s helper tree. The floor reads the pid's start from
  * the kernel itself, and a walk matches pid AND start, so a reused pid is never the root. A second set of one `rootId`
  * replaces it (a helper reborn). Refused `PRECONDITION_FAILED` with `details.reason`: `pid-unreadable` (no such process,
- * or the kernel will not say) or `pid-held` (another root holds that pid). */
+ * or the kernel will not say), `pid-not-descended` (CP-5c, 2026-12-22: the process does not stand below the one that
+ * holds this management connection, by the kernel's word; fieldd itself is refused too) or `pid-held` (another root
+ * holds that pid). */
 export const NativeDoorRootsSetParams = z
   .object({
     rootId: z.string().min(1),

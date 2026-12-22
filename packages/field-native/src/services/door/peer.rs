@@ -70,6 +70,14 @@ pub fn peer_facts(stream: &tokio::net::UnixStream) -> std::io::Result<PeerFacts>
     })
 }
 
+/// The process on the other end of a local connection, when the kernel names one.
+pub fn peer_pid(stream: &crate::local_ipc::Stream) -> Option<u32> {
+    let facts = peer_facts(stream).ok()?;
+    #[cfg(windows)]
+    let facts = facts.facts;
+    Some(facts.pid)
+}
+
 #[cfg(target_os = "macos")]
 fn holder_pid(stream: &tokio::net::UnixStream, _effective: u32) -> std::io::Result<u32> {
     use std::os::fd::AsRawFd;
