@@ -294,8 +294,44 @@ describe("a session with less to say", () => {
         })),
       })),
     });
-    expect(list()[1]).toEqual(["Cache reads", "76k"]);
+    expect(list()).toContainEqual(["Cache reads", "76k"]);
   });
+
+  it("under a cent beside a part with no price, a moment says its tokens and never less than a cent", async () => {
+    const { asked, head, list, point, picture } = await mount({
+      cost: { usd: 0.6, coverage: "partial" },
+    });
+    await asked[0]?.answer();
+    expect(head()[1]).toBe("~$0.60+139k tokens, at API prices");
+    // a kind that comes to so little may have a dear part that has no price
+    expect(list()[0]).toEqual(["Input", "32"]);
+    // a second in: $0.0063 of what has a price
+    point(1 / 720);
+    expect(head()[1]).toBe("1.1ktokens");
+    expect(picture()?.getAttribute("aria-valuetext")).toBe("0m in, 1.1k tokens");
+    expect(list()[1]).toEqual(["Cache writes", "543"]);
+  });
+
+  it.each([
+    ["complete", "<$0.01", ["<$0.01"]],
+    ["partial", "608 tokens", []],
+  ] as const)(
+    "its subagents go by their own prices, not the session's: %s",
+    async (coverage, head, dollars) => {
+      const { asked, list, point, named, text } = await mount({
+        cost: { usd: 0.6, coverage: "partial" },
+      });
+      const { members = [] } = answer().sessions[0] ?? {};
+      await asked[0]?.answer(answer({ members: members.map((one) => ({ ...one, coverage })) }));
+      // a second into its first request
+      point(43 / 720);
+      expect(list().at(-1)).toEqual(["Subagents1", "608", ...dollars]);
+      press(named("Subagents"));
+      point(43 / 720);
+      expect(text(".vf-header-head p")).toEqual([`Subagents${head}`]);
+      expect(list()).toEqual([["Explore", "608", ...dollars]]);
+    },
+  );
 
   it("while History can't be read is the two figures and one line", async () => {
     const { asked, head, text, picture, all } = await mount();

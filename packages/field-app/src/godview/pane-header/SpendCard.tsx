@@ -19,7 +19,15 @@ import { useSaid } from "./HeaderBubble";
 import { HeaderRows } from "./HeaderRows";
 import { HeaderBack, HeaderWay, type HeaderWays, HistoryWay } from "./HeaderWay";
 import { usePaneHeader } from "./header-store";
-import { dollarWords, moneySpoken, moneyWords, type Used, usedOfRun } from "./header-words";
+import {
+  CENT,
+  dollarWords,
+  moneySpoken,
+  moneyWords,
+  type Used,
+  usedOf,
+  usedOfRun,
+} from "./header-words";
 import { SpendPicture } from "./SpendPicture";
 import { type Amount, KINDS, type Kind, laidOut, openTimeOf, stoodAt } from "./session-climb";
 import { useLit, useOpened } from "./use-opened";
@@ -34,7 +42,6 @@ const MINUTE = 60_000;
 const RESTS_MS = 5_000;
 /** how many steps the time so far is asked in */
 const STEPS = 120;
-const CENT = 0.01;
 
 const KIND_WORDS: Readonly<Record<Kind, readonly [name: string, says: string]>> = {
   input: ["Input", "New text sent to the model"],
@@ -71,19 +78,16 @@ export function SpendCard({
   const shown = session && (opened ? session.subagents : session.steps);
   const stood = shown && stoodAt(shown, moment);
   const priced = now.usd !== undefined;
-  /** the same in the header's words: where the session has no price at all, a part of it says none */
-  const words = ({ tokens, usd }: Amount, partial = false): Used => ({
-    tokens,
-    usd: priced ? usd : undefined,
-    partial: partial && usd !== undefined && usd >= CENT,
-  });
+  /** a part of the session by the header's rules: where the whole has no price at all, a part of it says none */
+  const words = ({ tokens, usd }: Amount, partial = now.partial): Used =>
+    usedOf(tokens, priced ? usd : undefined, partial);
   const used =
     stood === undefined || (moment === undefined && !opened)
       ? now
-      : words(stood, opened ? session?.partial : now.partial);
+      : words(stood, opened ? session?.partial : undefined);
   const time = moment ?? ran ?? session?.time.length;
   const whole = session && stoodAt(session.steps).kinds;
-  // one that comes to less than a cent has no row, and one with no price has its tokens to say
+  // one that comes to less than a cent has no row, and one whose price isn't known has its tokens to say
   const kinds = KINDS.filter((kind) => {
     const { tokens, usd } = words(whole?.[kind] ?? { tokens: 0 });
     return usd === undefined ? tokens > 0 : usd >= CENT;
@@ -95,7 +99,7 @@ export function SpendCard({
           <p>
             <HeaderBack word="Subagents" to="the whole session" />
             {moneyWords(used) || "0"}
-            {!priced && " tokens"}
+            {used.usd === undefined && " tokens"}
           </p>
         ) : (
           <p>
@@ -145,7 +149,10 @@ export function SpendCard({
           {opened
             ? session.members.map(({ member, steps }, at) => (
                 <MemberRow key={member.id ?? "others"} at={at} member={member}>
-                  <Figures used={words(stoodAt(steps, moment))} priced={priced} />
+                  <Figures
+                    used={words(stoodAt(steps, moment), member.coverage === "partial")}
+                    priced={priced}
+                  />
                 </MemberRow>
               ))
             : kinds.map((kind, at) => (
@@ -169,7 +176,10 @@ export function SpendCard({
                   <small>{session.count}</small>
                   <FieldGlyph name="chevron" size={11} />
                 </span>
-                <Figures used={words(stoodAt(session.subagents, moment))} priced={priced} />
+                <Figures
+                  used={words(stoodAt(session.subagents, moment), session.partial)}
+                  priced={priced}
+                />
               </button>
             </li>
           )}
