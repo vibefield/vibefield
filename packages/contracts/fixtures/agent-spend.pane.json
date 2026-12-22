@@ -136,28 +136,28 @@
           "id": "ses_a",
           "root": true,
           "model": "claude-opus-5-6",
-          "workedMs": 144000,
-          "tokens": 71192,
-          "costMicroUsd": 328460,
+          "workedMs": 204000,
+          "tokens": 113905,
+          "costMicroUsd": 573825,
           "coverage": "complete",
           "unpricedTokens": 0,
           "unrecordedOutput": 0,
           "byKind": {
             "input": {
-              "tokens": 12,
-              "costMicroUsd": 60
+              "tokens": 20,
+              "costMicroUsd": 100
             },
             "cacheWrite": {
-              "tokens": 25200,
-              "costMicroUsd": 252000
+              "tokens": 46700,
+              "costMicroUsd": 467000
             },
             "cacheRead": {
-              "tokens": 43800,
-              "costMicroUsd": 21900
+              "tokens": 64200,
+              "costMicroUsd": 32100
             },
             "output": {
-              "tokens": 2180,
-              "costMicroUsd": 54500
+              "tokens": 2985,
+              "costMicroUsd": 74625
             }
           },
           "steps": [
@@ -214,6 +214,30 @@
                 }
               },
               "workedMs": 30000
+            },
+            {
+              "at": 1797932460000,
+              "tokens": 42713,
+              "costMicroUsd": 245365,
+              "byKind": {
+                "input": {
+                  "tokens": 8,
+                  "costMicroUsd": 40
+                },
+                "cacheWrite": {
+                  "tokens": 21500,
+                  "costMicroUsd": 215000
+                },
+                "cacheRead": {
+                  "tokens": 20400,
+                  "costMicroUsd": 10200
+                },
+                "output": {
+                  "tokens": 805,
+                  "costMicroUsd": 20125
+                }
+              },
+              "workedMs": 60000
             }
           ]
         },
@@ -278,61 +302,6 @@
                 }
               },
               "workedMs": 48000
-            }
-          ]
-        },
-        {
-          "id": "ses_b",
-          "root": true,
-          "model": "claude-opus-5-6",
-          "workedMs": 60000,
-          "tokens": 42713,
-          "costMicroUsd": 245365,
-          "coverage": "complete",
-          "unpricedTokens": 0,
-          "unrecordedOutput": 0,
-          "byKind": {
-            "input": {
-              "tokens": 8,
-              "costMicroUsd": 40
-            },
-            "cacheWrite": {
-              "tokens": 21500,
-              "costMicroUsd": 215000
-            },
-            "cacheRead": {
-              "tokens": 20400,
-              "costMicroUsd": 10200
-            },
-            "output": {
-              "tokens": 805,
-              "costMicroUsd": 20125
-            }
-          },
-          "steps": [
-            {
-              "at": 1797932460000,
-              "tokens": 42713,
-              "costMicroUsd": 245365,
-              "byKind": {
-                "input": {
-                  "tokens": 8,
-                  "costMicroUsd": 40
-                },
-                "cacheWrite": {
-                  "tokens": 21500,
-                  "costMicroUsd": 215000
-                },
-                "cacheRead": {
-                  "tokens": 20400,
-                  "costMicroUsd": 10200
-                },
-                "output": {
-                  "tokens": 805,
-                  "costMicroUsd": 20125
-                }
-              },
-              "workedMs": 60000
             }
           ]
         }

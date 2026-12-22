@@ -90,11 +90,10 @@ describe("agent.spend — the answer", () => {
       expect(
         summed(members.flatMap((m) => (m.steps ?? []).filter((own) => own.at === step.at))),
       ).toEqual(summed([step]));
-    // the pane went on in a second conversation, and a subagent worked in the first
+    // the agent itself in both of the pane's conversations, and the subagent that worked in the first
     expect(pane.members?.map((member) => [member.id, member.root, member.kind])).toEqual([
       ["ses_a", true, undefined],
       ["ses_a_1", false, "Explore"],
-      ["ses_b", true, undefined],
     ]);
   });
 
@@ -114,7 +113,7 @@ describe("agent.spend — the answer", () => {
     expect(none?.window.tokens).toBeGreaterThan(0);
   });
 
-  it("a member is one conversation, or the rest of the subagents and how many", () => {
+  it("a member is one agent, or the rest of the subagents and how many", () => {
     const [pane] = AgentSpendResult.parse(fixture("agent-spend.pane.json")).sessions;
     const { id: _id, kind: _kind, ...rest } = pane?.members?.[1] ?? {};
     const says = (member: object) => AgentSpendMember.safeParse(member).success;

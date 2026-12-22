@@ -73,8 +73,9 @@ export type AgentSpendStep = z.infer<typeof AgentSpendStep>;
 export const AgentSpendModel = z.object({ model: z.string(), ...figure }).passthrough();
 export type AgentSpendModel = z.infer<typeof AgentSpendModel>;
 
-/** A conversation the pane has held (`root`), or one subagent of one: its part
- * of the window. `kind` is the subagent's, in its agent's own word. Past
+/** The agent itself (`root`), in every conversation the pane has held, or one of
+ * its subagents: its part of the window. `kind` is a subagent's, in its agent's
+ * own word, and `model` the one that used the most. Past
  * `AGENT_SPEND.MAX_SUBAGENTS` the dearest are said apart and the rest are one
  * member with no id, `others` of them. */
 export const AgentSpendMember = z
@@ -91,7 +92,7 @@ export const AgentSpendMember = z
   })
   .passthrough()
   .refine((member) => (member.id === undefined) !== (member.others === undefined), {
-    message: "a member is one conversation (`id`) or the rest of them (`others`)",
+    message: "a member is one agent (`id`) or the rest of the subagents (`others`)",
   });
 export type AgentSpendMember = z.infer<typeof AgentSpendMember>;
 
@@ -148,6 +149,15 @@ export const AgentSpendParams = z
   );
 export type AgentSpendParams = z.infer<typeof AgentSpendParams>;
 
+// Annotated by its named shape, as `PluginRegistrySnapshot` is: inferred whole,
+// the type passes what the compiler will serialize (TS7056).
+const spendResult = {
+  sinceMs: z.number().int(),
+  untilMs: z.number().int(),
+  stepMs: z.number().int().optional(),
+  truncated: z.boolean(),
+  sessions: z.array(AgentSpendSession),
+};
 /** `agent.spend`'s answer. `truncated`: more sessions used something in the
  * window than are here (rosetta's cut, or the caller's: a phone's rows, a peer
  * desktop's bytes); the ones that used the most are kept. The board's scope
@@ -156,14 +166,8 @@ export type AgentSpendParams = z.infer<typeof AgentSpendParams>;
  * it doesn't read) answers no session, and its row's own figure stands. A
  * desktop that cannot read its record refuses UNAVAILABLE, never an empty
  * answer. */
-export const AgentSpendResult = z
-  .object({
-    sinceMs: z.number().int(),
-    untilMs: z.number().int(),
-    stepMs: z.number().int().optional(),
-    truncated: z.boolean(),
-    sessions: z.array(AgentSpendSession),
-  })
+export const AgentSpendResult: z.ZodObject<typeof spendResult, "passthrough"> = z
+  .object(spendResult)
   .passthrough();
 export type AgentSpendResult = z.infer<typeof AgentSpendResult>;
 
@@ -228,6 +232,8 @@ const stepsRow = z
 export const IndexSpendSessionRow = z
   .object({
     id: z.string().min(1),
+    /** the kind of agent it is, as rosetta names them (the agent catalog's `seams.rosetta`) */
+    runtime: z.string(),
     first_ms: Count.nullish(),
     last_ms: Count.nullish(),
     total: IndexSpendFigureRow,
@@ -256,8 +262,9 @@ export const IndexSpendSessionRow = z
   .passthrough();
 export type IndexSpendSessionRow = z.infer<typeof IndexSpendSessionRow>;
 
-/** The body of `GET /api/spend`. */
-export const IndexSpendResponse = z
-  .object({ truncated: z.boolean(), sessions: z.array(IndexSpendSessionRow) })
+const spendResponse = { truncated: z.boolean(), sessions: z.array(IndexSpendSessionRow) };
+/** The body of `GET /api/spend`. Annotated for the reason `AgentSpendResult` is. */
+export const IndexSpendResponse: z.ZodObject<typeof spendResponse, "passthrough"> = z
+  .object(spendResponse)
   .passthrough();
 export type IndexSpendResponse = z.infer<typeof IndexSpendResponse>;
