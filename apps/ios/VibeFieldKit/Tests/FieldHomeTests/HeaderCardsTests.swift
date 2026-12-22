@@ -1,11 +1,11 @@
-import CoreGraphics
 import FieldAgents
 import FieldProduct
+import SwiftUI
 import Testing
 
 @testable import FieldHome
 
-@Suite("the context bar gives each part its share of the window, and the bar to the part that is opened")
+@Suite("the context bar gives each part its share of the window, and the whole of it to what is gone into")
 struct ContextBarTests {
   private static let width: CGFloat = 308
 
@@ -18,7 +18,7 @@ struct ContextBarTests {
   @Test("a piece for each part, side by side, the smallest still seen, and hatched where the agent makes room")
   func theParts() throws {
     let window = try Self.window("agent-context.remote")
-    let bar = ContextBarLayout(window, open: nil, width: Self.width)
+    let bar = ContextBarLayout(window, open: [], width: Self.width)
     let parts = bar.pieces.map { $0.part }
     #expect(parts == [0, 1, 2, 3, 4])
     // 14,916, 1,105, 826, 21,129 and 43,876 of 400,000, and no part under 1.1% of the bar
@@ -35,31 +35,72 @@ struct ContextBarTests {
 
   @Test("a part with no figure has no piece, and a row with none has no share")
   func noFigure() throws {
-    let bar = ContextBarLayout(try Self.window("agent-context.one-figure"), open: nil, width: Self.width)
+    let bar = ContextBarLayout(try Self.window("agent-context.one-figure"), open: [], width: Self.width)
     let parts = bar.pieces.map { $0.part }
     #expect(parts == [0, 1, 2, 4])
     let skills = try #require(bar.pieces.first { $0.part == 2 })
-    #expect(skills.rows == [0, 0])
-    let remote = ContextBarLayout(try Self.window("agent-context.remote"), open: nil, width: Self.width)
+    #expect(skills.rows.isEmpty)
+    let remote = ContextBarLayout(try Self.window("agent-context.remote"), open: [], width: Self.width)
     let servers = try #require(remote.pieces.first { $0.part == 1 })
-    #expect(servers.rows.count == 3)
-    #expect(Self.near(servers.rows[0], 635.0 / 1105))
-    #expect(servers.rows[2] == 0)
+    let rows = servers.rows.map { $0.at }
+    #expect(rows == [0, 1])
+    // side by side in their part, as one
+    #expect(Self.near(servers.rows[0].width, Double(servers.width) * 635 / 1105))
+    #expect(Self.near(servers.rows[1].x, Double(servers.rows[0].width)))
+    let shades = servers.rows.map { $0.shade }
+    #expect(shades == [1, 1])
   }
 
   @Test("an opened part has the whole bar, those before it fold to the left and those after it to the right")
   func anOpenedPart() throws {
-    let bar = ContextBarLayout(try Self.window("agent-context.remote"), open: 2, width: Self.width)
+    let bar = ContextBarLayout(try Self.window("agent-context.remote"), open: [2], width: Self.width)
     let xs = bar.pieces.map { $0.x }
     let widths = bar.pieces.map { $0.width }
     #expect(xs == [0, 0, 0, 308, 308])
     #expect(widths == [0, 0, 308, 0, 0])
     #expect(bar.hatch == nil)
+    // its rows have it in their shades, 2 apart
+    let rows = bar.pieces[2].rows
+    let shades = rows.map { $0.shade }
+    #expect(shades == [1, 0.76, 0.56])
+    #expect(Self.near(rows[1].x, Double(rows[0].width) + 2))
+    #expect(Self.near(rows[2].x + rows[2].width, 308))
+  }
+
+  @Test("and so has an opened row of it, its neighbours folded the same way and what it holds in its place")
+  func anOpenedRow() throws {
+    let bar = ContextBarLayout(try Self.window("agent-context.remote"), open: [2, 1], width: Self.width)
+    let skills = bar.pieces[2]
+    #expect(skills.width == 308)
+    let xs = skills.rows.map { $0.x }
+    let widths = skills.rows.map { $0.width }
+    #expect(xs == [0, 0, 308])
+    #expect(widths == [0, 308, 0])
+    let shades = skills.held.map { $0.shade }
+    #expect(shades == [1, 0.76])
+    // 236 and 98 of 334, with a gap between them
+    #expect(Self.near(skills.held[0].width, 306.0 * 236 / 334))
+    #expect(Self.near(skills.held[1].x + skills.held[1].width, 308))
+  }
+
+  @Test("the first of many stand apart and the palest as one")
+  func many() throws {
+    let tools = (0..<10).map { JSONValue.object(["name": .string("t\($0)"), "tokens": .int(10)]) }
+    let server = JSONValue.object(["name": .string("s"), "tokens": .int(100), "holds": .array(tools)])
+    let part = JSONValue.object([
+      "id": .string("mcp"), "name": .string("MCP servers"), "tokens": .int(100), "rows": .array([server]),
+    ])
+    let window = try AgentContextResult(
+      json: .object(["usedTokens": .int(100), "windowTokens": .int(1000), "parts": .array([part])]))
+    let held = ContextBarLayout(window, open: [0, 0], width: Self.width).pieces[0].held
+    let gaps = zip(held, held.dropFirst()).map { (($1.x - $0.x - $0.width) * 100).rounded() / 100 }
+    #expect(gaps == [2, 2, 2, 2, 2, 2, 0, 0, 0])
+    #expect(Self.near(held[9].x + held[9].width, 308))
   }
 
   @Test("the total alone has no pieces, and a full window still ends at the bar's own end")
   func theEnds() throws {
-    #expect(ContextBarLayout(try Self.window("agent-context.total"), open: nil, width: Self.width).pieces.isEmpty)
+    #expect(ContextBarLayout(try Self.window("agent-context.total"), open: [], width: Self.width).pieces.isEmpty)
     func part(_ id: String, _ tokens: Int64) -> JSONValue {
       .object(["id": .string(id), "name": .string(id), "tokens": .int(tokens), "rows": .array([])])
     }
@@ -68,20 +109,8 @@ struct ContextBarTests {
         "usedTokens": .int(1000), "windowTokens": .int(1000),
         "parts": .array([part("system", 1), part("mcp", 1), part("conversation", 998)]),
       ]))
-    let last = try #require(ContextBarLayout(full, open: nil, width: Self.width).pieces.last)
+    let last = try #require(ContextBarLayout(full, open: [], width: Self.width).pieces.last)
     #expect(Self.near(last.x + last.width + ContextBarLayout.gap, 308))
-  }
-
-  @Test("a part that is counted and not named holds something, and only one with nothing said of it holds none")
-  func nothingInIt() throws {
-    let counted = try Self.window("agent-context.counted").parts?.map { $0.isNone }
-    #expect(counted == [false, false, false, true, false])
-    // some count what is not there
-    let zero = try AgentContextPart(
-      json: .object([
-        "id": .string("skills"), "name": .string("Skills"), "count": .int(0), "tokens": .int(0), "rows": .array([]),
-      ]))
-    #expect(zero.isNone)
   }
 
   @Test("an opened part's rows step down from its own colour, and the last shade stands for the rest")
@@ -89,6 +118,109 @@ struct ContextBarTests {
     #expect(ContextBarLayout.shade(0) == 1)
     #expect(ContextBarLayout.shade(3) == 0.42)
     #expect(ContextBarLayout.shade(40) == 0.2)
+  }
+}
+
+@Suite("the context card stands at the whole window, in a part of it, or in a row that names what it holds")
+struct ContextPageTests {
+  private static func page(_ name: String, _ into: String...) throws -> ContextPage {
+    ContextPage(try AgentContextResult(json: HomeFixture.json(name)), into: into)
+  }
+
+  @Test("the whole window lists its parts, each a piece of the bar, and one with anything in it is gone into")
+  func theWhole() throws {
+    let page = try Self.page("agent-context.remote")
+    let steps = page.lines.map { $0.step }
+    #expect(steps == ["system", "mcp", "skills", "instructions", "conversation"])
+    let marks = page.lines.indices.map(page.mark)
+    #expect(marks == Array(repeating: .chip(1), count: 5))
+    #expect(page.name == nil)
+    #expect(page.bar)
+    #expect(
+      page.spoken
+        == "System 15k, MCP servers 1.1k, Skills 826, Instructions 21k, Conversation 44k")
+  }
+
+  @Test("a part lists its rows, and those that name what they hold are gone into")
+  func aPart() throws {
+    let servers = try Self.page("agent-context.remote", "mcp")
+    #expect(servers.name == "MCP servers")
+    #expect(servers.words == "1.1k tokens")
+    let steps = servers.lines.map { $0.step }
+    #expect(steps == ["vibefield", "Claude Docs", nil])
+    let figures = servers.lines.map { $0.figure }
+    #expect(figures == ["635", "470", "Not signed in"])
+    // each says whose it is, and rows that are not things wear their piece's shade
+    #expect(servers.mark(at: 1) == .glyph)
+    let system = try Self.page("agent-context.remote", "system")
+    let marks = system.lines.indices.map(system.mark)
+    #expect(marks == [.chip(1), .chip(0.76)])
+  }
+
+  @Test("a row lists what it holds as it came, each thing the shade of its piece of the bar")
+  func aRow() throws {
+    let docs = try Self.page("agent-context.remote", "mcp", "Claude Docs")
+    #expect(docs.name == "Claude Docs")
+    #expect(docs.words == "470 tokens")
+    let names = docs.lines.map { $0.name }
+    #expect(names == ["read", "update", "guide"])
+    let marks = docs.lines.indices.map(docs.mark)
+    #expect(marks == [.chip(1), .chip(0.76), .chip(0.56)])
+    #expect(docs.lines.allSatisfy { $0.step == nil })
+    #expect(docs.bar)
+    #expect(docs.spoken == "read 182, update 171, guide 117")
+    #expect(docs.more == nil)
+  }
+
+  @Test("with no figures for a bar to divide there is none, no chip, and the head counts what is held")
+  func noFigures() throws {
+    let own = try Self.page("agent-context.remote", "mcp", "vibefield")
+    #expect(own.words == "635 tokens")
+    #expect(own.more == "and 54 more")
+    #expect(!own.bar)
+    #expect(own.mark(at: 0) == nil)
+    let skills = try Self.page("agent-context.one-figure", "skills")
+    #expect(!skills.bar)
+    #expect(skills.words == "1.1k tokens")
+    let grok = try Self.page("agent-context.one-figure", "skills", "Grok")
+    #expect(grok.words == "2 skills")
+    #expect(!grok.bar)
+    let yours = try Self.page("agent-context.one-figure", "skills", "Yours")
+    #expect(yours.words == "1 skill")
+    // nor is there one for a part whose rows alone have figures: it has no piece to give the bar to
+    let rows = JSONValue.array([.object(["name": .string("Replies"), "tokens": .int(40)])])
+    let part = JSONValue.object(["id": .string("conversation"), "name": .string("Conversation"), "rows": rows])
+    let loose = try AgentContextResult(
+      json: .object(["usedTokens": .int(40), "windowTokens": .int(1000), "parts": .array([part])]))
+    #expect(!ContextPage(loose, into: ["conversation"]).bar)
+    // the whole window keeps its bar for the total, whatever else is known
+    #expect(try Self.page("agent-context.total").bar)
+  }
+
+  @Test("an answer that lacks what was gone into leaves it a step at a time, and none is astray before one came")
+  func astray() throws {
+    #expect(ContextPage(nil, into: ["mcp", "figma"]).astray == 0)
+    let gone = try Self.page("agent-context.remote", "mcp", "figma")
+    #expect(gone.astray == 1)
+    #expect(gone.name == "MCP servers")
+    // a server that can't be used holds nothing to go into
+    #expect(try Self.page("agent-context.remote", "mcp", "linear").astray == 1)
+    #expect(try Self.page("agent-context.remote", "agents", "review").astray == 2)
+  }
+
+  @Test("a part that is counted and not named holds something, and only one with nothing said of it holds none")
+  func nothingInIt() throws {
+    let counted = try Self.page("agent-context.counted").lines
+    let faint = counted.map { $0.faint }
+    #expect(faint == [false, false, false, true, false])
+    #expect(counted[3].figure == "None")
+    #expect(counted[2].step == nil)
+    // some count what is not there
+    let zero = try AgentContextPart(
+      json: .object([
+        "id": .string("skills"), "name": .string("Skills"), "count": .int(0), "tokens": .int(0), "rows": .array([]),
+      ]))
+    #expect(zero.isNone)
   }
 }
 
@@ -400,5 +532,29 @@ struct HeaderReadTests {
     #expect(stood != figures(1.6, "partial", 9_400))
     #expect(stood != figures(1.5, "partial", 9_500))
     #expect(stood != figures(1.5, "complete", 9_400))
+  }
+}
+
+@Suite("a card is as tall as what it holds")
+@MainActor
+struct HeaderCardRoomTests {
+  @Test("past its room its list gives way, and its head stays whole")
+  func theRoom() {
+    #expect(tall(rows: 3) == [166, 40])
+    #expect(tall(rows: 10) == [300, 40])
+  }
+
+  /// the card's height and its head's, in a room of 300
+  private func tall(rows: Int) -> [CGFloat] {
+    var head: CGFloat = 0
+    let card = HeaderCardRoom(room: 300) {
+      VStack(spacing: 0) {
+        Color.black.frame(height: 40).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { head = $0 }
+        ScrollView {
+          VStack(spacing: 0) { ForEach(0..<rows, id: \.self) { _ in Color.black.frame(height: 42) } }
+        }
+      }
+    }
+    return [CGFloat(ImageRenderer(content: card).cgImage?.height ?? 0), head]
   }
 }

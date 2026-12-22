@@ -9,9 +9,9 @@ import SwiftUI
 struct SpendCard: View {
   let bubble: FieldBubble
   let door: PaneHeaderDoor?
-  /// the subagents' own page
-  let inside: Bool
-  let enter: (Bool) -> Void
+  let open: PaneHeader.Open
+  let room: CGFloat
+  let enter: (String?) -> Void
   /// opens History at the run's own conversation; nil: its agent has named none
   let onHistory: (() -> Void)?
   /// opens the Spend view
@@ -25,28 +25,35 @@ struct SpendCard: View {
   @GestureState private var held: Double?
   @State private var stepped: Double?
 
+  /// the step into them
+  private static let subagents = "subagents"
   /// what a moment says before anything was used
   private static let nothing = "nothing yet"
   /// the finest step a desktop cuts a session in
   private static let leastStep: Int64 = 1_000
 
   private var moment: Double? { held ?? stepped }
+  /// the subagents' own page
+  private var inside: Bool { !open.into.isEmpty }
 
   var body: some View {
     HeaderClock(bubble: bubble) { now in
       let ran = HeaderWords.ran(bubble, now: now)
-      VStack(alignment: .leading, spacing: 0) {
+      let length = story?.length(ran: ran) ?? 0
+      HeaderCardSheet(open: open, room: room) {
         head(ran)
-        if let story {
-          let length = story.length(ran: ran)
-          if length > 0 { picture(story, length: length) }
-          list(story)
-        } else if let why = SpendStory.missing(read.answer, read.failure) {
-          HeaderCardLine(words: why)
+        if let story, length > 0 { picture(story, length: length) }
+      } rows: {
+        VStack(spacing: 0) {
+          if let story {
+            list(story)
+          } else if let why = SpendStory.missing(read.answer, read.failure) {
+            HeaderCardLine(words: why)
+          }
         }
+        .padding(.bottom, 8)
       }
     }
-    .padding(.bottom, 8)
     // again as its row's figures move
     .onChange(of: HeaderWords.figures(bubble.agent), initial: true) { ask() }
     .onChange(of: read.answer) { _, answer in story = answer.flatMap(SpendStory.init) }
@@ -91,7 +98,7 @@ struct SpendCard: View {
     HStack(alignment: .top, spacing: 20) {
       if inside, let story {
         HStack(spacing: 8) {
-          HeaderCardBack(name: "Subagents") { go(false) }
+          HeaderCardBack(name: "Subagents") { go(nil) }
           small(cost(at(story.together).used, in: story).map(HeaderWords.named) ?? Self.nothing)
         }
       } else {
@@ -110,6 +117,8 @@ struct SpendCard: View {
         }
       }
     }
+    .id(open.into)
+    .takesPlace()
     .frame(minHeight: 46, alignment: .top)
     .padding(.leading, HeaderCard.side)
     .frame(width: HeaderCard.width, alignment: .leading)
@@ -213,7 +222,7 @@ struct SpendCard: View {
           Rectangle().fill(ChromePalette.ink.opacity(0.08)).frame(height: 1).padding(.horizontal, 10)
             .padding(.vertical, 5)
           Button {
-            go(true)
+            go(Self.subagents)
           } label: {
             row(
               "Subagents", at(story.together).used, in: story, partial: story.agentsPartial, count: story.count
@@ -222,11 +231,11 @@ struct SpendCard: View {
             }
           }
           .buttonStyle(HeaderRowPress { _ in })
+          .id(Self.subagents)
         }
       }
     }
     .padding(.horizontal, HeaderCard.side - 10)
-    .headerPage(inside, still: still)
   }
 
   private func row<Mark: View>(
@@ -244,9 +253,9 @@ struct SpendCard: View {
     .input: "Input", .cacheWrite: "Cache writes", .cacheRead: "Cache reads", .output: "Output", .other: "Other",
   ]
 
-  private func go(_ inside: Bool) {
+  private func go(_ step: String?) {
     lit = nil
     stepped = nil
-    withAnimation(still ? nil : FieldMotion.island(0.26)) { enter(inside) }
+    withAnimation(still ? nil : FieldMotion.island(0.26)) { enter(step) }
   }
 }

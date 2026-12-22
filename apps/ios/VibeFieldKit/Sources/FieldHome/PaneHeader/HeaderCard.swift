@@ -15,7 +15,7 @@ enum HeaderCard {
   /// from its edge to its words
   static let side: CGFloat = 16
   static let row: CGFloat = 42
-  /// §4's scroll fade, at the foot of a card that outgrows the panel
+  /// §4's scroll fade, at the foot of a list while there is more of it
   static let fade: CGFloat = 20
 
   /// Its left edge: under its button, and inside the panel.
@@ -54,44 +54,82 @@ final class HeaderRead<Answer: Sendable> {
   }
 }
 
-/// A card's sheet, as tall as what it holds: past the panel's room it scrolls. It is solid, as a menu is (§5): what it
-/// lies on would show through its controls.
-struct HeaderCardSheet<Content: View>: View {
+/// A card's sheet, as tall as what it holds: past the panel's room its list scrolls under its head. It is solid, as a
+/// menu is (§5): what it lies on would show through its controls. A step into the card turns the list's page: what was
+/// gone into comes from the right, and the list it was in from the left, with its row in sight.
+struct HeaderCardSheet<Head: View, Rows: View>: View {
+  let open: PaneHeader.Open
   let room: CGFloat
-  @ViewBuilder let content: () -> Content
+  @ViewBuilder let head: () -> Head
+  @ViewBuilder let rows: () -> Rows
 
   @Environment(\.accessibilityReduceMotion) private var still
   @State private var tall: CGFloat?
+  /// there is more of the list under its foot
+  @State private var more = false
 
   var body: some View {
-    let outgrows = (tall ?? 0) > room
     let shape = RoundedRectangle(cornerRadius: HeaderCard.corner, style: .continuous)
-    ScrollView {
-      content()
-        .frame(width: HeaderCard.width, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-          proxy.size.height
-        } action: { height in
-          withAnimation(tall == nil || still ? nil : FieldMotion.island(0.26)) { tall = height }
-        }
-        .padding(.bottom, outgrows ? HeaderCard.fade : 0)
-    }
-    .scrollBounceBehavior(.basedOnSize)
-    .scrollIndicators(.hidden)
-    .frame(width: HeaderCard.width, height: min(tall ?? 0, room))
-    .mask {
-      VStack(spacing: 0) {
-        Color.black
-        LinearGradient(colors: [.black, outgrows ? .clear : .black], startPoint: .top, endPoint: .bottom)
-          .frame(height: HeaderCard.fade)
+    HeaderCardRoom(room: room) {
+      VStack(alignment: .leading, spacing: 0) {
+        head()
+        list
+          .id(open.into)
+          .transition(
+            .asymmetric(
+              insertion: .offset(x: still ? 0 : open.from == nil ? 18 : -18).combined(with: .opacity),
+              removal: .identity))
       }
     }
+    .onGeometryChange(for: CGFloat.self) { proxy in
+      proxy.size.height
+    } action: { height in
+      withAnimation(tall == nil || still ? nil : FieldMotion.island(0.26)) { tall = height }
+    }
+    .frame(height: tall ?? 0, alignment: .top)
     .clipShape(shape)
     .background {
       shape.fill(ChromePalette.paper)
         .overlay { shape.strokeBorder(ChromePalette.menuHairline, lineWidth: 0.5) }
         .shadow(color: ChromeShadow.menu.color, radius: ChromeShadow.menu.radius, y: ChromeShadow.menu.y)
     }
+  }
+
+  private var list: some View {
+    ScrollViewReader { list in
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0, content: rows).frame(width: HeaderCard.width, alignment: .leading)
+      }
+      .onAppear { if let from = open.from { list.scrollTo(from) } }
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .scrollIndicators(.hidden)
+    .onScrollGeometryChange(for: Bool.self) { list in
+      list.contentSize.height - list.visibleRect.maxY > 1
+    } action: { _, now in
+      more = now
+    }
+    .mask {
+      VStack(spacing: 0) {
+        Color.black
+        LinearGradient(colors: [.black, more ? .clear : .black], startPoint: .top, endPoint: .bottom)
+          .frame(height: HeaderCard.fade)
+      }
+    }
+  }
+}
+
+/// As tall as what it holds, and no taller than its room: a list in it gives way.
+struct HeaderCardRoom: Layout {
+  let room: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let whole = subviews[0].sizeThatFits(ProposedViewSize(width: HeaderCard.width, height: nil))
+    return CGSize(width: HeaderCard.width, height: min(whole.height, room))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
   }
 }
 
@@ -108,15 +146,19 @@ struct HeaderCardRow<Mark: View>: View {
   var columns = false
   /// it opens something
   var leads = false
+  /// it has a mark; without one its name stands where that would
+  var marked = true
   /// it can't be used, or there is none of it
   var faint = false
   @ViewBuilder let mark: () -> Mark
 
   var body: some View {
     HStack(spacing: 9) {
-      mark()
-        .frame(width: 16, height: 16)
-        .foregroundStyle(ChromePalette.inkSecondary)
+      if marked {
+        mark()
+          .frame(width: 16, height: 16)
+          .foregroundStyle(ChromePalette.inkSecondary)
+      }
       HStack(spacing: 7) {
         Text(name)
           .font(mono ? ChromeType.mono(12.5, .medium) : ChromeType.sans(14.5, .medium))
@@ -186,13 +228,8 @@ struct HeaderStillRow<Label: View>: View {
 }
 
 extension View {
-  /// A card's list turns its page: what a row holds comes from the right, and the list comes back from the left.
-  func headerPage(_ inside: Bool, still: Bool) -> some View {
-    id(inside)
-      .transition(
-        .asymmetric(
-          insertion: .offset(x: still ? 0 : inside ? 18 : -18).combined(with: .opacity), removal: .identity))
-  }
+  /// It fades in where another stood, which leaves at once: two names would be read through each other.
+  func takesPlace() -> some View { transition(.asymmetric(insertion: .opacity, removal: .identity)) }
 }
 
 /// The one line at a card's foot.

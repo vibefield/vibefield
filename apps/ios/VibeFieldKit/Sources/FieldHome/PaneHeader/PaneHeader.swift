@@ -27,8 +27,10 @@ final class PaneHeader {
   struct Open: Equatable {
     let run: String
     let card: Card
-    /// what of the card is opened: a part of the context by its id, or the subagents
-    fileprivate(set) var into: String?
+    /// what of the card was gone into, a step at a time: a part of the context and then a row of it, or the subagents
+    fileprivate(set) var into: [String] = []
+    /// the step it came back from; nil: it went further, or nowhere yet
+    fileprivate(set) var from: String?
   }
 
   private(set) var open: Open?
@@ -55,8 +57,13 @@ final class PaneHeader {
     if open?.run == run, open?.card == card { close() } else { open = Open(run: run, card: card) }
   }
 
-  /// A part of the open card, or out of it again.
-  func enter(_ into: String?) { open?.into = into }
+  /// A step into the open card, or with nil one back.
+  func enter(_ step: String?) {
+    guard var now = open else { return }
+    now.from = step == nil ? now.into.popLast() : nil
+    if let step { now.into.append(step) }
+    open = now
+  }
 
   func close() {
     guard let was = open else { return }

@@ -10,6 +10,8 @@ struct ModelCard: View {
   let bubble: FieldBubble
   let header: PaneHeader
   let door: PaneHeaderDoor?
+  let open: PaneHeader.Open
+  let room: CGFloat
 
   @Environment(\.colorScheme) private var scheme
   @State private var read = HeaderRead<AgentModelsResult>()
@@ -22,6 +24,18 @@ struct ModelCard: View {
   private var asks: HeaderAsks { header.asks(of: PaneHeader.run(bubble)) }
 
   var body: some View {
+    HeaderCardSheet(open: open, room: room) {
+      EmptyView()
+    } rows: {
+      choices.padding(.top, 8).padding(.bottom, 12)
+    }
+    .onAppear {
+      guard bubble.agent?.modelSwitch != nil, let door else { return }
+      read.ask(gap: .zero) { try await door.models() }
+    }
+  }
+
+  private var choices: some View {
     VStack(alignment: .leading, spacing: 0) {
       if let offer = bubble.agent?.modelSwitch, let door {
         if let models = read.answer?.catalog?.models, !models.isEmpty {
@@ -37,12 +51,6 @@ struct ModelCard: View {
       } else {
         HeaderCardLine(words: ModelSwitch.noSwitch(agent), side: Self.side)
       }
-    }
-    .padding(.top, 8)
-    .padding(.bottom, 12)
-    .onAppear {
-      guard bubble.agent?.modelSwitch != nil, let door else { return }
-      read.ask(gap: .zero) { try await door.models() }
     }
   }
 

@@ -13558,10 +13558,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the desktop's three cards (§8 "The pane header's cards") as popovers under the pill, on the desktop's own solid, 340pt
   wide, corners 26, rows 42pt: the switch list above becomes the first, with the desktop's effort control in the place
   of its row of capsules. A finger reads the time card's picture by holding or sliding, as it reads a stock's chart,
-  and lets go for now. A context card has no way to Settings, which has no such page here. The row a phone is sent has
-  the ring's percent and no tokens, so the card's "92k of 400k" is its answer's, said while the two agree within a
-  point. *(Corrected 2026-12-22: this said "on the sheet's glass", the old list's. What a card lies on showed through
-  its controls, and a menu is solid, §5.)*
+  and lets go for now. A context card has no way to Settings, which has no such page here, and a tool or a skill is its
+  name and its figure: the desktop says what its author says of it in a bubble, and a finger has no hover. The row a
+  phone is sent has the ring's percent and no tokens, so the card's "92k of 400k" is its answer's, said while the two
+  agree within a point. *(Corrected 2026-12-22: this said "on the sheet's glass", the old list's. What a card lies on
+  showed through its controls, and a menu is solid, §5.)*
   - **Where the three don't fit** the cost goes first, then the effort, then the project's name in the badge is cut
     short, and last the model's own name. Every one of them is in its card.
   - **The handle is 4pt tall and 4pt from the top**, so the pill clears it by 4; the row, the 44pt band and the

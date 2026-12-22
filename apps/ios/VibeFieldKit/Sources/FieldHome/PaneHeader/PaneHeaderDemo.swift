@@ -5,20 +5,20 @@
   import FieldWorkspace
   import Foundation
 
-  /// `-vf-demo-pane-header=<card>[/<part>][,<key>=<value>…]` (PF-25) — a FIXTURE for the pill and its three cards, for
-  /// looking at their own pixels with no desktop. Any agent's open card is drawn as a run that has been open for 1h
+  /// `-vf-demo-pane-header=<card>[/<step>…][,<key>=<value>…]` (PF-25) — a FIXTURE for the pill and its three cards,
+  /// for looking at their own pixels with no desktop. Any agent's open card is drawn as a run that has been open for 1h
   /// 05m, its door answers from what stands here, and the card named (`model`, `context`, `spend`; any other word:
-  /// none) opens by itself two seconds in, on a part where one is named (`context/mcp`, `spend/subagents`). `level` is
-  /// the effort it stands at (`high`), `mode=on` puts the agent's setting beside it on, `name` is its project's name,
-  /// `agent` the catalog's id of the agent it is drawn as, and `answer` a word it refuses every change with. It reaches
-  /// no daemon and changes no agent, and it cannot run in a build that reads no launch arguments. It names no agent of
-  /// its own (wall R23b).
+  /// none) opens by itself two seconds in, and goes into what is named (`context/mcp/figma`, `spend/subagents`).
+  /// `level` is the effort it stands at (`high`), `mode=on` puts the agent's setting beside it on, `name` is its
+  /// project's name, `agent` the catalog's id of the agent it is drawn as, and `answer` a word it refuses every change
+  /// with. It reaches no daemon and changes no agent, and it cannot run in a build that reads no launch arguments. It
+  /// names no agent of its own (wall R23b).
   struct PaneHeaderDemo {
     static let argument = "-vf-demo-pane-header="
     @MainActor static let launched = PaneHeaderDemo(LaunchArguments.current)
 
     let card: PaneHeader.Card?
-    let into: String?
+    let into: [String]
     private let words: [String: String]
     /// the agent it is drawn as, by the contracts' own copy of the catalog; nil: its own
     private let entry: AgentCatalogEntry?
@@ -28,7 +28,7 @@
       let list = named.dropFirst(Self.argument.count).split(separator: ",")
       let opens = (list.first ?? "").split(separator: "/").map(String.init)
       card = PaneHeader.Card.allCases.first { "\($0)" == opens.first }
-      into = opens.dropFirst().first
+      into = Array(opens.dropFirst())
       var words: [String: String] = [:]
       for pair in list.dropFirst().map({ $0.split(separator: "=", maxSplits: 1) }) where pair.count == 2 {
         words[String(pair[0])] = String(pair[1])
@@ -44,7 +44,7 @@
     @MainActor func open(_ header: PaneHeader, of bubble: FieldBubble) async {
       guard let card, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
       header.press(card, of: PaneHeader.run(bubble))
-      header.enter(into)
+      into.forEach(header.enter)
     }
 
     /// The card's run as the fixture draws it.
@@ -151,14 +151,27 @@
       {"id": "system", "name": "System", "tokens": 14900, "rows": [
       {"name": "Built-in tools", "tokens": 11400}, {"name": "System prompt", "tokens": 3500}]},
       {"id": "mcp", "name": "MCP servers", "tokens": 1100, "count": 4, "rows": [
-      {"name": "vibefield", "kind": "vibefield", "count": 56, "tokens": 630},
-      {"name": "context7", "count": 2, "tokens": 40},
-      {"name": "figma", "count": 46, "tokens": 430}, {"name": "vercel", "off": "Not signed in"}]},
+      {"name": "vibefield", "kind": "vibefield", "count": 56, "tokens": 630, "holds": [
+      {"name": "canvas_list"}, {"name": "canvas_place"}, {"name": "browser_open"}, {"name": "browser_read"}]},
+      {"name": "context7", "count": 2, "tokens": 40, "holds": [
+      {"name": "resolve-library-id", "tokens": 24}, {"name": "query-docs", "tokens": 16}]},
+      {"name": "figma", "count": 46, "tokens": 430, "holds": [
+      {"name": "get_design_context", "tokens": 83}, {"name": "use_figma", "tokens": 64},
+      {"name": "get_screenshot", "tokens": 41}, {"name": "get_variable_defs", "tokens": 30},
+      {"name": "get_metadata", "tokens": 22}, {"name": "get_comments", "tokens": 15},
+      {"name": "create_branch", "tokens": 11}, {"name": "export_video", "tokens": 9}]},
+      {"name": "vercel", "off": "Not signed in"}]},
       {"id": "skills", "name": "Skills", "tokens": 10000, "count": 101, "rows": [
-      {"name": "Vercel", "kind": "plugin", "count": 31, "tokens": 4300}, {"name": "Yours", "kind": "yours", "count": 38,
-      "tokens": 3400}, {"name": "The agent's own", "kind": "agent", "count": 20, "tokens": 1500},
-      {"name": "vibe-field", "kind": "project", "count": 5, "tokens": 500}, {"name": "VibeField", "kind": "vibefield",
-      "count": 7, "tokens": 300}]},
+      {"name": "Vercel", "kind": "plugin", "count": 31, "tokens": 4300, "holds": [
+      {"name": "ai-sdk", "tokens": 260}, {"name": "vercel-cli", "tokens": 210}, {"name": "workflow", "tokens": 170}]},
+      {"name": "Yours", "kind": "yours", "count": 38, "tokens": 3400, "holds": [
+      {"name": "find-skills", "tokens": 91}, {"name": "plain-words", "tokens": 74}]},
+      {"name": "The agent's own", "kind": "agent", "count": 20, "tokens": 1500, "holds": [
+      {"name": "code-review", "tokens": 236}, {"name": "loop", "tokens": 98}]},
+      {"name": "vibe-field", "kind": "project", "count": 5, "tokens": 500, "holds": [
+      {"name": "land", "tokens": 120}, {"name": "gate", "tokens": 105}]},
+      {"name": "VibeField", "kind": "vibefield", "count": 7, "tokens": 300, "holds": [
+      {"name": "boards", "tokens": 52}, {"name": "sparks", "tokens": 44}]}]},
       {"id": "instructions", "name": "Instructions", "tokens": 22100, "count": 4, "rows": [
       {"name": "CLAUDE.md", "of": "vibe-field", "tokens": 12300}, {"name": "MEMORY.md", "tokens": 7100},
       {"name": "CLAUDE.md", "of": "project100", "tokens": 1400}, {"name": "CLAUDE.md", "of": "Yours", "tokens": 1300}]},

@@ -55,6 +55,15 @@ private func wrong(_ name: String, _ path: [Step], _ value: JSONValue?) -> Remot
     #expect(places == ["vibe-field", "memory", "yours"])
   }
 
+  @Test func aRowNamesTheThingsItHoldsEachWithItsFigureWhereItHasOne() throws {
+    let answer = try AgentContextResult(json: try Fixture.json("agent-context.remote"))
+    let servers = try #require(answer.parts)[1].rows
+    let named = servers.map { row in row.holds.map { $0.name } }
+    #expect(named == [["canvas_list", "browser_open"], ["read", "update", "guide"], []])
+    let figures = servers.map { row in row.holds.map { $0.tokens } }
+    #expect(figures == [[nil, nil], [182, 171, 117], []])
+  }
+
   @Test func aPartMayHaveOneFigureForAllItsRowsOrNothingInIt() throws {
     let answer = try AgentContextResult(json: try Fixture.json("agent-context.one-figure"))
     let parts = try #require(answer.parts)
@@ -87,6 +96,10 @@ private func wrong(_ name: String, _ path: [Step], _ value: JSONValue?) -> Remot
     #expect(answer.reason == "unsupported")
   }
 
+  /// "Claude Docs", its first tool
+  static let held: [Step] = [
+    .key("parts"), .index(1), .key("rows"), .index(1), .key("holds"), .index(0),
+  ]
   static let refusals = [
     wrong("usedTokens -1", [.key("usedTokens")], .int(-1)),
     wrong("usedTokens removed", [.key("usedTokens")], nil),
@@ -101,6 +114,9 @@ private func wrong(_ name: String, _ path: [Step], _ value: JSONValue?) -> Remot
     wrong("a row with no name", [.key("parts"), .index(1), .key("rows"), .index(0), .key("name")], nil),
     wrong("a row's kind \"\"", [.key("parts"), .index(1), .key("rows"), .index(0), .key("kind")], .string("")),
     wrong("a row's count -1", [.key("parts"), .index(1), .key("rows"), .index(0), .key("count")], .int(-1)),
+    wrong("a row's holds null", [.key("parts"), .index(1), .key("rows"), .index(0), .key("holds")], .null),
+    wrong("a held thing with no name", held + [.key("name")], nil),
+    wrong("a held thing's tokens -1", held + [.key("tokens")], .int(-1)),
     wrong("a row's off \"\"", [.key("parts"), .index(1), .key("rows"), .index(2), .key("off")], .string("")),
   ]
 

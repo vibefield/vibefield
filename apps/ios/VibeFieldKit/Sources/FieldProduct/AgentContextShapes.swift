@@ -6,8 +6,21 @@ import Foundation
 //
 // Every field the phone draws is read as zod reads it (`AgentRemoteShapes.swift`'s strict reads), so one that is wrong
 // refuses the answer, and an OPEN word (a part's `id`, a row's `kind`, `reason`) is kept as it came. What nothing here
-// draws is not read: what a row `holds`, which the desktop says in a bubble under its pointer, and a row's `path`, which
-// no phone is sent.
+// draws is not read: what the author of a tool or a skill says of it, which the desktop says in a bubble under its
+// pointer, and a row's `path`, which no phone is sent.
+
+/// One thing a row holds: a server's tool, a source's skill.
+public struct AgentContextItem: Sendable, Equatable {
+  public let name: String
+  /// nil: the agent gives no figure for it alone
+  public let tokens: Int64?
+
+  public init(json: JSONValue) throws {
+    var object = try WireObject(shape: "AgentContextItem", value: json)
+    name = try object.text("name", 1...Int.max)
+    tokens = try object.typedInt("tokens", atLeast: 0)
+  }
+}
 
 /// One row of a part: a server, the skills of one source, a file of instructions, a kind of message.
 public struct AgentContextRow: Sendable, Equatable {
@@ -18,8 +31,10 @@ public struct AgentContextRow: Sendable, Equatable {
   public let kind: String?
   /// the word after a file's name that tells two of them apart: its folder by name, or whose it is
   public let of: String?
-  /// how many things it holds
+  /// how many things it holds, those with no name here too
   public let count: Int64?
+  /// the ones it names
+  public let holds: [AgentContextItem]
   /// a server that can't be used, and why, in words
   public let off: String?
 
@@ -30,6 +45,7 @@ public struct AgentContextRow: Sendable, Equatable {
     kind = try object.typedString("kind", 1...Int.max)
     of = try object.typedString("of")
     count = try object.typedInt("count", atLeast: 0)
+    holds = try object.strictRows("holds", AgentContextItem.init(json:)) ?? []
     off = try object.typedString("off", 1...Int.max)
   }
 }

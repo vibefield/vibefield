@@ -26,10 +26,10 @@ struct HeaderCards: View {
           .contentShape(Around(hole: parts.values.reduce(button) { $0.union(room[$1]) }), eoFill: true)
           .gesture(DragGesture(minimumDistance: 0).onChanged { _ in header.close() })
           .accessibilityHidden(true)
-        HeaderCardSheet(room: room.size.height - HeaderCard.top - HeaderCard.clear) { card(open) }
+        card(open, room: room.size.height - HeaderCard.top - HeaderCard.clear)
           .accessibilityElement(children: .contain)
           .accessibilityAddTraits(.isModal)
-          .accessibilityAction(.escape) { open.into == nil ? header.close() : header.enter(nil) }
+          .accessibilityAction(.escape) { open.into.isEmpty ? header.close() : header.enter(nil) }
           .id(open.card)
           .transition(
             .asymmetric(
@@ -45,17 +45,17 @@ struct HeaderCards: View {
   }
 
   @ViewBuilder
-  private func card(_ open: PaneHeader.Open) -> some View {
+  private func card(_ open: PaneHeader.Open, room: CGFloat) -> some View {
     switch open.card {
-    case .model: ModelCard(bubble: bubble, header: header, door: door)
+    case .model: ModelCard(bubble: bubble, header: header, door: door, open: open, room: room)
     case .context:
       ContextCard(
         percent: FieldHomeModel.liveCardReadout(bubble)?.contextPercent ?? 0, agent: bubble.agent?.markKey ?? "",
-        door: door, into: open.into, enter: header.enter, onHistory: onHistory)
+        door: door, open: open, room: room, enter: header.enter, onHistory: onHistory)
     case .spend:
       SpendCard(
-        bubble: bubble, door: door, inside: open.into != nil, enter: { header.enter($0 ? "subagents" : nil) },
-        onHistory: onHistory, onSpend: onSpend)
+        bubble: bubble, door: door, open: open, room: room, enter: header.enter, onHistory: onHistory,
+        onSpend: onSpend)
     }
   }
 

@@ -379,11 +379,31 @@ struct PaneHeaderStoreTests {
     header.press(.context, of: "run-1")
     header.enter("mcp")
     #expect(header.open?.card == .context)
-    #expect(header.open?.into == "mcp")
+    #expect(header.open?.into == ["mcp"])
     header.press(.spend, of: "run-1")
     #expect(header.open == PaneHeader.Open(run: "run-1", card: .spend))
     header.press(.spend, of: "run-1")
     #expect(header.open == nil)
+  }
+
+  @Test("a card is gone into a step at a time, and the way back leads through each, where it was left")
+  func steps() {
+    header.press(.context, of: "run-1")
+    header.enter("mcp")
+    header.enter("figma")
+    #expect(header.open?.into == ["mcp", "figma"])
+    #expect(header.open?.from == nil)
+    header.enter(nil)
+    #expect(header.open?.into == ["mcp"])
+    #expect(header.open?.from == "figma")
+    header.enter("vercel")
+    #expect(header.open?.from == nil)
+    header.enter(nil)
+    header.enter(nil)
+    #expect(header.open?.into == [])
+    #expect(header.open?.from == "mcp")
+    header.enter(nil)
+    #expect(header.open == PaneHeader.Open(run: "run-1", card: .context))
   }
 
   @Test("one ask is on its way at a time, and a level picked right after a model goes after it")
