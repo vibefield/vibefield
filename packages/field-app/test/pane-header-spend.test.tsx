@@ -369,6 +369,13 @@ describe("a session with less to say", () => {
     expect(list()).toEqual(NOW_LIST);
   });
 
+  it("that worked under a minute says so, since that isn't none", async () => {
+    const { asked, head } = await mount();
+    const [step] = answer().sessions.flatMap(({ steps }) => steps);
+    await asked[0]?.answer(answer({ steps: step ? [{ ...step, workedMs: 28_000 }] : [] }));
+    expect(head()[0]).toBe("12m<1m working");
+  });
+
   it("with nothing used yet is its time", async () => {
     const { asked, head, list } = await mount({ cost: undefined, tokens: undefined });
     await asked[0]?.answer(answer({ steps: [], members: [] }));
@@ -383,7 +390,7 @@ describe("any moment of it", () => {
     await asked[0]?.answer();
     // 42 s in: the end of its first step
     point(42 / 720);
-    expect(head()).toEqual(["0m0m working", "~$0.2645k tokens, at API prices"]);
+    expect(head()).toEqual(["0m<1m working", "~$0.2645k tokens, at API prices"]);
     expect(list()).toEqual([
       ["Cache writes", "23k", "$0.23"],
       ["Cache reads", "21k", "$0.01"],

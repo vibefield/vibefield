@@ -44,6 +44,8 @@ const RESTS_MS = 5_000;
 const STEPS = 120;
 /** what a moment says before anything was used */
 const NOTHING = "nothing yet";
+/** under a minute isn't none */
+const workedTime = (ms: number): string => (ms > 0 && ms < MINUTE ? "<1m" : formatRunTime(ms));
 
 const KIND_WORDS: Readonly<Record<Kind, readonly [name: string, says: string]>> = {
   input: ["Input", "New text sent to the model"],
@@ -110,7 +112,7 @@ export function SpendCard({
                 {stood && (
                   <>
                     <i className="vf-spend-dash" />
-                    {formatRunTime(stood.workedMs)} working
+                    {workedTime(stood.workedMs)} working
                   </>
                 )}
               </Figure>

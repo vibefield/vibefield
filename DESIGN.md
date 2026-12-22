@@ -5508,12 +5508,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       until it closes, and then that row's again. A file that can't be opened says why there: "There is no file at this
       path.", "VibeField can't open files in this folder.", or the files door's own words.
   - **Time and cost.** Two figures at 23/650: how long the session has run, over "38m working" with a 12 × 3 dash of
-    the ink; and `~$3.35`, over "214k tokens, at API prices". The time is read when the header reads its own, so the
-    two never say different minutes. Under them the money climbs from the session's start to now, a band for each
-    kind of token on the one before it, 62 tall, flat while the agent waits; a 3 tall strip under it is lit where it
-    worked. **Its length is the time the session was open**, the head's own figure: time it was closed is no part of
-    it. The list is the kinds, each with its tokens and dollars, and a **Subagents** row that opens the same card
-    for them, the 40 dearest and the rest as one row.
+    the ink, where under a minute of it is "<1m working"; and `~$3.35`, over "214k tokens, at API prices". The time is
+    read when the header reads its own, so the two never say different minutes. Under them the money climbs from the
+    session's start to now, a band for each kind of token on the one before it, 62 tall, flat while the agent waits; a
+    3 tall strip under it is lit where it worked. **Its length is the time the session was open**, the head's own
+    figure: time it was closed is no part of it. The list is the kinds, each with its tokens and dollars, and a
+    **Subagents** row that opens the same card for them, the 40 dearest and the rest as one row.
     - Pointing at a moment, or the arrow keys, Home and End on the picture, turns the whole card to that moment: what
       came after it fades, and the head and the list say what stood then ("nothing yet" in the head before anything was
       used). Leaving it is now again.
