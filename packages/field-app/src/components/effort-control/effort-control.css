@@ -42,7 +42,7 @@
 
 .vf-effort-name > span {
   display: inline-block;
-  animation: vf-effort-roll 200ms cubic-bezier(0.25, 1, 0.3, 1);
+  animation: vf-effort-roll 200ms var(--vf-ease-island);
 }
 
 @keyframes vf-effort-roll {
@@ -105,7 +105,7 @@
   overflow: hidden;
   border-radius: 12px;
   background: var(--fill);
-  transition: width 340ms cubic-bezier(0.25, 1, 0.3, 1);
+  transition: width 340ms var(--vf-ease-island);
 }
 
 .vf-effort-stop {
@@ -142,7 +142,7 @@
     0 4px 12px rgb(0 0 0 / 16%);
   pointer-events: none;
   transition:
-    left 340ms cubic-bezier(0.25, 1, 0.3, 1),
+    left 340ms var(--vf-ease-island),
     scale 160ms ease,
     opacity 200ms ease;
 }
