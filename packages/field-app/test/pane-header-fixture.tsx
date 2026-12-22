@@ -130,6 +130,7 @@ export const quietPort = (): HeaderPort => ({
   models: never,
   switchModel: never,
   context: never,
+  spend: never,
 });
 
 export class StillResizeObserver {
@@ -211,10 +212,7 @@ export function mountPaneHeader(
   let frames = 0;
   const frame = (id: string, at: MountedPane, shown: PaneFrameSession, now: ChromeRun) => {
     const agent = paneFrameAgentFacts(now);
-    const clock = paneFrameClocks(
-      [{ ...shown, createdAtMs: NOW - 65 * 60_000 }],
-      new Map(now.local?.ran ? [[shown.id, now.local.ran]] : []),
-    ).get(shown.id);
+    const clock = clocksOf(shown, now).get(shown.id);
     return (
       <PaneFrame
         pane={at.pane}
@@ -231,6 +229,11 @@ export function mountPaneHeader(
       />
     );
   };
+  const clocksOf = (shown: PaneFrameSession, now: ChromeRun) =>
+    paneFrameClocks(
+      [{ ...shown, createdAtMs: NOW - 65 * 60_000 }],
+      new Map(now.local?.ran ? [[shown.id, now.local.ran]] : []),
+    );
   const beside: PaneFrameSession = { id: "pty-2", exited: false };
   const draw = (now: ChromeRun, facts: DeckFacts): ReactElement => (
     <PaneHeaderProvider value={header}>
@@ -246,6 +249,7 @@ export function mountPaneHeader(
         zoomedPaneId={facts.zoomedPaneId ?? null}
         active={facts.active ?? true}
         ways={ways}
+        clocks={new Map([...clocksOf(session, now), ...(other ? clocksOf(beside, other) : [])])}
       />
     </PaneHeaderProvider>
   );

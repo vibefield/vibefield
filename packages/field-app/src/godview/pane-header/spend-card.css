@@ -1,0 +1,244 @@
+/* THE TIME AND COST CARD (DESIGN.md §8 "Time and cost"). Money wears the pane's own colour, a shade of it for each kind of
+   token (`--kind`), in the picture and in the list that is its legend; time wears the ink. */
+.vf-header-spend [data-kind="output"] {
+  --kind: var(--pane-color);
+}
+
+.vf-header-spend [data-kind="cacheRead"] {
+  --kind: color-mix(in srgb, var(--pane-color) 60%, var(--vf-profiles-solid));
+}
+
+.vf-header-spend [data-kind="cacheWrite"] {
+  --kind: color-mix(in srgb, var(--pane-color) 34%, var(--vf-profiles-solid));
+}
+
+.vf-header-spend [data-kind="input"] {
+  --kind: color-mix(in srgb, var(--pane-color) 16%, var(--vf-profiles-solid));
+}
+
+.vf-header-spend [data-kind="other"] {
+  --kind: color-mix(in srgb, var(--vf-foreground) 24%, transparent);
+}
+
+/* ── its head: two figures, each with what it is made of under it. It is as tall when something is opened, so the picture
+   under it stays where it is ── */
+.vf-header-spend > .vf-header-head {
+  padding-top: 12px;
+  padding-bottom: 18px;
+}
+
+.vf-header-spend > .vf-header-head:last-child {
+  padding-bottom: 30px;
+}
+
+.vf-header-way > .vf-godview-bar-mark {
+  width: 15px;
+  height: 15px;
+}
+
+.vf-spend-figure {
+  display: grid;
+  flex: none;
+  gap: 1px;
+}
+
+.vf-spend-figure + .vf-spend-figure {
+  margin-left: 12px;
+}
+
+/* its letters are set close, which leaves the space in "1h 05m" too thin to part them */
+.vf-spend-figure > b {
+  word-spacing: 0.06em;
+}
+
+.vf-spend-figure > small {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.vf-spend-dash {
+  width: 12px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: var(--vf-text-secondary);
+}
+
+/* ── the picture: the money over the time the session was open, and under it where it worked ── */
+.vf-spend-picture {
+  position: relative;
+  flex: none;
+  height: 72px;
+  margin: 9px 16px 6px;
+  outline: none;
+}
+
+.vf-spend-picture[role] {
+  cursor: crosshair;
+}
+
+.vf-spend-picture:last-child {
+  margin-bottom: 14px;
+}
+
+.vf-spend-picture:focus-visible {
+  border-radius: 4px;
+  box-shadow: 0 0 0 1.5px var(--vf-text-secondary);
+}
+
+.vf-spend-picture::before {
+  position: absolute;
+  top: 62px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--vf-foreground) 10%, transparent);
+  content: "";
+}
+
+.vf-spend-picture > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 62px;
+  overflow: visible;
+  animation: vf-spend-climb 520ms var(--vf-ease-island);
+}
+
+/* it climbs to now as it is read; the room at its sides is the line's own width and head */
+@keyframes vf-spend-climb {
+  from {
+    clip-path: inset(-4px 100% -4px 0);
+  }
+
+  to {
+    clip-path: inset(-4px -4px -4px 0);
+  }
+}
+
+.vf-spend-picture path[data-kind] {
+  fill: var(--kind);
+  transition: opacity 160ms ease;
+}
+
+.vf-spend-picture:has([data-lit]) path[data-kind]:not([data-lit]) {
+  opacity: 0.28;
+}
+
+.vf-spend-line {
+  fill: none;
+  stroke: var(--pane-color);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.vf-spend-worked {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 1.5px;
+  background: var(--row-fill);
+}
+
+.vf-spend-worked > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--left);
+  width: max(2px, var(--width));
+  border-radius: 1.5px;
+  background: var(--vf-text-secondary);
+}
+
+/* the moment read: a hairline, what came after it faded, and a dot on the line itself */
+.vf-spend-moment {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--at);
+  background: color-mix(in srgb, var(--vf-profiles-solid) 68%, transparent);
+  box-shadow: -1px 0 0 0 var(--vf-text-secondary);
+  pointer-events: none;
+}
+
+.vf-spend-moment::before {
+  position: absolute;
+  top: calc(var(--stands) - 4px);
+  left: -4.5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pane-color);
+  box-shadow: 0 0 0 2px var(--vf-profiles-solid);
+  content: "";
+}
+
+/* ── its list: a kind, its tokens, its dollars ── */
+.vf-spend-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 3px;
+  border-radius: 3px;
+  background: var(--kind);
+}
+
+.vf-header-row > .vf-spend-tokens:not(:last-child) {
+  color: var(--vf-text-tertiary);
+  font-weight: 500;
+}
+
+.vf-header-row > .vf-spend-dollars {
+  width: 58px;
+  color: var(--vf-text-primary);
+  font-weight: 600;
+  text-align: right;
+}
+
+/* who else worked, apart from what the money went on. Its figures keep the rows' columns, so what it opens is said after its
+   name */
+.vf-spend-subagents {
+  position: relative;
+  margin-top: 11px;
+}
+
+.vf-spend-subagents::before {
+  position: absolute;
+  top: -6px;
+  right: 10px;
+  left: 10px;
+  height: 1px;
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+  content: "";
+}
+
+.vf-spend-subagents .vf-header-name > .vf-glyph {
+  display: inline-block;
+  margin-left: 5px;
+  color: var(--vf-text-tertiary);
+  opacity: 0.6;
+  vertical-align: -1.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-spend-picture > svg,
+  .vf-spend-picture path[data-kind] {
+    transition: none;
+    animation: none;
+  }
+}
+
+.vf-godview[data-godview-animations="off"]
+  :is(.vf-spend-picture > svg, .vf-spend-picture path[data-kind]) {
+  transition: none;
+  animation: none;
+}

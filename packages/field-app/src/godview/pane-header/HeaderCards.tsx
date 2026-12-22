@@ -1,4 +1,8 @@
-import { ChromeBoundary, GHOSTTEA_PANE_SELECTOR } from "@vibefield/puppeteer-views";
+import {
+  ChromeBoundary,
+  GHOSTTEA_PANE_SELECTOR,
+  type PaneFrameClock,
+} from "@vibefield/puppeteer-views";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -22,6 +26,7 @@ import {
   usePaneHeader,
 } from "./header-store";
 import { ModelCard } from "./ModelCard";
+import { SpendCard } from "./SpendCard";
 import "./pane-header.css";
 
 // THE CARD A HEADER'S BUTTON OPENS (DESIGN.md §8 "The pane header's cards"): one at a time, over the deck's terminals and
@@ -33,7 +38,7 @@ interface CardKind {
   readonly filled: number;
   /** what of a run's row it reads: it draws again when that changes */
   reads(run: ChromeRun): unknown;
-  draw(run: ChromeRun, ways: HeaderWays): ReactElement;
+  draw(run: ChromeRun, ways: HeaderWays, clock: PaneFrameClock | undefined): ReactElement;
 }
 const CARDS: Readonly<Record<HeaderCard, CardKind>> = {
   model: {
@@ -56,9 +61,14 @@ const CARDS: Readonly<Record<HeaderCard, CardKind>> = {
   },
   spend: {
     name: "Time and cost",
-    filled: 360,
-    reads: (run) => run.runtimeRunId,
-    draw: () => <>Time and cost</>,
+    filled: 300,
+    reads: (run) => [
+      run.runtimeRunId,
+      run.monitorRow?.cost,
+      run.monitorRow?.tokens?.total,
+      run.local?.nativeSessionId,
+    ],
+    draw: (run, ways, clock) => <SpendCard run={run} clock={clock} ways={ways} />,
   },
 };
 
@@ -69,6 +79,7 @@ export function HeaderCards({
   zoomedPaneId,
   active,
   ways,
+  clocks,
 }: {
   /** the element the panes stand in; this layer has its box */
   deckRef: RefObject<HTMLElement | null>;
@@ -78,6 +89,8 @@ export function HeaderCards({
   active: boolean;
   /** where a card may lead */
   ways: HeaderWays;
+  /** how long each session has run, by its id: the headers' own clocks */
+  clocks: ReadonlyMap<string, PaneFrameClock>;
 }): ReactElement {
   const header = usePaneHeader();
   const asked = useHeaderWord(header.open);
@@ -216,7 +229,12 @@ export function HeaderCards({
           <div key={open.card} ref={contents} className="vf-header-contents">
             <ChromeBoundary name={CARDS[open.card].name} retryKey={open}>
               <RestProvider value={rest}>
-                <Contents of={CARDS[open.card]} sessionId={open.sessionId} ways={ways} />
+                <Contents
+                  of={CARDS[open.card]}
+                  sessionId={open.sessionId}
+                  ways={ways}
+                  clock={clocks.get(open.sessionId)}
+                />
               </RestProvider>
             </ChromeBoundary>
           </div>
@@ -231,13 +249,15 @@ function Contents({
   of,
   sessionId,
   ways,
+  clock,
 }: {
   of: CardKind;
   sessionId: string;
   ways: HeaderWays;
+  clock: PaneFrameClock | undefined;
 }): ReactElement | null {
   const run = useHeaderRun(sessionId, of.reads);
-  return run === undefined ? null : of.draw(run, ways);
+  return run === undefined ? null : of.draw(run, ways, clock);
 }
 
 /** The arrows walk the card's rows, and Tab stays inside it. */

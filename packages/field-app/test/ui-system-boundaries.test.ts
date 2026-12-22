@@ -2103,6 +2103,8 @@ describe("UI system ownership boundaries", () => {
       "godview/pane-header/HeaderCards.tsx",
       "godview/pane-header/HeaderWay.tsx",
       "godview/pane-header/ModelCard.tsx",
+      "godview/pane-header/SpendCard.tsx",
+      "godview/pane-header/SpendPicture.tsx",
       "godview/pane-header/WindowBar.tsx",
       // track VT — the Vitals window
       "vitals/Vitals.tsx",
@@ -2178,6 +2180,7 @@ describe("UI system ownership boundaries", () => {
       "godview/pane-header/context-card.css",
       "godview/pane-header/model-card.css",
       "godview/pane-header/pane-header.css",
+      "godview/pane-header/spend-card.css",
       // track VT — the Vitals window
       "vitals/vitals.css",
     ]) {

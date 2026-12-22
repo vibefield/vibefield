@@ -1,6 +1,7 @@
 import {
   AgentContextResult,
   AgentModelsResult,
+  AgentSpendResult,
   type AgentSwitchModelChange,
   AgentSwitchModelResult,
 } from "@vibefield/contracts";
@@ -16,6 +17,8 @@ export interface HeaderPort {
   ): Promise<AgentSwitchModelResult>;
   /** what stands in a run's context window */
   context(runtimeRunId: string): Promise<AgentContextResult>;
+  /** what a run has used in the whole of its life, in steps of `stepMs` */
+  spend(runtimeRunId: string, stepMs: number): Promise<AgentSpendResult>;
 }
 
 export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort {
@@ -30,5 +33,9 @@ export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort 
       ),
     context: async (runtimeRunId) =>
       AgentContextResult.parse(await client.request("agent.context", { runtimeRunId })),
+    spend: async (runtimeRunId, stepMs) =>
+      AgentSpendResult.parse(
+        await client.request("agent.spend", { runtimeRunId, sinceMs: 0, stepMs }),
+      ),
   };
 }

@@ -2731,6 +2731,7 @@ export function GodviewDeck({
           zoomedPaneId={zoomedPaneId}
           active={active}
           ways={headerWays}
+          clocks={frameClocks}
         />
       </PaneHeaderProvider>
     </GhostteaProvider>

@@ -4,7 +4,6 @@ import {
   dollarWords,
   moneySpoken,
   moneyWords,
-  usedOfFigure,
   usedOfRun,
 } from "../src/godview/pane-header/header-words";
 
@@ -28,7 +27,7 @@ describe("the header's words for money (DESIGN.md §2.7)", () => {
   it("says less than a cent as that, never $0", () => {
     expect(words({ usd: 0.004, coverage: "complete" }, 900)).toBe("<$0.01");
     expect(words({ usd: 0.01, coverage: "complete" }, 900)).toBe("~$0.01");
-    expect(dollarWords(0.0099)).toBe("<$0.01");
+    expect([0.0099, 0].map(dollarWords)).toEqual(["<$0.01", "$0.00"]);
     // a cent's worth that has a price says nothing of the part that has none: the tokens do
     expect(words({ usd: 0.004, coverage: "partial" }, 214_300)).toBe("214k");
     expect(moneySpoken(usedOfRun(run({ usd: 0.004, coverage: "partial" }, 214_300)))).toBe(
@@ -44,16 +43,6 @@ describe("the header's words for money (DESIGN.md §2.7)", () => {
     expect(words()).toBe("");
     expect(moneyWords(usedOfRun(undefined))).toBe("");
     expect(moneyWords(usedOfRun({} as ChromeRun))).toBe("");
-  });
-
-  it("reads a figure of the record by the same rule", () => {
-    const figure = { tokens: 139_437, unpricedTokens: 0, unrecordedOutput: 0 };
-    const said = (more: object): string =>
-      moneyWords(usedOfFigure({ ...figure, coverage: "complete", ...more }));
-    expect(said({ costMicroUsd: 604_262 })).toBe("~$0.60");
-    expect(said({ costMicroUsd: 604_262, coverage: "partial" })).toBe("~$0.60+");
-    expect(said({ costMicroUsd: 4_262, coverage: "partial" })).toBe("139k");
-    expect(said({})).toBe("139k");
   });
 
   it("is spoken without signs", () => {
