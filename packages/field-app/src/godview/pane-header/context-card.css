@@ -149,10 +149,6 @@ li.vf-header-row[data-part] > b {
   margin-right: 20px;
 }
 
-.vf-header-context > .vf-header-line {
-  padding: 4px 16px 14px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .vf-context-piece,
   .vf-context-piece > i,

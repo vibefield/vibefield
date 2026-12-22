@@ -19,6 +19,10 @@
   font-weight: 500;
 }
 
+.vf-header-switch > .vf-header-line {
+  padding: 6px 18px;
+}
+
 .vf-header-models {
   display: grid;
   gap: 2px;

@@ -314,10 +314,10 @@
   outline-offset: -2px;
 }
 
-/* one line in the place of what can't be shown */
+/* one line in the place of what can't be shown: the last thing in its card, or under the word it answers for */
 .vf-header-line {
   margin: 0;
-  padding: 6px 18px;
+  padding: 4px 16px 14px;
   color: var(--vf-text-secondary);
   font-size: 13px;
   line-height: 20px;
