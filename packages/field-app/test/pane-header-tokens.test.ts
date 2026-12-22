@@ -11,6 +11,7 @@ const read = (path: string): string => readFileSync(join(HERE, path), "utf8");
 const DESIGN = read("../../../DESIGN.md");
 const TOKENS = read("../../design-kit/src/tokens.css");
 const GODVIEW = read("../src/godview/godview.css");
+const HEADER = read("../src/godview/pane-header/pane-header.css");
 
 const token = (name: string): string | undefined =>
   new RegExp(`\\n {2}${name}: ([^;]+);`, "u").exec(TOKENS)?.[1];
@@ -55,5 +56,12 @@ describe("DESIGN.md §2.7 and §8: the pane header's colours, kept by the doc's 
         expect(mode(which), `${which} ${name}`).toContain(
           `\n  --vf-${name}: var(--vf-godview-${which}-${name});`,
         );
+  });
+
+  it("a row that is off keeps its words read (§2.4): its name takes t3, and no opacity lies over the row", () => {
+    expect(HEADER).toMatch(
+      /\.vf-header-row\[data-off\] > \.vf-header-name \{\s*color: var\(--vf-text-tertiary\);/u,
+    );
+    expect(HEADER).not.toMatch(/\.vf-header-row\[data-off\] \{/u);
   });
 });

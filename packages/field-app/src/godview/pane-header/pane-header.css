@@ -418,10 +418,6 @@ button.vf-header-row {
   box-shadow: inset 0 0 0 1.5px var(--vf-text-secondary);
 }
 
-.vf-header-row[data-off] {
-  opacity: 0.55;
-}
-
 .vf-header-row > .vf-glyph,
 .vf-header-agent {
   flex: none;
@@ -454,6 +450,15 @@ button.vf-header-row > .vf-glyph:last-child {
   font-size: 11.5px;
   font-weight: 500;
   letter-spacing: -0.01em;
+}
+
+/* a server that is off, a part with nothing in it: its words are still read, and its mark alone dims further */
+.vf-header-row[data-off] > .vf-header-name {
+  color: var(--vf-text-tertiary);
+}
+
+.vf-header-row[data-off] > :not(.vf-header-name, em) {
+  opacity: 0.55;
 }
 
 .vf-header-name > small {

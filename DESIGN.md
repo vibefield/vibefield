@@ -5496,8 +5496,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     or where its file is when the author says nothing. Where what is gone into gives no figures, there is no bar. A row
     and its piece of the bar light together. Rested on from outside, a server or a source of skills says its tools or
     skills in the bubble's place, one name to a line; longer than that place, the list scrolls under the same fade, and
-    the arrows read it to its end before they go on to the next row. A server that can't be used is dim and says why.
-    "None" stands where a part is empty.
+    the arrows read it to its end before they go on to the next row. A server that can't be used is dim and says why,
+    and "None" stands where a part is empty: such a row keeps its words in t3 (§2.4), and only its mark dims further,
+    to 55% (§7 "Off").
     - Until the parts are read, and where they can't be, the bar is the total alone in one colour. Then one line says
       so: "What's in it can't be read here."
     - **A row that names a file**, an instruction file or a skill, opens it: a double-click, both presses on that row,
