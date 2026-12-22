@@ -34,7 +34,7 @@ import {
   MonitorAgentRow,
   SCREEN_BOARDS,
 } from "../src/agent-field";
-import { AgentModelSwitchOffer } from "../src/agent-session";
+import { AgentModelSwitchOffer, AgentModelsResult } from "../src/agent-session";
 import { ForwardEnvelope, KEYED_FORWARD_METHODS, OnBehalfOf } from "../src/forwarding";
 import { AGENT_FIELD } from "../src/registries";
 
@@ -758,6 +758,27 @@ describe("MV-3d — the chrome's facts ride this desktop's own rows of the model
     const modelSwitch = { model: true, controls: ["effort"], persistence: "default" };
     expect(AgentModelLocalFacts.parse({ modelSwitch }).modelSwitch).toEqual(modelSwitch);
     expect("modelSwitch" in (own.local ?? {})).toBe(false);
+  });
+
+  it("2026-12-22 — and what stands now: the model by its own id, so a list of names says which one is running", () => {
+    const row = AgentRemoteRow.parse(golden("agent-remote-row.switch.json"));
+    const now = row.modelSwitch?.now;
+    const list =
+      AgentModelsResult.parse(golden("agent-models.resolved.json")).catalog?.models ?? [];
+    // the row's word is a display name, and the list's are names of its own: only the id joins them
+    const word = row.monitorRow?.model;
+    expect(list.some(({ id, label }) => id === word || label === word)).toBe(false);
+    const running = list.filter((choice) => choice.resolvedModelId === now?.model);
+    expect(running.map((choice) => choice.id)).toEqual(["default", "opus"]);
+    // a control the row has no word for stands by its role; one nobody knows is left out, never "off"
+    expect(row.modelSwitch?.controls).toContain("mode");
+    expect(now?.controls).toEqual({ mode: "off" });
+    for (const bad of [{ model: "" }, { controls: { mode: "" } }, { controls: { mode: true } }]) {
+      const modelSwitch = { ...row.modelSwitch, now: bad };
+      expect(AgentModelLocalFacts.safeParse({ modelSwitch }).success, JSON.stringify(bad)).toBe(
+        false,
+      );
+    }
   });
 
   it("PF-21 — the chrome's clock fact: the time before this run, and the whole of it once the run has ended", () => {

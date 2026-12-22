@@ -243,6 +243,16 @@ export const AgentModelSwitchOffer = z
     model: z.boolean(),
     controls: z.array(z.string().min(1).max(32)).max(16),
     persistence: z.string().min(1).max(32),
+    /** what stands now, by the ids `agent.models` lists, where a row's own words cannot say it (2026-12-22): the model
+     * (a row says its display name), and by its role each control a row has no word for (Claude Code's Ultracode is
+     * `mode`, `on` or `off`). Left out: not known, and a screen shows it so, never as off */
+    now: z
+      .object({
+        model: z.string().min(1).max(1024).optional(),
+        controls: z.record(z.string().min(1).max(32), z.string().min(1).max(64)).optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 export type AgentModelSwitchOffer = z.infer<typeof AgentModelSwitchOffer>;
