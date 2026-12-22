@@ -21,6 +21,7 @@ export const STOP_STEPS = [
   "gateway",
   "last-run",
   "monitor",
+  "agent-spend",
   "agents",
   "index-tail",
   "index",

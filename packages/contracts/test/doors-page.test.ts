@@ -43,6 +43,18 @@ describe("the doors page names History's doors as the registry declares them", (
   }
 });
 
+// 2026-12-22 — what sessions used, held to the registry the same way.
+describe("the doors page names agent.spend as the registry declares it", () => {
+  it("agent.spend", () => {
+    const def = METHODS.find((m) => m.method === "agent.spend");
+    const row = rowOf("agent.spend");
+    expect(row, "api.html has no single catalogue row for agent.spend").toBeDefined();
+    expect(row).toContain(`<code>${def?.scope}</code>`);
+    expect(row).toContain(`<code>${def?.locality}</code>`);
+    expect(row).toContain("<p>yes</p>");
+  });
+});
+
 // PB-1 and PB-2 (track PB, 2026-12-03) — the published apps' versions doors and Share's doors, held to the registry the
 // same way; and the agents' five artifacts rows, each named once in the tool door's table.
 const PUBLISH_DOORS = [

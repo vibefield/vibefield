@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AGENT_CATALOG,
+  AGENT_SPEND,
   type AgentCatalogEntry,
   AgentCatalogParams,
   AgentInterruptParams,
@@ -15,6 +16,7 @@ import {
   AgentRecordedLanesParams,
   AgentResumeParams,
   AgentSpawnParams,
+  AgentSpendParams,
   AgentSubscribeParams,
   AgentSwitchModelParams,
   AgentsExtensionsActParams,
@@ -305,6 +307,7 @@ import { createModelSubscription, createRemoteSubscription } from "./agent-model
 import { type AgentMonitorService, createAgentMonitorService } from "./agent-monitor";
 import { AgentRuntimeService, type AgentRuntimeServiceOptions } from "./agent-runtime";
 import { type AgentScreens, createAgentScreens } from "./agent-screens";
+import { clipSpend, createAgentSpend, peerSpend } from "./agent-spend";
 import { type AccountUsagePollOptions, AccountUsageService } from "./agent-usage";
 import { AgentWaker, isIdleRow } from "./agent-waker";
 import { carryUnlinkedAppData } from "./app-data-carry";
@@ -1865,6 +1868,28 @@ export async function bootstrap(
   });
   marks.seed(agents.markableRecords());
   sparkSpine.restore();
+  // L4 — a project's colour: the monitor deals it, the spend reader reads it
+  const projectIdentity = createProjectIdentityStore({
+    file: join(config.dataDir, ...LAYOUT.PROJECT_IDENTITY_FILE),
+    logger: logger.child({ component: "agent.monitor.identity" }),
+  });
+  // 2026-12-22 — what each running agent's sessions used, from rosetta's one count (agent-spend.ts). Without a rosettad
+  // nothing counts but the runs themselves.
+  const spend =
+    rosettad === null
+      ? null
+      : createAgentSpend({
+          fold: agents,
+          onSessionBound: (listener) => agents.onSessionBound(listener),
+          ledger: agents.ledger,
+          raiseClock: (runtimeRunId, ranMs) => agents.raiseClock(runtimeRunId, ranMs),
+          catalog: indexCatalog,
+          index,
+          agents: agents.catalog,
+          rowOf: (runtimeRunId) => monitor?.rowForRun(runtimeRunId),
+          identity: projectIdentity,
+          logger,
+        });
   // PG-9 S4c — DEBUG: a recorded synthetic swarm plays this desktop's boards and monitor in place of
   // the runtime's fold and bus; the runtime above stands, unread by them (debug/swarm-replay.ts)
   const swarm =
@@ -6532,6 +6557,35 @@ export async function bootstrap(
         tailnetRowLimit(ctx.principal, undefined, Number.MAX_SAFE_INTEGER),
       );
     });
+    // 2026-12-22 — `agent.spend`: what sessions used and what it costs, over any
+    // window (agent-spend.ts). A running agent's figure is on the board already;
+    // a session that no agent holds is the record's, so it takes `index.search`
+    // too. Another screen reads no colour sequence and bounded titles, a phone at
+    // most INDEX_TAILNET_LIMITS.MAX_ROWS sessions, and a peer desktop what its
+    // link carries, `truncated` saying so.
+    api.register("agent.spend", async (ctx, params) => {
+      const parsed = AgentSpendParams.safeParse({ untilMs: Date.now(), ...(params ?? {}) });
+      if (!parsed.success)
+        throw new RpcCallError(
+          "PRECONDITION_FAILED",
+          `expected { runtimeRunId?, sinceMs, untilMs? (after sinceMs), stepMs? (at most ${AGENT_SPEND.MAX_STEPS} steps), device? }`,
+          false,
+        );
+      if (spend === null)
+        throw new RpcCallError("NOT_FOUND", "this desktop keeps no record of past runs", false, {
+          service: "agent.spend",
+          state: "no-record",
+        });
+      const answer = await spend.read(
+        parsed.data,
+        grantedScopesOf(ctx.principal).includes("index.search"),
+      );
+      return clipSpend(
+        MONITOR_AUDIENCE[ctx.principal.kind] === "window" ? answer : peerSpend(answer),
+        tailnetRowLimit(ctx.principal, undefined, Number.MAX_SAFE_INTEGER),
+        peerAnswerBytes(ctx.principal),
+      );
+    });
     // AR-5d — the usage column's feed (agent-usage.ts). Both doors answer the
     // PROJECTION and nothing else: percentages, labels, the provider's own
     // sentence for a refusal (EL7). Before the first reading lands the answer
@@ -7100,10 +7154,7 @@ export async function bootstrap(
         subscribe: (emit) => agents.profiles.subscribe(emit),
       },
       catalog: agents.catalog,
-      identity: createProjectIdentityStore({
-        file: join(config.dataDir, ...LAYOUT.PROJECT_IDENTITY_FILE),
-        logger: logger.child({ component: "agent.monitor.identity" }),
-      }),
+      identity: projectIdentity,
       // TL — the record, read at each ask and held nowhere (index-activity.ts),
       // beside this runtime's own run records: only those runs are lanes (v2).
       // A desktop with no rosettad keeps no record: no port, so its windows are
@@ -10777,6 +10828,7 @@ export async function bootstrap(
             .then(() => {
               lastRun?.dispose(); // LR — the last picture, taken while the board still stands
               monitor?.dispose(); // MV-3a — off the runtime's bus before the runs go
+              spend?.dispose();
               return agents.dispose();
             }),
           // the successor spawns its own rosettad over the SAME db — ours must
@@ -12097,6 +12149,7 @@ export async function bootstrap(
             ["last-run", () => lastRun?.dispose()],
             // MV-3a — the backend leaves the runtime's bus before the runs are released
             ["monitor", () => monitor?.dispose()],
+            ["agent-spend", () => spend?.dispose()],
             // AR-2/AR-4 — the runs RELEASED (their PTYs outlive us) before the index
             ["agents", () => agents.dispose()],
             // SP-6 — every session socket closes before its daemon stops
@@ -12371,6 +12424,7 @@ export async function bootstrap(
     await gatewayRef?.stop().catch(() => undefined); // AR-7b — nor a listener of the gateway's
     lastRun?.dispose(); // LR — nor the picture's listeners
     monitor?.dispose(); // MV-3a — nor the backend's listeners on the runtime's bus
+    spend?.dispose();
     await agents.dispose();
     await rosettad?.stop();
     placeScanner.dispose(); // PJ-1 — likewise never started before ready

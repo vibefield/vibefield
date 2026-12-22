@@ -22,6 +22,7 @@ import {
   AGENT_SESSION_RECORD_FORMAT,
   AgentRecordedLanesResult,
   type AgentSessionRecord,
+  AgentSpendResult,
   CONTRACTS_VERSION,
   createAgentCatalogReaders,
   INDEX_ACTIVITY,
@@ -45,6 +46,7 @@ import {
 } from "../src/index-activity";
 import { RpcCallError } from "../src/native-link";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
+import type { SpendScript } from "./fixtures/fake-spend.mjs";
 import { productDoorPath, TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
 import { desktopSlice, registryPeer } from "./peer-roster";
@@ -423,6 +425,8 @@ interface World {
   asked(): string[];
   /** rescript rosettad's `/api/activity` (re-read per request) */
   activity(script: unknown): void;
+  /** and its `/api/spend` */
+  spend(script: SpendScript): void;
   window: WsRpc;
   phone: WsRpc;
   peer: WsRpc;
@@ -467,6 +471,7 @@ beforeAll(async () => {
     runtimes: join(dataDir, "runtimes.json"),
     log: join(dataDir, "requests.log"),
     activity: join(dataDir, "activity.json"),
+    spend: join(dataDir, "spend.json"),
   };
   writeFileSync(files.sessions, JSON.stringify(SESSIONS));
   writeFileSync(
@@ -498,6 +503,7 @@ beforeAll(async () => {
     FAKE_ROSETTAD_RUNTIMES: files.runtimes,
     FAKE_ROSETTAD_REQUEST_LOG: files.log,
     FAKE_ROSETTAD_ACTIVITY: files.activity,
+    FAKE_ROSETTAD_SPEND: files.spend,
   };
   const fakeSpawner = ((_bin: string, args: readonly string[], options: object) =>
     spawn(process.execPath, [FAKE, ...args], {
@@ -538,6 +544,7 @@ beforeAll(async () => {
         // after a sessions change, on its own clock. This file pins its own reads, so the walk is left out.
         .filter((path) => !/^\/api\/artifacts(?:\?|$)/.test(path)),
     activity: (script) => writeFileSync(files.activity, JSON.stringify(script)),
+    spend: (script) => writeFileSync(files.spend, JSON.stringify(script)),
     window,
     phone: await tailnet(daemon, mock, { "Tailscale-User-Login": TEST_LOGIN }, "ios"),
     peer: await tailnet(
@@ -826,6 +833,95 @@ describe("agent.recordedLanes — the backend's lanes over the floor (B-D6 (a), 
   });
 });
 
+// 2026-12-22 — `agent.spend` through its door. No agent runs in this world, so every session here is the record's; a
+// running agent's own answer is agent-spend.test.ts's, and its row's agent-session.test.ts's.
+describe("agent.spend — what the record's sessions used, for its audience", () => {
+  const at = (ago: number, root: string, output: number, micro?: number) => ({
+    root,
+    at: NOW - ago,
+    model: "claude-opus-5-6",
+    tokens: { output },
+    ...(micro !== undefined ? { cost: { output: micro } } : {}),
+  });
+  const ask = { sinceMs: NOW - 4 * HOUR, stepMs: 5 * MIN };
+  const spent = async (caller: WsRpc, params: object = ask) =>
+    AgentSpendResult.parse(await caller.call("agent.spend", params));
+  const observer = async (...scopes: Parameters<FielddDaemon["tokens"]["mint"]>[0]) => {
+    const window = await open(`ws://127.0.0.1:${world.daemon.controlPort}`);
+    await helloAs(
+      window,
+      world.daemon.tokens.mint(["agent.observe", ...scopes], `spend-${scopes.length}`).token,
+    );
+    return window;
+  };
+  beforeAll(() =>
+    world.spend({
+      requests: [
+        at(40 * MIN, "late", 50, 1_250),
+        at(39 * MIN, "late", 5), // a model with no price
+        at(3 * HOUR, "today", 900, 22_500),
+        at(29 * HOUR, "today", 100, 2_500),
+        at(29 * HOUR, "yesterday", 100, 2_500),
+      ],
+    }),
+  );
+
+  it("answers a window every session that used something, the dearest first, its desktop's now for an end", async () => {
+    const before = Date.now();
+    const answer = await spent(await observer("index.search"));
+    expect(answer.untilMs).toBeGreaterThanOrEqual(before);
+    expect(answer).toMatchObject({ ...ask, truncated: false });
+    expect(answer.sessions).toMatchObject([
+      {
+        key: "today",
+        provider: "claude",
+        title: "title today",
+        project: { name: "app", seq: 0 },
+        total: { tokens: 1_000, costMicroUsd: 25_000, coverage: "complete" },
+        window: { tokens: 900, costMicroUsd: 22_500 },
+      },
+      { key: "late", window: { tokens: 55, costMicroUsd: 1_250, coverage: "partial" } },
+    ]);
+    expect(answer.sessions.some((one) => "runtimeRunId" in one)).toBe(false);
+    // nothing of a folder but its name crosses the door
+    expect(JSON.stringify(answer)).not.toContain("/work");
+    expect(readFileSync(world.identityFile, "utf8")).toBe(JSON.stringify(DEALT));
+  });
+
+  it("answers the running agents alone to a caller that may not read History", async () => {
+    expect((await spent(await observer())).sessions).toEqual([]);
+  });
+
+  it("a phone and a peer desktop read no colour sequence, and a phone at most MAX_ROWS sessions", async () => {
+    for (const caller of [world.phone, world.peer]) {
+      const { sessions, truncated } = await spent(caller);
+      expect(truncated).toBe(false);
+      expect(sessions.map((one) => one.project)).toEqual([{ name: "app" }, { name: "app" }]);
+    }
+    const many = INDEX_TAILNET_LIMITS.MAX_ROWS + 5;
+    world.spend({ requests: Array.from({ length: many }, (_, n) => at(MIN, `bulk-${n}`, 1, n)) });
+    const phone = await spent(world.phone);
+    expect(phone.truncated).toBe(true);
+    expect(phone.sessions).toHaveLength(INDEX_TAILNET_LIMITS.MAX_ROWS);
+    expect(phone.sessions[0]?.key).toBe(`bulk-${many - 1}`);
+    const peer = await spent(world.peer);
+    expect([peer.truncated, peer.sessions.length]).toEqual([false, many]);
+  });
+
+  it("refuses a window that ends before it begins or holds too many steps, and a run that is not there", async () => {
+    const window = await observer("index.search");
+    for (const bad of [
+      {},
+      { sinceMs: 5, untilMs: 5 },
+      { sinceMs: 0, stepMs: MIN },
+      { ...ask, stepMs: 1 },
+    ])
+      expect((await window.callErr("agent.spend", bad)).data?.kind).toBe("PRECONDITION_FAILED");
+    const gone = await window.callErr("agent.spend", { ...ask, runtimeRunId: "run-today" });
+    expect(gone.data?.kind).toBe("NOT_FOUND");
+  });
+});
+
 describe("a desktop with no record, and one whose record is not up", () => {
   async function bareDaemon(prefix: string, rosettad?: { mode: string }) {
     const dataDir = mkdtempSync(join(tmpdir(), prefix));
@@ -857,7 +953,10 @@ describe("a desktop with no record, and one whose record is not up", () => {
     cleanup.push(() => daemon.stop());
     await until(() => daemon.devices.currentDeviceId() === mock.meshDeviceId, 15_000);
     const window = await open(`ws://127.0.0.1:${daemon.controlPort}`);
-    await helloAs(window, daemon.tokens.mint(["index.search"], `${prefix}window`).token);
+    await helloAs(
+      window,
+      daemon.tokens.mint(["index.search", "agent.observe"], `${prefix}window`).token,
+    );
     return window;
   }
 
@@ -876,6 +975,12 @@ describe("a desktop with no record, and one whose record is not up", () => {
       retryable: false,
       details: { service: "agent.monitor", state: "no-record" },
     });
+    const uncounted = await window.callErr("agent.spend", { sinceMs: 0 });
+    expect(uncounted.data).toMatchObject({
+      kind: "NOT_FOUND",
+      retryable: false,
+      details: { service: "agent.spend", state: "no-record" },
+    });
   }, 60_000);
 
   it("a rosettad that is not up answers the past unavailable AT ONCE, in a person's words — never a hanging read", async () => {
@@ -889,6 +994,8 @@ describe("a desktop with no record, and one whose record is not up", () => {
       live: [],
       ended: [],
     });
+    const unread = await window.callErr("agent.spend", { sinceMs: 0 });
+    expect(unread.data).toMatchObject({ kind: "UNAVAILABLE", details: { service: "index" } });
   }, 60_000);
 });
 
