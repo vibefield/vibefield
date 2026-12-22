@@ -328,6 +328,11 @@ const R23B_ALLOW = [
     count: 1,
     why: "Settings → Terminal's miniature (GT-7d): one sample agent pane drawn from a fixed frame — fixture data, never compared",
   },
+  {
+    file: "packages/field-app/src/components/effort-control/agent-looks.ts",
+    count: 3,
+    why: "the effort control's looks (DESIGN.md §8 \"The effort control\"): each agent's own signs for its levels, keyed by its id — presentation; which levels there are, and their order, come from the agent's own list",
+  },
   // ES-4 (track ES, 2026-11-08; VF-PM's ruling on run237's red, 21:33Z): the night plate's fixture adapter. The
   // hello's ruled starters' row (starters.ts, a LIVE AR-L1 exception) is retired: the catalog row carries the
   // starter's role (`starter`, `starterAgent`; ES-4 role, VF-PM 23:41Z).

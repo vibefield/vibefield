@@ -1,0 +1,646 @@
+/* THE EFFORT CONTROL (DESIGN.md §8). One slider, and each agent's own signs on it by `data-signs`; with none it is ink.
+   Its host says the ground it stands on (`--vf-effort-ground`), for the marks that are cut out of it. A place along the
+   track is `--at`, 0 to 1, so the control is as wide as its host. */
+.vf-effort {
+  --name: inherit;
+  --fill: var(--vf-foreground);
+  --ground: var(--vf-effort-ground, var(--vf-foreground-inverse));
+  position: relative;
+  color: var(--vf-text-primary);
+  font-family: var(--vf-font-sans);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* said by each mark for itself: inherited from the root it would be the thumb's place for all of them */
+.vf-effort-fill,
+.vf-effort-stop,
+.vf-effort-thumb,
+.vf-effort-names button {
+  --stand: calc(12px + (100% - 24px) * var(--at));
+}
+
+/* ── the level in words ── */
+.vf-effort-name {
+  display: block;
+  height: 26px;
+  overflow: hidden;
+  color: var(--name);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+}
+
+.vf-effort-name[data-asked] {
+  font-style: italic;
+}
+
+.vf-effort-name:not(:has(+ .vf-effort-line)) {
+  margin-bottom: 12px;
+}
+
+.vf-effort-name > span {
+  display: inline-block;
+  animation: vf-effort-roll 200ms cubic-bezier(0.25, 1, 0.3, 1);
+}
+
+@keyframes vf-effort-roll {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.vf-effort-line {
+  display: block;
+  min-height: 16px;
+  margin: 1px 0 12px;
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 16px;
+}
+
+.vf-effort-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  color: var(--vf-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+/* ── the track ── */
+.vf-effort-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+
+.vf-effort-track {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--vf-foreground) 10%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--vf-foreground) 14%, transparent);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.vf-effort-track:focus-visible,
+.vf-effort-hold:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 4px;
+}
+
+.vf-effort-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--stand) + 12px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--fill);
+  transition: width 340ms cubic-bezier(0.25, 1, 0.3, 1);
+}
+
+.vf-effort-stop {
+  position: absolute;
+  top: 10px;
+  left: var(--stand);
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--vf-foreground) 38%, transparent);
+  pointer-events: none;
+  transition:
+    transform 120ms ease,
+    background-color 160ms ease;
+}
+
+.vf-effort-track:hover .vf-effort-stop {
+  transform: scale(1.5);
+}
+
+.vf-effort-thumb {
+  position: absolute;
+  top: -2px;
+  left: var(--stand);
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 14%),
+    0 1px 2px rgb(0 0 0 / 14%),
+    0 4px 12px rgb(0 0 0 / 16%);
+  pointer-events: none;
+  transition:
+    left 340ms cubic-bezier(0.25, 1, 0.3, 1),
+    scale 160ms ease,
+    opacity 200ms ease;
+}
+
+.vf-effort-track:hover .vf-effort-thumb {
+  scale: 1.07;
+}
+
+.vf-effort[data-dragging] .vf-effort-thumb {
+  scale: 1.14;
+}
+
+.vf-effort[data-dragging] :is(.vf-effort-thumb, .vf-effort-fill) {
+  transition-duration: 120ms;
+}
+
+/* ── its stops' names ── */
+.vf-effort-names {
+  position: relative;
+  height: 15px;
+  margin-top: 9px;
+}
+
+.vf-effort-row:has(.vf-effort-hold) + .vf-effort-names {
+  margin-right: 36px;
+}
+
+.vf-effort-names button {
+  position: absolute;
+  top: 0;
+  left: var(--stand);
+  translate: -50% 0;
+  color: var(--vf-text-tertiary);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vf-effort-names button:first-child {
+  left: 0;
+  translate: none;
+}
+
+.vf-effort-names button:last-child:not(:first-child) {
+  right: 0;
+  left: auto;
+  translate: none;
+}
+
+.vf-effort-names button:hover {
+  color: var(--vf-text-primary);
+}
+
+.vf-effort-names button[data-on] {
+  color: var(--name);
+}
+
+/* ── what the agent keeps beside the level ── */
+.vf-effort-setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--vf-foreground) 10%, transparent);
+}
+
+.vf-effort-setting > span {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+}
+
+.vf-effort-setting b {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.vf-effort-setting small {
+  color: var(--vf-text-tertiary);
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 15px;
+}
+
+/* ═══ THE SIGNS. A level's name and its fill, on the control and on a name in it ═══ */
+[data-signs="claude"][data-level="low"],
+[data-signs="claude"] [data-level="low"] {
+  --name: var(--vf-effort-claude-low);
+  --fill: var(--vf-effort-claude-low-fill);
+}
+
+[data-signs="claude"][data-level="medium"],
+[data-signs="claude"] [data-level="medium"] {
+  --name: var(--vf-effort-claude-medium);
+  --fill: var(--vf-effort-claude-medium-fill);
+}
+
+[data-signs="claude"][data-level="high"],
+[data-signs="claude"] [data-level="high"] {
+  --name: var(--vf-effort-claude-high);
+  --fill: var(--vf-effort-claude-high-fill);
+}
+
+[data-signs="claude"][data-level="xhigh"],
+[data-signs="claude"] [data-level="xhigh"] {
+  --name: var(--vf-effort-claude-xhigh);
+  --fill: var(--vf-effort-claude-xhigh-fill);
+}
+
+[data-signs="claude"][data-level="max"],
+[data-signs="claude"] [data-level="max"] {
+  --fill: var(--vf-effort-claude-max-fill) 0 0 / 308px 100%;
+}
+
+[data-signs="codex"][data-level],
+[data-signs="codex"] [data-level] {
+  --fill: var(--vf-effort-codex-fill);
+}
+
+[data-signs="codex"][data-level="max"],
+[data-signs="codex"] [data-level="max"] {
+  --name: var(--vf-effort-codex-max);
+  --fill: var(--vf-effort-codex-max-fill);
+}
+
+[data-signs="codex"][data-level="ultra"],
+[data-signs="codex"] [data-level="ultra"] {
+  --name: var(--vf-effort-codex-ultra);
+  --fill: var(--vf-effort-codex-ultra-fill);
+}
+
+[data-signs="codex"][data-level="persistent"],
+[data-signs="codex"] [data-level="persistent"] {
+  --name: var(--vf-effort-codex-persistent);
+  --fill: var(--vf-effort-codex-persistent-fill);
+}
+
+/* ── Claude Code: the rainbow runs through Max, and a light crosses Ultracode ── */
+.vf-effort[data-signs="claude"] .vf-effort-name[data-level="max"] > span,
+.vf-effort[data-signs="claude"] .vf-effort-names button[data-on][data-level="max"] {
+  background: var(--vf-effort-claude-max) 0 0 / 56px 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: vf-effort-rainbow 1.9s linear infinite;
+}
+
+@keyframes vf-effort-rainbow {
+  to {
+    background-position: 56px 0;
+  }
+}
+
+.vf-effort[data-signs="claude"][data-level="max"] .vf-effort-fill {
+  animation: vf-effort-rainbow-fill 5s linear infinite;
+}
+
+@keyframes vf-effort-rainbow-fill {
+  to {
+    background-position: 308px 0;
+  }
+}
+
+.vf-effort[data-signs="claude"] .vf-ui-switch {
+  --vf-foreground-inverse: white;
+}
+
+.vf-effort[data-signs="claude"] .vf-ui-switch[aria-checked="true"] {
+  background: var(--vf-effort-claude-ultracode-fill);
+}
+
+.vf-effort[data-signs="claude"][data-setting] .vf-effort-setting b {
+  background: var(--vf-effort-claude-ultracode) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: vf-effort-sweep 2.6s linear infinite;
+}
+
+@keyframes vf-effort-sweep {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}
+
+/* ── Codex: Ultra's field moves, light drifts through it, and it bursts once as it is reached ── */
+.vf-effort:is([data-signs="claude"], [data-signs="codex"]) .vf-effort-stop[data-reached] {
+  background: rgb(255 255 255 / 52%);
+}
+
+.vf-effort[data-signs="codex"][data-level="ultra"] .vf-effort-fill {
+  background-size:
+    190% 100%,
+    210% 100%,
+    180% 100%,
+    200% 100%,
+    100% 100%;
+  animation: vf-effort-field 7s ease-in-out infinite alternate;
+}
+
+@keyframes vf-effort-field {
+  from {
+    background-position:
+      0 0,
+      100% 0,
+      0 0,
+      100% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      100% 0,
+      0 0,
+      100% 0,
+      0 0,
+      0 0;
+  }
+}
+
+.vf-effort-drift,
+.vf-effort-burst {
+  position: absolute;
+  inset: 0;
+}
+
+.vf-effort-drift u,
+.vf-effort-burst u,
+.vf-effort-orbit u {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: white;
+}
+
+.vf-effort-drift u {
+  opacity: 0;
+  animation: vf-effort-drift 4s linear infinite;
+}
+
+@keyframes vf-effort-drift {
+  0% {
+    opacity: 0;
+    transform: translate(0, 3px);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(26px, -5px);
+  }
+}
+
+.vf-effort-burst u {
+  --size: 4px;
+  top: 50%;
+  left: 50%;
+  margin: -2px;
+  background: color-mix(in srgb, var(--vf-effort-codex-ultra) 60%, white);
+  opacity: 0;
+  animation: vf-effort-burst 760ms cubic-bezier(0.16, 1, 0.3, 1) 140ms;
+}
+
+@keyframes vf-effort-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateX(10px) scale(1.4);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateX(var(--reach)) scale(0.3);
+  }
+}
+
+/* ── Codex: Persistent. Held, a ring fills round it; on, light circles the whole row ── */
+.vf-effort-hold {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--vf-foreground) 10%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--vf-foreground) 14%, transparent);
+  color: var(--vf-text-secondary);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 28px;
+  cursor: pointer;
+  touch-action: none;
+  transition:
+    color 160ms ease,
+    background-color 200ms ease,
+    scale 160ms ease;
+}
+
+.vf-effort-hold:hover,
+.vf-effort[data-holding] .vf-effort-hold {
+  color: var(--vf-effort-codex-persistent);
+}
+
+.vf-effort[data-holding] .vf-effort-hold {
+  scale: 1.06;
+}
+
+@property --vf-effort-held {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.vf-effort-hold::before {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor var(--vf-effort-held), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 15px, black 15.5px);
+  mask: radial-gradient(circle, transparent 15px, black 15.5px);
+  content: "";
+  opacity: 0;
+}
+
+.vf-effort[data-holding] .vf-effort-hold::before {
+  opacity: 1;
+  animation: vf-effort-hold 900ms linear forwards;
+}
+
+@keyframes vf-effort-hold {
+  to {
+    --vf-effort-held: 100%;
+  }
+}
+
+.vf-effort-orbit {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--vf-effort-codex-persistent-fill);
+  container-type: inline-size;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms ease;
+}
+
+.vf-effort-orbit u {
+  top: 50%;
+  left: 50%;
+  margin: calc(var(--size) / -2);
+  animation: vf-effort-orbit 40s linear infinite paused;
+}
+
+@keyframes vf-effort-orbit {
+  0% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(-4.5deg) rotateY(0turn) translateZ(var(--radius))
+      rotateY(0turn) rotateX(4.5deg);
+  }
+  6.25%,
+  18.75%,
+  31.25%,
+  43.75%,
+  56.25%,
+  68.75%,
+  81.25%,
+  93.75% {
+    opacity: 0.45;
+  }
+  12.5%,
+  25%,
+  37.5%,
+  50%,
+  62.5%,
+  75%,
+  87.5% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: perspective(600px) rotateX(-4.5deg) rotateY(8turn) translateZ(var(--radius))
+      rotateY(-8turn) rotateX(4.5deg);
+  }
+}
+
+.vf-effort[data-held] .vf-effort-orbit {
+  opacity: 1;
+}
+
+.vf-effort[data-held] .vf-effort-orbit u {
+  animation-play-state: running;
+}
+
+.vf-effort[data-held] .vf-effort-track {
+  cursor: default;
+}
+
+.vf-effort[data-held] .vf-effort-thumb {
+  opacity: 0;
+}
+
+.vf-effort[data-held] .vf-effort-hold {
+  background: white;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  color: var(--vf-godview-light-effort-codex-persistent);
+}
+
+.vf-effort[data-held] .vf-effort-names {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* ── Antigravity: its timeline, stops on a line ── */
+.vf-effort[data-signs="antigravity"] .vf-effort-track {
+  background:
+    linear-gradient(color-mix(in srgb, var(--vf-foreground) 22%, transparent) 0 0) 50% 50% /
+    calc(100% - 24px) 2px no-repeat;
+  box-shadow: none;
+}
+
+.vf-effort[data-signs="antigravity"] .vf-effort-fill {
+  inset: 11px auto 11px 12px;
+  width: calc(var(--stand) - 12px);
+  border-radius: 0;
+}
+
+.vf-effort[data-signs="antigravity"] .vf-effort-stop {
+  top: 7px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vf-foreground) 34%, transparent);
+}
+
+.vf-effort[data-signs="antigravity"] .vf-effort-stop[data-reached] {
+  background: var(--vf-foreground);
+  box-shadow: none;
+}
+
+.vf-effort[data-signs="antigravity"] .vf-effort-track:hover .vf-effort-stop {
+  transform: scale(1.15);
+}
+
+.vf-effort[data-signs="antigravity"] .vf-effort-thumb {
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  background: var(--ground);
+  box-shadow:
+    inset 0 0 0 5px var(--vf-foreground),
+    0 0 0 4px var(--ground);
+}
+
+/* ── no signs: ink on paper ── */
+.vf-effort:not([data-signs]) .vf-effort-stop[data-reached] {
+  background: color-mix(in srgb, var(--ground) 60%, transparent);
+}
+
+.vf-effort:not([data-signs]) .vf-effort-thumb {
+  background: var(--ground);
+  box-shadow:
+    inset 0 0 0 2.5px var(--vf-foreground),
+    0 4px 12px rgb(0 0 0 / 16%);
+}
+
+/* ═══ stillness: the system's, and Godview's own switch ═══ */
+@media (prefers-reduced-motion: reduce) {
+  .vf-effort *,
+  .vf-effort *::before {
+    /* biome-ignore lint/complexity/noImportantStyles: each sign's own animation is more specific than this. */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: as above. */
+    transition: none !important;
+  }
+
+  .vf-effort-hold::before {
+    --vf-effort-held: 100%;
+  }
+}
+
+.vf-godview[data-godview-animations="off"] .vf-effort *,
+.vf-godview[data-godview-animations="off"] .vf-effort *::before {
+  /* biome-ignore lint/complexity/noImportantStyles: as above. */
+  animation: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: as above. */
+  transition: none !important;
+}
+
+.vf-godview[data-godview-animations="off"] .vf-effort-hold::before {
+  --vf-effort-held: 100%;
+}
