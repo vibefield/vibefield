@@ -121,6 +121,7 @@ import {
   AgentSpawnResult,
   AgentsProfilesLoginResult,
 } from "../src/agent-session";
+import { AgentSpendParams, AgentSpendResult, IndexSpendResponse } from "../src/agent-spend";
 import { AgentAccountUsageBatch } from "../src/agent-usage";
 import {
   AppApiError,
@@ -1296,6 +1297,13 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // honest unavailable.
   "agent-recorded-lanes-params": AgentRecordedLanesParams,
   "agent-recorded-lanes": AgentRecordedLanesResult,
+  // `agent.spend` (2026-12-22): a pane's whole life asked for, and any window's
+  // steps; a window's sessions, and one pane with its kinds, models, subagents
+  // and working time (`agent-spend.pane`), which fieldd folds from rosetta's
+  // body beside it (`index-spend-response`).
+  "agent-spend-params": AgentSpendParams,
+  "agent-spend": AgentSpendResult,
+  "index-spend-response": IndexSpendResponse,
   // LR (2026-10-15) — what the last run left: the board whole with the rows
   // whose sessions did not survive, and nothing left; the forget's answer.
   "agent-last-run": AgentLastRunResult,

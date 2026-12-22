@@ -1,0 +1,145 @@
+// `agent.spend` (2026-12-22): what sessions used and what it costs at API list
+// prices, over any window. What the shapes promise beyond each fixture parsing:
+// the parts add up to their whole, a missing price is never $0, and a window
+// holds a bounded number of steps.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  AGENT_SPEND,
+  type AgentSpendAmount,
+  type AgentSpendFigure,
+  AgentSpendParams,
+  AgentSpendResult,
+  IndexSpendResponse,
+  METHODS,
+} from "../src/index";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
+const fixture = (name: string): unknown => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
+
+/** Amounts laid together, as the parts of one figure. */
+function summed(parts: readonly AgentSpendAmount[]): AgentSpendAmount {
+  const priced = parts.filter((part) => part.costMicroUsd !== undefined);
+  return {
+    tokens: parts.reduce((sum, part) => sum + part.tokens, 0),
+    ...(priced.length > 0
+      ? { costMicroUsd: priced.reduce((sum, part) => sum + (part.costMicroUsd ?? 0), 0) }
+      : {}),
+  };
+}
+const whole = (figure: AgentSpendFigure): AgentSpendAmount => ({
+  tokens: figure.tokens,
+  ...(figure.costMicroUsd !== undefined ? { costMicroUsd: figure.costMicroUsd } : {}),
+});
+
+describe("agent.spend — the ask", () => {
+  it("is the board's scope, asked where the session lives, a read and no stream", () => {
+    expect(METHODS.find((row) => row.method === "agent.spend")).toEqual({
+      surface: "product",
+      method: "agent.spend",
+      scope: "agent.observe",
+      idempotent: true,
+      locality: "federate",
+    });
+  });
+
+  it("takes a pane's whole life without steps, and any window's steps up to the bound", () => {
+    expect(AgentSpendParams.safeParse({ runtimeRunId: "pty-7", sinceMs: 0 }).success).toBe(true);
+    const until = 1_797_932_700_000;
+    const steps = (count: number, stepMs = 60_000) =>
+      AgentSpendParams.safeParse({ sinceMs: until - count * stepMs, untilMs: until, stepMs });
+    expect(steps(AGENT_SPEND.MAX_STEPS).success).toBe(true);
+    expect(steps(AGENT_SPEND.MAX_STEPS + 1).success).toBe(false);
+    expect(steps(10, AGENT_SPEND.MIN_STEP_MS).success).toBe(true);
+    expect(steps(10, AGENT_SPEND.MIN_STEP_MS - 1).success).toBe(false);
+  });
+
+  it("refuses a window that holds no time, and a run with no name", () => {
+    const at = 1_797_932_700_000;
+    for (const bad of [
+      { sinceMs: at, untilMs: at },
+      { sinceMs: at, untilMs: at - 1 },
+      { sinceMs: -1, untilMs: at },
+      { untilMs: at },
+      { sinceMs: 0, runtimeRunId: "" },
+    ])
+      expect(AgentSpendParams.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+  });
+});
+
+describe("agent.spend — the answer", () => {
+  it("one pane: its steps, models, conversations and subagents each add up to its window, its kinds to every figure", () => {
+    const [pane] = AgentSpendResult.parse(fixture("agent-spend.pane.json")).sessions;
+    if (pane === undefined) throw new Error("the fixture holds no session");
+    expect(pane.runtimeRunId).toBe("pty-7");
+    for (const parts of [pane.steps, pane.models, pane.members])
+      expect(summed(parts ?? [])).toEqual(whole(pane.window));
+    for (const figure of [pane.total, pane.window, ...(pane.models ?? []), ...(pane.members ?? [])])
+      expect(summed(Object.values(figure.byKind ?? {}) as AgentSpendAmount[])).toEqual(
+        whole(figure),
+      );
+    // the pane went on in a second conversation, and a subagent worked in the first
+    expect(pane.members?.map((member) => [member.id, member.root, member.kind])).toEqual([
+      ["ses_a", true, undefined],
+      ["ses_a_1", false, "Explore"],
+      ["ses_b", true, undefined],
+    ]);
+  });
+
+  it("a window: the steps add up, a part with no price is `partial`, and no price at all says no cost", () => {
+    const board = AgentSpendResult.parse(fixture("agent-spend.valid.json"));
+    for (const session of board.sessions)
+      expect(summed(session.steps ?? []), session.key).toEqual(whole(session.window));
+    const [held, part, none] = board.sessions;
+    expect([held?.window.coverage, part?.window.coverage, none?.window.coverage]).toEqual([
+      "complete",
+      "partial",
+      "partial",
+    ]);
+    // the whole life of the pane is more than the window's
+    expect(held?.total.costMicroUsd).toBeGreaterThan(held?.window.costMicroUsd ?? 0);
+    expect(none?.window).not.toHaveProperty("costMicroUsd");
+    expect(none?.window.tokens).toBeGreaterThan(0);
+  });
+
+  it("a cost of null is refused: no price is an absent one", () => {
+    const board = fixture("agent-spend.valid.json") as { sessions: { window: object }[] };
+    const [first] = board.sessions;
+    const bad = {
+      ...board,
+      sessions: [{ ...first, window: { ...first?.window, costMicroUsd: null } }],
+    };
+    expect(AgentSpendResult.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("rosetta's /api/spend, as fieldd reads it", () => {
+  it("reads the body, a price left out or null, and a field a newer rosetta added", () => {
+    const body = fixture("index-spend-response.valid.json") as {
+      sessions: Record<string, unknown>[];
+    };
+    const read = IndexSpendResponse.parse(body);
+    expect(read.sessions.map((session) => session.id)).toEqual(["ses_a", "ses_b"]);
+    const [first] = body.sessions;
+    const later = {
+      ...body,
+      sessions: [
+        {
+          ...first,
+          window: { ...(first?.window as object), cost_micro_usd: null },
+          models: undefined,
+          members: null,
+          a_field_from_a_newer_rosetta: true,
+        },
+      ],
+    };
+    const again = IndexSpendResponse.safeParse(later);
+    expect(again.success).toBe(true);
+    expect(again.success && again.data.sessions[0]).toHaveProperty(
+      "a_field_from_a_newer_rosetta",
+      true,
+    );
+  });
+});

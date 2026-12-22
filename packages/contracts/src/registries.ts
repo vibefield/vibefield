@@ -367,6 +367,17 @@ export const INDEX_ACTIVITY = {
   MAX_SESSIONS: 256,
 } as const;
 
+/** `agent.spend` (2026-12-22; agent-spend.ts): what a window may hold. MAX_STEPS
+ * is a day of minutes, more than any chart has points for. MIN_STEP_MS is a
+ * second, the finest a reply's own moment is worth. MAX_SESSIONS is how many
+ * sessions one read of rosetta's record may name (its selector's ceiling, as
+ * `INDEX_ACTIVITY`'s). TS-only: no native reader. */
+export const AGENT_SPEND = {
+  MIN_STEP_MS: 1_000,
+  MAX_STEPS: 1_440,
+  MAX_SESSIONS: 256,
+} as const;
+
 /** SP-3 / AR-8b — `index.openTicket`, the direct plane's door
  * (agent-index.ts `IndexOpenTicket`): the refusal vocabulary a reader branches
  * on — a contract string, never a sentence (`UnavailableDetails`, retryable

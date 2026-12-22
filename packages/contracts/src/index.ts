@@ -7,6 +7,7 @@ export * from "./agent-extensions";
 export * from "./agent-field";
 export * from "./agent-index";
 export * from "./agent-session";
+export * from "./agent-spend";
 export * from "./agent-usage";
 export * from "./app-data";
 export * from "./app-install";

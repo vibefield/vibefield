@@ -1,0 +1,310 @@
+{
+  "sinceMs": 1797930000000,
+  "untilMs": 1797932700000,
+  "stepMs": 60000,
+  "truncated": false,
+  "sessions": [
+    {
+      "key": "ses_a",
+      "runtimeRunId": "pty-7",
+      "provider": "claude",
+      "title": "Retry the billing webhook",
+      "project": "billing-api",
+      "firstMs": 1797930024000,
+      "lastMs": 1797932508000,
+      "total": {
+        "tokens": 139437,
+        "costMicroUsd": 594262,
+        "coverage": "complete",
+        "unpricedTokens": 0,
+        "unrecordedOutput": 0,
+        "byKind": {
+          "input": {
+            "tokens": 32,
+            "costMicroUsd": 112
+          },
+          "cacheWrite": {
+            "tokens": 59600,
+            "costMicroUsd": 483125
+          },
+          "cacheRead": {
+            "tokens": 76200,
+            "costMicroUsd": 33300
+          },
+          "output": {
+            "tokens": 3605,
+            "costMicroUsd": 77725
+          }
+        }
+      },
+      "window": {
+        "tokens": 139437,
+        "costMicroUsd": 594262,
+        "coverage": "complete",
+        "unpricedTokens": 0,
+        "unrecordedOutput": 0,
+        "byKind": {
+          "input": {
+            "tokens": 32,
+            "costMicroUsd": 112
+          },
+          "cacheWrite": {
+            "tokens": 59600,
+            "costMicroUsd": 483125
+          },
+          "cacheRead": {
+            "tokens": 76200,
+            "costMicroUsd": 33300
+          },
+          "output": {
+            "tokens": 3605,
+            "costMicroUsd": 77725
+          }
+        }
+      },
+      "models": [
+        {
+          "model": "claude-opus-5-6",
+          "tokens": 113905,
+          "costMicroUsd": 573825,
+          "coverage": "complete",
+          "unpricedTokens": 0,
+          "unrecordedOutput": 0,
+          "byKind": {
+            "input": {
+              "tokens": 20,
+              "costMicroUsd": 100
+            },
+            "cacheWrite": {
+              "tokens": 46700,
+              "costMicroUsd": 467000
+            },
+            "cacheRead": {
+              "tokens": 64200,
+              "costMicroUsd": 32100
+            },
+            "output": {
+              "tokens": 2985,
+              "costMicroUsd": 74625
+            }
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "tokens": 25532,
+          "costMicroUsd": 20437,
+          "coverage": "complete",
+          "unpricedTokens": 0,
+          "unrecordedOutput": 0,
+          "byKind": {
+            "input": {
+              "tokens": 12,
+              "costMicroUsd": 12
+            },
+            "cacheWrite": {
+              "tokens": 12900,
+              "costMicroUsd": 16125
+            },
+            "cacheRead": {
+              "tokens": 12000,
+              "costMicroUsd": 1200
+            },
+            "output": {
+              "tokens": 620,
+              "costMicroUsd": 3100
+            }
+          }
+        }
+      ],
+      "members": [
+        {
+          "id": "ses_a",
+          "root": true,
+          "model": "claude-opus-5-6",
+          "workedMs": 144000,
+          "tokens": 71192,
+          "costMicroUsd": 328460,
+          "coverage": "complete",
+          "unpricedTokens": 0,
+          "unrecordedOutput": 0,
+          "byKind": {
+            "input": {
+              "tokens": 12,
+              "costMicroUsd": 60
+            },
+            "cacheWrite": {
+              "tokens": 25200,
+              "costMicroUsd": 252000
+            },
+            "cacheRead": {
+              "tokens": 43800,
+              "costMicroUsd": 21900
+            },
+            "output": {
+              "tokens": 2180,
+              "costMicroUsd": 54500
+            }
+          }
+        },
+        {
+          "id": "ses_a_1",
+          "root": false,
+          "kind": "Explore",
+          "model": "claude-haiku-5-5",
+          "workedMs": 48000,
+          "tokens": 25532,
+          "costMicroUsd": 20437,
+          "coverage": "complete",
+          "unpricedTokens": 0,
+          "unrecordedOutput": 0,
+          "byKind": {
+            "input": {
+              "tokens": 12,
+              "costMicroUsd": 12
+            },
+            "cacheWrite": {
+              "tokens": 12900,
+              "costMicroUsd": 16125
+            },
+            "cacheRead": {
+              "tokens": 12000,
+              "costMicroUsd": 1200
+            },
+            "output": {
+              "tokens": 620,
+              "costMicroUsd": 3100
+            }
+          }
+        },
+        {
+          "id": "ses_b",
+          "root": true,
+          "model": "claude-opus-5-6",
+          "workedMs": 60000,
+          "tokens": 42713,
+          "costMicroUsd": 245365,
+          "coverage": "complete",
+          "unpricedTokens": 0,
+          "unrecordedOutput": 0,
+          "byKind": {
+            "input": {
+              "tokens": 8,
+              "costMicroUsd": 40
+            },
+            "cacheWrite": {
+              "tokens": 21500,
+              "costMicroUsd": 215000
+            },
+            "cacheRead": {
+              "tokens": 20400,
+              "costMicroUsd": 10200
+            },
+            "output": {
+              "tokens": 805,
+              "costMicroUsd": 20125
+            }
+          }
+        }
+      ],
+      "workedMs": 204000,
+      "steps": [
+        {
+          "at": 1797930000000,
+          "tokens": 44838,
+          "costMicroUsd": 264290,
+          "byKind": {
+            "input": {
+              "tokens": 8,
+              "costMicroUsd": 40
+            },
+            "cacheWrite": {
+              "tokens": 22800,
+              "costMicroUsd": 228000
+            },
+            "cacheRead": {
+              "tokens": 21000,
+              "costMicroUsd": 10500
+            },
+            "output": {
+              "tokens": 1030,
+              "costMicroUsd": 25750
+            }
+          },
+          "workedMs": 54000
+        },
+        {
+          "at": 1797930060000,
+          "tokens": 25532,
+          "costMicroUsd": 20437,
+          "byKind": {
+            "input": {
+              "tokens": 12,
+              "costMicroUsd": 12
+            },
+            "cacheWrite": {
+              "tokens": 12900,
+              "costMicroUsd": 16125
+            },
+            "cacheRead": {
+              "tokens": 12000,
+              "costMicroUsd": 1200
+            },
+            "output": {
+              "tokens": 620,
+              "costMicroUsd": 3100
+            }
+          },
+          "workedMs": 60000
+        },
+        {
+          "at": 1797930120000,
+          "tokens": 26354,
+          "costMicroUsd": 64170,
+          "byKind": {
+            "input": {
+              "tokens": 4,
+              "costMicroUsd": 20
+            },
+            "cacheWrite": {
+              "tokens": 2400,
+              "costMicroUsd": 24000
+            },
+            "cacheRead": {
+              "tokens": 22800,
+              "costMicroUsd": 11400
+            },
+            "output": {
+              "tokens": 1150,
+              "costMicroUsd": 28750
+            }
+          },
+          "workedMs": 30000
+        },
+        {
+          "at": 1797932460000,
+          "tokens": 42713,
+          "costMicroUsd": 245365,
+          "byKind": {
+            "input": {
+              "tokens": 8,
+              "costMicroUsd": 40
+            },
+            "cacheWrite": {
+              "tokens": 21500,
+              "costMicroUsd": 215000
+            },
+            "cacheRead": {
+              "tokens": 20400,
+              "costMicroUsd": 10200
+            },
+            "output": {
+              "tokens": 805,
+              "costMicroUsd": 20125
+            }
+          },
+          "workedMs": 60000
+        }
+      ]
+    }
+  ]
+}

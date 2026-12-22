@@ -1,0 +1,461 @@
+{
+  "as_of_ms": 1797932700000,
+  "since_ms": 1797930000000,
+  "until_ms": 1797932700000,
+  "step_ms": 60000,
+  "prices": {
+    "name": "2026-12-22",
+    "date": "2026-12-22"
+  },
+  "truncated": false,
+  "sessions": [
+    {
+      "id": "ses_a",
+      "runtime": "claude-code",
+      "first_ms": 1797930024000,
+      "last_ms": 1797930132000,
+      "total": {
+        "tokens": {
+          "input": 24,
+          "output": 2800,
+          "cache_read": 55800,
+          "cache_write": 0,
+          "thinking": 0,
+          "cache_write_1h": 38100
+        },
+        "cost_micro_usd": 348897,
+        "by_kind": {
+          "input": {
+            "tokens": 24,
+            "cost_micro_usd": 72
+          },
+          "cache_write": {
+            "tokens": 38100,
+            "cost_micro_usd": 268125
+          },
+          "cache_read": {
+            "tokens": 55800,
+            "cost_micro_usd": 23100
+          },
+          "output": {
+            "tokens": 2800,
+            "cost_micro_usd": 57600
+          }
+        },
+        "unpriced_tokens": 0,
+        "unrecorded_output": 0
+      },
+      "window": {
+        "tokens": {
+          "input": 24,
+          "output": 2800,
+          "cache_read": 55800,
+          "cache_write": 0,
+          "thinking": 0,
+          "cache_write_1h": 38100
+        },
+        "cost_micro_usd": 348897,
+        "by_kind": {
+          "input": {
+            "tokens": 24,
+            "cost_micro_usd": 72
+          },
+          "cache_write": {
+            "tokens": 38100,
+            "cost_micro_usd": 268125
+          },
+          "cache_read": {
+            "tokens": 55800,
+            "cost_micro_usd": 23100
+          },
+          "output": {
+            "tokens": 2800,
+            "cost_micro_usd": 57600
+          }
+        },
+        "unpriced_tokens": 0,
+        "unrecorded_output": 0
+      },
+      "models": [
+        {
+          "model": "claude-opus-5-6",
+          "tokens": {
+            "input": 12,
+            "output": 2180,
+            "cache_read": 43800,
+            "cache_write": 0,
+            "thinking": 0,
+            "cache_write_1h": 25200
+          },
+          "cost_micro_usd": 328460,
+          "by_kind": {
+            "input": {
+              "tokens": 12,
+              "cost_micro_usd": 60
+            },
+            "cache_write": {
+              "tokens": 25200,
+              "cost_micro_usd": 252000
+            },
+            "cache_read": {
+              "tokens": 43800,
+              "cost_micro_usd": 21900
+            },
+            "output": {
+              "tokens": 2180,
+              "cost_micro_usd": 54500
+            }
+          },
+          "unpriced_tokens": 0,
+          "unrecorded_output": 0
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "tokens": {
+            "input": 12,
+            "output": 620,
+            "cache_read": 12000,
+            "cache_write": 0,
+            "thinking": 0,
+            "cache_write_1h": 12900
+          },
+          "cost_micro_usd": 20437,
+          "by_kind": {
+            "input": {
+              "tokens": 12,
+              "cost_micro_usd": 12
+            },
+            "cache_write": {
+              "tokens": 12900,
+              "cost_micro_usd": 16125
+            },
+            "cache_read": {
+              "tokens": 12000,
+              "cost_micro_usd": 1200
+            },
+            "output": {
+              "tokens": 620,
+              "cost_micro_usd": 3100
+            }
+          },
+          "unpriced_tokens": 0,
+          "unrecorded_output": 0
+        }
+      ],
+      "members": [
+        {
+          "id": "ses_a",
+          "root": true,
+          "model": "claude-opus-5-6",
+          "worked_ms": 144000,
+          "tokens": {
+            "input": 12,
+            "output": 2180,
+            "cache_read": 43800,
+            "cache_write": 0,
+            "thinking": 0,
+            "cache_write_1h": 25200
+          },
+          "cost_micro_usd": 328460,
+          "by_kind": {
+            "input": {
+              "tokens": 12,
+              "cost_micro_usd": 60
+            },
+            "cache_write": {
+              "tokens": 25200,
+              "cost_micro_usd": 252000
+            },
+            "cache_read": {
+              "tokens": 43800,
+              "cost_micro_usd": 21900
+            },
+            "output": {
+              "tokens": 2180,
+              "cost_micro_usd": 54500
+            }
+          },
+          "unpriced_tokens": 0,
+          "unrecorded_output": 0
+        },
+        {
+          "id": "ses_a_1",
+          "root": false,
+          "kind": "Explore",
+          "model": "claude-haiku-5-5",
+          "worked_ms": 48000,
+          "tokens": {
+            "input": 12,
+            "output": 620,
+            "cache_read": 12000,
+            "cache_write": 0,
+            "thinking": 0,
+            "cache_write_1h": 12900
+          },
+          "cost_micro_usd": 20437,
+          "by_kind": {
+            "input": {
+              "tokens": 12,
+              "cost_micro_usd": 12
+            },
+            "cache_write": {
+              "tokens": 12900,
+              "cost_micro_usd": 16125
+            },
+            "cache_read": {
+              "tokens": 12000,
+              "cost_micro_usd": 1200
+            },
+            "output": {
+              "tokens": 620,
+              "cost_micro_usd": 3100
+            }
+          },
+          "unpriced_tokens": 0,
+          "unrecorded_output": 0
+        }
+      ],
+      "worked_ms": 144000,
+      "steps": [
+        {
+          "at_ms": 1797930000000,
+          "tokens": 44838,
+          "cost_micro_usd": 264290,
+          "by_kind": {
+            "input": {
+              "tokens": 8,
+              "cost_micro_usd": 40
+            },
+            "cache_write": {
+              "tokens": 22800,
+              "cost_micro_usd": 228000
+            },
+            "cache_read": {
+              "tokens": 21000,
+              "cost_micro_usd": 10500
+            },
+            "output": {
+              "tokens": 1030,
+              "cost_micro_usd": 25750
+            }
+          },
+          "worked_ms": 54000
+        },
+        {
+          "at_ms": 1797930060000,
+          "tokens": 25532,
+          "cost_micro_usd": 20437,
+          "by_kind": {
+            "input": {
+              "tokens": 12,
+              "cost_micro_usd": 12
+            },
+            "cache_write": {
+              "tokens": 12900,
+              "cost_micro_usd": 16125
+            },
+            "cache_read": {
+              "tokens": 12000,
+              "cost_micro_usd": 1200
+            },
+            "output": {
+              "tokens": 620,
+              "cost_micro_usd": 3100
+            }
+          },
+          "worked_ms": 60000
+        },
+        {
+          "at_ms": 1797930120000,
+          "tokens": 26354,
+          "cost_micro_usd": 64170,
+          "by_kind": {
+            "input": {
+              "tokens": 4,
+              "cost_micro_usd": 20
+            },
+            "cache_write": {
+              "tokens": 2400,
+              "cost_micro_usd": 24000
+            },
+            "cache_read": {
+              "tokens": 22800,
+              "cost_micro_usd": 11400
+            },
+            "output": {
+              "tokens": 1150,
+              "cost_micro_usd": 28750
+            }
+          },
+          "worked_ms": 30000
+        }
+      ]
+    },
+    {
+      "id": "ses_b",
+      "runtime": "claude-code",
+      "first_ms": 1797932472000,
+      "last_ms": 1797932508000,
+      "total": {
+        "tokens": {
+          "input": 8,
+          "output": 805,
+          "cache_read": 20400,
+          "cache_write": 0,
+          "thinking": 0,
+          "cache_write_1h": 21500
+        },
+        "cost_micro_usd": 245365,
+        "by_kind": {
+          "input": {
+            "tokens": 8,
+            "cost_micro_usd": 40
+          },
+          "cache_write": {
+            "tokens": 21500,
+            "cost_micro_usd": 215000
+          },
+          "cache_read": {
+            "tokens": 20400,
+            "cost_micro_usd": 10200
+          },
+          "output": {
+            "tokens": 805,
+            "cost_micro_usd": 20125
+          }
+        },
+        "unpriced_tokens": 0,
+        "unrecorded_output": 0
+      },
+      "window": {
+        "tokens": {
+          "input": 8,
+          "output": 805,
+          "cache_read": 20400,
+          "cache_write": 0,
+          "thinking": 0,
+          "cache_write_1h": 21500
+        },
+        "cost_micro_usd": 245365,
+        "by_kind": {
+          "input": {
+            "tokens": 8,
+            "cost_micro_usd": 40
+          },
+          "cache_write": {
+            "tokens": 21500,
+            "cost_micro_usd": 215000
+          },
+          "cache_read": {
+            "tokens": 20400,
+            "cost_micro_usd": 10200
+          },
+          "output": {
+            "tokens": 805,
+            "cost_micro_usd": 20125
+          }
+        },
+        "unpriced_tokens": 0,
+        "unrecorded_output": 0
+      },
+      "models": [
+        {
+          "model": "claude-opus-5-6",
+          "tokens": {
+            "input": 8,
+            "output": 805,
+            "cache_read": 20400,
+            "cache_write": 0,
+            "thinking": 0,
+            "cache_write_1h": 21500
+          },
+          "cost_micro_usd": 245365,
+          "by_kind": {
+            "input": {
+              "tokens": 8,
+              "cost_micro_usd": 40
+            },
+            "cache_write": {
+              "tokens": 21500,
+              "cost_micro_usd": 215000
+            },
+            "cache_read": {
+              "tokens": 20400,
+              "cost_micro_usd": 10200
+            },
+            "output": {
+              "tokens": 805,
+              "cost_micro_usd": 20125
+            }
+          },
+          "unpriced_tokens": 0,
+          "unrecorded_output": 0
+        }
+      ],
+      "members": [
+        {
+          "id": "ses_b",
+          "root": true,
+          "model": "claude-opus-5-6",
+          "worked_ms": 60000,
+          "tokens": {
+            "input": 8,
+            "output": 805,
+            "cache_read": 20400,
+            "cache_write": 0,
+            "thinking": 0,
+            "cache_write_1h": 21500
+          },
+          "cost_micro_usd": 245365,
+          "by_kind": {
+            "input": {
+              "tokens": 8,
+              "cost_micro_usd": 40
+            },
+            "cache_write": {
+              "tokens": 21500,
+              "cost_micro_usd": 215000
+            },
+            "cache_read": {
+              "tokens": 20400,
+              "cost_micro_usd": 10200
+            },
+            "output": {
+              "tokens": 805,
+              "cost_micro_usd": 20125
+            }
+          },
+          "unpriced_tokens": 0,
+          "unrecorded_output": 0
+        }
+      ],
+      "worked_ms": 60000,
+      "steps": [
+        {
+          "at_ms": 1797932460000,
+          "tokens": 42713,
+          "cost_micro_usd": 245365,
+          "by_kind": {
+            "input": {
+              "tokens": 8,
+              "cost_micro_usd": 40
+            },
+            "cache_write": {
+              "tokens": 21500,
+              "cost_micro_usd": 215000
+            },
+            "cache_read": {
+              "tokens": 20400,
+              "cost_micro_usd": 10200
+            },
+            "output": {
+              "tokens": 805,
+              "cost_micro_usd": 20125
+            }
+          },
+          "worked_ms": 60000
+        }
+      ]
+    }
+  ]
+}
