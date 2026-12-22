@@ -34,7 +34,7 @@ import {
 } from "@vibefield/puppeteer-core";
 import type { AgentProvider, AgentProviderSessionOptions } from "@vibefield/puppeteer-runtime";
 import WebSocket from "ws";
-import type { FielddDaemon } from "../src/index";
+import type { FielddConfig, FielddDaemon } from "../src/index";
 import type { SecretStore } from "../src/plugin-settings";
 import { born } from "./agent-birth";
 import { catalogWith, SCRIPTED_ROW } from "./agent-catalog-fixture";
@@ -238,6 +238,8 @@ export interface HelperWorldOptions {
   readonly briefing?: AgentBriefingCapabilities;
   /** an index beside fieldd (fixtures/fake-rosettad.mjs), which knows what `moved` told it; none unless asked */
   readonly index?: true;
+  /** stands in for fieldd's read of the machine's process table */
+  readonly processTable?: NonNullable<FielddConfig["agentGateway"]>["processTable"];
 }
 
 const keychain = (): SecretStore => {
@@ -376,6 +378,9 @@ export class HelperWorld implements RowEnd {
         }),
         agentProviders: () => [this.provider()],
         agentStart: { settleMs: 0, saidWithinMs: 0 },
+        ...(this.opts.processTable !== undefined
+          ? { agentGateway: { enabled: false, processTable: this.opts.processTable } }
+          : {}),
         ...(this.opts.index === true
           ? {
               rosettadBin: "/stand-in/rosettad",

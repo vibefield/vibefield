@@ -3834,9 +3834,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   // ── a run's helper (CP-5c, 2026-12-22): a process outside its pane, started below this fieldd ──
 
   /** What the record keeps of a helper: its pid, and the start one read of the process table gives it, where that read
-   * shows it below this process. undefined: neither is known, and nothing later is done to that pid. */
+   * shows it below this process. undefined: neither is known, and nothing later is done to that pid. A read that goes
+   * unanswered, as a loaded machine's may, is made once more: nothing asks for a helper's start again. */
   private async helperOf(pid: number): Promise<RunHelper | undefined> {
-    const table = await this.processTable().catch(() => undefined);
+    const read = () => this.processTable().catch(() => undefined);
+    const table = (await read()) ?? (await read());
     const startedAt = table?.get(pid)?.startedAt;
     return table !== undefined && startedAt !== undefined && descendsFrom(table, pid, process.pid)
       ? { pid, startedAt }

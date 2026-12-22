@@ -10,6 +10,7 @@
 // What must hold after each: the attempt that named the old helper names nothing; no process of the old run is served;
 // and the run comes back, by its resume or its Wake, under a helper of its own that is named as it.
 import { afterEach, describe, expect, it } from "vitest";
+import { readProcesses } from "../src/agent-typed-run";
 import {
   type HelperBirth,
   type HelperBridge,
@@ -192,3 +193,18 @@ describe.each(KINDS.map((kind) => [kind.what, kind] as const))(
     }, 150_000);
   },
 );
+
+describe("CP-5c — a helper on its run's record", () => {
+  it("is there though the first read of the process table went unanswered, as a loaded machine's may", async () => {
+    let unanswered = 0;
+    world = await HelperWorld.open({
+      processTable: async () =>
+        unanswered-- > 0 ? undefined : readProcesses({ PATH: process.env["PATH"] ?? "" }),
+    });
+    const win = await world.window();
+    unanswered = 1;
+    const run = await world.spawn(win);
+    // without it a helper that dies is not noticed, and one a crash leaves is not ended: its conversation stays taken
+    expect(world.record(run.runId).helper).toMatchObject({ pid: run.birth.helper.pid });
+  }, 120_000);
+});
