@@ -135,9 +135,9 @@ const CLAUDE: AgentContextReading = inHome({
           name: "Claude Docs",
           tokens: 470,
           holds: [
+            { name: "guide", tokens: 117 },
             { name: "read", tokens: 182 },
             { name: "update", tokens: 171 },
-            { name: "guide", tokens: 117 },
           ],
         },
         {
@@ -234,7 +234,7 @@ const drawn = (name: string): AgentContextResult => {
 };
 
 describe("agent.context — the words, and who reads them", () => {
-  it("an agent's own division is the contract's answer, the biggest of each part first", async () => {
+  it("an agent's own division is the contract's answer, the biggest of each part and of each row first", async () => {
     expect(await ask(read(CLAUDE))).toEqual(drawn("agent-context.valid"));
   });
 
@@ -420,8 +420,8 @@ describe("agent.context — the words, and who reads them", () => {
 });
 
 describe("agent.context — its bounds", () => {
-  it("a long list is cut and still says its count, and takes no other part's rows with it", async () => {
-    const tools = Array.from({ length: 3_000 }, (_, at) => ({ name: `tool_${at}` }));
+  it("a long list is cut to its biggest and still says its count, and takes no other part's rows with it", async () => {
+    const tools = Array.from({ length: 3_000 }, (_, at) => ({ name: `tool_${at}`, tokens: at }));
     const { parts } = await ask(
       read({
         usedTokens: 1_000,
@@ -435,6 +435,7 @@ describe("agent.context — its bounds", () => {
     const server = parts?.[0]?.rows[0];
     expect(server?.count).toBe(3_000);
     expect(server?.holds).toHaveLength(AGENT_CONTEXT.MAX_ITEMS - 2);
+    expect(server?.holds?.[0]?.name).toBe("tool_2999");
     expect(parts?.[1]?.rows).toHaveLength(1);
   });
 
@@ -591,8 +592,8 @@ describe("agent.context — what rosetta reads in the agent's own record", () =>
               tokens: 640,
               count: 2,
               holds: [
-                { name: "list_boards", tokens: 240, about: "Every board, with who made it" },
                 { name: "read_board", tokens: 400 },
+                { name: "list_boards", tokens: 240, about: "Every board, with who made it" },
               ],
             },
             { name: "mail", off: "Not signed in" },

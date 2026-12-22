@@ -283,7 +283,12 @@ function worded(
       count: count ?? (entries.reduce((sum, entry) => sum + thingsOf(entry), 0) || undefined),
       rows: rows.map(({ row, holds }) => ({
         ...row,
-        holds: holds?.map((one) => itemOf(one, files)).filter(fits),
+        holds:
+          holds &&
+          [...holds]
+            .sort(moreTokens)
+            .map((one) => itemOf(one, files))
+            .filter(fits),
       })),
     })),
   };
@@ -291,10 +296,13 @@ function worded(
 
 const ours = ({ kind, name }: AgentContextEntry): boolean => kind === "server" && name === SERVER;
 
+type Counted = { readonly tokens?: number | undefined };
+const moreTokens = (a: Counted, b: Counted): number => (b.tokens ?? 0) - (a.tokens ?? 0);
+
 /** VibeField's own server first, then the most tokens, then the most things. */
 const biggestFirst = (a: AgentContextEntry, b: AgentContextEntry): number =>
   Number(ours(b)) - Number(ours(a)) ||
-  (b.tokens ?? 0) - (a.tokens ?? 0) ||
+  moreTokens(a, b) ||
   (b.holds?.length ?? 0) - (a.holds?.length ?? 0);
 
 /** What an entry adds to its part's count: the skills of a source, a server or a file. A section is no thing. */
