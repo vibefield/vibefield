@@ -15,13 +15,12 @@ import {
   says,
   servingOf,
   standsAt,
+  WORN_MS,
 } from "./switch-rules";
 
 // WHAT WAS ASKED OF A RUN AND ITS ROW DOESN'T SAY YET (DESIGN.md §8 "Model and effort"). One ask is held for each part of a
 // run, and one of them is on its way at a time, the model first: a level is a level of the model that will serve.
 
-/** An ask that was sent is worn this long, unless the row says it sooner; then the row's own word stands again. */
-const SHOWN_MS = 30_000;
 /** The soonest a run that said it was at work is asked again, for a row that says it rests. */
 const AGAIN_MS = 1_000;
 
@@ -41,9 +40,10 @@ function outcomeOf(said: AgentSwitchModelResult): Outcome {
   return { refused: refusalWords(said.reason) };
 }
 
-function failureOf(cause: unknown): Outcome {
+/** None where nobody answered. */
+function failureOf(cause: unknown): Outcome | undefined {
   const reason = interruptRefusal(cause);
-  return { refused: reason === undefined ? "VibeField isn't answering." : refusalWords(reason) };
+  return reason === undefined ? undefined : { refused: refusalWords(reason) };
 }
 
 interface Held {
@@ -131,6 +131,15 @@ export function createSwitchAsks({
       .then(outcomeOf, failureOf)
       .then((outcome) => {
         mine.busy = false;
+        if (outcome === undefined) {
+          // nor would anybody answer what waited behind it, and each would take as long to say so
+          mine.refused = "VibeField isn't answering.";
+          put(
+            mine,
+            mine.asks.filter((one) => one.state === "sent"),
+          );
+          return;
+        }
         // else a later one has its place, or its run has gone
         if (mine.asks.includes(going)) land(id, mine, going, outcome);
         next(id);
@@ -144,7 +153,7 @@ export function createSwitchAsks({
       setTimeout(() => next(id), AGAIN_MS);
     } else if (outcome === "sent") {
       const sent = turn(mine, going, "sent");
-      setTimeout(() => without(mine, sent), SHOWN_MS);
+      setTimeout(() => without(mine, sent), WORN_MS);
       if (run !== undefined) settle(mine, run);
     } else {
       mine.refused = outcome.refused;

@@ -3,8 +3,10 @@
  * against the run's own row, and one ask for each part of a run, one of them on its way at a time.
  */
 import type { AgentSwitchModelChange, AgentSwitchModelResult } from "@vibefield/contracts";
+import { FielddClient } from "@vibefield/fieldd-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChromeRun } from "../src/godview/monitor/chrome-facts";
+import { type HeaderPort, headerPortOver } from "../src/godview/pane-header/header-port";
 import { createPaneHeader } from "../src/godview/pane-header/header-store";
 import {
   askModel,
@@ -90,8 +92,8 @@ describe("asking", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  /** One run whose agent's list is read, and the calls its window makes, answered by hand. */
-  async function ask(list: string, run: ChromeRun) {
+  /** One run whose agent's list is read, and the calls its window makes, answered by hand or by `door`. */
+  async function ask(list: string, run: ChromeRun, door: Partial<HeaderPort> = {}) {
     const calls: AgentSwitchModelChange[] = [];
     const waiting: { resolve(answer: AgentSwitchModelResult): void; reject(why: Error): void }[] =
       [];
@@ -102,6 +104,7 @@ describe("asking", () => {
         calls.push(change);
         return new Promise((resolve, reject) => waiting.push({ resolve, reject }));
       },
+      ...door,
     });
     const chrome = scriptedChrome(run);
     header.follow(chrome);
@@ -271,6 +274,31 @@ describe("asking", () => {
     second.effort("max", "gpt-6.1-sol");
     await second.answer(no("blocked"));
     expect(second.calls()).toEqual(["gpt-6.1-sol", "max"]);
+  });
+
+  it("30 s with nobody to answer end it, and all that waited behind it", async () => {
+    // with its daemon gone, a client holds a call until it is back
+    const gone = class {
+      readyState = 0;
+      send() {}
+      close() {}
+      addEventListener() {}
+    };
+    const client = new FielddClient({ url: "ws://gone", token: "t", webSocket: gone });
+    const run = runs("gpt-6-luna");
+    const { model, effort, asked, refused } = await ask("agent-models.levels", run, {
+      switchModel: headerPortOver(client).switchModel,
+    });
+    model("gpt-6.1-sol");
+    effort("max", "gpt-6.1-sol");
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(asked()).toEqual(["gpt-6.1-sol sending", "max queued"]);
+    // a second thought takes the first one's place, and is told the same
+    model("gpt-6-luna");
+    expect(asked()).toEqual(["gpt-6-luna queued", "max queued"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(asked()).toEqual([]);
+    expect(refused()).toBe("VibeField isn't answering.");
   });
 
   it("a later choice takes the earlier one's place", async () => {

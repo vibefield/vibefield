@@ -12,6 +12,10 @@ import type { ChromeRun } from "../monitor/chrome-facts";
 export const MODEL = "model";
 export const EFFORT = "effort";
 
+/** An ask is worn this long on its way, and as long once it was sent, unless the row says it sooner; then the row's own word
+ * stands again. */
+export const WORN_MS = 30_000;
+
 /** One part of a run, asked for. */
 export interface Ask {
   readonly part: string;

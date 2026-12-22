@@ -5,7 +5,8 @@ import {
   type AgentSwitchModelChange,
   AgentSwitchModelResult,
 } from "@vibefield/contracts";
-import type { DoorClient } from "../monitor/doors";
+import type { FielddClient } from "@vibefield/fieldd-client";
+import { WORN_MS } from "./switch-rules";
 
 /** What the pane header's cards ask of fieldd: the deck's client in the product, a fixture in the catalog. */
 export interface HeaderPort {
@@ -21,7 +22,7 @@ export interface HeaderPort {
   spend(runtimeRunId: string, stepMs: number): Promise<AgentSpendResult>;
 }
 
-export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort {
+export function headerPortOver(client: Pick<FielddClient, "request">): HeaderPort {
   return {
     models: async (provider, profileSet) =>
       AgentModelsResult.parse(
@@ -29,7 +30,8 @@ export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort 
       ),
     switchModel: async (runtimeRunId, change) =>
       AgentSwitchModelResult.parse(
-        await client.request("agent.switchModel", { runtimeRunId, change }),
+        // with fieldd gone the client would hold it until fieldd is back, and change the model long after it was asked for
+        await client.request("agent.switchModel", { runtimeRunId, change }, { timeoutMs: WORN_MS }),
       ),
     context: async (runtimeRunId) =>
       AgentContextResult.parse(await client.request("agent.context", { runtimeRunId })),
