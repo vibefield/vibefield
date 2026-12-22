@@ -41,6 +41,9 @@ export interface RunFacts {
   modelId?: string;
   effort?: { value: string; intent: string } | undefined;
   usedPercent?: number | undefined;
+  /** what its context window holds and can hold: a row may say neither */
+  usedTokens?: number | undefined;
+  windowTokens?: number | undefined;
   /** the session the agent's own record goes by */
   native?: string;
   cost?: { usd: number; coverage: string } | undefined;
@@ -80,7 +83,15 @@ export function headerRun(facts: RunFacts = {}): ChromeRun {
     blockers: [],
     model: { id: said.modelId, displayName: said.model },
     ...(said.effort ? { effort: said.effort } : {}),
-    ...(said.usedPercent === undefined ? {} : { context: { usedPercent: said.usedPercent } }),
+    ...(said.usedPercent === undefined
+      ? {}
+      : {
+          context: {
+            usedPercent: said.usedPercent,
+            ...(said.usedTokens === undefined ? {} : { usedTokens: said.usedTokens }),
+            ...(said.windowTokens === undefined ? {} : { windowTokens: said.windowTokens }),
+          },
+        }),
     terminal: { hosted: "local", runtimeSessionId: said.sessionId ?? "pty-1" },
     monitorRow: {
       ...(said.cost ? { cost: said.cost } : {}),

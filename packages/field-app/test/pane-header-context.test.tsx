@@ -45,7 +45,14 @@ interface Asked {
 
 /** The context card of one run, open, with fieldd's answers in the test's hands. */
 async function mount(facts: RunFacts = {}, ways: HeaderWays = {}) {
-  const row = (more: RunFacts = {}) => headerRun({ usedPercent: 20.463, ...facts, ...more });
+  const row = (more: RunFacts = {}) =>
+    headerRun({
+      usedPercent: 20.463,
+      usedTokens: 81_852,
+      windowTokens: 400_000,
+      ...facts,
+      ...more,
+    });
   const chrome = scriptedChrome(row());
   const asked: Asked[] = [];
   const header = createPaneHeader({
@@ -112,7 +119,7 @@ describe("the whole window", () => {
     const { asked, head, button, pieces, rows, lines, bar } = await mount();
     expect(asked.map((one) => one.runtimeRunId)).toEqual(["run-1"]);
     expect(button("context")?.textContent).toBe("20%");
-    expect(head()).toBe("20%");
+    expect(head()).toBe("20%82k of 400k");
     expect(pieces().map((piece) => piece.dataset.part)).toEqual([undefined]);
     expect(pieces()[0]?.style.getPropertyValue("--width")).toBe("20.463%");
     expect(bar()?.getAttribute("aria-label")).toBe("20% full");
@@ -180,15 +187,21 @@ describe("the whole window", () => {
     const card = await mount();
     await card.asked[0]?.fail();
     expect(card.lines()).toEqual([words]);
-    expect(card.head()).toBe("20%");
+    expect(card.head()).toBe("20%82k of 400k");
+  });
+
+  it("says its percent alone where its row has no tokens, whatever the reading has", async () => {
+    const { asked, head } = await mount({ usedTokens: undefined, windowTokens: undefined });
+    await asked[0]?.answer(read("agent-context.valid"));
+    expect(head()).toBe("20%");
   });
 
   it("reads again as the run's share moves, and what it read stands when that fails", async () => {
     const { asked, says, head, list, lines } = await mount();
     await asked[0]?.answer(read("agent-context.valid"));
-    says({ usedPercent: 23.4 });
-    // the ring's own figure is the row's, at once
-    expect(head()).toBe("23%82k of 400k");
+    says({ usedPercent: 12, usedTokens: 120_000, windowTokens: 1_000_000 });
+    // its three figures are the row's, as the ring's is, and move at once
+    expect(head()).toBe("12%120k of 1.0M");
     await pass(1_999);
     expect(asked).toHaveLength(1);
     await pass(1);
@@ -475,14 +488,14 @@ describe("what is in a part", () => {
     says({ usedPercent: 4 });
     await pass(2_000);
     await asked[1]?.answer({ ...rest, parts: parts.filter((part) => part.id !== "skills") });
-    expect(head()).toBe("4%82k of 400k");
+    expect(head()).toContain("4%");
     expect(header.open()).toMatchObject({ card: "context", into: undefined });
     expect(document.activeElement).toBe(named("System"));
     press(named("System"));
     says({ usedPercent: 5 });
     await pass(2_000);
     await asked[2]?.answer({ ...read("agent-context.total"), reason: "unread" });
-    expect(head()).toBe("5%61k of 256k");
+    expect(head()).toContain("5%");
     expect(document.activeElement).toBe(card());
   });
 

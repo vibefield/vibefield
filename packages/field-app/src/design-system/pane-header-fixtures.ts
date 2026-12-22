@@ -612,7 +612,11 @@ function rowOf(agent: HeaderAgent): ChromeRun {
     blockers: [],
     model: { id: agent.model, displayName: runs?.label },
     ...(agent.effort && { effort: { value: agent.effort, intent: "observed" } }),
-    context: { usedPercent: (100 * window.usedTokens) / window.windowTokens },
+    context: {
+      usedPercent: (100 * window.usedTokens) / window.windowTokens,
+      usedTokens: window.usedTokens,
+      windowTokens: window.windowTokens,
+    },
     terminal: { hosted: "local", runtimeSessionId: `pty-${kind}` },
     monitorRow: {
       id: `run-${kind}`,

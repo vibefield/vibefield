@@ -5483,9 +5483,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
 
       A name that differs by mode is `--vf-godview-light-…` and `--vf-godview-dark-…`. A new agent, or a new level of
       one, wears the ink until this table says otherwise.
-  - **Context.** Its head is the ring's own percent at 23/650 and "92k of 400k". Under it one bar, 22 tall with corners
-    of 7, is the whole window: a colour for each part (§2.7), 2 apart, and a hatched end where the agent makes room by
-    itself ("Compacts here, at 367k"); an agent that waits until the window is full has none. The list under it is the
+  - **Context.** Its head is the ring's own percent at 23/650 and "92k of 400k", all three figures the run's row's, so
+    they are of one moment. Under it one bar, 22 tall with corners of 7, is the whole window: a colour for each part
+    (§2.7), 2 apart, and a hatched end where the agent makes room by itself ("Compacts here, at 367k"); an agent that
+    waits until the window is full has none. The list under it is the
     bar's legend: the part, how many, its tokens. A press on a part, in the bar or the list, gives the bar to that part
     in shades of its colour and the list to what is in it, and its name in the head goes back. A row and its piece of
     the bar light together. A server or a source of skills says its tools or skills in the bubble's place, one name to

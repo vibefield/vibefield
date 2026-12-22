@@ -81,7 +81,7 @@ export function ContextCard({ run, ways }: { run: ChromeRun; ways: HeaderWays })
         ) : (
           <p>
             <b className="vf-header-figure">{formatPercent(percent)}</b>
-            {answer && `${formatTokens(answer.usedTokens)} of ${formatTokens(answer.windowTokens)}`}
+            {standsOf(run)}
           </p>
         )}
         <HistoryWay run={run} ways={ways} />
@@ -123,6 +123,14 @@ export function ContextCard({ run, ways }: { run: ChromeRun; ways: HeaderWays })
       )}
     </div>
   );
+}
+
+/** "92k of 400k", by the run's own row, as the ring's percent beside it is: the reading may be of another moment. */
+function standsOf({ context }: ChromeRun): string | undefined {
+  const { usedTokens, windowTokens } = { ...context } as Record<string, unknown>;
+  return typeof usedTokens === "number" && typeof windowTokens === "number"
+    ? `${formatTokens(usedTokens)} of ${formatTokens(windowTokens)}`
+    : undefined;
 }
 
 interface InList {
