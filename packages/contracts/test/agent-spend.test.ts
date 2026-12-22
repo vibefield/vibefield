@@ -10,6 +10,7 @@ import {
   AGENT_SPEND,
   type AgentSpendAmount,
   type AgentSpendFigure,
+  AgentSpendMember,
   AgentSpendParams,
   AgentSpendResult,
   IndexSpendResponse,
@@ -80,6 +81,15 @@ describe("agent.spend — the answer", () => {
       expect(summed(Object.values(figure.byKind ?? {}) as AgentSpendAmount[])).toEqual(
         whole(figure),
       );
+    // a web search is money that belongs to no token
+    expect(pane.window.byKind?.other).toEqual({ tokens: 0, costMicroUsd: 10_000 });
+    // each member's own steps add up to it, and together they are the pane's
+    const members = pane.members ?? [];
+    for (const member of members) expect(summed(member.steps ?? [])).toEqual(whole(member));
+    for (const step of pane.steps ?? [])
+      expect(
+        summed(members.flatMap((m) => (m.steps ?? []).filter((own) => own.at === step.at))),
+      ).toEqual(summed([step]));
     // the pane went on in a second conversation, and a subagent worked in the first
     expect(pane.members?.map((member) => [member.id, member.root, member.kind])).toEqual([
       ["ses_a", true, undefined],
@@ -102,6 +112,16 @@ describe("agent.spend — the answer", () => {
     expect(held?.total.costMicroUsd).toBeGreaterThan(held?.window.costMicroUsd ?? 0);
     expect(none?.window).not.toHaveProperty("costMicroUsd");
     expect(none?.window.tokens).toBeGreaterThan(0);
+  });
+
+  it("a member is one conversation, or the rest of the subagents and how many", () => {
+    const [pane] = AgentSpendResult.parse(fixture("agent-spend.pane.json")).sessions;
+    const { id: _id, kind: _kind, ...rest } = pane?.members?.[1] ?? {};
+    const says = (member: object) => AgentSpendMember.safeParse(member).success;
+    expect(says({ ...rest, others: 3_403 })).toBe(true);
+    expect(says(rest), "neither").toBe(false);
+    expect(says({ ...rest, id: "ses_a_1", others: 3_403 }), "both").toBe(false);
+    expect(says({ ...rest, others: 0 }), "none of them").toBe(false);
   });
 
   it("a cost of null is refused: no price is an absent one", () => {

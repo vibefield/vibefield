@@ -8,8 +8,9 @@ import { AGENT_SPEND } from "./registries";
 // session now and adds nothing to a figure.
 //
 // Money is whole micro-dollars, so the parts add up exactly: a session's steps,
-// its models and its members each sum to its `window`, and the four kinds to
-// the figure they stand under.
+// its models and its members each sum to its `window`, its members' steps to
+// its own, and the kinds to the figure they stand under. Working time
+// alone does not: subagents work side by side.
 //
 // Two asks, one answer. With `runtimeRunId`: that pane alone, every
 // conversation it has held laid together, with its kinds, models, subagents and
@@ -27,14 +28,17 @@ const amount = {
 export const AgentSpendAmount = z.object(amount).passthrough();
 export type AgentSpendAmount = z.infer<typeof AgentSpendAmount>;
 
-/** The four kinds a price list knows; one with nothing in it is left out.
- * `cacheWrite` holds both cache lifetimes, `output` the reasoning too. */
+/** The four kinds of token a price list knows, and `other`: money that belongs
+ * to no token (a web search, a fee on each request, what an agent's own saved
+ * total adds). A kind with nothing in it is left out. `cacheWrite` holds both
+ * cache lifetimes, `output` the reasoning too. */
 export const AgentSpendKinds = z
   .object({
     input: AgentSpendAmount.optional(),
     cacheWrite: AgentSpendAmount.optional(),
     cacheRead: AgentSpendAmount.optional(),
     output: AgentSpendAmount.optional(),
+    other: AgentSpendAmount.optional(),
   })
   .passthrough();
 export type AgentSpendKinds = z.infer<typeof AgentSpendKinds>;
@@ -70,17 +74,25 @@ export const AgentSpendModel = z.object({ model: z.string(), ...figure }).passth
 export type AgentSpendModel = z.infer<typeof AgentSpendModel>;
 
 /** A conversation the pane has held (`root`), or one subagent of one: its part
- * of the window. `kind` is the subagent's, in its agent's own word. */
+ * of the window. `kind` is the subagent's, in its agent's own word. Past
+ * `AGENT_SPEND.MAX_SUBAGENTS` the dearest are said apart and the rest are one
+ * member with no id, `others` of them. */
 export const AgentSpendMember = z
   .object({
-    id: z.string().min(1),
+    id: z.string().min(1).optional(),
     root: z.boolean(),
+    others: z.number().int().positive().optional(),
     kind: z.string().optional(),
     model: z.string().optional(),
     workedMs: z.number().int().nonnegative().optional(),
     ...figure,
+    /** oldest first, as the session's */
+    steps: z.array(AgentSpendStep).optional(),
   })
-  .passthrough();
+  .passthrough()
+  .refine((member) => (member.id === undefined) !== (member.others === undefined), {
+    message: "a member is one conversation (`id`) or the rest of them (`others`)",
+  });
 export type AgentSpendMember = z.infer<typeof AgentSpendMember>;
 
 /** One session, or one running pane with every conversation it has held.
@@ -94,7 +106,12 @@ export const AgentSpendSession = z
     runtimeRunId: z.string().min(1).optional(),
     provider: AgentProviderId,
     title: z.string().optional(),
-    project: z.string().optional(),
+    /** a folder's name, never its path (EL7 B1), and the project's colour
+     * sequence for this desktop's own windows alone (M16) */
+    project: z
+      .object({ name: z.string(), seq: z.number().int().nonnegative().optional() })
+      .passthrough()
+      .optional(),
     firstMs: z.number().int().optional(),
     lastMs: z.number().int().optional(),
     total: AgentSpendFigure,
@@ -168,6 +185,7 @@ export const IndexSpendKindsRow = z
     cache_write: IndexSpendAmountRow.nullish(),
     cache_read: IndexSpendAmountRow.nullish(),
     output: IndexSpendAmountRow.nullish(),
+    other: IndexSpendAmountRow.nullish(),
   })
   .passthrough();
 export type IndexSpendKindsRow = z.infer<typeof IndexSpendKindsRow>;
@@ -192,6 +210,20 @@ const figureRow = {
 export const IndexSpendFigureRow = z.object(figureRow).passthrough();
 export type IndexSpendFigureRow = z.infer<typeof IndexSpendFigureRow>;
 
+const stepsRow = z
+  .array(
+    z
+      .object({
+        at_ms: Count,
+        tokens: Count,
+        cost_micro_usd: Count.nullish(),
+        by_kind: IndexSpendKindsRow.nullish(),
+        worked_ms: Count.nullish(),
+      })
+      .passthrough(),
+  )
+  .nullish();
+
 /** One root session and its subagents, folded into it. */
 export const IndexSpendSessionRow = z
   .object({
@@ -205,30 +237,21 @@ export const IndexSpendSessionRow = z
       .array(
         z
           .object({
-            id: z.string().min(1),
-            root: z.boolean(),
+            /** absent on the one member that stands for the rest, `others` */
+            id: z.string().min(1).nullish(),
+            root: z.boolean().nullish(),
+            others: Count.nullish(),
             kind: z.string().nullish(),
             model: z.string().nullish(),
             worked_ms: Count.nullish(),
             ...figureRow,
+            steps: stepsRow,
           })
           .passthrough(),
       )
       .nullish(),
     worked_ms: Count.nullish(),
-    steps: z
-      .array(
-        z
-          .object({
-            at_ms: Count,
-            tokens: Count,
-            cost_micro_usd: Count.nullish(),
-            by_kind: IndexSpendKindsRow.nullish(),
-            worked_ms: Count.nullish(),
-          })
-          .passthrough(),
-      )
-      .nullish(),
+    steps: stepsRow,
   })
   .passthrough();
 export type IndexSpendSessionRow = z.infer<typeof IndexSpendSessionRow>;

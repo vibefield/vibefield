@@ -371,11 +371,14 @@ export const INDEX_ACTIVITY = {
  * is a day of minutes, more than any chart has points for. MIN_STEP_MS is a
  * second, the finest a reply's own moment is worth. MAX_SESSIONS is how many
  * sessions one read of rosetta's record may name (its selector's ceiling, as
- * `INDEX_ACTIVITY`'s). TS-only: no native reader. */
+ * `INDEX_ACTIVITY`'s). MAX_SUBAGENTS is how many a named pane says apart, the
+ * dearest first, the rest as one row: a session was measured with 3,443.
+ * TS-only: no native reader. */
 export const AGENT_SPEND = {
   MIN_STEP_MS: 1_000,
   MAX_STEPS: 1_440,
   MAX_SESSIONS: 256,
+  MAX_SUBAGENTS: 40,
 } as const;
 
 /** SP-3 / AR-8b — `index.openTicket`, the direct plane's door

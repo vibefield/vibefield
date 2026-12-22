@@ -9,12 +9,15 @@
       "runtimeRunId": "pty-7",
       "provider": "claude",
       "title": "Retry the billing webhook",
-      "project": "billing-api",
+      "project": {
+        "name": "billing-api",
+        "seq": 4
+      },
       "firstMs": 1797930024000,
       "lastMs": 1797932508000,
       "total": {
         "tokens": 139437,
-        "costMicroUsd": 594262,
+        "costMicroUsd": 604262,
         "coverage": "complete",
         "unpricedTokens": 0,
         "unrecordedOutput": 0
@@ -38,7 +41,10 @@
       "key": "ses_c",
       "provider": "codex",
       "title": "Split the invoice writer",
-      "project": "billing-api",
+      "project": {
+        "name": "billing-api",
+        "seq": 4
+      },
       "firstMs": 1797930750000,
       "lastMs": 1797930786000,
       "total": {
