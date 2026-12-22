@@ -45,6 +45,12 @@ sentence in the log (`fieldd.agents.spark_door_refused`). A refused wake leaves 
 hatch whose first session did not start, for any reason, leaves no record, no brief and no empty folder, so its name is
 free. Until then the record stayed, and Create asked again was answered "name-taken".
 
+*Added 2026-12-22 (CP-5c):* an adapter leaves a note on a run for what it kept out or could not do
+(`adapter:native-event` with a `diagnostic`): another program refused at its helper's door, a brief it could not give, a
+watcher that failed. fieldd's log has each by its code, once per code and run, for every agent
+(`fieldd.agents.adapter_note`), and no surface shows one yet. The note's sentence is not in the log: some adapters pass
+on an error that quotes the line of the conversation it failed on, or their agent's own words (LOG-18).
+
 ## The talk room (CP-2)
 
 A spark's door also serves CP-2's six rows (`draft/compose-plane/cp2-talk-room.md`, ruled 2026-10-31): `agent_spawn`,

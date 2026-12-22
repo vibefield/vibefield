@@ -264,6 +264,13 @@ export interface AuditLine {
   attrs?: Record<string, unknown>;
 }
 
+/** One line of fieldd's own log; `level` is the file's number for it, 40 a warning. */
+export interface LogLine {
+  event: string;
+  level: number;
+  attrs?: Record<string, unknown>;
+}
+
 /** One line of a spark's thread, as its file keeps it. */
 export interface ThreadLine {
   at: string;
@@ -759,6 +766,15 @@ export class HelperWorld implements RowEnd {
   /** A run's record the disk does not answer for, until what this returns is called. */
   unreadable(runtimeRunId: string): () => void {
     return restrictFileRead(this.recordFile(runtimeRunId));
+  }
+
+  /** fieldd's own log lines of one event, oldest first. */
+  logged(event: string): LogLine[] {
+    return readFileSync(join(this.dataDir, "logs", "system", "fieldd.ndjson"), "utf8")
+      .split("\n")
+      .filter((line) => line.includes(`"${event}"`))
+      .map((line) => JSON.parse(line) as LogLine)
+      .filter((line) => line.event === event);
   }
 
   /** What a spark's thread says of its own words and their receipts, over every run it had, in the order written. */

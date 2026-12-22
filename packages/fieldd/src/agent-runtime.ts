@@ -1047,6 +1047,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   private readonly sessionBoundListeners = new Set<(bound: SessionBound) => void>();
   /** HR-V1b (vfm-5, 2026-11-28) — the starts heard for a fresh run before it entered, by run (`keepEarlyStart`) */
   private readonly earlyStarts = new Map<string, EarlyStart[]>();
+  /** CP-5c — the adapters' notes the log already has, a run and a code each (`heardNote`) */
+  private readonly notesHeard = new Set<string>();
   /** Spark QA F12 (2026-11-25) — the runs born under this fieldd that do not take input yet (`agent-boot.ts`) */
   private readonly boots: RunBoots;
   private publishTimer: NodeJS.Timeout | null = null;
@@ -1300,9 +1302,10 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       // start it replays while it attaches a run comes before fieldd holds the run's Agent, whose rail keeps nothing
       // for a late listener. puppeteer marks `onEvent` deprecated for `Agent.on`; this is the one listener that needs
       // the runtime's rail
-      this.runtime.onEvent((terminalSessionId, envelope) =>
-        this.heardStart(terminalSessionId, envelope),
-      ),
+      this.runtime.onEvent((terminalSessionId, envelope) => {
+        this.heardStart(terminalSessionId, envelope);
+        this.heardNote(envelope);
+      }),
     );
     // R4 — every daemon ready re-applies the record to the personas.
     if (opts.supervisor !== null) {
@@ -6570,6 +6573,27 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.sayBound(this.sessionBound(record, nativeSessionId, learned, at));
   }
 
+  /** CP-5c (2026-12-22) — an adapter's own note on a run: another program it kept out, a brief it could not give, a
+   * watcher that failed. Nothing else in VibeField hears one, so the log has its code, once per code and run. Never its
+   * sentence: some adapters pass on an error that quotes the line it failed on, a line of the conversation, or their
+   * agent's own words, and the log may hold neither (LOG-18). */
+  private heardNote({ runtimeRunId, event }: RuntimeAgentEventEnvelope): void {
+    if (this.disposed || event.type !== "adapter:native-event" || event.diagnostic === undefined)
+      return;
+    const { code } = event.diagnostic;
+    const note = `${runtimeRunId} ${code}`;
+    if (this.notesHeard.has(note)) return;
+    const [oldest] = this.notesHeard;
+    if (oldest !== undefined && this.notesHeard.size >= NOTES_HEARD_MAX)
+      this.notesHeard.delete(oldest);
+    this.notesHeard.add(note);
+    this.logger.warn("fieldd.agents.adapter_note", "An agent's adapter left a note on its run", {
+      runtimeRunId,
+      adapter: event.adapter,
+      code,
+    });
+  }
+
   /** HR-V1b (vfm-5, 2026-11-28) — keeps a start heard before its run entered: one line per id (its first hearing, the
    * time of the move), at most `EARLY_STARTS_PER_RUN` per run (the oldest goes first) and `EARLY_STARTS_RUNS_MAX`
    * runs (the one kept longest goes first). Memory only: a fieldd that stops before the entry keeps nothing. */
@@ -7203,6 +7227,9 @@ function begunOf(launch: {
 const EARLY_STARTS_PER_RUN = 8;
 /** HR-V1b (vfm-5) — the most runs whose early starts are kept at once */
 const EARLY_STARTS_RUNS_MAX = 256;
+
+/** CP-5c — how many notes are remembered as said, a run and a code each, the oldest let go first. */
+const NOTES_HEARD_MAX = 512;
 
 /** HR-V1b (vfm-5) — a start, or a fork, heard before its run entered: said after the entry with its own time */
 interface EarlyStart {
