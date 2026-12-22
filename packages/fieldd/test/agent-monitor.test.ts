@@ -163,7 +163,7 @@ describe("hostRunFromSummary — the fold's row as the backend's host record", (
       spend: {
         recordedOf: (runtimeRunId) => (runtimeRunId === "run-working" ? recorded : undefined),
         onMoved: (listener) => {
-          told = listener;
+          told = () => listener([]);
           return () => undefined;
         },
       },

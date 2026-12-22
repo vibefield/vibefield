@@ -49,6 +49,7 @@ import {
   AgentFieldRow,
   AgentInputQueueFile,
   type AgentListResult,
+  type AgentModelDeskRow,
   type AgentProvidersResult,
   AgentSessionRecord,
   type AgentSpawnResult,
@@ -1046,6 +1047,7 @@ type ScriptedEvent = Extract<
   AgentEvent,
   {
     type:
+      | "session:started"
       | "turn:started"
       | "turn:completed"
       | "interaction:permission-requested"
@@ -5618,6 +5620,109 @@ describe("ST — a durable Stop (the real floor)", () => {
           },
         ],
       });
+      await box.daemon.agents.endRun(runtimeRunId);
+    }, 60_000);
+
+    it("the row of an agent that gives no figure has its record's, of the conversation it is in, until the agent gives one", async () => {
+      const box = await setup({ floor: "real", observed: true, catalog: FILED_CATALOG });
+      const win = await window(box.daemon, DECK, "context-row");
+      const spawned = await bornRun(box, win);
+      const { runtimeRunId, sessionId } = spawned.session;
+      const paneId = spawned.terminal.sessionId;
+      /** The record's figure of a conversation from now on, of a window of 200,000. */
+      const holds = (used_tokens: number, conversation = sessionId): void =>
+        writeFileSync(
+          join(box.root, "rosetta-context.json"),
+          JSON.stringify({
+            [`rs-${conversation}`]: {
+              status: "read",
+              reading: { used_tokens, window_tokens: 200_000, parts: [] },
+            },
+          }),
+        );
+      const reads = () =>
+        readFileSync(box.requestLog, "utf8")
+          .split("\n")
+          .filter((line) => line.endsWith("/context")).length;
+      const turn = async () => {
+        scriptedEvent(box, paneId, { type: "turn:started" });
+        await rowWhere(win, runtimeRunId, (row) => row.status === "working", "working");
+        scriptedEvent(box, paneId, { type: "turn:completed" });
+        await rowWhere(win, runtimeRunId, (row) => row.status === "idle", "idle");
+      };
+      /** Each place a screen reads the run's share from. */
+      const shares = async () => {
+        const { subId, snapshot } = (await win.call("agent.subscribe", {
+          projection: "model",
+        })) as { subId: string; snapshot: { rows: AgentModelDeskRow[] } };
+        await win.call("system.unsubscribe", { subId });
+        const row = snapshot.rows.find((one) => one.runtimeRunId === runtimeRunId);
+        return {
+          header: row?.context?.usedPercent,
+          model: row?.monitorRow?.context?.usedPercent,
+          source: row?.local?.mirror?.contextSource,
+        };
+      };
+      const said = (percent: number, source: string, what: string) =>
+        poll(
+          async (seen) => {
+            const now = await shares();
+            seen(now);
+            return now.header === percent && now.model === percent && now.source === source
+              ? true
+              : undefined;
+          },
+          15_000,
+          what,
+        );
+
+      holds(50_000);
+      writeFileSync(
+        join(box.root, "rosetta-spend.json"),
+        JSON.stringify({
+          runtimes: { [`rs-${sessionId}`]: "scripted", "rs-conv-next": "scripted" },
+        }),
+      );
+      await indexReady(win);
+      expect(await shares()).toEqual({});
+      fileConversations(box, [sessionId, "conv-next"]);
+      await said(25, "derived", "the record's share, once rosetta has read the conversation");
+      expect(await win.call("agent.context", { runtimeRunId })).toMatchObject({
+        usedTokens: 50_000,
+        windowTokens: 200_000,
+      });
+
+      holds(60_000);
+      await turn();
+      await said(30, "derived", "the record's share at the turn's end");
+
+      holds(70_000);
+      writeFileSync(
+        join(box.root, "rosetta-meta-control.json"),
+        JSON.stringify({ usageMoved: { n: 1, root: `rs-${sessionId}` } }),
+      );
+      await said(35, "derived", "the record's share once rosetta has read more");
+
+      // the agent goes on in another conversation, which begins with no share, and then has its own
+      scriptedEvent(box, paneId, { type: "session:started", nativeSessionId: "conv-next" });
+      await rowWhere(win, runtimeRunId, (row) => row.sessionId === "conv-next", "the next one");
+      expect(await shares()).toEqual({});
+      holds(8_000, "conv-next");
+      await turn();
+      await said(4, "derived", "the next conversation's share");
+
+      scriptedEvent(box, paneId, {
+        type: "context-window:updated",
+        usedTokens: 20_000,
+        capacityTokens: 200_000,
+      });
+      await said(10, "derived", "the agent's own share");
+      // from here on nothing asks the record but the door
+      await win.call("agent.context", { runtimeRunId });
+      const before = reads();
+      await turn();
+      await win.call("agent.context", { runtimeRunId });
+      expect(reads()).toBe(before + 1);
       await box.daemon.agents.endRun(runtimeRunId);
     }, 60_000);
   });

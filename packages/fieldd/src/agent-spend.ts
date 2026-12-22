@@ -81,8 +81,9 @@ export interface AgentSpendOptions {
 export interface AgentSpend {
   /** What the pane's sessions used; undefined while the record holds nothing of them. */
   recordedOf(runtimeRunId: string): MonitorRecordedUsage | undefined;
-  /** Told when what `recordedOf` answers may have moved. Returns the unsubscribe. */
-  onMoved(listener: () => void): () => void;
+  /** Told when what `recordedOf` answers may have moved, with the runs whose sessions rosetta has just been read for.
+   * Returns the unsubscribe. */
+  onMoved(listener: (read: readonly string[]) => void): () => void;
   /** rosetta's id of a conversation the pane holds; undefined while rosetta has not read it. */
   sessionIdOf(runtimeRunId: string, nativeSessionId: string): Promise<string | undefined>;
   /** `agent.spend`. `everySession` false answers the running panes alone. */
@@ -109,7 +110,7 @@ interface Pane {
 export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
   const logger = (opts.logger ?? createNoopLogger()).child({ component: "agent.spend" });
   const now = opts.now ?? Date.now;
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(read: readonly string[]) => void>();
   let panes = new Map<string, Pane>();
   /** rosetta's session → the pane it counts for: the latest born of those that hold it */
   let holders = new Map<string, string>();
@@ -185,9 +186,9 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     };
   };
 
-  const moved = (): void => {
+  const moved = (read: readonly string[] = []): void => {
     if (disposed) return;
-    for (const listener of [...listeners]) listener();
+    for (const listener of [...listeners]) listener(read);
     // a rate and a short window pass with the clock alone, with nothing new to ask
     clearTimeout(edge);
     const passing = shortWindow([...answers.values()], stepAt(now())).some((step) => step > 0);
@@ -287,6 +288,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     due = false;
     askedAt = now();
     let left: string[] = [];
+    let read: string[] = [];
     let failed = false;
     try {
       await match();
@@ -295,6 +297,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       const window = { sinceMs: stepAt(now()) - (STEPS - 1) * STEP_MS, stepMs: STEP_MS };
       const { sessions } = await ask(window, left);
       for (const row of sessions) answers.set(row.id, row);
+      read = sessions.flatMap((row) => holders.get(row.id) ?? []);
       if (askedAt >= caughtUpAt) {
         for (const row of sessions) behind.delete(row.id);
         left = left.filter((root) => !sessions.some((row) => row.id === root));
@@ -316,7 +319,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       const { usd, tokens } = recordedOf(runtimeRunId) ?? {};
       if (tokens !== undefined) opts.ledger.keepRecorded(runtimeRunId, { usd, tokens });
     }
-    moved();
+    moved(read);
     await Promise.all([...panes.values()].map(holdClock));
     asking = false;
     if (due) arm();

@@ -284,7 +284,12 @@ import { projectPluginAuthority } from "@vibefield/plugin-runtime";
 import { PROTOCOL_VERSION as ROSETTA_PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
 import { localCaptureReference } from "@vibefield/users";
 import { AgentBriefings } from "./agent-briefing";
-import { agentContext, recordedContext } from "./agent-context";
+import {
+  agentContext,
+  type ContextSources,
+  keepRecordedContext,
+  recordedContext,
+} from "./agent-context";
 import {
   agentListFor,
   boardFloor,
@@ -1903,6 +1908,13 @@ export async function bootstrap(
           identity: projectIdentity,
           logger,
         });
+  // and what the record says of an agent's window, for the agents that don't say it themselves (agent-context.ts)
+  const recordOf: ContextSources["record"] =
+    spend === null
+      ? undefined
+      : (run) => recordedContext(run, { agents: agents.catalog, spend, index });
+  if (spend !== null && recordOf !== undefined)
+    keepRecordedContext({ agents, spend, record: recordOf });
   // PG-9 S4c — DEBUG: a recorded synthetic swarm plays this desktop's boards and monitor in place of
   // the runtime's fold and bus; the runtime above stands, unread by them (debug/swarm-replay.ts)
   const swarm =
@@ -6278,9 +6290,7 @@ export async function bootstrap(
     api.register("agent.context", (ctx, params) =>
       agentContext(ctx.principal, params, {
         agents,
-        ...(spend !== null
-          ? { record: (run) => recordedContext(run, { agents: agents.catalog, spend, index }) }
-          : {}),
+        ...(recordOf !== undefined ? { record: recordOf } : {}),
         logger,
       }),
     );

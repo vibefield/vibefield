@@ -81,11 +81,22 @@ export interface ModelBoardSources {
   monitor: Pick<AgentMonitorService, ModelReads> & LineageReads;
 }
 
+/** A run's model row. The model reads the agent alone: a share of its window that its record gives is the fold's
+ * (`keepRecordedContext`). */
+function rowOf(
+  { runtimeRunId, monitor }: AgentSessionSummary,
+  model: ModelBoardSources["monitor"],
+): MonitorAgentRow | undefined {
+  const row = model.rowForRun(runtimeRunId);
+  if (row === undefined || row.context !== undefined || monitor?.context === undefined) return row;
+  return { ...row, context: { usedPercent: monitor.context.usedPercent } };
+}
+
 function itemsOf(sources: ModelBoardSources): ModelItem[] {
   const items: ModelItem[] = sources.fold.list().sessions.map((summary) => ({
     kind: "agent",
     summary,
-    row: sources.monitor.rowForRun(summary.runtimeRunId),
+    row: rowOf(summary, sources.monitor),
   }));
   for (const row of sources.monitor.terminalRows())
     items.push({ kind: "terminal", row, join: sources.monitor.terminalJoin(row.id) ?? {} });

@@ -65,6 +65,7 @@ import { createBuiltinProviders } from "@vibefield/puppeteer-builtin-providers";
 import type {
   AgentAttachRecord,
   AgentBriefingCapabilities,
+  AgentContextReading,
   AgentContextReceipt,
   AgentContinuation,
   AgentHost,
@@ -694,6 +695,24 @@ interface ManagedEntry {
    * the run it continues, a re-attached run's time from its record and its usage from its own ledger line, and, at
    * a new epoch of the same run, what the last epoch counted (`applyMonitor`). Absent: nothing came before. */
   carried?: AgentSessionCarried | undefined;
+  /** 2026-12-22 — what the record says is in the window of the conversation `sessionId`, for an agent that gives no
+   * figure of it (`keepRecordedContext`) */
+  recordedContext?:
+    | { sessionId: string; context: NonNullable<AgentMonitorMirror["context"]> }
+    | undefined;
+}
+
+/** A run's state as its agent says it, with its record's figure of the window where the agent gives none. */
+function rowMirror({
+  info,
+  mirror,
+  recordedContext: recorded,
+}: ManagedEntry): AgentMonitorMirror | undefined {
+  return mirror === undefined ||
+    mirror.context !== undefined ||
+    recorded?.sessionId !== info.nativeSession.id
+    ? mirror
+    : { ...mirror, context: recorded.context };
 }
 
 /** Item 124 — one birth's identity (`AgentRuntimeService.identity`): each attempt of a briefed birth has its own. */
@@ -5820,6 +5839,33 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.publish();
   }
 
+  /** 2026-12-22 — a run whose agent gives no figure of its context window (`keepRecordedContext`). */
+  withoutContext(runtimeRunId: string): AgentSessionSummary | undefined {
+    const entry = this.managed.get(runtimeRunId);
+    return entry?.mirror !== undefined && entry.mirror.context === undefined
+      ? this.summarize(entry)
+      : undefined;
+  }
+
+  /** What the record says of it: on the run's row while it is in that conversation, until its agent gives a figure. */
+  keepContext(
+    { runtimeRunId, sessionId }: AgentSessionSummary,
+    { usedTokens, windowTokens }: AgentContextReading,
+  ): void {
+    const entry = this.managed.get(runtimeRunId);
+    if (entry === undefined) return;
+    entry.recordedContext = {
+      sessionId,
+      context: {
+        usedTokens,
+        capacityTokens: windowTokens,
+        usedPercent: Math.min(100, (usedTokens / windowTokens) * 100),
+        percentageSource: "derived",
+      },
+    };
+    this.publish();
+  }
+
   /** PF-21 — the whole time an ended run's session ran: its ledger line's, else what its record can say. */
   private endedRanMs(record: AgentSessionRecord): number | undefined {
     return this.ledger.read(record.runtimeRunId)?.ranMs ?? recordedRanMs(record);
@@ -6559,7 +6605,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     return this.withCatalogWord(
       summarizeManaged({
         info: entry.info,
-        monitor: entry.mirror,
+        monitor: rowMirror(entry),
         observationLevel,
         device: this.opts.deviceId?.() ?? "local",
         terminal: overrides?.terminal ?? entry.terminal,

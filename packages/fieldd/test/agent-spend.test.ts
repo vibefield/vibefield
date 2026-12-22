@@ -183,16 +183,16 @@ function world(script: SpendScript, runs: Run[] = []) {
       identity: { seq: () => 7 },
     });
     cleanup.push(() => spend.dispose());
-    let told = 0;
-    spend.onMoved(() => {
-      told += 1;
-    });
-    return { spend, told: () => told };
+    const told: (readonly string[])[] = [];
+    spend.onMoved((runs) => told.push(runs));
+    return { spend, told: () => told.length, read: () => told.splice(0).flat() };
   };
-  const { spend, told } = start();
+  const { spend, told, read } = start();
   return {
     spend,
     told,
+    /** the runs named by what it said since the last look */
+    read,
     start,
     script,
     asks,
@@ -395,6 +395,26 @@ describe("a pane's figure on its row", () => {
     letIn();
     await w.after();
     await says(111, "partial");
+  });
+
+  it("names the runs it has read more of: at the first match, when one moves, and all when rosetta is back", async () => {
+    const w = world({ requests: [used("s-a", NOW - HOUR, 1), used("s-b", NOW - HOUR, 2)] }, [
+      { id: "r1", held: ["a"] },
+      { id: "r2", held: ["b"] },
+      { id: "r3", held: ["c"] },
+    ]);
+    w.file("a");
+    w.file("b");
+    await w.after();
+    expect(w.read()).toEqual(["r1", "r2"]);
+    w.moved("s-b");
+    await w.after(SECOND);
+    expect(w.read()).toEqual(["r2"]);
+    w.turn("stale");
+    expect(w.read()).toEqual([]);
+    w.turn("live");
+    await w.after(SECOND);
+    expect(w.read()).toEqual(["r1", "r2"]);
   });
 
   it("tries a refused ask again, and stands still at `at least` until it is answered", async () => {

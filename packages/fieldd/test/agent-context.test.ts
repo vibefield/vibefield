@@ -31,7 +31,12 @@ import type {
 } from "@vibefield/puppeteer-core";
 import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
 import { afterAll, describe, expect, it } from "vitest";
-import { agentContext, type ContextSources, recordedContext } from "../src/agent-context";
+import {
+  agentContext,
+  type ContextSources,
+  keepRecordedContext,
+  recordedContext,
+} from "../src/agent-context";
 import { IndexService } from "../src/agent-index";
 import type { RosettadSupervisor } from "../src/rosettad-supervisor";
 import { managedSummary as summary } from "./agent-field-summary";
@@ -700,5 +705,118 @@ describe("agent.context — what rosetta reads in the agent's own record", () =>
       answer: { ...TOTAL, reason: "unsupported" },
       asked: [],
     });
+  });
+});
+
+describe("the row of an agent that gives no figure of its window", () => {
+  const holds = (usedTokens: number) => read({ usedTokens, windowTokens: 100_000, parts: [] });
+
+  /** Runs in panes, `lacking` those with no figure of their own. Each ask of the record waits for its `answer`. */
+  function desk(...lacking: string[]) {
+    type Sources = Parameters<typeof keepRecordedContext>[0];
+    let moved: Parameters<Sources["spend"]["onMoved"]>[0] = () => {};
+    let changed: Parameters<Sources["agents"]["onRunMonitor"]>[0] = () => {};
+    const asked: string[] = [];
+    const kept: [run: string, usedTokens: number][] = [];
+    const answers: ((said: AgentContextReceipt | Error) => void)[] = [];
+    keepRecordedContext({
+      agents: {
+        onRunMonitor(listener) {
+          changed = listener;
+          return () => {};
+        },
+        withoutContext: (id) =>
+          lacking.includes(id) ? summary({ runtimeRunId: id, status: "idle" }) : undefined,
+        keepContext: (run, { usedTokens }) => kept.push([run.runtimeRunId, usedTokens]),
+      },
+      spend: {
+        onMoved(listener) {
+          moved = listener;
+          return () => {};
+        },
+      },
+      record: ({ runtimeRunId }) => {
+        asked.push(runtimeRunId);
+        return new Promise((resolve, reject) => {
+          answers.push((said) => (said instanceof Error ? reject(said) : resolve(said)));
+        });
+      },
+    });
+    const status = (id: string, now: AgentSessionSummary["status"]) =>
+      changed(id, summary({ runtimeRunId: id, status: now }).monitor);
+    return {
+      kept,
+      /** rosetta has read more of these runs' sessions */
+      moved: (...runs: string[]) => moved(runs),
+      status,
+      turn: (id: string) => {
+        status(id, "working");
+        status(id, "idle");
+      },
+      answer: async (said: AgentContextReceipt | Error) => {
+        answers.shift()?.(said);
+        await new Promise(setImmediate);
+      },
+      /** the runs asked for since the last look */
+      asked: () => asked.splice(0),
+    };
+  }
+
+  it("is asked for when rosetta has read more of the run's sessions and when its turn ends, and at nothing else", async () => {
+    const w = desk("a", "b");
+    w.moved("a");
+    expect(w.asked()).toEqual(["a"]);
+    await w.answer(holds(40_000));
+    w.status("b", "idle");
+    w.status("b", "working");
+    w.status("b", "working");
+    w.moved();
+    expect(w.asked()).toEqual([]);
+    w.status("b", "idle");
+    w.status("b", "idle");
+    expect(w.asked()).toEqual(["b"]);
+    await w.answer(holds(7_000));
+    expect(w.kept).toEqual([
+      ["a", 40_000],
+      ["b", 7_000],
+    ]);
+  });
+
+  it("has one ask on its way at a time, and what moved meanwhile is asked for after it, once", async () => {
+    const w = desk("a", "b");
+    w.moved("a");
+    w.moved("a", "b");
+    w.turn("a");
+    expect(w.asked()).toEqual(["a"]);
+    await w.answer(holds(1_000));
+    expect(w.asked()).toEqual(["a"]);
+    await w.answer(holds(2_000));
+    expect(w.asked()).toEqual(["b"]);
+    await w.answer(holds(3_000));
+    expect(w.asked()).toEqual([]);
+    expect(w.kept).toEqual([
+      ["a", 1_000],
+      ["a", 2_000],
+      ["b", 3_000],
+    ]);
+  });
+
+  it("asks for no agent that gives its own, and no more where no record can say; an answer that failed is asked for at the next move", async () => {
+    const w = desk("a", "b");
+    w.moved("own");
+    w.turn("own");
+    expect(w.asked()).toEqual([]);
+    w.moved("a", "b");
+    await w.answer({ status: "unavailable", reason: "unsupported", retryable: false });
+    await w.answer({ status: "unavailable", reason: "uncounted", retryable: true });
+    expect(w.asked()).toEqual(["a", "b"]);
+    w.moved("a", "b");
+    w.turn("a");
+    await w.answer(new Error("the index is not up"));
+    expect(w.asked()).toEqual(["b"]);
+    w.moved("a", "b");
+    await w.answer(holds(5_000));
+    expect(w.asked()).toEqual(["b"]);
+    expect(w.kept).toEqual([["b", 5_000]]);
   });
 });

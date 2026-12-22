@@ -21,6 +21,7 @@ import type {
 } from "@vibefield/puppeteer-core";
 import { SERVER } from "./agent-briefing";
 import type { IndexService } from "./agent-index";
+import type { AgentRuntimeService } from "./agent-runtime";
 import type { AgentSpend } from "./agent-spend";
 import { RpcCallError } from "./native-link";
 import { peerAnswerBytes } from "./tailnet-rows";
@@ -171,6 +172,45 @@ export async function recordedContext(
       })),
     },
   };
+}
+
+/** An agent that gives no figure of its window has its record's on its row: read when rosetta has read more of the run's
+ * sessions and when its turn ends, one at a time, and no more for a run whose record can't say. */
+export function keepRecordedContext({
+  agents,
+  spend,
+  record,
+}: {
+  agents: Pick<AgentRuntimeService, "onRunMonitor" | "withoutContext" | "keepContext">;
+  spend: Pick<AgentSpend, "onMoved">;
+  record: NonNullable<ContextSources["record"]>;
+}): void {
+  const due = new Set<string>();
+  const unsupported = new Set<string>();
+  const working = new Set<string>();
+  let asking = false;
+
+  const ask = async (runs: readonly string[]): Promise<void> => {
+    for (const id of runs) due.add(id);
+    if (asking) return;
+    asking = true;
+    // a run that comes due again while its ask is out is met again before this ends
+    for (const id of due) {
+      due.delete(id);
+      const run = unsupported.has(id) ? undefined : agents.withoutContext(id);
+      if (run === undefined) continue;
+      const said = await record(run).catch(unsaid);
+      if (said.status === "read") agents.keepContext(run, said.reading);
+      else if (said.retryable === false) unsupported.add(id);
+    }
+    asking = false;
+  };
+
+  spend.onMoved((runs) => void ask(runs));
+  agents.onRunMonitor((id, mirror) => {
+    if (mirror?.status === "working") working.add(id);
+    else if (working.delete(id)) void ask([id]);
+  });
 }
 
 /** In rosetta's words: only `unsupported` is for good. */
