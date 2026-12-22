@@ -454,6 +454,7 @@ const paneHeaderFixtures = [
   "agent-models.levels.json",
   "agent-context.remote.json",
   "agent-context.one-figure.json",
+  "agent-context.counted.json",
   "agent-context.total.json",
   "agent-spend.pane.json",
   "agent-spend.valid.json",

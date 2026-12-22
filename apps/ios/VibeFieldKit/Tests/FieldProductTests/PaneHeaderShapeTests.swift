@@ -68,6 +68,17 @@ private func wrong(_ name: String, _ path: [Step], _ value: JSONValue?) -> Remot
     #expect(instructions.rows.isEmpty)
   }
 
+  @Test func aPartMayBeCountedAndNoneOfItNamed() throws {
+    let answer = try AgentContextResult(json: try Fixture.json("agent-context.counted"))
+    let parts = try #require(answer.parts)
+    let counts = parts.map { $0.count }
+    #expect(counts == [nil, 1, 3, nil, nil])
+    let tokens = parts.map { $0.tokens }
+    #expect(tokens == [12125, 114, 1068, nil, 61188])
+    let rows = parts.map { $0.rows.count }
+    #expect(rows == [3, 0, 0, 0, 2])
+  }
+
   @Test func theTotalAloneSaysWhy() throws {
     let answer = try AgentContextResult(json: try Fixture.json("agent-context.total"))
     #expect(answer.usedTokens == 61240)

@@ -74,14 +74,14 @@ struct ContextBarTests {
 
   @Test("a part that is counted and not named holds something, and only one with nothing said of it holds none")
   func nothingInIt() throws {
-    func part(_ more: [String: JSONValue]) throws -> Bool {
-      let part: [String: JSONValue] = ["id": .string("skills"), "name": .string("Skills"), "rows": .array([])]
-      return try AgentContextPart(json: .object(part.merging(more) { $1 })).isNone
-    }
-    let none = [
-      try part([:]), try part(["count": .int(0)]), try part(["count": .int(3)]), try part(["tokens": .int(1068)]),
-    ]
-    #expect(none == [true, true, false, false])
+    let counted = try Self.window("agent-context.counted").parts?.map { $0.isNone }
+    #expect(counted == [false, false, false, true, false])
+    // some count what is not there
+    let zero = try AgentContextPart(
+      json: .object([
+        "id": .string("skills"), "name": .string("Skills"), "count": .int(0), "tokens": .int(0), "rows": .array([]),
+      ]))
+    #expect(zero.isNone)
   }
 
   @Test("an opened part's rows step down from its own colour, and the last shade stands for the rest")
