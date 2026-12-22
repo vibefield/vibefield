@@ -151,7 +151,7 @@ li.vf-header-row[data-part] > b {
 
 @media (prefers-reduced-motion: reduce) {
   .vf-context-piece,
-  .vf-context-piece > i,
+  .vf-context-bar > .vf-context-piece > i,
   .vf-context-hatch {
     transition: none;
     animation: none;
