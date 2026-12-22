@@ -31,7 +31,9 @@
     "costCoverage": "complete"
   },
   "context": {
-    "usedPercent": 41
+    "usedPercent": 41,
+    "usedTokens": 82000,
+    "windowTokens": 200000
   },
   "model": {
     "id": "claude-opus-5",

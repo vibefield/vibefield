@@ -315,10 +315,17 @@ describe("projectFieldRow — facts kept, content dropped (§10.1)", () => {
 
   it("rebuilds usage and context instead of spreading the mirror's own objects", () => {
     const row = projectFieldRow(summary({ cumulativeTokens: 900, contextPercent: 41 }));
-    // no samples, no asOf, no capacity — the phone keeps those ledgers itself
+    // no samples, no asOf — the phone keeps those ledgers itself
     expect(row.usage).toEqual({ cumulativeTokens: 900, burnRatePerMin: 120 });
-    expect(row.context).toEqual({ usedPercent: 41 });
+    expect(row.context).toEqual({ usedPercent: 41, usedTokens: 82_000, windowTokens: 200_000 });
     expect(row.model).toEqual({ id: "claude-opus-5", displayName: "Opus 5" });
+  });
+
+  it("says no window's size while nothing is in it: an agent may name one first and work in another", () => {
+    expect(projectFieldRow(summary({ contextPercent: 0 })).context).toEqual({
+      usedPercent: 0,
+      usedTokens: 0,
+    });
   });
 
   it("reads effort tolerantly — it rides the mirror's passthrough, not its schema", () => {

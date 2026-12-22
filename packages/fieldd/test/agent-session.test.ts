@@ -5664,7 +5664,7 @@ describe("ST — a durable Stop (the real floor)", () => {
           .filter((one) => one.runtimeRunId === runtimeRunId)
           .at(-1);
         return {
-          header: row?.context?.usedPercent,
+          header: row?.context,
           model: row?.monitorRow?.context?.usedPercent,
           source: row?.local?.mirror?.contextSource,
         };
@@ -5674,7 +5674,7 @@ describe("ST — a durable Stop (the real floor)", () => {
           async (seen) => {
             const now = shares();
             seen(now);
-            return now.header === percent && now.model === percent ? now : undefined;
+            return now.header?.usedPercent === percent && now.model === percent ? now : undefined;
           },
           15_000,
           what,
@@ -5691,7 +5691,7 @@ describe("ST — a durable Stop (the real floor)", () => {
       expect(shares()).toEqual({});
       fileConversations(box, [sessionId, "conv-next"]);
       expect(await said(25, "the record's share, once rosetta has read the conversation")).toEqual({
-        header: 25,
+        header: { usedPercent: 25, usedTokens: 50_000, windowTokens: 200_000 },
         model: 25,
         source: "derived",
       });

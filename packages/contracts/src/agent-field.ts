@@ -115,7 +115,17 @@ export const AgentFieldRow = z
       })
       .passthrough()
       .optional(),
-    context: z.object({ usedPercent: z.number() }).passthrough().optional(),
+    /** Its context window: the share in use, and what it is a share of (2026-12-22).
+     * `windowTokens` is absent while nothing is used: an agent may name one window
+     * before its first message and work in another. */
+    context: z
+      .object({
+        usedPercent: z.number(),
+        usedTokens: z.number().optional(),
+        windowTokens: z.number().optional(),
+      })
+      .passthrough()
+      .optional(),
     model: z
       .object({ id: z.string(), displayName: z.string().optional() })
       .passthrough()

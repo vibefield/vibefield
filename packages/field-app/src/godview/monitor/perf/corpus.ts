@@ -569,7 +569,15 @@ export function deskRowOf(summary: AgentSessionSummary, revision: number): Agent
     ...(fieldUsage !== undefined || cost !== undefined
       ? { usage: { ...fieldUsage, ...cost } }
       : {}),
-    ...(context !== undefined ? { context: { usedPercent: context.usedPercent } } : {}),
+    ...(context !== undefined
+      ? {
+          context: {
+            usedPercent: context.usedPercent,
+            usedTokens: context.usedTokens,
+            ...(context.usedTokens > 0 ? { windowTokens: context.capacityTokens } : {}),
+          },
+        }
+      : {}),
     ...(model !== undefined
       ? {
           model: {

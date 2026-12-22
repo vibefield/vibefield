@@ -781,6 +781,22 @@ describe("MV-3d — the chrome's facts ride this desktop's own rows of the model
     }
   });
 
+  it("a run's row says how much of which window its share is of, and either alone or neither", () => {
+    const row = golden("agent-model-desk-row.valid.json") as object;
+    expect(AgentModelDeskRow.parse(row).context).toEqual({
+      usedPercent: 41,
+      usedTokens: 82_000,
+      windowTokens: 200_000,
+    });
+    for (const context of [{ usedPercent: 0, usedTokens: 0 }, { usedPercent: 41 }])
+      expect(AgentFieldRow.parse({ ...row, context }).context).toEqual(context);
+    for (const wrong of [{ usedTokens: "82k" }, { windowTokens: null }])
+      expect(
+        AgentFieldRow.safeParse({ ...row, context: { usedPercent: 41, ...wrong } }).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+  });
+
   it("PF-21 — the chrome's clock fact: the time before this run, and the whole of it once the run has ended", () => {
     const own = AgentModelDeskRow.parse(golden("agent-model-desk-row.valid.json"));
     // a daemon from before PF-21 says none, and the pane then says no time
