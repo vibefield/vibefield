@@ -6212,7 +6212,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * supersession (`closePending`), or a held run ended by its replacement. Each listener hears it once. A G5 retry
    * handing a held row to its own run (`releasePending`) and fieldd's own stop (`dispose`) end nothing. */
   private ended(runtimeRunId: string, attempt: string | undefined): void {
-    // OB-3d — the caller names the attempt: `closeRun`, the main way out, has already taken the run from the fold
+    // OB-3d — its helper's name goes before anyone is told, so a door asked again at the end finds no run (CP-5c)
     if (attempt !== undefined) this.helperRoots.end(attempt);
     // OB custody (rule 6) — nothing more is said to the floor for a run that ended: its one timer stops. What launch
     // memory holds for it stays (`bornFor` answers for the process's whole life)

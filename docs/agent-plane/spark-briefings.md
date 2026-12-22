@@ -176,10 +176,29 @@ follows.
 - **Who the door takes for it.** Everything below the helper: the servers it starts, and the shells its turns run, as
   everything below a pane is that pane's run (CP-D1). Such a shell may dial the door, and is this spark and never
   another. A pane anywhere on the caller's way up wins over a helper, so an agent that a spark's shell starts in a
-  terminal of VibeField's is itself. Another program of the same user is nobody, and so is a child of fieldd's that no
-  adapter named. Which process is the helper is puppeteer's word, and that fieldd started it is the kernel's: since
-  2026-12-22 the floor takes a helper only below the process that holds fieldd's management connection
-  (`pid-not-descended`), and one process is one run's helper alone (`pid-held`).
+  terminal of VibeField's is itself. Another program of the same user that dials the door is nobody, and so is a child
+  of fieldd's that no adapter named; what it can do by way of the helper is said below. Which process is the helper is
+  puppeteer's word, and that fieldd started it is the kernel's: since 2026-12-22 the floor takes a helper only below the
+  process that holds fieldd's management connection (`pid-not-descended`), and one process is one run's helper alone
+  (`pid-held`).
+- **A command of the spark's own is the spark, and this is no sandbox** (TL-D5). The kernel cannot tell a command from
+  the bridge: both are children of the helper. On Codex 0.179.0 a command that dialled the door after the person's yes
+  was served as its spark, and a dial from outside as nobody. What keeps the others from it is Codex's own sandbox: on
+  macOS its policy refuses a command every unix socket while its network access is off (measured with that policy). So
+  the commands that can dial are those the person allowed outside the sandbox, and every one of a session with full
+  access or network access. Claude Code's have no such sandbox unless its own is turned on.
+- **Weaker than a pane: the helper answers whoever connects to it.** Codex's app-server listens on a socket only the
+  user can open (on Windows a loopback port, which the machine's other users can reach too), named in its command line,
+  and asks for no credential. So a program of the same user can start a turn there, or ask it to call an MCP server of
+  the thread's (`mcpServer/tool/call`), and at the door that call is the run's. Measured on Codex 0.179.0: a program of
+  no run asked for `agents_list` that way and was served as the spark, and Codex asked no one. VibeField cannot tell the
+  two apart, since either call comes out of the helper. It has been so for a plain Codex run since OB-3d, which holds 56
+  of a spark's 66 rows. The remedy is the adapter's. Codex's loopback listener can ask a token of each connection and be
+  told its digest alone (`--ws-auth capability-token`, `--ws-token-sha256`). Tried on 0.179.0: it refused a program
+  without the token, and one that gave the digest off its command line, and worked as before for one that had it. The
+  token stays in fieldd's memory: Codex's screen can carry it in its environment, but any program of the user can read
+  it there (tried too). So the adapter's own listener, which the screen dials, adds it, and must take that screen and no
+  one else.
 - **It is held for the run's life, and by the fieldd that started it.** A run's end asks its doors again, so what a
   command left running holds nothing after it. A fieldd that stops ends its helpers with it. One that crashes leaves
   them running, and the next fieldd holds such a run without attaching to it (the pin's Codex declares no `reattach`):
@@ -218,8 +237,9 @@ VibeField keys on none of them.
 - **History hears a turn up to 30 seconds late.** Codex holds its session's file open while it runs, macOS tells of a
   write to a file at its close, and rosetta then finds the turn at its own look, every 30 seconds. Until it does,
   `agent_read` says so in its `note`, and Chat's thread has the reply only from the live stream, which leaves two seconds
-  after the turn's end (DESIGN.md §8): by the code the reply goes, and comes back with History's row (not yet looked at in
-  a window).
+  after the turn's end (DESIGN.md §8). So a finished reply goes from the thread and comes back with History's row, 18 to
+  26 seconds later (measured with the window's own stream, not looked at in a window). rosetta looking sooner at the
+  sessions that moved lately ends it, there and in `agent_read`, with nothing to change here.
 - **"Used n tools" counts its cells of code** (DESIGN.md §8, "A stretch's line stays a count").
 
 ## Validation
