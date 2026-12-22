@@ -2,6 +2,7 @@ import {
   AgentAccountUsageBatch,
   type AgentAccountUsageEntry,
   AgentRecordedLanesResult,
+  AgentSpendResult,
   AgentsInstallsResult,
   AgentsProfileSetsListResult,
   type AgentsUsageParams,
@@ -28,6 +29,7 @@ import type {
   HistorySessionFacts,
 } from "@vibefield/puppeteer-views";
 import type { RecordedLanesPort } from "./monitor-history";
+import type { SpendPort } from "./monitor-spend";
 import { instrumentModelClient } from "./perf/door-instruments";
 import type {
   DevicesPort,
@@ -538,6 +540,17 @@ export function recordedLanesPortOver(client: DoorClient): RecordedLanesPort {
       );
       return outside === undefined ? undefined : outside.state !== "waiting";
     },
+  };
+}
+
+/** 2026-12-22 — what this desktop's sessions spent in a window (`agent.spend`),
+ * asked only while a mounted view asks for it (`monitor-spend.ts`). */
+export function spendPortOver(client: DoorClient): SpendPort {
+  return {
+    read: async ({ since, until, stepMs }) =>
+      AgentSpendResult.parse(
+        await client.request("agent.spend", { sinceMs: since, untilMs: until, stepMs }),
+      ),
   };
 }
 

@@ -108,6 +108,7 @@ import {
   modelBoardOver,
   profileSetsPortOver,
   recordedLanesPortOver,
+  spendPortOver,
   usagePortOver,
 } from "./monitor/doors";
 import { useDeckAgentFacts } from "./monitor/GodviewAgentsProvider";
@@ -1298,6 +1299,8 @@ export function GodviewDeck({
       // TL (B-D6 (a)) — the lanes' past, the backend's, asked only while a
       // mounted view asks for it (`monitor-history.ts`, PF6)
       pastLanes: recordedLanesPortOver(doorClient),
+      // 2026-12-22 — what sessions spent, asked the same way (`monitor-spend.ts`)
+      spend: spendPortOver(doorClient),
       // DV-5 (DV-D4 A) — every desktop's profiles and meters for the column by
       // machine, a peer's through this daemon (`device`), on the window's own
       // client so each is one shared feed with the Devices map's

@@ -107,7 +107,7 @@ export function selfMarked(
 }
 
 /** A refusal the door means as "there is no record here", not "not now". */
-function isNoRecord(error: unknown): boolean {
+export function isNoRecord(error: unknown): boolean {
   const data = (error as { rpc?: { data?: { kind?: string; details?: { state?: string } } } })?.rpc
     ?.data;
   const direct = error as { kind?: string; details?: { state?: string } };

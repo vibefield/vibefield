@@ -3,6 +3,7 @@ import type { AccountUsagePort, HistoryPort } from "@vibefield/puppeteer-views";
 import type { HomesPort } from "../../devices/home-reads";
 import type { DeckPlaced } from "../deck-placement";
 import type { RecordedLanesPort } from "./monitor-history";
+import type { SpendPort } from "./monitor-spend";
 
 export type MonitorFeedState =
   | { state: "no-door" | "loading" | "ready" }
@@ -113,6 +114,11 @@ export interface MonitorDoor {
    * (capability `history`, PF6). Optional: a door without it lends no past,
    * and the views draw runtime state alone. */
   pastLanes?: RecordedLanesPort;
+  /** 2026-12-22 — what this desktop's sessions spent over a window
+   * (`agent.spend`), read only while a mounted view asks (capability `spend`,
+   * PF6). Optional: a door without it lends none, and the view draws its rows'
+   * own ten minutes. */
+  spend?: SpendPort;
   /** DV-5 (track DV, DV-D4 A; DESIGN.md §8 "Godview's profiles column", "By
    * machine") — the sixth widening: each desktop's Agent Profiles and meters,
    * a peer's asked of it through this daemon (`device`, DV-2), held only while

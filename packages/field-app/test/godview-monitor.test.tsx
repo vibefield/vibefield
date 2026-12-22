@@ -38,6 +38,7 @@ import {
   type AgentPlan,
   type AgentProfileSet,
   AgentRecordedLanesResult,
+  AgentSpendResult,
   type TerminalInfo,
 } from "@vibefield/contracts";
 import {
@@ -47,6 +48,7 @@ import {
   type MonitorViewInput,
   type StageGeometry,
 } from "@vibefield/puppeteer-view-sdk";
+import type { MonitorSpendWindow } from "@vibefield/puppeteer-view-sdk/model";
 import { createRecordingView, type RecordingView } from "@vibefield/puppeteer-view-sdk/testing";
 import {
   type AccountUsagePort,
@@ -3632,6 +3634,92 @@ describe("the record's past on the stage (TL): what the marker says of it", () =
     }));
     await mountPastProbe(Object.assign(fakeDoor(), { pastLanes: inPart }));
     expect(latest()).toMatchObject({ history: "partial", endedLanes: 2 });
+  });
+});
+
+// ---- 2026-12-22 — what sessions spent, on the stage ---------------------------------
+//
+// `godview-monitor-spend.test.tsx` holds the hook. What only the mounted stage
+// can show: the view's own report chooses the window the door is asked for, and
+// the row the stage drew is the row a session's line names.
+
+let spendCommands: MonitorViewCommands | undefined;
+const spendProbeView = createRecordingView("spend-probe", {
+  manifest: { capabilities: { optional: ["spend"] } },
+  onMount: (_root, _input, commands) => {
+    spendCommands = commands;
+  },
+});
+const SPEND_PROBE: MonitorViewEntry = {
+  id: "spend-probe",
+  label: "SPEND",
+  mark: spendProbeView.view.manifest.mark,
+  parameterGroups: [],
+  view: spendProbeView.view,
+};
+const spent = {
+  tokens: 90_000,
+  costMicroUsd: 1_250_000,
+  coverage: "complete",
+  unpricedTokens: 0,
+  unrecordedOutput: 0,
+};
+const SPENT = {
+  key: "s1",
+  runtimeRunId: "run-codex",
+  provider: "codex",
+  total: spent,
+  window: spent,
+};
+
+describe("what sessions spent, on the stage", () => {
+  it("is asked for the window the view reports, and names the rows the stage drew", async () => {
+    const asks: number[] = [];
+    const door = Object.assign(fakeDoor(), {
+      spend: {
+        read: async ({ since, until, stepMs }: MonitorSpendWindow) => {
+          asks.push(until - since);
+          return AgentSpendResult.parse({
+            sinceMs: since,
+            untilMs: until,
+            stepMs,
+            truncated: false,
+            sessions: [SPENT],
+          });
+        },
+      },
+    });
+    syncBoard(PANES);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <GodviewAgentsProvider door={door}>
+          <GodviewMonitor
+            view={SPEND_PROBE}
+            parameters={{}}
+            door={door}
+            panes={PANES}
+            publishesFind={false}
+          />
+        </GodviewAgentsProvider>,
+      );
+    });
+    await settle();
+    const lent = () => spendProbeView.lastInput?.capabilities.spend;
+    expect(asks).toHaveLength(1);
+    expect(lent()?.span).toBe("10m");
+    const row = spendProbeView.lastInput?.model.agents.find(
+      (agent) => agent.id === lent()?.sessions[0]?.id,
+    );
+    expect(row).toMatchObject({ kind: "agent" });
+    expect(lent()?.sessions).toMatchObject([{ key: SPENT.key, usd: 1.25, coverage: "complete" }]);
+
+    await act(async () => spendCommands?.report({ spendSpan: "today" }));
+    await settle();
+    expect(asks).toHaveLength(2);
+    expect(lent()?.span).toBe("today");
   });
 });
 

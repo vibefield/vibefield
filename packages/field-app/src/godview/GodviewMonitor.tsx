@@ -12,6 +12,7 @@ import {
   MonitorViewHost,
   type ViewSlotCommands,
   viewWantsHistory,
+  viewWantsSpend,
 } from "@vibefield/puppeteer-view-sdk/host";
 import type { MonitorEndedRow } from "@vibefield/puppeteer-view-sdk/model";
 import { AgentIcon, ProfileGlyph } from "@vibefield/puppeteer-view-sdk/react";
@@ -65,6 +66,7 @@ import { setMonitorHoldsKeys } from "./monitor/launcher-keys";
 import { liveFiltersOf, NO_COUNTED_ROWS } from "./monitor/live-filters";
 import { MonitorMomentRowsContext } from "./monitor/moment-rows";
 import { useMonitorHistory } from "./monitor/monitor-history";
+import { useMonitorSpend } from "./monitor/monitor-spend";
 import { openEndedLane } from "./monitor/open-ended-lane";
 import {
   chosenPeerProfile,
@@ -711,9 +713,21 @@ export function GodviewMonitor({
     receded: pastReceded,
     desk: deviceChosen,
   });
+  const spend = useMonitorSpend({
+    port: door?.spend,
+    wants: viewWantsSpend(view.view),
+    span: viewReport.spendSpan,
+    runByRow,
+    here,
+    desk: deviceChosen,
+    palette,
+  });
   const viewCapabilities = useMemo<MonitorCapabilities>(
-    () => (history === undefined ? capabilities : { ...capabilities, history }),
-    [capabilities, history],
+    () =>
+      history === undefined && spend === undefined
+        ? capabilities
+        : { ...capabilities, history, spend },
+    [capabilities, history, spend],
   );
   // TV-8 (RULED 2026-10-11) — the view host's commands with the host's own
   // fourth: an ended lane opens its session in History. `openEndedLane` is the
