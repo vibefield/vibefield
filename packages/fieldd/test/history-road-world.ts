@@ -139,22 +139,43 @@ const usage = (input: number, output: number) => ({
 const PNG_1X1 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
-/** One session's transcript file, appended record by record with `parentUuid` chained. */
+/** One session's transcript file, appended record by record with `parentUuid` chained; a subagent's own file when its
+ * id is given. */
 class Transcript {
   #parent: string | null = null;
   constructor(
     readonly file: string,
     readonly session: string,
     readonly cwd: string,
+    readonly subagent?: string,
   ) {
     mkdirSync(dirname(file), { recursive: true });
+  }
+
+  /** Opens with the lines of the session it forks, as the agent writes them (rosetta's census of 2026-12-22): each under
+   * this session's id and naming the line it was copied from, a reply also naming the session that made it. */
+  copy(origin: Transcript): void {
+    for (const line of readFileSync(origin.file, "utf8").trimEnd().split("\n")) {
+      const record = JSON.parse(line) as Record<string, unknown> & { uuid: string };
+      const copied = {
+        ...record,
+        sessionId: this.session,
+        forkedFrom: { sessionId: origin.session, messageUuid: record.uuid },
+        ...(record["type"] === "assistant"
+          ? { requestSessionId: record["requestSessionId"] ?? origin.session }
+          : {}),
+      };
+      appendFileSync(this.file, `${JSON.stringify(copied)}\n`);
+      this.#parent = record.uuid;
+    }
   }
 
   #append(type: "user" | "assistant", fields: Record<string, unknown>): void {
     const uuid = randomUUID();
     const record = {
       parentUuid: this.#parent,
-      isSidechain: false,
+      isSidechain: this.subagent !== undefined,
+      ...(this.subagent !== undefined ? { agentId: this.subagent } : {}),
       userType: "external",
       entrypoint: "cli",
       cwd: this.cwd,
@@ -251,8 +272,11 @@ export interface ScriptedAgent {
   turn(runId: string, prompt: string, reply: string, media?: "png" | "mp4"): void;
   /** `/clear`: a new session in a new file, and `session:started {rebind: true}`; answers the new id. */
   clear(runId: string): string;
-  /** A fork: a new session in a new file, and `session:forked`; the run stays in its own. Answers the fork's id. */
+  /** A fork: a new session in a new file that opens with this one's lines, and `session:forked`; the run stays in its
+   * own. Answers the fork's id. */
   fork(runId: string): string;
+  /** A subagent of the session the run is in takes one turn, in a file of its own under that session's folder. */
+  subagent(runId: string, prompt: string, reply: string): void;
   /** A transcript no run reported, in `cwd`, under This Mac's root (or `root`). Answers its id. */
   outside(cwd: string, words: string, root?: string): string;
   /** `/clear` while no host listens (fieldd down): the new file, and the move kept in the agent's spool. */
@@ -528,7 +552,10 @@ class Scripted implements ScriptedAgent {
   fork(runId: string): string {
     const run = this.#run(runId);
     const forked = randomUUID();
-    this.transcriptFor(run, forked).turn("Branch off here.", "Branched.");
+    const origin = run.transcripts.get(run.native);
+    const transcript = this.transcriptFor(run, forked);
+    if (origin !== undefined) transcript.copy(origin);
+    transcript.turn("Branch off here.", "Branched.");
     this.#say(
       run,
       { type: "session:forked", nativeSessionId: forked, startSource: "fork" },
@@ -537,6 +564,15 @@ class Scripted implements ScriptedAgent {
       },
     );
     return forked;
+  }
+
+  subagent(runId: string, prompt: string, reply: string): void {
+    const run = this.#run(runId);
+    const id = randomUUID().replaceAll("-", "").slice(0, 17);
+    const folder = join(run.agentRoot, "projects", projectSlug(run.cwd), run.native, "subagents");
+    const transcript = new Transcript(join(folder, `agent-${id}.jsonl`), run.native, run.cwd, id);
+    writeFileSync(join(folder, `agent-${id}.meta.json`), JSON.stringify({ agentType: "Explore" }));
+    transcript.turn(prompt, reply);
   }
 
   outside(cwd: string, words: string, root?: string): string {
