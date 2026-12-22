@@ -52,3 +52,10 @@ it("stills everything its sheets move, by a rule at least as strong", () => {
   }
   expect(moved).toBeGreaterThan(9);
 });
+
+it("but not the half second that the place a card has just left stays its own: nothing is seen of it", () => {
+  const css = readFileSync(join(HEADER, "pane-header.css"), "utf8");
+  const [own = "", end = ""] = css.split(REDUCED);
+  expect(own).toContain(".vf-header-was {\n  transition-delay: 500ms;");
+  expect(end).not.toContain(".vf-header-was");
+});
