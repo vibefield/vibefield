@@ -3568,7 +3568,7 @@ public struct HomeScreen: View {
     // still LISTS it. Looking the subject up fresh here is what let a discovery
     // blip replace a live terminal with "this session left the field".
     let listed = bubbles.contains(where: { $0.id == selected.id })
-    let bubble = cardBubble
+    let bubble = cardSubject
     return SessionCardView(
       bubble: bubble,
       listed: listed,
@@ -4494,10 +4494,21 @@ public struct HomeScreen: View {
     FieldHomeModel.cardTerminalFace(cardBubble, desktops: link?.desktops ?? [])
   }
 
+  /// The card's subject as it is drawn: the row itself, or DEBUG's fixture of it (`-vf-demo-pane-header`).
+  private var cardSubject: FieldBubble? {
+    #if DEBUG
+      if let demo = PaneHeaderDemo.launched { return cardBubble.map(demo.dressed) }
+    #endif
+    return cardBubble
+  }
+
   /// PF-25 (DESIGN.md §8, "The pane header's cards") — the card's road to its run's desktop: what the pill's cards ask,
   /// each through the HOME's door for the desktop that owns the run (`FieldLink`). nil where the card's subject is no
   /// run on a desktop (the mock, a bare terminal), and its cards then say what the row knows.
   private func paneHeaderDoor(_ bubble: FieldBubble) -> PaneHeaderDoor? {
+    #if DEBUG
+      if let demo = PaneHeaderDemo.launched { return demo.door(bubble) }
+    #endif
     guard let agent = bubble.agent, let join = agent.join, let run = bubble.runKey, let link else { return nil }
     let device = join.deviceID
     let provider = agent.provider.rawValue
@@ -4531,6 +4542,9 @@ public struct HomeScreen: View {
         }
       )
       .environment(\.colorScheme, cardGround.inkScheme)
+      #if DEBUG
+        .task { await PaneHeaderDemo.launched?.open(paneHeader, of: bubble) }
+      #endif
     }
   }
 
