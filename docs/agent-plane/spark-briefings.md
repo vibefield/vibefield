@@ -92,8 +92,9 @@ Which agents may be a spark is a decision, and the catalog makes it (CP5-Q9 (a),
 (`packages/contracts/src/agent-catalog.ts`) is claimed only on a `supported` row, once a live spark of that agent is
 witnessed here, and a `deprecated` row may keep it, because a deprecated agent's sparks still wake (AC-D3). Wall R23
 holds the claim to the pin: it needs the pin's `descriptor.briefing` to declare all three fields with
-`mcpServerProcess: "terminal"` (`pin-claim` otherwise), and a claim under any other status is red (`claim-status`). The
-claim is the decision and the facts are the proof, so a claim can never get ahead of the pin.
+`mcpServerProcess: "terminal"` or, since CP-5c (2026-12-22), `"run-helper"` (`pin-claim` otherwise), and a claim under
+any other status is red (`claim-status`). The claim is the decision and the facts are the proof, so a claim can never
+get ahead of the pin.
 
 fieldd's gate (`AgentBriefings`) reads the claim first, before any fact:
 
@@ -107,7 +108,10 @@ fieldd's gate (`AgentBriefings`) reads the claim first, before any fact:
   `sparkHatchRefusal` and `sparkFactsRefusal` are the one copy of the rule. `agent.providers` reads the same
   predicate for `offers.spark` (true only where this device's hatch would pass it), and the New spark sheet reads that
   key, never the facts (DESIGN.md §8). The facts stay as the sheet's fallback only for a row with no key: only a daemon
-  older than the claim sends one, and that daemon's own hatch is gated by those facts alone.
+  older than the claim sends one, and that daemon's own hatch is gated by those facts alone. *CP-5c (2026-12-22):* the
+  fallback, the Mac's and the phone's, keeps `terminal` alone though the gate no longer does. `run-helper` came to the
+  pin after the claim (OB-3d), so a daemon that declares one always sends the key; one that did not would refuse the
+  Create the sheet offered.
 - A plain run's `forRun` reads no claim (MT-D9): every run the door can name is briefed by the facts.
 
 From CP-5a every unclaimed row reads `spark-not-offered` at hatch: Codex, Grok, ACP and the rest. The two older reasons
@@ -129,7 +133,30 @@ process-to-run association" was true of Codex alone. Grok's adapter at 0.3.3 dec
 (PU-O). ACP declares the same fields on an external process, so it waits on both. From CP-5a every agent waits first on
 the catalog's claim (above), and an unclaimed row is refused `spark-not-offered` before either fact is read.
 
+*Corrected 2026-12-22 (CP-5c):* a spark's door and a plain run's pass one gate now. `sparkFactsRefusal` and R23 take
+`terminal` or `run-helper` (`doorCanName`), so three things said above no longer hold: that a spark stays a pane's
+process, that no ruling widens that, and that a helper agent holds the door as a plain run only. A shared helper
+(`helper`) and an `external` process are still refused, `spark-door-identity-unsupported`. Whether an agent may be a
+spark is the catalog's claim, read first; these facts say only whether its briefing can be delivered and its caller
+named. What a helper changes for a spark is the next section.
+
 This corrects the compose study's §17 assumption that receiving the briefing alone enables Codex sparks. Puppeteer delivers Codex's briefing; VibeField still needs to identify its MCP child. A role name, environment token or claimed run id does not supply that proof.
+
+## A spark whose servers run under a helper (CP-5c)
+
+An agent that declares `run-helper` starts its MCP servers in one process of the run's own, outside its pane: at the
+pin, Codex's private app-server, a child of fieldd. puppeteer names that process to fieldd before a thread opens, and
+fieldd to the floor, so the door knows the run by it (OB-3d). For a spark this differs from a pane's process in what
+follows.
+
+- **It lists its tools inside its own birth.** Codex starts the servers inside `thread/start` or `thread/resume`, asks
+  each for its instructions and its tools once, and keeps both for the thread's life. That is before puppeteer's spawn
+  returns, so before fieldd has written the run's record. A plain birth in that window has been listed its rows since
+  OB-3d; a spark's was listed nothing, and would have lived without a tool. Since 2026-12-22 a spark's birth is listed
+  every row its spark will hold, and is given the same instructions. It is still named as no one: the door knows it as
+  the root it is, each call answers `unavailable` and leaves no line, and it becomes the spark when the record and the
+  spark both verify (`tool-plane/index.ts`, `#identify` and `listFor`). A birth that fails, or whose record names a
+  spark no store holds, is listed nothing more.
 
 ## Validation
 
@@ -137,6 +164,10 @@ This corrects the compose study's §17 assumption that receiving the briefing al
 - `compose-sparks.test.ts`: unsupported hatch has no durable side effects, and the existing hatch/list/open behavior.
 - `agent-session.test.ts`: real native terminals with a scripted provider; hatch and run-id resume receive the briefing, and a terminal child launches its native bridge, lists the tools and calls `agents_list` on both births. Ordinary launches receive no spark briefing (since MT-0 they receive the plain-run briefing below), a legacy spark resumes by native id with its identity, and a failed pending preparation leaves its old terminal alive.
 - `agent-providers.valid.json`: the optional capability declaration beside an older row that omits it; contracts fixtures remain tolerant of older daemons. Since CP-5a the claimed row carries `offers.spark` and the older row has no key.
+- CP-5c: `agent-briefing.test.ts` briefs a spark over a `run-helper` agent and refuses a shared helper;
+  `tool-plane-service.test.ts` lists a spark's birth its rows and its instructions, serves it nothing until it verifies,
+  and keeps a plain birth beside it to a plain run's rows; `agent-runtime.test.ts` answers `offers.spark` true for a
+  claim on the pin's own Codex; R23's self-test takes `run-helper` and refuses `helper`.
 - CP-5a: `agent-briefing.test.ts` refuses an unclaimed row `spark-not-offered` at hatch and at every birth before a fact is read, lets a deprecated row's claimed spark be born again, and leaves `forRun` unchanged; `compose-sparks.test.ts` shows that refusal writes no folder or record; `agent-runtime.test.ts` answers `offers.spark` on the real pin; R23's self-test holds the claim's four rotten shapes (no fields, a helper's process, unclaimed on a supported row, claimed on a preview row); `new-spark.test.ts` holds the sheet's order, its filter and its fallback.
 
 The daemon witness uses an isolated `CARGO_TARGET_DIR` and disposable user roots. Native vendor delivery is covered by the upstream Claude and Codex briefing proofs. These are separate from a live-user Chat smoke and from authorizing helper-process callers.

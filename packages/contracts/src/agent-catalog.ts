@@ -87,8 +87,8 @@ export const AGENT_VISIBLE_STATUSES = ["supported", "preview", "deprecated"] as 
  * on a `supported` row, after a live spark of that agent is witnessed here, and
  * a `deprecated` row may keep it, because its sparks still wake (AC-D3). R23
  * holds it to the pin's `descriptor.briefing`: all three fields, and a process
- * in a pane (`mcpServerProcess: "terminal"`; a `run-helper` holds a plain run's
- * door and is no spark). The hatch's gate reads
+ * the door can name (`doorCanName`: the run's pane, `terminal`, or a helper of
+ * the run's own, `run-helper`, since CP-5c, 2026-12-22). The hatch's gate reads
  * it before those facts (fieldd's `spark-not-offered`), and the New spark
  * sheet reads it through `agent.providers` (`offers.spark`), never the facts. */
 export const AgentOffers = z.object({

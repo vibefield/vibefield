@@ -28,8 +28,9 @@
 //     a strict host refuses in its panes what it cannot manage, and an adapter
 //     that cannot tell a version query from a session would have its
 //     `--version` refused) · a `descriptor.briefing` declaring mcpServers,
-//     allowTools and instructions with mcpServerProcess `terminal` ⇒ spark
-//     (CP-5a: the hatch gate's facts, clause for clause)
+//     allowTools and instructions with mcpServerProcess `terminal` or
+//     `run-helper` ⇒ spark (CP-5a: the hatch gate's facts, clause for clause;
+//     a helper of the run's own since CP-5c, 2026-12-22)
 //     and the native layout root, read the way fieldd's `kindFor` reads it
 //     (agent-runtime.ts: `runtime.profiles(id)` → the native-default profile →
 //     `runtime.profileObservationRoot`) and folded to `~/…` as fieldd's `tilde`
@@ -554,7 +555,7 @@ function judgePuppeteer(rows, facts) {
             refused
               ? `the catalog claims \`personas\` for \`${row.id}\`; the pin's \`profiles\` port declares support.supported: false (puppeteer refuses to create a profile for it)`
               : c === "spark"
-                ? `the catalog claims \`spark\` for \`${row.id}\`; the pin's \`descriptor.briefing\` does not declare mcpServers, allowTools and instructions with mcpServerProcess \`terminal\` (a process the door can name)`
+                ? `the catalog claims \`spark\` for \`${row.id}\`; the pin's \`descriptor.briefing\` does not declare mcpServers, allowTools and instructions with mcpServerProcess \`terminal\` or \`run-helper\` (a process the door can name)`
                 : `the catalog claims \`${c}\` for \`${row.id}\`; the pin implements no \`${PORT_FOR[c]}\``,
           ),
         );
@@ -754,11 +755,14 @@ function tilde(path, home, separator = sep) {
  * for a session it cannot carry, so a launcher over it would refuse `--version`.
  * One that classifies tells a utility, a one-shot and an agent that lives
  * elsewhere apart from a session, and those run as typed.
- * `spark` (CP-5a) is the descriptor's briefing declaration WHOLE on a terminal:
- * the facts fieldd's hatch gate reads (`sparkFactsRefusal`, agent-briefing.ts),
- * clause for clause — all three fields true, and `mcpServerProcess: "terminal"`,
- * the one topology the door can name today. A helper's process is not spark
- * until CP-5c widens this to a host-spawned helper, one per run. */
+ * `spark` (CP-5a) is the descriptor's briefing declaration WHOLE on a process
+ * the door can name: the facts fieldd's hatch gate reads (`sparkFactsRefusal`,
+ * agent-briefing.ts), clause for clause — all three fields true, and
+ * `mcpServerProcess` `terminal` (the run's pane) or `run-helper` (a helper of
+ * the run's own, named to the floor; contracts' `doorCanName`, spelled here
+ * because a root script imports no TypeScript). A helper shared between runs,
+ * or an external agent, is not spark. Widened by CP-5c (2026-12-22); CP-5a
+ * read `terminal` alone. */
 function portsOf(provider) {
   const profilesPort = provider.profiles !== undefined && provider.profiles !== null;
   const briefing = provider.descriptor?.briefing;
@@ -777,7 +781,7 @@ function portsOf(provider) {
         briefing?.mcpServers === true &&
         briefing.allowTools === true &&
         briefing.instructions === true &&
-        briefing.mcpServerProcess === "terminal",
+        (briefing.mcpServerProcess === "terminal" || briefing.mcpServerProcess === "run-helper"),
     },
     profilesPort,
   };
@@ -2023,11 +2027,10 @@ function selfTestVerdicts(check) {
 
   // The spark rule (CP-5a; CP5-Q9 (a), ruled 2026-11-04): whether VibeField lets the agent be a spark. The pin's
   // half is the briefing it declares (`descriptor.briefing`: all three fields, and a process the door can name,
-  // `mcpServerProcess: "terminal"`), read here through the port reader itself so the shapes are the pin's own; the
-  // table's half is the status (claimed on a supported row, after a live spark is witnessed here; kept by a
-  // deprecated one, whose sparks still wake, AC-D3). Four rotten shapes: no fields, a helper's process (until CP-5c
-  // widens the rule to a host-spawned helper, one per run), a supported row leaving it unclaimed, a preview row
-  // claiming it.
+  // `mcpServerProcess` `terminal` or `run-helper`), read here through the port reader itself so the shapes are the
+  // pin's own; the table's half is the status (claimed on a supported row, after a live spark is witnessed here; kept
+  // by a deprecated one, whose sparks still wake, AC-D3). Four rotten shapes: no fields, a shared helper's process, a
+  // supported row leaving it unclaimed, a preview row claiming it.
   const briefed = (id, briefing) => ({
     ...portsOf({
       descriptor: { id, label: id, ...(briefing === undefined ? {} : { briefing }) },
@@ -2043,6 +2046,7 @@ function selfTestVerdicts(check) {
       briefed("sig", { ...whole, mcpServerProcess: "terminal" }),
       briefed("omi", { mcpServers: true, allowTools: false, instructions: false }),
       briefed("hel", { ...whole, mcpServerProcess: "helper" }),
+      briefed("run", { ...whole, mcpServerProcess: "run-helper" }),
       briefed("ups", { ...whole, mcpServerProcess: "terminal" }),
       briefed("pre", { ...whole, mcpServerProcess: "terminal" }),
       briefed("lat", { ...whole, mcpServerProcess: "terminal" }),
@@ -2054,6 +2058,7 @@ function selfTestVerdicts(check) {
       row("sig", { status: "supported", offers: { spawn: true, spark: true } }),
       row("omi", { status: "supported", offers: { spawn: true, spark: true } }),
       row("hel", { status: "supported", offers: { spawn: true, spark: true } }),
+      row("run", { status: "supported", offers: { spawn: true, spark: true } }),
       row("ups", { status: "supported", offers: { spawn: true } }),
       row("pre", { offers: { spawn: true, spark: true } }),
       row("lat", { offers: { spawn: true } }),
@@ -2070,7 +2075,7 @@ function selfTestVerdicts(check) {
   );
   const sparkGot = sparked.map((f) => `${f.level} ${f.cls} ${f.subject}`).sort();
   check(
-    "spark is the pin's whole briefing on a terminal and a supported row's claim: claimed without the fields or on a helper is red, unclaimed on a supported row warns, claimed on a preview or declined row is red, kept on a deprecated one and unclaimed on a preview one are quiet",
+    "spark is the pin's whole briefing on a process the door can name (a pane's, or a helper of the run's own) and a supported row's claim: claimed without the fields or on a shared helper is red, unclaimed on a supported row warns, claimed on a preview or declined row is red, kept on a deprecated one and unclaimed on a preview one are quiet",
     JSON.stringify(sparkGot) ===
       JSON.stringify(
         [
@@ -2211,14 +2216,15 @@ async function selfTestReaders(check) {
     ports(unsaid) === "spawn resume" && ports(unclassified) === "spawn resume",
     `${ports(unsaid)} | ${ports(unclassified)}`,
   );
-  // CP-5a: spark is the descriptor's briefing WHOLE on a terminal — the gate's facts (fieldd's agent-briefing.ts),
-  // clause for clause. A field false or absent, a helper's or an external process, an undeclared process, or no
-  // declaration at all is not spark.
+  // CP-5a: spark is the descriptor's briefing WHOLE on a process the door can name — the gate's facts (fieldd's
+  // agent-briefing.ts), clause for clause: the run's pane, or a helper of the run's own. A field false or absent, a
+  // shared helper's or an external process, an undeclared process, or no declaration at all is not spark.
   const briefing = (id, declared) =>
     provider(id, { descriptor: { id, label: id, briefing: declared } });
   const fields = { mcpServers: true, allowTools: true, instructions: true };
   const sparkShapes = [
     briefing("terminal", { ...fields, mcpServerProcess: "terminal" }),
+    briefing("run-helper", { ...fields, mcpServerProcess: "run-helper" }),
     briefing("helper", { ...fields, mcpServerProcess: "helper" }),
     briefing("external", { ...fields, mcpServerProcess: "external" }),
     briefing("unsaid", fields),
@@ -2227,9 +2233,18 @@ async function selfTestReaders(check) {
     bare,
   ].map(ports);
   check(
-    "spark needs the whole briefing on a terminal: a helper, an external or an undeclared process, a missing or false field, or no declaration is not spark",
+    "spark needs the whole briefing on a process the door can name, a pane's or a helper of the run's own: a shared helper, an external or an undeclared process, a missing or false field, or no declaration is not spark",
     JSON.stringify(sparkShapes) ===
-      JSON.stringify(["spawn spark", "spawn", "spawn", "spawn", "spawn", "spawn", "spawn"]),
+      JSON.stringify([
+        "spawn spark",
+        "spawn spark",
+        "spawn",
+        "spawn",
+        "spawn",
+        "spawn",
+        "spawn",
+        "spawn",
+      ]),
     JSON.stringify(sparkShapes),
   );
 

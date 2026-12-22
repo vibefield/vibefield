@@ -112,7 +112,19 @@ describe("CP-1d: a fresh briefing for each spark process", () => {
     },
   );
 
-  it.each(["helper", RUN_HELPER, "external", undefined] as const)(
+  // CP-5c (2026-12-22): a helper of the run's own, named to the floor before anything can start a server under it, is a
+  // process the door can name, so a spark is briefed through it as through its pane.
+  it("briefs a spark whose servers run under its run's own helper, as one whose servers run in its pane", async () => {
+    const h = harness({ ...supported, mcpServerProcess: RUN_HELPER });
+    expect(await h.service.prepare(h.spark.id, "scripted")).toEqual({
+      mcpServers: { vibefield: { command: h.info.command, args: [...h.info.args] } },
+      allowTools: ["vibefield/*"],
+      instructions: "The first brief.",
+    });
+    expect(() => h.service.requireSupported("scripted")).not.toThrow();
+  });
+
+  it.each(["helper", "external", undefined] as const)(
     "refuses %s process ancestry even when all briefing fields are supported",
     async (mcpServerProcess) => {
       const { mcpServerProcess: _terminal, ...fields } = supported;
@@ -295,16 +307,20 @@ describe("CP-5a: the catalog's spark claim, read before the facts", () => {
       sparkHatchRefusal(claimed, "scripted", () => ({ ...supported, mcpServerProcess: "helper" })),
     ).toBe("spark-door-identity-unsupported");
     expect(sparkFactsRefusal(undefined)).toBe("spark-briefing-unsupported");
-    // OB-3d: a run's own helper holds a plain run's door and is no spark, even under a row that claims one: sparks stay
-    // as the catalog claims them, a pane's process
-    expect(sparkFactsRefusal({ ...supported, mcpServerProcess: RUN_HELPER })).toBe(
-      "spark-door-identity-unsupported",
-    );
+    // a run's own helper is a process the door can name (OB-3d), so its facts are a spark's as they are a plain run's;
+    // the claim still comes first (CP-5c, 2026-12-22, over 2026-11-18's "a pane's process alone")
+    const helped = () => ({ ...supported, mcpServerProcess: RUN_HELPER });
+    expect(sparkFactsRefusal(helped())).toBeUndefined();
+    expect(sparkHatchRefusal(claimed, "scripted", helped)).toBeUndefined();
+    expect(sparkHatchRefusal(none, "scripted", helped)).toBe("spark-not-offered");
+    // an agent that takes the door but no allowance or brief (Grok's declaration at the pin) is a plain run's alone
     expect(
-      sparkHatchRefusal(claimed, "scripted", () => ({
-        ...supported,
+      sparkFactsRefusal({
+        mcpServers: true,
+        allowTools: false,
+        instructions: false,
         mcpServerProcess: RUN_HELPER,
-      })),
-    ).toBe("spark-door-identity-unsupported");
+      }),
+    ).toBe("spark-briefing-unsupported");
   });
 });

@@ -153,7 +153,9 @@ enum NewSpark {
   }
 
   /// Whether the catalog lets the agent be a spark here: fieldd's word (`offers.spark`, CP-5a); from a daemon older
-  /// than the claim, the facts its own hatch reads (all three briefing fields, and a process the door can name).
+  /// than the claim, the facts its own hatch reads (all three briefing fields, and a pane's process). It stays
+  /// `terminal` though today's gate takes a helper of the run's own too (2026-12-22): every daemon that declares one
+  /// sends the claim (the Mac's `canBeSpark`).
   static func canBeSpark(_ provider: AgentProviderSummary) -> Bool {
     if let claim = provider.spark { return claim }
     guard let briefing = provider.briefing else { return false }

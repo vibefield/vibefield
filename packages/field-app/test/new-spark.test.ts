@@ -145,11 +145,19 @@ describe("the agents a spark can think with", () => {
     ).toBe(false);
   });
 
-  it("reads a run's own helper as no spark: it holds a plain run's door and no more (OB-3d)", () => {
-    const [agent] = sparkAgentsOf([
-      provider(FIRST, { ...BRIEFED, mcpServerProcess: "run-helper" }, { spawn: true }),
+  // Every daemon that knows a run's own helper (OB-3d, 2026-11-09) sends the claim (CP-5a, 2026-11-04). A row that
+  // declares one and carries no claim is an older hatch's, which takes a pane's process alone: offering it would open a
+  // Create that daemon refuses.
+  it("takes an agent whose servers run under its run's own helper once fieldd claims it, and never by its facts alone", () => {
+    const helped = { ...BRIEFED, mcpServerProcess: "run-helper" };
+    const agents = sparkAgentsOf([
+      provider(FIRST, helped, { spawn: true }),
+      provider(SECOND, helped, { spawn: true, spark: true }),
     ]);
-    expect(agent?.takes).toBe(false);
+    expect(agents.map((agent) => [agent.id, agent.takes])).toEqual([
+      [SECOND.id, true],
+      [FIRST.id, false],
+    ]);
   });
 
   it("says the agent alone until a model is chosen, then the model and its effort", () => {
