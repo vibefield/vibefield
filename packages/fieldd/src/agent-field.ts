@@ -10,6 +10,7 @@ import {
   type AgentListResult,
   AgentModelDeskRow,
   type AgentModelLocalFacts,
+  type AgentModelSwitchOffer,
   type AgentRecordedLanesResult,
   AgentRemoteRow,
   type AgentRunningTime,
@@ -746,6 +747,29 @@ function runningTimeOf(summary: AgentSessionSummary): AgentRunningTime {
   };
 }
 
+/** What the run's own model switch can change, and what stands now. REBUILT from its named fields, as the origin is, so
+ * nothing riding its passthrough travels. */
+function switchOf({
+  model,
+  controls,
+  persistence,
+  now,
+}: AgentModelSwitchOffer): AgentModelSwitchOffer {
+  return {
+    model,
+    controls: [...controls],
+    persistence,
+    ...(now !== undefined
+      ? {
+          now: {
+            ...(now.model !== undefined ? { model: now.model } : {}),
+            ...(now.controls !== undefined ? { controls: { ...now.controls } } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 /** The fold's facts the window's chrome reads of one run, beside the model.
  * Pure, key order fixed, so the board's change detection (the projected row's
  * JSON) moves exactly when one of them does. */
@@ -766,6 +790,8 @@ export function localFactsOf(summary: AgentSessionSummary): AgentModelLocalFacts
     ...(summary.continuation?.exited === true ? { exited: true } : {}),
     // Q08 — the key the pane frame's stop title names
     ...(summary.stopKey !== undefined ? { stopKey: summary.stopKey } : {}),
+    // 2026-12-22 — what the pane header's first button can change
+    ...(summary.modelSwitch !== undefined ? { modelSwitch: switchOf(summary.modelSwitch) } : {}),
     // OB — the door is off for this process: a card's Live face cannot land on it
     ...(summary.door !== undefined ? { door: summary.door } : {}),
     ran: runningTimeOf(summary),
@@ -886,17 +912,8 @@ export function projectRemoteRow(
     ...(summary.stop !== undefined ? { stop: stopOf(summary.stop) } : {}),
     ...(summary.spark !== undefined ? { spark: summary.spark } : {}),
     ...(summary.origin !== undefined ? { origin: originOf(summary.origin) } : {}),
-    // PF-3 — what the run's own model switch can change, so a phone's card offers it only where the adapter names
-    // one. REBUILT from its named fields, as the origin is, so nothing riding its passthrough travels
-    ...(summary.modelSwitch !== undefined
-      ? {
-          modelSwitch: {
-            model: summary.modelSwitch.model,
-            controls: [...summary.modelSwitch.controls],
-            persistence: summary.modelSwitch.persistence,
-          },
-        }
-      : {}),
+    // PF-3 — so a phone's card offers a switch only where the adapter names one
+    ...(summary.modelSwitch !== undefined ? { modelSwitch: switchOf(summary.modelSwitch) } : {}),
     ran: runningTimeOf(summary),
     monitorRow: peerMonitorRow(monitorRow, chars),
   };

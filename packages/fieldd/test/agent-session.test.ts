@@ -1037,7 +1037,8 @@ type ScriptedEvent = Extract<
       | "turn:started"
       | "turn:completed"
       | "interaction:permission-requested"
-      | "interaction:permission-resolved";
+      | "interaction:permission-resolved"
+      | "model:updated";
   }
 >;
 
@@ -5400,6 +5401,16 @@ describe("ST — a durable Stop (the real floor)", () => {
 
       scriptedEvent(box, paneId, { type: "turn:completed" });
       await rowWhere(win, runId, (row) => row.status === "idle", "idle");
+      // 2026-12-22 — the agent says which model serves, and the row has it by its own id beside the offer
+      const serving = { id: "claude-opus-5-6", displayName: "Opus 5.6" };
+      scriptedEvent(box, paneId, { type: "model:updated", intent: "observed", model: serving });
+      const named = await rowWhere(
+        win,
+        runId,
+        (row) => row.modelSwitch?.now !== undefined,
+        "the model that serves",
+      );
+      expect(named.modelSwitch).toEqual({ ...working.modelSwitch, now: { model: serving.id } });
       expect(await win.call("agent.switchModel", { runtimeRunId: runId, change })).toEqual({
         status: "sent",
       });

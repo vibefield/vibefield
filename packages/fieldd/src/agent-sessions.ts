@@ -3,6 +3,7 @@ import { chmodSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   AGENT_SESSION_RECORD_FORMAT,
+  AgentModelChoice,
   type AgentModelSelection,
   AgentMonitorMirror,
   type AgentSessionAttach,
@@ -455,13 +456,27 @@ export function stopKeyOf(stop: AgentTurnStop | undefined): string | undefined {
 }
 
 /** PF-3 — what a run's model switch can change, from the offer its adapter names (puppeteer's `Agent.modelSwitch`):
- * repeated as it is said, and none while the adapter names no switch. Pure, and blind to which agent it is (AR-L1). */
+ * repeated as it is said, and none while the adapter names no switch. Pure, and blind to which agent it is (AR-L1).
+ * 2026-12-22 — with what stands now: the running model by its own id (`modelId`, the run's monitor's), and what the
+ * adapter says of the controls a row has no word for. The id comes out of the agent's own process, so one that no list
+ * could hold is not known, as one nobody said. */
 export function modelSwitchOf(
   agent: { readonly modelSwitch?: AgentModelSwitchOffer | undefined } | undefined,
+  modelId: string | undefined,
 ): AgentSessionSummary["modelSwitch"] {
   const offer = agent?.modelSwitch;
   if (offer === undefined) return undefined;
-  return { model: offer.model, controls: [...offer.controls], persistence: offer.persistence };
+  const model = AgentModelChoice.shape.id.safeParse(modelId);
+  const now = {
+    ...(model.success ? { model: model.data } : {}),
+    ...(offer.now !== undefined ? { controls: { ...offer.now } } : {}),
+  };
+  return {
+    model: offer.model,
+    controls: [...offer.controls],
+    persistence: offer.persistence,
+    ...(Object.keys(now).length > 0 ? { now } : {}),
+  };
 }
 
 /** SessionSummary v2 for a managed run — pure. */

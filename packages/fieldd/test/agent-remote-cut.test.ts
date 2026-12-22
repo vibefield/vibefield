@@ -176,13 +176,18 @@ describe("PG-2 — the remote cut, as its owner cuts it", () => {
     monitor.service.dispose();
   });
 
-  it("PF-3 — a run's model switch offer rides the remote row, its named fields and no more; a run with none says nothing", async () => {
+  it("PF-3 — a run's model switch offer rides the remote row and the window's own, its named fields and no more; a run with none says nothing", async () => {
     const offered: AgentSessionSummary = {
       ...working,
       modelSwitch: {
         model: true,
         controls: ["effort"],
         persistence: "default",
+        now: {
+          model: "claude-opus-5-6",
+          controls: { mode: "off" },
+          ...({ asked: "opus" } as object),
+        },
         // a field riding the summary's passthrough is not the wire's
         ...({ typed: "/model" } as object),
       },
@@ -192,12 +197,20 @@ describe("PG-2 — the remote cut, as its owner cuts it", () => {
       ...projectRemoteRow(offered, monitor.row("run-working")),
       revision: 1,
     });
-    expect(row.modelSwitch).toEqual({ model: true, controls: ["effort"], persistence: "default" });
+    expect(row.modelSwitch).toEqual({
+      model: true,
+      controls: ["effort"],
+      persistence: "default",
+      now: { model: "claude-opus-5-6", controls: { mode: "off" } },
+    });
+    // 2026-12-22 — the window's own row says the same: the pane's header offers what a phone's card does
+    expect(localFactsOf(offered).modelSwitch).toEqual(row.modelSwitch);
     const bare = AgentRemoteRow.parse({
       ...projectRemoteRow(working, monitor.row("run-working")),
       revision: 1,
     });
     expect(bare).not.toHaveProperty("modelSwitch");
+    expect(localFactsOf(working)).not.toHaveProperty("modelSwitch");
     monitor.service.dispose();
   });
 

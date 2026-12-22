@@ -24,6 +24,7 @@ import {
   windowMonitorRow,
 } from "../src/agent-field";
 import { createModelSubscription, createRemoteSubscription } from "../src/agent-model-board";
+import { modelSwitchOf } from "../src/agent-sessions";
 import { upstreamFloor, upstreamProjection } from "../src/mesh-board";
 import { managedSummary as summary } from "./agent-field-summary";
 import { floorTerminal, stateOf, testMonitor } from "./agent-monitor-fixture";
@@ -569,6 +570,76 @@ describe("MV-3d — the chrome's facts ride the window's own run rows (M35, M42)
     // the key is the window's chrome alone: the phone's row carries none, and the
     // remote cut no `local` at all (`agent-remote-cut.test.ts`)
     expect(JSON.stringify(projectFieldRow(keyed))).not.toContain("stopKey");
+  });
+
+  // 2026-12-22 — an agent's list names its models ("opus") and a row says a display name ("Opus 5.6"): the id joins them
+  it("a run's switch says what stands now: the model by its own id, and what its adapter says; what nobody knows is left out", () => {
+    const offer = { model: true, controls: ["effort", "mode"], persistence: "default" } as const;
+    const now = (said?: Record<string, string>, id?: string) =>
+      modelSwitchOf({ modelSwitch: { ...offer, ...(said ? { now: said } : {}) } }, id)?.now;
+    expect(modelSwitchOf({ modelSwitch: offer }, undefined)).toEqual(offer);
+    expect(now(undefined, "claude-opus-5-6")).toEqual({ model: "claude-opus-5-6" });
+    expect(now({ mode: "off" })).toEqual({ controls: { mode: "off" } });
+    expect(now({ mode: "on" }, "claude-opus-5-6")).toEqual({
+      model: "claude-opus-5-6",
+      controls: { mode: "on" },
+    });
+    // the id comes out of the agent's own process: one no list could hold would leave a window unable to read the row
+    for (const id of ["", "x".repeat(1_025)]) expect(now(undefined, id)).toBeUndefined();
+    expect(modelSwitchOf({}, "claude-opus-5-6")).toBeUndefined();
+  });
+
+  it("a switch that moves alone moves the run's row on both boards: the model, the mode, and the offer taken back", async () => {
+    vi.useFakeTimers();
+    const base = spoken("run-a", "/Users/me/src/vibe-field");
+    const offered = (model: string, mode: string): AgentSessionSummary => ({
+      ...base,
+      modelSwitch: {
+        model: true,
+        controls: ["effort", "mode"],
+        persistence: "default",
+        now: { model, controls: { mode } },
+      },
+    });
+    const monitor = await testMonitor({ summaries: [offered("claude-opus-5-6", "off")] });
+    monitor.rows();
+    const windows: (AgentSessionSummary["modelSwitch"] | null)[] = [];
+    const others: (AgentSessionSummary["modelSwitch"] | null)[] = [];
+    const model = createModelSubscription({
+      fold: monitor.fold,
+      monitor: monitor.service,
+      emit: (delta) =>
+        windows.push(
+          AgentModelDeskRow.parse(AgentModelDelta.parse(delta).upserts[0]).local?.modelSwitch ??
+            null,
+        ),
+    });
+    const remote = createRemoteSubscription({
+      fold: monitor.fold,
+      monitor: monitor.service,
+      emit: (delta) =>
+        others.push(
+          AgentRemoteRow.parse((delta as { upserts: unknown[] }).upserts[0]).modelSwitch ?? null,
+        ),
+    });
+    const publish = (summary: AgentSessionSummary): void => {
+      monitor.fold.publish([summary]);
+      vi.advanceTimersByTime(AGENT_FIELD.REMOTE_MIN_INTERVAL_MS + 1);
+    };
+    publish(offered("claude-opus-5-6", "off"));
+    expect([windows, others]).toEqual([[], []]);
+    publish(offered("claude-sonnet-5-6", "off"));
+    publish(offered("claude-sonnet-5-6", "on"));
+    publish(base);
+    for (const said of [windows, others])
+      expect(said.map((one) => one?.now ?? null)).toEqual([
+        { model: "claude-sonnet-5-6", controls: { mode: "off" } },
+        { model: "claude-sonnet-5-6", controls: { mode: "on" } },
+        null,
+      ]);
+    model.dispose();
+    remote.dispose();
+    monitor.service.dispose();
   });
 
   it("a moved fact upserts the run's row in the board's next delta; a republish that moves none sends nothing", async () => {

@@ -6576,7 +6576,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         spark: entry.spark,
         door: entry.door,
         stopKey: stopKeyOf(entry.agent.turnStop),
-        modelSwitch: modelSwitchOf(entry.agent),
+        modelSwitch: modelSwitchOf(entry.agent, entry.mirror?.model?.id),
         stop: entry.stop,
         turnedAt: entry.turnedAt,
         carried: entry.carried,
