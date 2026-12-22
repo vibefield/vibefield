@@ -89,6 +89,24 @@ struct ModelChoiceTests {
     #expect(ahead.ask(level: "max")?.outlives == true)
   }
 
+  @Test("the pill says the level that a model asked for stands at too, and none beside a model that has no efforts")
+  func whatThePillSays() throws {
+    func levels(_ list: String, now: String, at level: String, ask model: String) throws -> [HeaderReadout.Level] {
+      let bubble = HeaderFixture.run(
+        effort: AgentEffort(value: level), offer: Self.offer(now, controls: ["effort", "mode"], mode: "on"))
+      let models = try Self.models(list)
+      let choice = ModelChoice(models, of: bubble, asks: HeaderAsks())
+      var asks = HeaderAsks()
+      asks.ask(choice.ask(try #require(models.first { $0.id == model })))
+      return try #require(HeaderReadout(bubble, asks: asks)).levels
+    }
+    let claude = "agent-models.resolved", opus = "claude-opus-5-6"
+    #expect(try levels(claude, now: opus, at: "high", ask: "sonnet").first == .init(id: "high", asked: false))
+    #expect(try levels(claude, now: opus, at: "high", ask: "haiku").isEmpty)
+    let luna = try levels("agent-models.levels", now: "gpt-6.1-sol", at: "ultra", ask: "gpt-6-luna")
+    #expect(luna.first == .init(id: "medium", asked: true))
+  }
+
   @Test("the row has said a model by any of its names, and a level by its id")
   func whatTheRowSays() throws {
     let models = try Self.models("agent-models.resolved")

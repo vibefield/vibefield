@@ -7,7 +7,8 @@ import FieldProduct
 
 /// One change asked of a run.
 struct HeaderAsk: Equatable {
-  enum Dial { case model, effort, mode }
+  /// The model, or an agent's own control by its role.
+  enum Dial: String { case model, effort, mode }
 
   let dial: Dial
   let change: AgentSwitchModelChange
@@ -15,6 +16,8 @@ struct HeaderAsk: Equatable {
   let word: String
   /// what the row may say once it stands: a model goes by several names
   let said: [String]
+  /// the model asked for, with the levels it has
+  var model: AgentModelChoice?
   /// it is what serves already, so asking for it only takes back another
   var stands = false
   /// the model that serves now has it too, so it stays when the model asked for before it doesn't come

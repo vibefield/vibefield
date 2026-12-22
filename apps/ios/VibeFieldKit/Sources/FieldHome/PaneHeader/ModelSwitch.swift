@@ -69,17 +69,13 @@ struct ModelChoice {
     let asked = asks[.model].flatMap { ask in models.first { ask.change == .model(id: $0.id) } }
     let chosen = asked ?? serving
     self.chosen = chosen
-    let effort = offer?.effort == true ? chosen.map(\.effort) ?? Self.shared(models) : nil
-    self.effort = effort
-    let stands = asks[.effort]?.word ?? HeaderReadout.stands(.effort, of: bubble)
-    // a model that lacks the level that stands falls to its own default
-    let falls = effort?.values.contains { $0.id == stands } == false && chosen?.id != serving?.id
-    level = falls ? effort?.defaultValue : stands
-    levelAsked = falls || asks[.effort] != nil
+    effort = offer?.effort == true ? chosen.map(\.effort) ?? Self.shared(models) : nil
+    (level, levelAsked) = HeaderReadout.stands(.effort, of: bubble, asks: asks)
     mode =
       offer?.controls.contains("mode") == true ? chosen?.controls.first { $0.role == "mode" } : nil
-    modeOn = (asks[.mode]?.word ?? HeaderReadout.stands(.mode, of: bubble)).map { $0 == "on" }
-    modeAsked = asks[.mode] != nil
+    let setting = HeaderReadout.stands(.mode, of: bubble, asks: asks)
+    modeOn = setting.word.map { $0 == "on" }
+    modeAsked = setting.asked
   }
 
   /// With no serving model, the control every listed model offers with the same values.
@@ -96,7 +92,7 @@ struct ModelChoice {
     let word = model.label.lowercased()
     return HeaderAsk(
       dial: .model, change: .model(id: model.id), word: word,
-      said: [model.id, model.resolvedModelId, word, model.id.lowercased()].compactMap { $0 },
+      said: [model.id, model.resolvedModelId, word, model.id.lowercased()].compactMap { $0 }, model: model,
       stands: model.id == serving?.id)
   }
 

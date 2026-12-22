@@ -102,12 +102,14 @@ struct HeaderReadout: Equatable {
     let model = asks[.model]?.word ?? row.model
     var levels: [Level] = []
     var said = [model]
-    if let level = asks[.effort]?.word ?? row.effort {
-      levels.append(Level(id: level, asked: asks[.effort] != nil, intent: asks[.effort] == nil && row.effortIsIntent))
+    let effort = Self.stands(.effort, of: bubble, asks: asks)
+    if let level = effort.word {
+      levels.append(Level(id: level, asked: effort.asked, intent: !effort.asked && row.effortIsIntent))
       said.append(look.name(level))
     }
-    if let mode = look.setting, asks[.mode]?.word ?? Self.stands(.mode, of: bubble) == "on" {
-      levels.append(Level(id: mode.word.lowercased(), asked: asks[.mode] != nil))
+    let setting = Self.stands(.mode, of: bubble, asks: asks)
+    if let mode = look.setting, setting.word == "on" {
+      levels.append(Level(id: mode.word.lowercased(), asked: setting.asked))
       said.append(mode.word)
     }
     agent = facet.provider.rawValue
@@ -126,6 +128,18 @@ struct HeaderReadout: Equatable {
     case .effort: return FieldHomeModel.liveCardReadout(bubble)?.effort
     case .mode: return offer?.nowControls["mode"]
     }
+  }
+
+  /// What a dial stands at with what is asked of it. A model asked for has its own levels: one it lacks gives way to
+  /// its default, and to none where it has no such dial.
+  static func stands(
+    _ dial: HeaderAsk.Dial, of bubble: FieldBubble, asks: HeaderAsks
+  ) -> (word: String?, asked: Bool) {
+    if let ask = asks[dial] { return (ask.word, true) }
+    let said = stands(dial, of: bubble)
+    guard let model = asks[.model]?.model else { return (said, false) }
+    let control = model.controls.first { $0.role == dial.rawValue }
+    return control?.values.contains { $0.id == said } == true ? (said, false) : (control?.defaultValue, true)
   }
 
   /// The row says what was asked for.
