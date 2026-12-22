@@ -1425,6 +1425,38 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-(?:profiles|bands)(?:\b|-)/mu);
   });
 
+  it("stands the pane header's plates on the shipping buttons and cards — never their markup or CSS (PF-23, PF-24)", () => {
+    // The catalog stands in for what fieldd answers and lays out the deck the panes stand in. The
+    // frame, the buttons, the cards and the store between them are the product's, and so is the
+    // way from an agent's row to a pane's words; an answer goes through the contract's own parse.
+    const preview = source("design-system/PaneHeaderPreview.tsx");
+    for (const mounted of [
+      "<PaneFrame",
+      "<HeaderButtons",
+      "<HeaderCards",
+      "createPaneHeader(",
+      "paneFrameAgents(",
+      "paneFrameClocks(",
+    ]) {
+      expect(preview).toContain(mounted);
+    }
+    const fixtures = source("design-system/pane-header-fixtures.ts");
+    for (const answer of ["AgentModelsResult", "AgentContextResult", "AgentSpendResult"]) {
+      expect(fixtures).toContain(`${answer}.parse(`);
+    }
+    expect(preview).not.toMatch(/vf-(?:header|context|spend|effort)-|<style/u);
+    expect(source("design-system/sections/GodviewSection.tsx")).toMatch(
+      /<PaneHeaderPreview theme=\{theme\} \/>/u,
+    );
+    const catalogCss = [
+      source("design-system/styles/catalog-shell.css"),
+      source("design-system/styles/foundations.css"),
+      source("design-system/styles/scenes.css"),
+      source("design-system/styles/tweaks.css"),
+    ].join("\n");
+    expect(catalogCss).not.toMatch(/\.vf-(?:header|context|spend|effort)-/u);
+  });
+
   it("keeps the package circle's fixture an ADAPTER — fixture titles in the head's own words, never the circle's markup (HN-8, PL-D2)", () => {
     // The catalog stands in for what a host supplies — the window's view, the deck's state and
     // the head's reading of the catalog (the titles whose source is unavailable) — and mounts the
@@ -1768,6 +1800,7 @@ describe("UI system ownership boundaries", () => {
     const groundWorkbench = source("design-system/CanvasGroundWorkbench.tsx");
     const groundPreview = source("design-system/DeskPreview.tsx");
     const paneFrame = source("design-system/PaneFramePreview.tsx");
+    const paneHeader = source("design-system/PaneHeaderPreview.tsx");
     const paneLauncher = source("design-system/PaneLauncherPreview.tsx");
     const switchScene = source("design-system/SwitchPreview.tsx");
     const viewFrame = source("design-system/ViewFramePreview.tsx");
@@ -1784,7 +1817,7 @@ describe("UI system ownership boundaries", () => {
     const atWork = source("design-system/AtWorkPreview.tsx");
     const peek = source("design-system/PeekPreview.tsx");
     const profileMenu = source("design-system/PaneProfileMenuPreview.tsx");
-    const catalog = `${profileMenu}\n${atWork}\n${peers}\n${pegboard}\n${bar}\n${history}\n${peek}\n${corner}\n${updateCorner}\n${cards}\n${page}\n${onboarding}\n${swarmBodies}\n${groundWorkbench}\n${groundPreview}\n${paneFrame}\n${paneLauncher}\n${switchScene}\n${viewFrame}\n${line}\n${head}\n${palette}`;
+    const catalog = `${profileMenu}\n${atWork}\n${peers}\n${pegboard}\n${bar}\n${history}\n${peek}\n${corner}\n${updateCorner}\n${cards}\n${page}\n${onboarding}\n${swarmBodies}\n${groundWorkbench}\n${groundPreview}\n${paneFrame}\n${paneHeader}\n${paneLauncher}\n${switchScene}\n${viewFrame}\n${line}\n${head}\n${palette}`;
     for (const productionView of [
       "LiveAppsPreview",
       "CommandPalettePreview",
@@ -1823,6 +1856,10 @@ describe("UI system ownership boundaries", () => {
       "LiveSurfaceView",
       "PaneFramePreview",
       "PaneFrameChrome",
+      // PF-23, PF-24 — the pane header's three buttons and the card each opens
+      "PaneHeaderPreview",
+      "HeaderButtons",
+      "HeaderCards",
       "PaneLauncherPreview",
       "PaneLauncherChrome",
       // One Frame FR-1 — the view frame: the track, the cover, History's room

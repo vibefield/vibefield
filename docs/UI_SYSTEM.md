@@ -119,6 +119,22 @@ The catalog currently mounts these shipping views directly:
 
   Only what the controller keeps (what is open, pinned or pointed at) is stood in. The catalog's
   CSS may not own a `.vf-profiles-*` or `.vf-bands-*` rule (`ui-system-boundaries.test.ts`)
+- *added 2026-12-22 (PF-23, PF-24):* the pane header and its three cards (DESIGN.md §2.7, and §8 "The
+  pane header's cards"). `PaneHeaderPreview.tsx` mounts the shipping `HeaderButtons` in the shipping
+  `PaneFrame`, and the shipping `HeaderCards` over them. What fieldd would answer is made up in
+  `pane-header-fixtures.ts`, goes through the contracts' own parse, and adds up:
+  - a deck of the four agents to press; a model or a level picked there stands in italics until the
+    agent's row says it, a moment later
+  - each card once for each agent
+  - the states seen seldom: a model asked for in the middle of a turn, and one refused; Max with
+    Ultracode, Ultra, and Persistent; models that can't be read; a server that can't connect, parts
+    counted and not named, and no parts at all; History out of reach, a price known in part, and none
+  - the header as its pane narrows (400, 340, 300, 215), a run that can't be switched, and an agent of
+    another desktop, which keeps the frame's own header
+
+  Every deck but the first is `inert`, and the card it shows is held open: a card takes the keyboard
+  as it opens and goes at a press outside it. The catalog's CSS may not name a `.vf-header-*`,
+  `.vf-context-*`, `.vf-spend-*` or `.vf-effort-*` class (`ui-system-boundaries.test.ts`)
 - the command palette (re-cut by One Frame FR-3: the frame's acts and the plugins' commands, each
   key at its row's end), settings dialog and loading veil (the side-panel frame retired into the
   right edge's drawer at FR-4, and the drawer into the pill's Artifacts shelf at HN-8)

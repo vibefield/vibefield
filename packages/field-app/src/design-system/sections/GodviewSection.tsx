@@ -8,6 +8,7 @@ import { profileTabsDoor } from "../godview-profiles-fixtures";
 import { spendDoor } from "../godview-spend-fixtures";
 import { timelineDoor } from "../godview-timeline-fixtures";
 import { PaneFrameDeck, PaneFramePreview } from "../PaneFramePreview";
+import { PaneHeaderPreview } from "../PaneHeaderPreview";
 import { PaneLauncherPreview } from "../PaneLauncherPreview";
 import { PeekPlate } from "../PeekPreview";
 import { ProfilesColumnPreview } from "../ProfilesColumnPreview";
@@ -227,6 +228,13 @@ export function GodviewSection({ dark = false }: { dark?: boolean } = {}): React
         bleed
       >
         <PaneFramePreview />
+      </Specimen>
+      <Specimen
+        title="Pane header — an agent's model and effort, its context, and its time and cost are three buttons, each opening one card (PF-23, PF-24): a deck to press, each card for each agent, the states seen seldom, and the header as its pane narrows"
+        source="godview/pane-header/HeaderButtons.tsx · godview/pane-header/HeaderCards.tsx"
+        bleed
+      >
+        <PaneHeaderPreview theme={theme} />
       </Specimen>
       <Specimen
         title="Empty pane launcher — what a fresh shell offers: resume, or launch"

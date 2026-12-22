@@ -294,6 +294,11 @@ const R23B_ALLOW = [
     count: 6,
     why: "the design catalog's fixture adapter (docs/UI_SYSTEM.md): sample agent.subscribe rows fed to the shipping pane frame — fixture data, never compared",
   },
+  {
+    file: "packages/field-app/src/design-system/pane-header-fixtures.ts",
+    count: 4,
+    why: "the pane header's fixture data for the design catalog (PF-23, PF-24): one sample agent of each kind, with what fieldd would answer for it — fixture data, never compared",
+  },
   // AR-S1…S5 and IOS-9 (landed while AC was in review) — the design catalog's
   // fixture data for Settings → Agents, Agent Profiles, Extensions and the
   // Godview profile tabs, the terminal miniature's one sample agent, and the

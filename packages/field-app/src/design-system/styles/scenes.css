@@ -806,9 +806,11 @@
    view, inside a Godview root of the catalog's own so the instrument tokens
    scope to it. The root is the product's class; these rules only undo the
    overlay geometry (fixed, full-window, hidden until open) for a page. The
-   profiles column's plates (UM-3) are such roots too, one per state. */
+   profiles column's plates (UM-3) are such roots too, one per state, and so is
+   the page of pane headers (PF-23). */
 .vf-ds-swarm-bodies-catalog.vf-godview,
-.vf-ds-profiles-plate.vf-godview {
+.vf-ds-profiles-plate.vf-godview,
+.vf-ds-headers.vf-godview {
   position: relative;
   z-index: auto;
   width: 100%;
@@ -1391,6 +1393,77 @@
   flex-direction: column;
   gap: 9px;
   margin: 0;
+}
+
+/* PF-23, PF-24 — the pane header and its cards on fixtures (DESIGN.md §2.7, §8
+   "The pane header's cards"): one deck to press, then a deck of one pane for
+   each state. These lay out the decks and their words, and give each the room
+   its card needs; the buttons' and the cards' own rules are the product's. */
+.vf-ds-headers.vf-godview {
+  display: grid;
+  gap: 34px;
+  padding: 22px;
+}
+
+.vf-ds-headers figure {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+}
+
+.vf-ds-headers figcaption {
+  color: var(--vf-ds-muted);
+  font-family: var(--vf-font-sans);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.vf-ds-header-plates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 22px;
+}
+
+.vf-ds-header-deck {
+  position: relative;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 9px;
+}
+
+.vf-ds-headers [data-card] .vf-ds-header-deck {
+  height: 340px;
+}
+
+.vf-ds-headers [data-card="spend"] .vf-ds-header-deck {
+  height: 370px;
+}
+
+.vf-ds-headers [data-card="model"] .vf-ds-header-deck {
+  height: 480px;
+}
+
+.vf-ds-header-panes {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+.vf-ds-header-pane {
+  position: relative;
+  overflow: hidden;
+}
+
+/* two panes over two at the deck's foot, too low for a card under them */
+.vf-ds-header-live .vf-ds-header-deck {
+  height: 640px;
+}
+
+.vf-ds-header-live .vf-ds-header-panes {
+  grid-template: 1fr 172px / repeat(2, minmax(0, 1fr));
+  gap: 4px;
 }
 
 /* The same panes as a deck (the Lip's specimen): a row filling the box the
