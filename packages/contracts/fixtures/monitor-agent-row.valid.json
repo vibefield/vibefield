@@ -45,6 +45,7 @@
     "usd": 4.04,
     "coverage": "complete",
     "burnPerHour": 1.32,
+    "recorded": true,
     "series": {
       "stepMs": 30000,
       "steps": [

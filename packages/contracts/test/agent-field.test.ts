@@ -567,7 +567,7 @@ describe("MV-3a — the model's row on the wire (MV-D22, MV-D18)", () => {
       status: "blocked",
       observed: true,
       wait: { kind: "question", header: "Sleeping desktops" },
-      cost: { usd: 4.04, coverage: "complete" },
+      cost: { usd: 4.04, coverage: "complete", recorded: true },
       project: { name: "vibe-field", branch: "ds/c", seq: 2 },
       device: { id: "dev-01HQ9S7UD1", name: "Studio", os: "mac" },
     });

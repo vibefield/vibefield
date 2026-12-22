@@ -331,6 +331,8 @@ public struct MonitorCost: Sendable, Equatable {
   public let coverage: MonitorCostCoverage
   public let burnPerHour: Double?
   public let series: MonitorSeries?
+  /// The index's one count of the session, not the run's own.
+  public let recorded: Bool?
   public let unknownFields: [String]
 
   public init(json: JSONValue) throws {
@@ -339,6 +341,7 @@ public struct MonitorCost: Sendable, Equatable {
     coverage = MonitorCostCoverage(wire: try object.text("coverage"))
     burnPerHour = try object.typedDouble("burnPerHour")
     series = try object.strictObject("series", MonitorSeries.init(json:))
+    recorded = try object.typedBool("recorded")
     unknownFields = object.unknownFields
   }
 }

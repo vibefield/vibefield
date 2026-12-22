@@ -283,6 +283,7 @@ enum Remote {
     #expect(model.cost?.coverage == .complete)
     #expect(model.cost?.series?.stepMs == 30000)
     #expect(model.cost?.series?.steps.count == 20)
+    #expect(model.cost?.recorded == true)
     #expect(model.device.os == .mac)
     #expect(model.tier == .managed)
     #expect(model.effort?.intent == .observed)

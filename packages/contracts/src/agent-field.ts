@@ -250,16 +250,24 @@ export const MonitorReply = z
 export type MonitorReply = z.infer<typeof MonitorReply>;
 
 /** The cost in puppeteer's own words — an estimate of API-equivalent USD for
- * observed work, never an invoice — with the burn and the ten-minute series
- * the backend keeps in memory (runtime only; it refills after a restart from
- * core's own buckets, L11). `coverage` is open: core's word today is
- * `complete` · `partial` · `unavailable`. */
+ * observed work, never an invoice — with the burn and the last ten minutes
+ * (`series`, absent while they hold no spend). `coverage` is open: core's word
+ * today is `complete` · `partial` · `unavailable`.
+ *
+ * Corrected 2026-12-22: this said the series "refills after a restart from
+ * core's own buckets (L11)". A run's own count starts empty after a restart;
+ * only a `recorded` cost comes back whole. */
 export const MonitorCost = z
   .object({
     usd: z.number(),
     coverage: z.string(),
+    /** USD an hour */
     burnPerHour: z.number().optional(),
     series: MonitorSeries.optional(),
+    /** 2026-12-22 — the index's one count: every conversation the pane has
+     * held, and `burnPerHour` its last five minutes times twelve. Absent: the
+     * run's own count, at the runtime's one-minute rate. */
+    recorded: z.boolean().optional(),
   })
   .passthrough();
 export type MonitorCost = z.infer<typeof MonitorCost>;
