@@ -66,7 +66,7 @@ export function SpendCard({
   const stepMs = Math.max(AGENT_SPEND.MIN_STEP_MS, Math.ceil((ran ?? STEPS * MINUTE) / STEPS));
   const { answer, failed } = useRead(
     () => header.port.spend(run.runtimeRunId, stepMs),
-    `${now.usd} ${now.tokens}`,
+    `${now.usd} ${now.tokens} ${now.partial}`,
     RESTS_MS,
   );
   const session = useMemo(() => answer && layOut(answer, ran), [answer, ran]);
@@ -185,12 +185,16 @@ export function SpendCard({
           )}
         </HeaderRows>
       )}
-      {failed && !answer && <p className="vf-header-line">History can't be read right now.</p>}
+      {!session && (answer || failed) && (
+        <p className="vf-header-line">
+          {failed ? "History can't be read right now." : "History hasn't read this session."}
+        </p>
+      )}
     </div>
   );
 }
 
-/** An answer's session along the time it was open, and its subagents beside it; none where History holds nothing of it. */
+/** An answer's session along the time it was open, and its subagents beside it; none where History hasn't read it. */
 function layOut(
   { sessions: [session], sinceMs, untilMs, stepMs = 0 }: AgentSpendResult,
   ran: number | undefined,

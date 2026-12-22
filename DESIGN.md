@@ -5504,8 +5504,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       came after it fades, and the head and the list say what stood then. Leaving it is now again.
     - A kind that comes to less than a cent has no row. Beside a part with no price nobody can say that it does, so the
       kind says its tokens, as the head says a moment's there (§2.7 "The time"). With no price at all the bands are
-      tokens, and the head says the tokens alone. While History can't be read the card is the two figures and one line,
-      "History can't be read right now."
+      tokens, and the head says the tokens alone.
+    - Where History gives nothing the card is the two figures and one line: "History hasn't read this session." for a
+      session it hasn't come to yet and for an agent it doesn't read, "History can't be read right now." while it is
+      away.
   - **What leads out of a card** is a round 28 at its head's end: History at this conversation (context, time and cost),
     Settings on the agent's profile (context), the Spend view (time and cost).
 - **Godview's work column** (track WL, WL-1; ruled 2026-11-23 on the page *The Work Lens*, James: "lets go with the

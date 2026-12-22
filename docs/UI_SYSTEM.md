@@ -128,7 +128,8 @@ The catalog currently mounts these shipping views directly:
   - each card once for each agent
   - the states seen seldom: a model asked for in the middle of a turn, and one refused; Max with
     Ultracode, Ultra, and Persistent; models that can't be read; a server that can't connect, parts
-    counted and not named, and no parts at all; History out of reach, a price known in part, and none
+    counted and not named, and no parts at all; History out of reach, a session it hasn't read, a price
+    known in part, and none
   - the header as its pane narrows (400, 340, 300, 215), a run that can't be switched, and an agent of
     another desktop, which keeps the frame's own header
 

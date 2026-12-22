@@ -64,7 +64,7 @@ describe("the pane header's page of the catalog", () => {
       ["41m", "~$2.34"],
       ["9m", "~$0.17"],
     ]);
-    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(24);
+    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(25);
   });
 
   it("stands the states seen seldom, each in the words the product has for it", () => {
@@ -76,6 +76,7 @@ describe("the pane header's page of the catalog", () => {
     expect(line("no-models")).toEqual(["Couldn't read its models."]);
     expect(line("total")).toEqual(["What's in it can't be read here."]);
     expect(line("history-away")).toEqual(["History can't be read right now."]);
+    expect(line("history-unread")).toEqual(["History hasn't read this session."]);
     expect(button("model", plate("max")).textContent).toContain("max·ultracode");
     expect(button("model", plate("ultra")).textContent).toContain("ultra");
     expect(button("model", plate("persistent")).textContent).toContain("persistent");
@@ -133,7 +134,7 @@ describe("the pane header's page of the catalog", () => {
 
   it("holds every other card open and out of reach, whatever is pressed", async () => {
     const decks = [...host.querySelectorAll("[data-header-plate] .vf-ds-header-deck")];
-    expect(decks).toHaveLength(30);
+    expect(decks).toHaveLength(31);
     expect(decks.every((deck) => deck.hasAttribute("inert"))).toBe(true);
     expect(one(".vf-ds-header-live .vf-ds-header-deck").hasAttribute("inert")).toBe(false);
     act(() => {
@@ -143,7 +144,7 @@ describe("the pane header's page of the catalog", () => {
       );
     });
     await pass();
-    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(24);
+    expect(host.querySelectorAll("[data-header-plate] .vf-header-card")).toHaveLength(25);
     expect(plate("server-off").textContent).toContain("Can't connect");
   });
 });

@@ -348,12 +348,25 @@ describe("a session with less to say", () => {
     expect(all(".vf-spend-picture")).toEqual([]);
   });
 
-  it("where History holds nothing of it is the two figures alone", async () => {
-    const { asked, head, text, all } = await mount();
+  it("one History hasn't read is the two figures and one line, until it is read", async () => {
+    const { asked, head, text, all, says, list } = await mount({
+      cost: { usd: 0.604262, coverage: "partial" },
+    });
+    const line = () => text(".vf-header-line");
     await asked[0]?.answer({ ...answer(), sessions: [] });
-    expect(head()).toEqual(["12m", "~$0.60139k tokens, at API prices"]);
-    expect(text(".vf-header-line")).toEqual([]);
+    expect(head()).toEqual(["12m", "~$0.60+139k tokens, at API prices"]);
+    expect(line()).toEqual(["History hasn't read this session."]);
     expect(all(".vf-spend-picture, .vf-header-rows")).toEqual([]);
+    says({ tokens: 140_000 });
+    await pass(5_000);
+    await asked[1]?.fail();
+    expect(line()).toEqual(["History can't be read right now."]);
+    // History has read all of it: its row is whole, and no figure there need have moved
+    says({ tokens: 140_000, cost: { usd: 0.604262, coverage: "complete" } });
+    await pass(5_000);
+    await asked[2]?.answer();
+    expect(line()).toEqual([]);
+    expect(list()).toEqual(NOW_LIST);
   });
 
   it("with nothing used yet is its time", async () => {

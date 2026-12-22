@@ -78,6 +78,12 @@ const rejected = (reason: string): Partial<HeaderPort> => ({
 const away = async (): Promise<never> => {
   throw new Error("away");
 };
+const unread: HeaderPort["spend"] = async () => ({
+  sinceMs: 0,
+  untilMs: HEADER_NOW,
+  truncated: false,
+  sessions: [],
+});
 const FABLE = askModel({ id: "fable", label: "Fable 5.2", controls: [] });
 
 const RARE: readonly Plate[] = [
@@ -142,6 +148,13 @@ const RARE: readonly Plate[] = [
     agent: HEADER_AGENTS[0],
     card: "spend",
     answers: { spend: away },
+  },
+  {
+    id: "history-unread",
+    caption: "A session History hasn't read yet: the same two figures, and it says so",
+    agent: HEADER_AGENTS[0],
+    card: "spend",
+    answers: { spend: unread },
   },
   {
     id: "partly-priced",
