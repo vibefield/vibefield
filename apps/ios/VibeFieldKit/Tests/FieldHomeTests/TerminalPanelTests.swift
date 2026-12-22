@@ -100,11 +100,11 @@ struct TerminalPanelTests {
     #expect(FieldHomeModel.liveCardFootClearance(safeBottom: 34, inputOpen: false, floatingRow: 0) == nil)
   }
 
-  @Test("the figures: 40pt corners, a 36 by 5 grabber 6 down at 28%, 420ms on the island curve, a 200ms fade")
+  @Test("the figures: 40pt corners, a 36 by 4 grabber 4 down at 28%, 420ms on the island curve, a 200ms fade")
   func theFigures() {
     #expect(FieldHomeModel.livePanelCorner == 40)
-    #expect(FieldHomeModel.livePanelGrabber == CGSize(width: 36, height: 5))
-    #expect(FieldHomeModel.livePanelGrabberTop == 6)
+    #expect(FieldHomeModel.livePanelGrabber == CGSize(width: 36, height: 4))
+    #expect(FieldHomeModel.livePanelGrabberTop == 4)
     #expect(FieldHomeModel.livePanelGrabberInk == 0.28)
     #expect(FieldHomeModel.livePanelTravel == 0.42)
     #expect(FieldHomeModel.livePanelFade == 0.2)

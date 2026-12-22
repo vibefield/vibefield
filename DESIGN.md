@@ -13413,7 +13413,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   readout was one line of type, model · effort · context, at half the band's ink, and since
   2026-11-02 the share was drawn a second time as a 6pt bar in the home
   indicator's zone, right above the indicator: two bars stacked. The bar is retired. The ring is the
-  one place the phone draws the share.)* The band's ink, the line's and
+  one place the phone draws the share.)* *(PF-25, 2026-12-22: the capsule and the ring are two parts of
+  one pill of three buttons now, told below with what gives way first.)* The band's ink, the line's and
   the glow's follow the ground's lightness, not the app's theme: a ground that white reads better on
   takes §2.4's dark ramp by day too, and a light ground takes the light ramp. The band takes its
   own touches, so a touch there never reaches the terminal under it (that touch would take the seat,
@@ -13492,7 +13493,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the island curve over 420ms (a 200ms fade under reduced motion). **A pull down on its band** moves
   it with the finger, the blur easing as it goes; let go past a quarter of the panel's height, or
   thrown downward, it leaves, and otherwise it returns. A grabber, 36 by 5, stands 6 under its top
-  edge in the ground's own ink at 28%. While the panel stands the home takes no touch and is hidden
+  edge in the ground's own ink at 28% *(36 by 4, and 4 under it, since PF-25, 2026-12-22: the band's
+  pill clears it)*. While the panel stands the home takes no touch and is hidden
   from VoiceOver, and the panel answers the escape gesture. **The open input card and the keyboard
   stand on the terminal's ground**, which the panel carries from the grid's last row to the screen's
   foot: one surface, where the sheet's material stood. *(Erratum, 2026-11-23, PF-18: it was two. The
@@ -13558,8 +13560,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   and lets go for now. A context card has no way to Settings, which has no such page here.
   - **Where the three don't fit** the cost goes first, then the effort, then the project's name in the badge is cut
     short, and last the model's own name. Every one of them is in its card.
-  - **The handle is 4pt tall and 4pt from the top**, and the row 4pt lower, so the pill clears it; the band stays
-    44pt and the terminal keeps its first row where it is. A pull down on the band still closes the terminal.
+  - **The handle is 4pt tall and 4pt from the top**, so the pill clears it by 4; the row, the 44pt band and the
+    terminal's first row stay where they are. A pull down on the band still closes the terminal. *(Corrected
+    2026-12-22: this said the row stands 4pt lower. Its middle is where PF-1 put it, 26pt down.)*
   - A desktop older than a card's door answers nothing: the card then says what the row knows, and no more.
   **The grid runs from the band's foot to the top of the home indicator's
   safe area** (34pt); the text's margins are the renderer's own padding, 10pt each

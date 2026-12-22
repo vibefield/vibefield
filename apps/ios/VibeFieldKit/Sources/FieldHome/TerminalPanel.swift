@@ -101,8 +101,9 @@ struct TerminalPanel<Card: View>: View {
       .accessibilityAction(.escape) { onClose() }
   }
 
-  /// 36 by 5, 6 under the top edge, as the system draws a sheet's. It takes no
-  /// touch (the handle under it does); a screen reader finds it as the way out.
+  /// 36 by 4, 4 under the top edge: a hair thinner and higher than the system
+  /// draws a sheet's, so the band's pill clears it (PF-25). It takes no touch
+  /// (the handle under it does); a screen reader finds it as the way out.
   private var grabber: some View {
     Capsule()
       .fill(Color.primary.opacity(FieldHomeModel.livePanelGrabberInk))

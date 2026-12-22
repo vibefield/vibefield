@@ -191,9 +191,10 @@ enum FieldHomeModel {
   /// The rise and the leave, on the island curve; a fade under reduced motion.
   static let livePanelTravel: Double = 0.42
   static let livePanelFade: Double = 0.2
-  /// The grabber: 36 by 5, 6 under the top edge, in the ground's ink at 28%.
-  static let livePanelGrabber = CGSize(width: 36, height: 5)
-  static let livePanelGrabberTop: CGFloat = 6
+  /// The grabber: 36 by 4, 4 under the top edge, in the ground's ink at 28%. The band's pill is 28 tall with its middle
+  /// 26 down, so it clears the grabber by 4 (PF-25).
+  static let livePanelGrabber = CGSize(width: 36, height: 4)
+  static let livePanelGrabberTop: CGFloat = 4
   static let livePanelGrabberInk: Double = 0.28
 
   /// A card that is not its terminal stands shorter: this share of the room
