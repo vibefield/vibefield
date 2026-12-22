@@ -5433,7 +5433,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **The card** is Godview's popover: a menu's solid in Godview's mode with its ring and shadow (§2.7), corners
     **20**, **340** wide, its top **27** from the pane's (the band's foot and 3). It stands under its button, never
     nearer than 6 to the deck's sides, and may be taller than its pane: it lies over the pane below, never past the
-    deck. It opens in 200ms on `cubic-bezier(.25,1,.3,1)` from 4 above and 98%, and slides on the same curve when its
+    deck. With no room for it there (a pane at the deck's foot) it stands over its button instead, its foot 3 from the
+    pane's top, so the button it came from stays in sight; with room at neither it keeps inside the deck. The side is
+    chosen as it opens, and again when the deck changes size, never because the card grew. It opens in 200ms on `cubic-bezier(.25,1,.3,1)` from 4 above and 98%, and slides on the same curve when its
     button moves. Nothing in it moves under reduced motion.
   - **One card at a time.** A second button swaps it; the same button, a press outside, a zoom, or the pane going
     closes it. While it is open the keyboard is the card's: arrows walk its rows, Escape goes back a step and then
