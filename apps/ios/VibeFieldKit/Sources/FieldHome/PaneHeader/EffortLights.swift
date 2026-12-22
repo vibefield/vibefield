@@ -1,3 +1,4 @@
+import FieldDesign
 import SwiftUI
 
 // PF-24 — THE MOVING SIGNS OF AN AGENT'S TOP LEVELS (DESIGN.md §8 "The effort control"): the rainbow of Claude Code's
@@ -201,7 +202,7 @@ struct EffortBurst: View {
     }
     .opacity(still || out ? 0 : 1)
     .onAppear {
-      withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.76).delay(0.14)) { out = true }
+      withAnimation(FieldMotion.island(0.76).delay(0.14)) { out = true }
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)

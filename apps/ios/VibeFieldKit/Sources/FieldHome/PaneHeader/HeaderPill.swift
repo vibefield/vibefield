@@ -236,7 +236,7 @@ private struct HeaderPill: View {
         .rotationEffect(.degrees(-90))
     }
     .frame(width: HeaderFit.ring, height: HeaderFit.ring)
-    .animation(still ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.42), value: percent)
+    .animation(still ? nil : FieldMotion.island(0.42), value: percent)
     Text("\(percent)%").monospacedDigit().fixedSize()
   }
 
