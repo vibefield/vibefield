@@ -139,11 +139,15 @@ import Testing
     #expect(tool.object == "one" && tool.result == "exit 0")
     #expect(tool.attachments.map(\.id) == ["tool-image-1"])
     #expect(tool.attachments.first?.available == true)
+    // 2026-12-22 — every bucket the page holds is in the total, and a row with no price says why
+    #expect(page.entries[1].usage?.cacheWrite1h == 4)
+    #expect(page.entries[1].usage?.total == 25)
+    #expect(page.entries[1].unpricedReason == "unknown_model" && page.entries[1].costMicroUsd == nil)
     let reply = page.entries[2]
     #expect(reply.text?.hasPrefix("Rendering every row") == true)
     #expect(reply.usage?.input == 10 && reply.usage?.output == 5)
     #expect(reply.usage?.total == 15)
-    #expect(reply.costMicroUsd == 175)
+    #expect(reply.costMicroUsd == 175 && reply.unpricedReason == nil)
     #expect(reply.attachments.first?.name == "specimen.png")
     #expect(reply.attachments.first?.byteLen == 48211)
     #expect(page.entries[3].text == "design docs updated")

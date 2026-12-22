@@ -111,8 +111,9 @@ struct HistoryFoldTests {
     #expect(turn.promptAnchor == "t0")
     #expect(turn.model == "claude-opus-5 · high")
     // both agent rows carry a REQUEST's usage (rosetta's `scope: request`; a tool
-    // round-trip is two requests of one response): the turn sums its requests
-    #expect(turn.facts.hasSuffix("· 36"))
+    // round-trip is two requests of one response): the turn sums its requests, every bucket of each
+    // (2026-12-22: it said 36, without the 4 written to the 1-hour cache)
+    #expect(turn.facts.hasSuffix("· 40"))
     // the Bash line, then its recorded image as words (item 362g: a tool's image was drawn nowhere), then the
     // reply, then its image as words, then the message
     try #require(turn.segments.count == 5)

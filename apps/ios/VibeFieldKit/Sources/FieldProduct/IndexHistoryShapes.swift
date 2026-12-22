@@ -656,17 +656,19 @@ public struct IndexTimelineTool: Sendable, Equatable, Decodable {
   }
 }
 
-/// The five token buckets a reply's head sums (absent = never reported).
+/// The six token buckets a reply's head sums (absent = never reported); no two overlap.
 public struct IndexTimelineUsage: Sendable, Equatable, Decodable {
   public let input: Double?
   public let output: Double?
   public let cacheRead: Double?
   public let cacheWrite: Double?
+  /// 2026-12-22 — what was written to the 1-hour cache, at its own price.
+  public let cacheWrite1h: Double?
   public let thinking: Double?
 
   /// Every bucket that was reported, summed — nil when none was.
   public var total: Double? {
-    let buckets = [input, output, cacheRead, cacheWrite, thinking].compactMap { $0 }
+    let buckets = [input, output, cacheRead, cacheWrite, cacheWrite1h, thinking].compactMap { $0 }
     return buckets.isEmpty ? nil : buckets.reduce(0, +)
   }
 
@@ -676,6 +678,7 @@ public struct IndexTimelineUsage: Sendable, Equatable, Decodable {
     output = object.double("output")
     cacheRead = object.double("cacheRead")
     cacheWrite = object.double("cacheWrite")
+    cacheWrite1h = object.double("cacheWrite1h")
     thinking = object.double("thinking")
   }
 
@@ -709,6 +712,8 @@ public struct IndexTimelineRow: Sendable, Equatable, Identifiable, Decodable {
   public let summaryPurpose: String?
   public let usage: IndexTimelineUsage?
   public let costMicroUsd: Double?
+  /// 2026-12-22 — why the row has no price, in rosetta's own word (open); nil when it has one.
+  public let unpricedReason: String?
   public let droppedAttachments: [String]
   public let unknownFields: [String]
 
@@ -740,6 +745,7 @@ public struct IndexTimelineRow: Sendable, Equatable, Identifiable, Decodable {
     summaryPurpose = object.string("summaryPurpose")
     usage = try object.decodeObject("usage", IndexTimelineUsage.init(json:))
     costMicroUsd = object.double("costMicroUsd")
+    unpricedReason = object.string("unpricedReason")
     droppedAttachments = dropped
     unknownFields = object.unknownFields
   }

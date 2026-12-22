@@ -48,8 +48,10 @@
           "output": 5,
           "cacheRead": 3,
           "cacheWrite": 2,
+          "cacheWrite1h": 4,
           "thinking": 1
-        }
+        },
+        "unpricedReason": "unknown_model"
       },
       {
         "timelineId": "t2",

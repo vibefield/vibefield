@@ -158,6 +158,18 @@ describe("the page door and the tail — asks and answers", () => {
     expect(answer.entries[0]?.text).toMatch(/^Run the specimen/);
     expect(answer.entries[2]?.usage).toEqual({ input: 10, output: 5 });
     expect(answer.entries[2]?.costMicroUsd).toBe(175);
+    expect(answer.entries[2]?.unpricedReason).toBeUndefined();
+    // 2026-12-22: every bucket the page holds, and why it has no price
+    expect(tool?.usage).toEqual({
+      input: 10,
+      output: 5,
+      cacheRead: 3,
+      cacheWrite: 2,
+      cacheWrite1h: 4,
+      thinking: 1,
+    });
+    expect(tool?.unpricedReason).toBe("unknown_model");
+    expect(tool?.costMicroUsd).toBeUndefined();
     expect(answer.entries[3]?.text).toBe("design docs updated");
   });
 

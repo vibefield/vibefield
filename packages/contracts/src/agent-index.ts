@@ -2572,14 +2572,16 @@ export const IndexTimelineToolRow = z
   .passthrough();
 export type IndexTimelineToolRow = z.infer<typeof IndexTimelineToolRow>;
 
-/** rosetta `TokenSnapshot`, narrowed to the five token buckets a head sums.
- * Every one nullish: `null` is "the agent never reported it", never zero. */
+/** rosetta `TokenSnapshot`, narrowed to the six token buckets a head sums; no
+ * two overlap. Every one nullish: `null` is "the agent never reported it",
+ * never zero. */
 export const IndexTimelineUsageRow = z
   .object({
     input: z.number().finite().nullish(),
     output: z.number().finite().nullish(),
     cache_read: z.number().finite().nullish(),
     cache_write: z.number().finite().nullish(),
+    cache_write_1h: z.number().finite().nullish(),
     thinking: z.number().finite().nullish(),
   })
   .passthrough();
@@ -2604,7 +2606,11 @@ export const IndexTimelineEntryRow = z
     usage: IndexTimelineUsageRow.nullish(),
     /** rosetta `UsageCost`: `priced` carries `micro_usd`; `unpriced` a reason */
     cost: z
-      .object({ status: z.string(), micro_usd: z.number().finite().optional() })
+      .object({
+        status: z.string(),
+        micro_usd: z.number().finite().optional(),
+        reason: z.string().optional(),
+      })
       .passthrough()
       .nullish(),
   })
@@ -2708,13 +2714,16 @@ export const IndexTimelineTool = z
   .passthrough();
 export type IndexTimelineTool = z.infer<typeof IndexTimelineTool>;
 
-/** The five token buckets a reply's head sums (absent = never reported). */
+/** The six token buckets a reply's head sums (absent = never reported); no two
+ * overlap. `cacheWrite1h` (2026-12-22) is what was written to the 1-hour cache,
+ * which has its own price: a Claude Code reply's cache writes are mostly there. */
 export const IndexTimelineUsage = z
   .object({
     input: z.number().finite().optional(),
     output: z.number().finite().optional(),
     cacheRead: z.number().finite().optional(),
     cacheWrite: z.number().finite().optional(),
+    cacheWrite1h: z.number().finite().optional(),
     thinking: z.number().finite().optional(),
   })
   .passthrough();
@@ -2753,6 +2762,9 @@ export const IndexTimelineRow = z
     usage: IndexTimelineUsage.optional(),
     /** the row's list-price cost when rosetta priced it; absent when unpriced */
     costMicroUsd: z.number().finite().optional(),
+    /** 2026-12-22: why it has none, in rosetta's own word (`unknown_model` ·
+     * `missing_rate` · …, open); absent when it is priced */
+    unpricedReason: z.string().optional(),
   })
   .passthrough();
 export type IndexTimelineRow = z.infer<typeof IndexTimelineRow>;

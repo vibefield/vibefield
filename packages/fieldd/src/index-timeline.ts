@@ -322,6 +322,7 @@ function projectUsage(row: IndexTimelineEntryRow["usage"]): IndexTimelineUsage |
     ...(num(row.output) !== undefined ? { output: num(row.output) } : {}),
     ...(num(row.cache_read) !== undefined ? { cacheRead: num(row.cache_read) } : {}),
     ...(num(row.cache_write) !== undefined ? { cacheWrite: num(row.cache_write) } : {}),
+    ...(num(row.cache_write_1h) !== undefined ? { cacheWrite1h: num(row.cache_write_1h) } : {}),
     ...(num(row.thinking) !== undefined ? { thinking: num(row.thinking) } : {}),
   };
   return Object.keys(usage).length === 0 ? undefined : usage;
@@ -409,6 +410,7 @@ export function projectTimelineRow(entry: IndexTimelineEntryRow): IndexTimelineR
   const usage = projectUsage(entry.usage);
   const cost = entry.cost ?? null;
   const costMicroUsd = cost !== null && cost.status === "priced" ? num(cost.micro_usd) : undefined;
+  const unpricedReason = cost !== null && cost.status === "unpriced" ? str(cost.reason) : undefined;
   const at = num(entry.at);
   const model = str(entry.model);
   const effort = str(entry.effort);
@@ -432,6 +434,7 @@ export function projectTimelineRow(entry: IndexTimelineEntryRow): IndexTimelineR
     ...(summaryPurpose !== undefined ? { summaryPurpose } : {}),
     ...(usage !== undefined ? { usage } : {}),
     ...(costMicroUsd !== undefined ? { costMicroUsd } : {}),
+    ...(unpricedReason !== undefined ? { unpricedReason } : {}),
   };
 }
 

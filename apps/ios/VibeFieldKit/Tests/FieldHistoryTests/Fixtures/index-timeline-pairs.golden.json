@@ -992,6 +992,7 @@
           "output": 5,
           "cache_read": 3,
           "cache_write": null,
+          "cache_write_1h": 7,
           "thinking": 2
         },
         "cost": {
@@ -1023,13 +1024,14 @@
           "input": 10,
           "output": 5,
           "cacheRead": 3,
+          "cacheWrite1h": 7,
           "thinking": 2
         },
         "costMicroUsd": 175
       }
     },
     {
-      "name": "the row's facts: an unread usage, an unpriced cost: neither; no time, no model",
+      "name": "the row's facts: an unread usage says none, an unpriced cost says why; no time, no model",
       "entry": {
         "timeline_id": "c18",
         "session_id": "s-pairs",
@@ -1081,7 +1083,8 @@
           "id": "turn-1",
           "kind": "agent_cycle"
         },
-        "text": "done"
+        "text": "done",
+        "unpricedReason": "unknown_model"
       }
     },
     {
@@ -4084,8 +4087,10 @@
           "output": 5,
           "cacheRead": 3,
           "cacheWrite": 2,
+          "cacheWrite1h": 4,
           "thinking": 1
-        }
+        },
+        "unpricedReason": "unknown_model"
       }
     },
     {

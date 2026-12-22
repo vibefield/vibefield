@@ -23,6 +23,7 @@ import {
   INDEX_TIMELINE,
   IndexTimelineEntryRow,
   IndexTimelinePageResponse,
+  IndexTimelineResult,
   type IndexTimelineRow,
 } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
@@ -36,14 +37,10 @@ const WRITE_COMMAND = [
   "VF_WRITE_GOLDENS=1 pnpm --filter @vibefield/fieldd exec vitest run",
   "test/index-timeline-pairs.test.ts",
 ].join(" ");
-const ROSETTA_PAGE = join(
-  HERE,
-  "..",
-  "..",
-  "contracts",
-  "fixtures",
-  "index-timeline-page.rosetta-26.json",
-);
+const CONTRACTS = join(HERE, "..", "..", "contracts", "fixtures");
+const ROSETTA_PAGE = join(CONTRACTS, "index-timeline-page.rosetta-26.json");
+/** The door's answer golden: the recorded page's rows among others. */
+const DOOR_ANSWER = join(CONTRACTS, "index-timeline.valid.json");
 
 type Dict = Record<string, unknown>;
 
@@ -255,12 +252,19 @@ function handCases(): Array<{ name: string; refused?: true; body: Dict; over?: D
       body: { type: "agent", text: inline("done"), attachments: [] },
       over: {
         effort: "high",
-        usage: { input: 10, output: 5, cache_read: 3, cache_write: null, thinking: 2 },
+        usage: {
+          input: 10,
+          output: 5,
+          cache_read: 3,
+          cache_write: null,
+          cache_write_1h: 7,
+          thinking: 2,
+        },
         cost: { status: "priced", micro_usd: 175, long_context: false },
       },
     },
     {
-      name: "the row's facts: an unread usage, an unpriced cost: neither; no time, no model",
+      name: "the row's facts: an unread usage says none, an unpriced cost says why; no time, no model",
       body: { type: "agent", text: inline("done"), attachments: [] },
       over: {
         at: null,
@@ -587,6 +591,17 @@ describe("SP-7b's 7b-2a — the projection's golden pairs, which the kit's Swift
       // a hand tool entry the reader refused would pin a pair with no line: only the one meant to
       if (c.row.kind === "tool_use")
         expect(c.row.tool === undefined, c.name).toBe(c.refused === true);
+    }
+  });
+
+  // 2026-12-22 — the recorded reply has a 1-hour cache write and no price; its row said neither
+  it("the door's answer golden holds the recorded page's rows as the projection writes them, whole", () => {
+    const page = IndexTimelinePageResponse.parse(JSON.parse(readFileSync(ROSETTA_PAGE, "utf8")));
+    const answer = IndexTimelineResult.parse(JSON.parse(readFileSync(DOOR_ANSWER, "utf8")));
+    expect(page.entries.length).toBeGreaterThan(0);
+    for (const recorded of page.entries) {
+      const row = answer.entries.find((held) => held.timelineId === recorded.timeline_id);
+      expect(row, recorded.timeline_id).toEqual(projectTimelineRow(recorded));
     }
   });
 

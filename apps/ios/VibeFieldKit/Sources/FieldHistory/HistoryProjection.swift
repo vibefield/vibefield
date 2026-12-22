@@ -66,12 +66,13 @@ public enum HistoryProjection {
     "failed", "denied", "timed_out", "cancelled", "interrupted",
   ]
 
-  /// The five token buckets, on rosetta's wire and on the row.
+  /// The six token buckets, on rosetta's wire and on the row.
   private static let usageBuckets: [(wire: String, row: String)] = [
     (wire: "input", row: "input"),
     (wire: "output", row: "output"),
     (wire: "cache_read", row: "cacheRead"),
     (wire: "cache_write", row: "cacheWrite"),
+    (wire: "cache_write_1h", row: "cacheWrite1h"),
     (wire: "thinking", row: "thinking"),
   ]
 
@@ -122,8 +123,12 @@ public enum HistoryProjection {
     }
     if kind == "summary" { row["summaryPurpose"] = str(body["purpose"]).map(JSONValue.string) }
     row["usage"] = projectUsage(fields["usage"])
-    if let cost = fields["cost"]?.objectValue, cost["status"]?.stringValue == "priced" {
-      row["costMicroUsd"] = num(cost["micro_usd"])
+    if let cost = fields["cost"]?.objectValue {
+      switch cost["status"]?.stringValue {
+      case "priced": row["costMicroUsd"] = num(cost["micro_usd"])
+      case "unpriced": row["unpricedReason"] = str(cost["reason"]).map(JSONValue.string)
+      default: break
+      }
     }
     return .object(row)
   }
@@ -273,7 +278,7 @@ public enum HistoryProjection {
 
   private static func admitsCost(_ value: JSONValue) -> Bool {
     guard let cost = value.objectValue, cost["status"]?.stringValue != nil else { return false }
-    return absentOr(cost["micro_usd"], isNumber)
+    return absentOr(cost["micro_usd"], isNumber) && absentOr(cost["reason"], isString)
   }
 
   // MARK: - Words

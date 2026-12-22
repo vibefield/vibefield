@@ -207,6 +207,8 @@ private let attachment: [String: JSONValue] = [
     refused.append(("a cost with no status", entry(["cost": .object([:])])))
     let nullPrice: JSONValue = .object(["status": .string("priced"), "micro_usd": .null])
     refused.append(("a null micro_usd (`.optional()` refuses it)", entry(["cost": nullPrice])))
+    let numberReason: JSONValue = .object(["status": .string("unpriced"), "reason": .int(1)])
+    refused.append(("a number for a missing price's reason", entry(["cost": numberReason])))
     for (name, raw) in refused {
       let row = HistoryProjection.rowJSON(entry: raw)
       #expect(row == nil, "\(name)")
