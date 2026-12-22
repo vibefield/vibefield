@@ -708,9 +708,52 @@ and each pane's clock, and draws one chip of its own.
   Under 300 wide a pane drops the clock before anything else. The same ledger keeps what a
   session has used: a resumed session's estimated cost and tokens go on from where they stood,
   so a swarm body keeps its size and the spend view its row across a restart. The spend view's
-  ten-minute series is still the run's own and starts flat after one. **Not built:** the phone
-  says no running time; a conversation resumed from History or the launcher (by its native id,
-  not its run) carries nothing.
+  ten-minute series is still the run's own and starts flat after one. *(Corrected 2026-12-22:
+  this ended "Not built: the phone says no running time; a conversation resumed from History or
+  the launcher (by its native id, not its run) carries nothing". Both go on from the ledger now,
+  and the phone's words are its pill's third button, §8.)*
+- **On an agent's pane the three are buttons** (PF-23, 2026-12-22; James: "make the model and
+  effort into one clickable button which will bring up the model effort selector", for the context
+  "just one cliackable button where in the opened card it shows the context window percentage bar
+  at top", and of the time "make it into the third clickable button and I want it also to hold the
+  cost data"). VibeField draws them in the frame's facts' place (`PaneFrame`'s `facts`), each
+  opening one card (§8 "The pane header's cards"). They are the badge's size, **18** tall with
+  corners of **5**, padded 0 6 and 2 apart, in the readout's type and ink. The group starts 5 in, so
+  the words stand 11 from the pane's left as they did: at rest the header is the words and the ring
+  and nothing more. With the pointer on the pane each wears the ink at 6%; the one under the
+  pointer 12%, and the open one 16%, their words in the full ink. Where nothing can point (a
+  touch screen) the 6% always stands.
+  - **The model** reads `opus 5.6 · high`, then a 7 × 10 up-down chevron at 60%. What is asked for
+    stands in italics at 62% until the agent's own row says it. Its agent's top levels keep their
+    sign here too (§8 "The effort control"). A run whose agent can't be switched, and one that has
+    ended, keeps the words: no chevron, no fill, no press.
+  - **The ring** is the context ring above, with its figure.
+  - **The time** reads `1h 05m · ~$3.35`: how long the session has run, and what its tokens would
+    cost at its provider's own API list prices. It is an estimate, so it always wears `~`, and it is
+    never called a bill. `~$3.35+` is at least that much: part of the work has no price. With no
+    price at all the tokens stand there, `1h 05m · 214k`, never $0.
+  - **A narrow pane** drops each button's second word first: the cost at 400 wide and under, the
+    effort at 340, then the time whole at 300 and the model at 215. The ring stays to the last: it
+    is the way in.
+  - **The money moves alone.** A new figure redraws its button and never the deck.
+  - **A bare shell's clock stays words**, as do another desktop's readout and ring: its header is
+    read here and changed there.
+
+**The header's colours** (PF-23). The parts of a context window wear the colours Claude Code's own
+`/context` gives them, moved until neighbours read apart to colour-blind eyes too, per Godview mode:
+
+| Part | Light | Dark |
+|---|---|---|
+| system | `--vf-godview-light-part-system` `#8a8a8f` | `--vf-godview-dark-part-system` `#8a8a8f` |
+| MCP servers | `--vf-godview-light-part-mcp` `#137738` | `--vf-godview-dark-part-mcp` `#17803f` |
+| skills | `--vf-godview-light-part-skills` `#cc9500` | `--vf-godview-dark-part-skills` `#c4960c` |
+| instructions | `--vf-godview-light-part-instructions` `#b84a2e` | `--vf-godview-dark-part-instructions` `#cb5b3e` |
+| conversation | `--vf-godview-light-part-conversation` `#7a66d4` | `--vf-godview-dark-part-conversation` `#9184ee` |
+
+A part this build does not know, and a window with no parts, is the ink at 72%. Money wears the
+pane's own colour, as its line does in the Spend view, a step for each kind of token laid on the
+card's solid: output 100%, cache reads 60%, cache writes 34%, input 16%, and anything else the ink
+at 24%. Time wears the ink.
 - **The exit chip** (GT-6: what became of a dead pane, the host's own) takes the badge's capsule
   at the foot's left, 4 in and 18 tall with corners of 5 (opposite the meter until PF-21 moved
   the share to the top band). Its type and colours are unchanged.
@@ -5381,6 +5424,77 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     and the pinned tell change at once; and the limit card enters with no fade (§8 "The moments"). *(Corrected
     2026-11-06, PLAN §4 (a): this said the first read "does not breathe", with no still state named.)*
   - The phone's half is §8 "The phone's corner" and "The phone's profile token".
+- **The pane header's cards** (PF-24, 2026-12-22; James picked the design round by round on the page *What Your
+  Agents Load*, and built on his "Yes, build it"). Each of the header's three buttons (§2.7) opens one card, and a
+  card shows one thing. They are drawn by field-app over the terminals.
+  - **The card** is Godview's popover: a menu's solid in Godview's mode with its ring and shadow (§2.7), corners
+    **20**, **340** wide, its top **27** from the pane's (the band's foot and 3). It stands under its button, never
+    nearer than 6 to the deck's sides, and may be taller than its pane: it lies over the pane below, never past the
+    deck. It opens in 200ms on `cubic-bezier(.25,1,.3,1)` from 4 above and 98%, and slides on the same curve when its
+    button moves. Nothing in it moves under reduced motion.
+  - **One card at a time.** A second button swaps it; the same button, a press outside, a zoom, or the pane going
+    closes it. While it is open the keyboard is the card's: arrows walk its rows, Escape goes back a step and then
+    closes, and none of it reaches the agent. Closed, the keyboard is the terminal's again.
+  - **A row** is 32 tall, 34 where it opens something, padded 0 10 with corners of 10: a mark at 16, the name at
+    13/550 (a server, a file or a tool in mono 11.5/500), a count or a folder after it at 12 in the faint ink, and its
+    figure at the end at 12. The row under the pointer wears the hover fill. What a row says beyond its name is said
+    in a bubble when the pointer or the keyboard rests on it.
+  - **Model and effort.** "Model" over the agent's own models as `agent.models` lists them, the serving one checked,
+    each with a dot for every effort it has. "Effort" under a hairline: the effort control below, with the levels of
+    the chosen model and no fixed set. A press asks at once and the card stays open. Where the agent keeps a choice
+    as its own default, the head says "Also for new sessions". A refusal stands at the foot in the attention ink, in
+    the phone's words (§8 "The capsule is the switch"), and the control goes back to what serves.
+  - **The effort control** is one slider for every agent, wearing that agent's own signs, since the person knows them
+    from there. The level's name stands over it at 20/650 with its line under it at 12; the track is 24 tall, the
+    thumb 28, a stop for each level and the names under them.
+    - *Claude Code:* "Faster" and "Smarter" at its ends, a colour for each level, a moving rainbow at Max with "This
+      session only", and **Ultracode** as a violet switch beside the level, never a level. The switch is drawn only
+      where the agent's list offers it.
+    - *Codex:* dots on a blue track, amber at Max, a moving violet field at Ultra with one burst as it is reached.
+      **Persistent** is a stop of its own, ∞, held for 900ms to turn on ("Keep holding to enable") and pressed to turn
+      off; while it is on the track rests under it.
+    - *Antigravity:* its timeline gauge, stops on a line.
+    - *Grok, and any agent this build does not know:* the ink alone.
+    - Their colours are the agents' own, read 2026-12-22 (Claude Code 2.1.354's `/effort`; Codex 0.179.0's terminal, and
+      its app's slider for the blue, the violet field and Persistent), kept as tokens by these names, light then dark:
+
+      | Level | Its name | Its track |
+      |---|---|---|
+      | Claude Code, Low | `effort-claude-low` `#804c00`, `#ffc107` | `…-fill` `#f2b705`, `#ffc107` |
+      | Medium | `effort-claude-medium` `#197a3b`, `#4eba65` | `…-fill` `#3aa857`, `#4eba65` |
+      | High | `effort-claude-high` `#4c4cee`, `#b1b9f9` | `…-fill` `#7c7ff5`, `#a4adf7` |
+      | Extra high | `effort-claude-xhigh` `#8700ff`, `#af87ff` | `…-fill` `#9a45ff`, `#af87ff` |
+      | Max | `effort-claude-max`, the rainbow, darker by day | `--vf-effort-claude-max-fill`, the rainbow |
+      | Ultracode | `effort-claude-ultracode`, Extra high's violet with a light crossing it | `…-fill` `#6a4ce2`, `#785ee8`: its switch |
+      | Codex, Light to Extra High | the ink | `--vf-effort-codex-fill` `#0285ff` |
+      | Max | `effort-codex-max` `#b06200`, `#ffb242` | `--vf-effort-codex-max-fill`, amber |
+      | Ultra | `effort-codex-ultra` `#7c3ad9`, `#ba82ff` | `--vf-effort-codex-ultra-fill`, the violet field |
+      | Persistent | `effort-codex-persistent` `#532d8d`, `#be95fa` | `--vf-effort-codex-persistent-fill`, `#3f226a` to `#532d8d` |
+
+      A name that differs by mode is `--vf-godview-light-…` and `--vf-godview-dark-…`. A new agent, or a new level of
+      one, wears the ink until this table says otherwise.
+  - **Context.** Its head is the ring's own percent at 23/650 and "92k of 400k". Under it one bar, 22 tall with corners
+    of 7, is the whole window: a colour for each part (§2.7), 2 apart, and a hatched end where the agent makes room by
+    itself ("Compacts here, at 367k"); an agent that waits until the window is full has none. The list under it is the
+    bar's legend: the part, how many, its tokens. A press on a part, in the bar or the list, gives the bar to that part
+    in shades of its colour and the list to what is in it, and its name in the head goes back. A row and its piece of
+    the bar light together. A server or a source of skills says its tools or skills in the bubble's place, one name to
+    a line; a server that can't be used is dim and says why. "None" stands where a part is empty.
+    - Until the parts are read, and where they can't be, the bar is the total alone in one colour. Then one line says
+      so: "What's in it can't be read here."
+  - **Time and cost.** Two figures at 23/650: how long the session has run, over "38m working" with a 12 × 3 dash of
+    the ink; and `~$3.35`, over "214k tokens, at API prices". Under them the money climbs from the session's start to
+    now, a band for each kind of token on the one before it, 62 tall, flat while the agent waits; a 3 tall strip under
+    it is lit where it worked. **Its length is the time the session was open**, the head's own figure: time it was
+    closed is no part of it. The list is the kinds, each with its tokens and dollars, and a **Subagents** row that
+    opens the same card for them, the 40 dearest and the rest as one row.
+    - Pointing at a moment, or the arrow keys, Home and End on the picture, turns the whole card to that moment: what
+      came after it fades, and the head and the list say what stood then. Leaving it is now again.
+    - A kind that comes to less than a cent has no row. With no price at all the bands are tokens, and the head says
+      the tokens alone. While History can't be read the card is the two figures and one line, "History can't be read
+      right now."
+  - **What leads out of a card** is a round 28 at its head's end: History at this conversation (context, time and cost),
+    Settings on the agent's profile (context), the Spend view (time and cost).
 - **Godview's work column** (track WL, WL-1; ruled 2026-11-23 on the page *The Work Lens*, James: "lets go with the
   lean, i pick C", which carries the page's five smaller calls at their leans and its stated defaults). What runs, at
   the stage's top right: one circle per live project, then one per agent, in a pill that is the profiles column's twin,
@@ -13403,6 +13517,19 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     agent's model can't be changed from here." where it names none. The line says what the phone
     knows and no more: the row offers no switch, whether the agent's adapter names none, its turns
     are not read, or its desktop is older than the switch.
+  **The readout and the ring are one pill of three buttons** (PF-25, 2026-12-22; James: "maybe we should
+  adapt our latest three buttons design to it", and "Yes, build it"): `opus 5.6 ⌄ | ◔ 23% | 1h 05m · ~$3.35`, the
+  capsule above grown by two parts, still 28pt tall in its type and tint, a 14pt hairline between them. Each part is a
+  button as tall as the band (44pt), and the open one wears text main at 17%, the hairlines beside it gone. They open
+  the desktop's three cards (§8 "The pane header's cards") as popovers under the pill on the sheet's glass, 340pt
+  wide, corners 26, rows 42pt: the switch list above becomes the first, with the desktop's effort control in the place
+  of its row of capsules. A finger reads the time card's picture by holding or sliding, as it reads a stock's chart,
+  and lets go for now. A context card has no way to Settings, which has no such page here.
+  - **Where the three don't fit** the cost goes first, then the effort, then the project's name in the badge is cut
+    short, and last the model's own name. Every one of them is in its card.
+  - **The handle is 4pt tall and 4pt from the top**, and the row 4pt lower, so the pill clears it; the band stays
+    44pt and the terminal keeps its first row where it is. A pull down on the band still closes the terminal.
+  - A desktop older than a card's door answers nothing: the card then says what the row knows, and no more.
   **The grid runs from the band's foot to the top of the home indicator's
   safe area** (34pt); the text's margins are the renderer's own padding, 10pt each
   side, 2pt above and 8pt below. **The closed input row is no longer a band**: its keyboard key and

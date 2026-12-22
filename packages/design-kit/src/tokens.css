@@ -511,6 +511,89 @@
   --vf-godview-dark-pane-badge-ink: var(--vf-godview-dark-terminal-bg);
   --vf-godview-light-pane-badge-shade: 12%;
   --vf-godview-dark-pane-badge-shade: 0%;
+  /* §2.7 "The header's colours" (PF-23, 2026-12-22): a part of an agent's context window, per GODVIEW mode; the
+     phone's cards wear the same ten. */
+  --vf-godview-light-part-system: #8a8a8f;
+  --vf-godview-dark-part-system: #8a8a8f;
+  --vf-godview-light-part-mcp: #137738;
+  --vf-godview-dark-part-mcp: #17803f;
+  --vf-godview-light-part-skills: #cc9500;
+  --vf-godview-dark-part-skills: #c4960c;
+  --vf-godview-light-part-instructions: #b84a2e;
+  --vf-godview-dark-part-instructions: #cb5b3e;
+  --vf-godview-light-part-conversation: #7a66d4;
+  --vf-godview-dark-part-conversation: #9184ee;
+  /* §8 "The effort control" (PF-24, 2026-12-22): the agents' own signs, kept exact, since a person knows them from
+     there. A level's name per GODVIEW mode, and what its track is filled with. */
+  --vf-effort-claude-max-fill: linear-gradient(
+    90deg,
+    #eb5f57,
+    #f58b57,
+    #fac35f,
+    #91c882,
+    #82aadc,
+    #9b82c8,
+    #c882b4,
+    #eb5f57
+  );
+  --vf-godview-light-effort-claude-low: #804c00;
+  --vf-godview-dark-effort-claude-low: #ffc107;
+  --vf-godview-light-effort-claude-low-fill: #f2b705;
+  --vf-godview-dark-effort-claude-low-fill: #ffc107;
+  --vf-godview-light-effort-claude-medium: #197a3b;
+  --vf-godview-dark-effort-claude-medium: #4eba65;
+  --vf-godview-light-effort-claude-medium-fill: #3aa857;
+  --vf-godview-dark-effort-claude-medium-fill: #4eba65;
+  --vf-godview-light-effort-claude-high: #4c4cee;
+  --vf-godview-dark-effort-claude-high: #b1b9f9;
+  --vf-godview-light-effort-claude-high-fill: #7c7ff5;
+  --vf-godview-dark-effort-claude-high-fill: #a4adf7;
+  --vf-godview-light-effort-claude-xhigh: #8700ff;
+  --vf-godview-dark-effort-claude-xhigh: #af87ff;
+  --vf-godview-light-effort-claude-xhigh-fill: #9a45ff;
+  --vf-godview-dark-effort-claude-xhigh-fill: #af87ff;
+  --vf-godview-light-effort-claude-max: linear-gradient(
+    90deg,
+    #e01919,
+    #b24c19,
+    #7f4c00,
+    #197f32,
+    #194cb8,
+    #4c4cb3,
+    #961982,
+    #e01919
+  );
+  --vf-godview-dark-effort-claude-max: var(--vf-effort-claude-max-fill);
+  --vf-godview-light-effort-claude-ultracode: linear-gradient(
+    100deg,
+    #8700ff 0 42%,
+    #c98bff 50%,
+    #8700ff 58% 100%
+  );
+  --vf-godview-dark-effort-claude-ultracode: linear-gradient(
+    100deg,
+    #af87ff 0 42%,
+    #e6d8ff 50%,
+    #af87ff 58% 100%
+  );
+  --vf-godview-light-effort-claude-ultracode-fill: #6a4ce2;
+  --vf-godview-dark-effort-claude-ultracode-fill: #785ee8;
+  --vf-godview-light-effort-codex-max: #b06200;
+  --vf-godview-dark-effort-codex-max: #ffb242;
+  --vf-godview-light-effort-codex-ultra: #7c3ad9;
+  --vf-godview-dark-effort-codex-ultra: #ba82ff;
+  --vf-godview-light-effort-codex-persistent: #532d8d;
+  --vf-godview-dark-effort-codex-persistent: #be95fa;
+  --vf-effort-codex-fill: #0285ff;
+  --vf-effort-codex-max-fill: linear-gradient(90deg, #ff783c, #ffb242 55%, #ffd678);
+  /* five layers, so the violet can move: each pans by itself while the level stands at Ultra */
+  --vf-effort-codex-ultra-fill:
+    radial-gradient(34% 150% at 16% 0%, #d4b5f3, transparent 70%),
+    radial-gradient(30% 170% at 40% 100%, #490067, transparent 72%),
+    radial-gradient(30% 150% at 62% 0%, #c775e9, transparent 70%),
+    radial-gradient(34% 170% at 86% 100%, #361066, transparent 72%),
+    linear-gradient(90deg, #6636d1, #9763f1 30%, #9700fe 58%, #a846e8 78%, #b993ff);
+  --vf-effort-codex-persistent-fill: linear-gradient(90deg, #3f226a, #532d8d);
   --vf-godview-light-well-edge: rgb(0 0 0 / 17%);
   --vf-godview-dark-well-edge: rgb(0 0 0 / 42%);
   --vf-godview-light-well-rim: rgb(255 255 255 / 60%);
