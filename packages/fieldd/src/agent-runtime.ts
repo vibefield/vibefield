@@ -6088,8 +6088,14 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       }
     }
     entry.mirror = mirror;
-    // 2026-12-22 — what is recorded of the window is of before: the agent's own share ends it, and so does a compaction
-    if (mirror?.context?.usedPercent !== undefined || state.compaction?.active)
+    // 2026-12-22 — what is recorded of the window is of before: the agent's own share ends it, and so does a compaction,
+    // as it begins or, where this fieldd did not hear that, as it ends
+    const before = last?.["compaction"] as AgentMonitorState["compaction"] | undefined;
+    if (
+      mirror?.context?.usedPercent !== undefined ||
+      state.compaction?.active ||
+      state.compaction?.lastAt !== before?.lastAt
+    )
       entry.recordedContext = undefined;
     const status = foldStatus(mirror);
     if (status !== entry.status) {

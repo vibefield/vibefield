@@ -1060,6 +1060,33 @@ describe("a run's window stands after VibeField was quit or fieldd was killed, u
       says(h, id, { compaction: { active: false, count: 1 } });
       expect(share(h, id)).toBeUndefined();
     }
+    await h.service.dispose();
+    for (const id of ["r-3", "r-4"]) expect(line(h, id)).toBeUndefined();
+  });
+
+  it("a compaction ends them where only its end is heard, and ends nothing recorded after it", () => {
+    const first = harness();
+    first.fold.enter(fakeRun(first, "r-1", "sess-a").agent, birth);
+    says(first, "r-1", { context: HALF });
+    first.fold.keepLedger();
+    // killed while the agent compacts: the next fieldd never hears that it began
+    const h = harness(first.root);
+    meet(h, "r-1", "sess-a");
+    says(h, "r-1");
+    expect(share(h, "r-1")).toMatchObject(HALF);
+    const over = { active: false, count: 0, lastAt: T0, lastOutcome: "completed" };
+    says(h, "r-1", { compaction: over });
+    expect(share(h, "r-1")).toBeUndefined();
+    // or its end stands in the first state heard
+    const late = harness(first.root);
+    meet(late, "r-1", "sess-a");
+    expect(line(late, "r-1")).toMatchObject(HALF);
+    says(late, "r-1", { compaction: over });
+    expect(share(late, "r-1")).toBeUndefined();
+    const [row] = h.service.list().sessions;
+    h.service.keepContext(row!, { usedTokens: 20_000, windowTokens: 200_000, parts: [] });
+    says(h, "r-1", { compaction: over });
+    expect(share(h, "r-1")?.usedPercent).toBe(10);
   });
 
   it("a killed fieldd: the run is met again with what its last line has, however often", () => {
