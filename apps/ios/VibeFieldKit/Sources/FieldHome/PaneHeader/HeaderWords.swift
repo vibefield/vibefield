@@ -134,7 +134,7 @@ struct HeaderReadout: Equatable {
   }
 
   /// What a dial stands at with what is asked of it. A model asked for has its own levels: one it lacks gives way to
-  /// its default, and to none where it has no such dial.
+  /// its default, and to none where it has none. A mode that no row says is not known, and never taken for off.
   static func stands(
     _ dial: HeaderAsk.Dial, of bubble: FieldBubble, asks: HeaderAsks
   ) -> (word: String?, asked: Bool) {
@@ -142,7 +142,9 @@ struct HeaderReadout: Equatable {
     let said = stands(dial, of: bubble)
     guard let model = asks[.model]?.model else { return (said, false) }
     let control = model.controls.first { $0.role == dial.rawValue }
-    return control?.values.contains { $0.id == said } == true ? (said, false) : (control?.defaultValue, true)
+    if control?.values.contains(where: { $0.id == said }) == true { return (said, false) }
+    let its = dial == .effort ? control?.defaultValue : nil
+    return (its, its != nil)
   }
 
   /// The row says what was asked for.

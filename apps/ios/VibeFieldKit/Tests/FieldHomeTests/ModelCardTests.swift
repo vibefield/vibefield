@@ -145,6 +145,7 @@ struct ModelChoiceTests {
           .object([
             "id": .string("ultracode"), "label": .string("Ultracode"), "role": .string("mode"),
             "values": .array([.object(["id": .string("on")]), .object(["id": .string("off")])]),
+            "defaultValue": .string("off"),
           ])
         ]),
       ]))
@@ -159,6 +160,14 @@ struct ModelChoiceTests {
     #expect(choice("off", asked: "on").modeAsked)
     #expect(!choice("on").modeAsked)
     #expect(choice("on", controls: ["effort"]).mode == nil)
+    // what no row says stays not known when another model is asked for, whatever its list calls the default
+    let other = HeaderFixture.run(offer: Self.offer("small", controls: ["effort", "mode"]))
+    var asks = HeaderAsks()
+    asks.ask(ModelChoice([model], of: other, asks: asks).ask(model))
+    let next = ModelChoice([model], of: other, asks: asks)
+    #expect(next.chosen?.id == "big")
+    #expect(next.modeOn == nil)
+    #expect(!next.modeAsked)
     #expect(choice(nil).ask(mode: true)?.change == .control(id: "ultracode", value: "on"))
   }
 }
