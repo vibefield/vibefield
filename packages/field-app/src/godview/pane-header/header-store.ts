@@ -15,6 +15,8 @@ export interface OpenCard {
   /** a card is about one run, and goes with it */
   readonly runtimeRunId: string;
   readonly card: HeaderCard;
+  /** what of the card is opened: a part of the context, or the subagents */
+  readonly into?: string | undefined;
 }
 
 export interface PaneHeader {
@@ -26,6 +28,10 @@ export interface PaneHeader {
   open(): OpenCard | null;
   /** A press on a header's button: its card opens, takes the open one's place, or closes. */
   toggle(paneId: string, sessionId: string, card: HeaderCard): void;
+  /** Opens a part of the open card. */
+  enter(into: string): void;
+  /** Out of the part, or closed when there is none. */
+  back(): void;
   close(): void;
 }
 
@@ -38,6 +44,11 @@ export function createPaneHeader(): PaneHeader {
 
   const tell = (): void => {
     for (const listener of listeners) listener();
+  };
+  const show = (next: OpenCard | null): void => {
+    if (open === next) return;
+    open = next;
+    tell();
   };
   const run = (sessionId: string): ChromeRun | undefined => {
     const now = chrome?.runs() ?? NO_RUNS;
@@ -67,14 +78,15 @@ export function createPaneHeader(): PaneHeader {
     toggle(paneId, sessionId, card) {
       const runtimeRunId = run(sessionId)?.runtimeRunId;
       const again = open?.paneId === paneId && open.card === card;
-      open = again || runtimeRunId === undefined ? null : { paneId, sessionId, runtimeRunId, card };
-      tell();
+      show(again || runtimeRunId === undefined ? null : { paneId, sessionId, runtimeRunId, card });
     },
-    close() {
-      if (open === null) return;
-      open = null;
-      tell();
+    enter(into) {
+      if (open !== null) show({ ...open, into });
     },
+    back() {
+      show(open?.into === undefined ? null : { ...open, into: undefined });
+    },
+    close: () => show(null),
   };
 }
 

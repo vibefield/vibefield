@@ -14,7 +14,7 @@ import {
 import { createPaneHeader, type PaneHeader } from "../src/godview/pane-header/header-store";
 import {
   headerRun,
-  type MountedPane,
+  type MountedDeck,
   mountPaneHeader,
   type RunFacts,
   type ScriptedChrome,
@@ -35,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-interface Mounted extends MountedPane {
+interface Mounted extends MountedDeck {
   header: PaneHeader;
   chrome: ScriptedChrome;
 }

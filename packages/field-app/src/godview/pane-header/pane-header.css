@@ -118,6 +118,9 @@
 
 /* ── the context ring, §2.7's: 12 across and 2 wide, from twelve o'clock, heavier past 80% and never orange ── */
 .vf-header-ring {
+  /* its figure is smaller than its neighbours': half a pixel puts it on their line, and the ring stays */
+  position: relative;
+  top: 0.5px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -134,6 +137,7 @@
   display: block;
   width: 12px;
   height: 12px;
+  margin-top: -1px;
   transform: rotate(-90deg);
 }
 
@@ -178,14 +182,51 @@
   }
 }
 
-/* ═══ stillness: the system's, and Godview's own switch ═══ */
-@media (prefers-reduced-motion: reduce) {
-  .vf-header-button,
-  .vf-header-ring circle + circle {
-    transition: none;
+/* THE CARDS (DESIGN.md §8 "The pane header's cards"): Godview's popover (its solid, ring and shadow are said beside
+   the profiles' own, profiles-column.css), over the panes, their frames (7) and their launchers (8). */
+.vf-header-cards {
+  position: absolute;
+  z-index: 9;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vf-header-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 12px);
+  overflow: hidden;
+  border-radius: 20px;
+  outline: none;
+  user-select: none;
+  pointer-events: auto;
+  transform-origin: 24px 0;
+  transition: left 200ms var(--vf-ease-island);
+  animation: vf-header-card-in 200ms var(--vf-ease-island);
+}
+
+@keyframes vf-header-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
   }
 }
 
-.vf-godview[data-godview-animations="off"] :is(.vf-header-button, .vf-header-ring circle + circle) {
+/* ═══ stillness: the system's, and Godview's own switch ═══ */
+@media (prefers-reduced-motion: reduce) {
+  .vf-header-button,
+  .vf-header-ring circle + circle,
+  .vf-header-card {
+    transition: none;
+    animation: none;
+  }
+}
+
+.vf-godview[data-godview-animations="off"]
+  :is(.vf-header-button, .vf-header-ring circle + circle, .vf-header-card) {
   transition: none;
+  animation: none;
 }

@@ -1612,16 +1612,25 @@ describe("the cards layer (UM-R1): a card stands above the terminals, in the col
     );
     expect(CSS).toMatch(/\n\.vf-profiles-stand \{[^}]*pointer-events: auto;/u);
     // a portaled card stands outside the column, so the layer carries the column's sans and the Bands circle's inks
-    // (and since WL-1, 2026-11-23, the work column's pill, the profiles column's twin)
+    // (and since WL-1, 2026-11-23, the work column's pill, the profiles column's twin; since PF-24, 2026-12-22, the
+    // layer the pane header's cards stand in)
     const inks =
-      /\n\.vf-monitor-cards,\n\.vf-profiles-column,\n\.vf-work-column \{[^}]*\}/u.exec(CSS)?.[0] ??
-      "";
+      /\n\.vf-monitor-cards,\n\.vf-profiles-column,\n\.vf-work-column,\n\.vf-header-cards \{[^}]*\}/u.exec(
+        CSS,
+      )?.[0] ?? "";
     expect(inks).toContain("font-family: var(--vf-font-sans);");
     expect(inks).toContain("--vf-bands-ink: var(--vf-foreground);");
     expect(inks).toContain("--vf-bands-attention: var(--vf-monitor-ink-attention);");
     for (const theme of ["light", "dark"]) {
       expect(CSS).toContain(`\n.vf-godview.theme-${theme} .vf-monitor-cards`);
+      expect(CSS).toContain(`\n.vf-godview.theme-${theme} .vf-header-cards`);
     }
+    // one popover: the header's cards wear this solid, ring and shadow, and say none of their own
+    const popover =
+      /\n\.vf-profiles-pop,\n\.vf-profiles-addcard,\n\.vf-header-card \{[^}]*\}/u.exec(CSS)?.[0] ??
+      "";
+    expect(popover).toContain("background: var(--vf-profiles-solid);");
+    expect(popover).toContain("var(--vf-profiles-solid-shadow);");
     // the deck composites while a card stands, as for the tuning panel (a promoted WebGPU canvas)
     expect(GODVIEW_CSS).toMatch(
       /\.vf-godview:has\(\.vf-monitor-cards > \*\) \.vf-godview-terminal-deck \{\s*opacity: 0\.999;/u,

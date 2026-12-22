@@ -1,5 +1,5 @@
 import { PaneFrame, type PaneFrameSession, type PaneFrameVerbs } from "@vibefield/puppeteer-views";
-import { act, type ReactElement, type ReactNode } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { ChromeFacts, ChromeRun } from "../src/godview/monitor/chrome-facts";
 import {
@@ -8,6 +8,7 @@ import {
   paneFrameClocks,
 } from "../src/godview/monitor/pane-frame-facts";
 import { HeaderButtons } from "../src/godview/pane-header/HeaderButtons";
+import { HeaderCards } from "../src/godview/pane-header/HeaderCards";
 import type { PaneHeader } from "../src/godview/pane-header/header-store";
 import { PaneHeaderProvider } from "../src/godview/pane-header/header-store";
 
@@ -114,10 +115,25 @@ export class StillResizeObserver {
 export interface MountedPane {
   readonly pane: HTMLElement;
   readonly input: HTMLTextAreaElement;
+  /** the keys the pane's terminal heard */
+  readonly heard: string[];
   button(card: string): HTMLButtonElement | null;
-  /** how many times the frame has drawn */
+}
+
+/** What the deck says beside its panes; `gone` takes the first one away. */
+export interface DeckFacts {
+  zoomedPaneId?: string | null;
+  active?: boolean;
+  gone?: boolean;
+}
+
+export interface MountedDeck extends MountedPane {
+  /** the second pane, when it was asked for */
+  readonly other: MountedPane | undefined;
+  card(): HTMLElement | null;
+  /** how many times a frame has drawn */
   frames(): number;
-  render(run: ChromeRun): void;
+  render(run: ChromeRun, deck?: DeckFacts): void;
 }
 
 const mounted: { root: Root; host: HTMLElement }[] = [];
@@ -129,59 +145,89 @@ export function unmountHeaders(): void {
   }
 }
 
-/** One pane with its frame. `beside` is drawn in the deck after the frame, where the deck mounts its cards. */
+function layPane(deck: HTMLElement, id: string): MountedPane {
+  const pane = document.createElement("div");
+  pane.className = "ghostty-pane";
+  pane.dataset.paneId = id;
+  const input = document.createElement("textarea");
+  const heard: string[] = [];
+  input.addEventListener("keydown", (event) => heard.push(event.key));
+  pane.append(input);
+  deck.append(pane);
+  return {
+    pane,
+    input,
+    heard,
+    button: (card) => pane.querySelector<HTMLButtonElement>(`[data-header-card="${card}"]`),
+  };
+}
+
+/** A deck of one pane, or of two with a run for the `other`; the cards' layer stands after the panes, as in the deck. */
 export function mountPaneHeader(
   header: PaneHeader,
   run: ChromeRun,
   {
     session = { id: "pty-1", exited: false, cwd: "/Users/me/vibe-field" },
-    beside,
-  }: { session?: PaneFrameSession; beside?: ReactNode } = {},
-): MountedPane {
+    other,
+  }: { session?: PaneFrameSession; other?: ChromeRun } = {},
+): MountedDeck {
   const host = document.createElement("div");
-  host.className = "vf-deck-zoom vf-deck-framed";
   document.body.append(host);
-  const pane = document.createElement("div");
-  pane.className = "ghostty-pane is-active";
-  pane.dataset["paneId"] = "pane-1";
-  const input = document.createElement("textarea");
-  pane.append(input);
-  host.append(pane);
-  input.focus();
+  const deck = document.createElement("div");
+  deck.className = "vf-deck-zoom vf-deck-framed";
   const root = createRoot(host.appendChild(document.createElement("div")));
+  host.prepend(deck);
   mounted.push({ root, host });
+  const first = layPane(deck, "pane-1");
+  const second = other && layPane(deck, "pane-2");
+  first.input.focus();
   let frames = 0;
-  const draw = (now: ChromeRun): ReactElement => {
+  const frame = (id: string, at: MountedPane, shown: PaneFrameSession, now: ChromeRun) => {
     const agent = paneFrameAgentFacts(now);
     const clock = paneFrameClocks(
-      [{ ...session, createdAtMs: NOW - 65 * 60_000 }],
-      new Map(now.local?.ran ? [[session.id, now.local.ran]] : []),
-    ).get(session.id);
+      [{ ...shown, createdAtMs: NOW - 65 * 60_000 }],
+      new Map(now.local?.ran ? [[shown.id, now.local.ran]] : []),
+    ).get(shown.id);
     return (
-      <PaneHeaderProvider value={header}>
-        <PaneFrame
-          pane={pane}
-          session={session}
-          {...(agent ? { agent } : {})}
-          {...(clock ? { clock } : {})}
-          zoomed={false}
-          nowMs={NOW}
-          verbs={VERBS}
-          facts={(model) => {
-            frames += 1;
-            return <HeaderButtons paneId="pane-1" sessionId={session.id} model={model} />;
-          }}
-        />
-        {beside}
-      </PaneHeaderProvider>
+      <PaneFrame
+        pane={at.pane}
+        session={shown}
+        {...(agent ? { agent } : {})}
+        {...(clock ? { clock } : {})}
+        zoomed={false}
+        nowMs={NOW}
+        verbs={VERBS}
+        facts={(model) => {
+          frames += 1;
+          return <HeaderButtons paneId={id} sessionId={shown.id} model={model} />;
+        }}
+      />
     );
   };
-  const render = (now: ChromeRun): void => act(() => root.render(draw(now)));
+  const beside: PaneFrameSession = { id: "pty-2", exited: false };
+  const draw = (now: ChromeRun, facts: DeckFacts): ReactElement => (
+    <PaneHeaderProvider value={header}>
+      {frame("pane-1", first, session, now)}
+      {second && other && frame("pane-2", second, beside, other)}
+      <HeaderCards
+        deckRef={{ current: deck }}
+        panes={[
+          ...(facts.gone ? [] : [{ id: "pane-1", session }]),
+          ...(second ? [{ id: "pane-2", session: beside }] : []),
+        ]}
+        colors={new Map([["pane-1", "rebeccapurple"]])}
+        zoomedPaneId={facts.zoomedPaneId ?? null}
+        active={facts.active ?? true}
+      />
+    </PaneHeaderProvider>
+  );
+  const render = (now: ChromeRun, facts: DeckFacts = {}): void =>
+    act(() => root.render(draw(now, facts)));
   render(run);
   return {
-    pane,
-    input,
-    button: (card) => pane.querySelector<HTMLButtonElement>(`[data-header-card="${card}"]`),
+    ...first,
+    other: second,
+    card: () => host.querySelector<HTMLElement>(".vf-header-card"),
     frames: () => frames,
     render,
   };

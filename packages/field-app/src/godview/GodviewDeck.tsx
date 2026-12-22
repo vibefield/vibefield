@@ -111,7 +111,7 @@ import {
   spendPortOver,
   usagePortOver,
 } from "./monitor/doors";
-import { useDeckAgentFacts } from "./monitor/GodviewAgentsProvider";
+import { useDeckAgentFacts, useMonitorFeed } from "./monitor/GodviewAgentsProvider";
 import { paneFrameClocks } from "./monitor/pane-frame-facts";
 import { PaneTransitions } from "./monitor/pane-transitions";
 import { instrumentDevicesPort } from "./monitor/perf/door-instruments";
@@ -127,6 +127,9 @@ import type { MonitorPaneFacts } from "./monitor/useMonitorAgents";
 import { PaneCard } from "./pane-card/PaneMakeCard";
 import { paneCardTarget } from "./pane-card-target";
 import { type DeckSession, describePane, type PaneFace } from "./pane-faces";
+import { HeaderButtons } from "./pane-header/HeaderButtons";
+import { HeaderCards } from "./pane-header/HeaderCards";
+import { createPaneHeader, PaneHeaderProvider } from "./pane-header/header-store";
 import { PaneSessionStack } from "./pane-stickers/PaneSessionStack";
 import { PaneToolStickers } from "./pane-stickers/PaneToolStickers";
 import { RemotePaneState } from "./RemotePaneState";
@@ -1576,6 +1579,11 @@ export function GodviewDeck({
   const paneAgents = useDeckAgentFacts();
   const paneRuns = useRef(paneAgents.runs);
   paneRuns.current = paneAgents.runs;
+  // The three buttons in an agent's header, and the card one opens (PF-23, PF-24): they read the window's rows for
+  // themselves, so a cost that moves many times a minute never draws the deck.
+  const [header] = useState(createPaneHeader);
+  const chrome = useMonitorFeed()?.chrome ?? null;
+  useLayoutEffect(() => header.follow(chrome), [header, chrome]);
 
   // WHAT GODVIEW LENDS THE LINE (One Frame FR-2, `frame/line-door.ts`). The
   // line's New terminal (⌘T, its create in Godview) is this door's
@@ -2087,7 +2095,7 @@ export function GodviewDeck({
    */
   const Frame = useMemo(
     () =>
-      function GodviewPaneFrame({ paneId: _paneId, session, ...props }: DeckFrameSlotProps) {
+      function GodviewPaneFrame({ paneId, session, ...props }: DeckFrameSlotProps) {
         const peer = remoteDevices.current.get(session.id);
         const remote = peer?.name;
         // DS-4e — a remote pane whose ticket did not come says why, by the
@@ -2110,7 +2118,19 @@ export function GodviewDeck({
         );
         return (
           <ChromeBoundary name="Pane frame" retryKey={retryKey}>
-            <PaneFrame session={session} {...props} {...(remote !== undefined ? { remote } : {})} />
+            <PaneFrame
+              session={session}
+              {...props}
+              {...(remote !== undefined ? { remote } : {})}
+              // this desktop's agents alone: another's are read and switched there
+              {...(remote === undefined && agent !== undefined
+                ? {
+                    facts: (model) => (
+                      <HeaderButtons paneId={paneId} sessionId={session.id} model={model} />
+                    ),
+                  }
+                : {})}
+            />
             <RemotePaneState pane={props.pane} sessionId={session.id} nameOf={nameOf} />
             {/* item 42 — the pane says who drives its session from another device */}
             <SeatPaneState pane={props.pane} sessionId={session.id} />
@@ -2657,17 +2677,19 @@ export function GodviewDeck({
             morph, and so the stylesheet's `.vf-deck-framed` scope covers every
             pane element under it. */}
         <ChromeBoundary name="Pane frames" retryKey={framesRetryKey}>
-          <DeckFrames
-            deckRef={zoomHostRef}
-            panes={workspace?.panes ?? []}
-            agentsBySession={paneAgents.agents}
-            paneColors={framePaneColors}
-            fallbackCwdBySession={frameFallbackCwds}
-            clocksBySession={frameClocks}
-            verbs={frameVerbs}
-            frame={Frame}
-            zoomedPaneId={zoomedPaneId}
-          />
+          <PaneHeaderProvider value={header}>
+            <DeckFrames
+              deckRef={zoomHostRef}
+              panes={workspace?.panes ?? []}
+              agentsBySession={paneAgents.agents}
+              paneColors={framePaneColors}
+              fallbackCwdBySession={frameFallbackCwds}
+              clocksBySession={frameClocks}
+              verbs={frameVerbs}
+              frame={Frame}
+              zoomedPaneId={zoomedPaneId}
+            />
+          </PaneHeaderProvider>
         </ChromeBoundary>
         {/* QL-1: a fresh shell's launcher, beside its frame (`deck-launchers.tsx`). */}
         <ChromeBoundary name="Launchers" retryKey={launchersRetryKey}>
@@ -2683,6 +2705,15 @@ export function GodviewDeck({
           />
         </ChromeBoundary>
       </div>
+      <PaneHeaderProvider value={header}>
+        <HeaderCards
+          deckRef={zoomHostRef}
+          panes={workspace?.panes ?? []}
+          colors={framePaneColors}
+          zoomedPaneId={zoomedPaneId}
+          active={active}
+        />
+      </PaneHeaderProvider>
     </GhostteaProvider>
   );
 }

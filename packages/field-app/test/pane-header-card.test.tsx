@@ -1,0 +1,225 @@
+// @vitest-environment happy-dom
+/**
+ * THE CARD A HEADER'S BUTTON OPENS (DESIGN.md §8 "The pane header's cards"): where it stands, what closes it, and that the
+ * keyboard is its own while it stands and the terminal's again after.
+ */
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cardPlace } from "../src/godview/pane-header/card-place";
+import { createPaneHeader, type PaneHeader } from "../src/godview/pane-header/header-store";
+import {
+  headerRun,
+  type MountedDeck,
+  mountPaneHeader,
+  StillResizeObserver,
+  scriptedChrome,
+  unmountHeaders,
+} from "./pane-header-fixture";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", StillResizeObserver);
+});
+
+afterEach(() => {
+  unmountHeaders();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const OTHER = headerRun({ runtimeRunId: "run-2", sessionId: "pty-2" });
+
+function mount(): MountedDeck & { header: PaneHeader } {
+  const run = headerRun();
+  const header = createPaneHeader();
+  header.follow(scriptedChrome(run, OTHER));
+  return { ...mountPaneHeader(header, run, { other: OTHER }), header };
+}
+
+const press = (button: HTMLButtonElement | null | undefined): void => act(() => button?.click());
+
+/** A key where the keyboard is; answers whether anything took it. */
+function key(name: string, facts: KeyboardEventInit = {}): boolean {
+  const event = new KeyboardEvent("keydown", {
+    key: name,
+    bubbles: true,
+    cancelable: true,
+    ...facts,
+  });
+  act(() => void document.activeElement?.dispatchEvent(event));
+  return event.defaultPrevented;
+}
+
+const pointer = (at: Element): void =>
+  act(() => void at.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+
+describe("where it stands", () => {
+  const deck = { width: 900, height: 600 };
+  const card = { width: 340, height: 300 };
+
+  it("under its button, 27 from its pane's top, over the pane below", () => {
+    expect(cardPlace(deck, 0, 95, card)).toEqual({ left: 95, top: 27 });
+    expect(cardPlace(deck, 200, 455, card)).toEqual({ left: 455, top: 227 });
+  });
+
+  it("never nearer than 6 to the deck's sides, and never past its foot", () => {
+    expect(cardPlace(deck, 0, 5, card).left).toBe(6);
+    expect(cardPlace(deck, 0, 700, card).left).toBe(900 - 340 - 6);
+    expect(cardPlace(deck, 400, 95, card).top).toBe(600 - 300 - 6);
+    // taller than its deck: it starts at the top, and its list scrolls
+    expect(cardPlace({ width: 320, height: 200 }, 100, 40, card)).toEqual({ left: 6, top: 6 });
+  });
+
+  it("is measured in the deck, and follows its button", () => {
+    let moved: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends StillResizeObserver {
+        constructor(told: () => void) {
+          super();
+          moved = told;
+        }
+      },
+    );
+    const { button, card: shown, pane } = mount();
+    const boxes = new Map<Element, DOMRect>([
+      [pane, new DOMRect(110, 240, 500, 200)],
+      [button("context") as Element, new DOMRect(190, 244, 40, 18)],
+    ]);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return boxes.get(this) ?? new DOMRect(100, 40, 900, 600);
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this === shown() ? 340 : 900;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this === shown() ? 300 : 600;
+    });
+    press(button("context"));
+    expect(shown()?.style.left).toBe("90px");
+    expect(shown()?.style.top).toBe("227px");
+    boxes.set(button("context") as Element, new DOMRect(150, 244, 40, 18));
+    act(() => moved?.());
+    expect(shown()?.style.left).toBe("50px");
+    // a narrow pane has dropped the button: the card keeps to its pane
+    boxes.set(button("context") as Element, new DOMRect());
+    act(() => moved?.());
+    expect(shown()?.style.left).toBe("10px");
+  });
+});
+
+describe("the keyboard", () => {
+  it("is the card's while it stands: Escape closes it, and the terminal hears only the next one", () => {
+    const { button, card, input, heard } = mount();
+    expect(document.activeElement).toBe(input);
+    press(button("spend"));
+    expect(card()?.getAttribute("role")).toBe("dialog");
+    expect(card()?.getAttribute("aria-label")).toBe("Time and cost");
+    expect(document.activeElement).toBe(card());
+    expect(key("Escape")).toBe(true);
+    expect(card()).toBeNull();
+    expect(heard).toEqual([]);
+    expect(document.activeElement).toBe(input);
+    key("Escape");
+    expect(heard).toEqual(["Escape"]);
+  });
+
+  it("no one listening at the window hears an Escape the card took", () => {
+    const { button } = mount();
+    press(button("context"));
+    const late = vi.fn();
+    window.addEventListener("keydown", late, true);
+    key("Escape");
+    window.removeEventListener("keydown", late, true);
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it("Escape goes back a step, then closes", () => {
+    const { button, card, header } = mount();
+    press(button("context"));
+    act(() => header.enter("mcp"));
+    key("Escape");
+    expect(header.open()).toMatchObject({ card: "context", into: undefined });
+    expect(card()).not.toBeNull();
+    key("Escape");
+    expect(card()).toBeNull();
+  });
+
+  it("goes with a swap, and from one pane's card to another's, and comes back to where it began", () => {
+    const { button, card, input, other } = mount();
+    press(button("model"));
+    const first = card();
+    press(button("context"));
+    // the same card, so it slides; it doesn't open again
+    expect(card()).toBe(first);
+    expect(document.activeElement).toBe(first);
+    press(other?.button("context"));
+    expect(document.querySelectorAll(".vf-header-card")).toHaveLength(1);
+    expect(card()).not.toBe(first);
+    expect(document.activeElement).toBe(card());
+    key("Escape");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("opened from the keyboard, it goes back to its button", () => {
+    const { button } = mount();
+    button("model")?.focus();
+    press(button("model"));
+    key("Escape");
+    expect(document.activeElement).toBe(button("model"));
+  });
+
+  it("an Escape elsewhere is not the card's", () => {
+    const { button, card } = mount();
+    press(button("model"));
+    const field = document.body.appendChild(document.createElement("input"));
+    // a field beside the deck that kept the card's keyboard quiet
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => void field.dispatchEvent(event));
+    field.remove();
+    expect(event.defaultPrevented).toBe(false);
+    expect(card()).not.toBeNull();
+  });
+});
+
+describe("what closes it", () => {
+  it("its own button, and a press outside; a press in it doesn't", () => {
+    const { button, card, pane } = mount();
+    press(button("model"));
+    pointer(card() as Element);
+    expect(card()).not.toBeNull();
+    pointer(pane);
+    expect(card()).toBeNull();
+    press(button("model"));
+    pointer(button("model") as Element);
+    press(button("model"));
+    expect(card()).toBeNull();
+  });
+
+  it("the keyboard landing in a terminal", () => {
+    const { button, card, other } = mount();
+    press(button("model"));
+    act(() => other?.input.focus());
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(other?.input);
+  });
+
+  it("a zoom, its pane going, and the deck going", () => {
+    const { button, card, header, render } = mount();
+    for (const facts of [{ zoomedPaneId: "pane-2" }, { gone: true }, { active: false }]) {
+      render(headerRun());
+      press(button("model"));
+      expect(card()).not.toBeNull();
+      render(headerRun(), facts);
+      expect(card()).toBeNull();
+      expect(header.open()).toBeNull();
+    }
+  });
+});

@@ -28,10 +28,12 @@
 
 /* the sans the column reads and the Bands circle's tones (§8 "Its paints are tones": the ink, the hot dot's ring, the
    attention ink), on the pill and in the cards layer beyond it, which stands outside the column's DOM; since WL-1
-   (2026-11-23) on the work column's pill too, its twin at the stage's right (work-column.css) */
+   (2026-11-23) on the work column's pill too, its twin at the stage's right (work-column.css); since PF-24
+   (2026-12-22) on the layer the pane header's cards stand in, over the terminals (pane-header.css) */
 .vf-monitor-cards,
 .vf-profiles-column,
-.vf-work-column {
+.vf-work-column,
+.vf-header-cards {
   font-family: var(--vf-font-sans);
   --vf-bands-ink: var(--vf-foreground);
   --vf-bands-ground: var(--vf-profiles-solid);
@@ -40,6 +42,7 @@
 
 .vf-godview.theme-light .vf-profiles-column,
 .vf-godview.theme-light .vf-work-column,
+.vf-godview.theme-light .vf-header-cards,
 .vf-godview.theme-light .vf-monitor-cards {
   --vf-profiles-line: var(--vf-godview-light-chrome-line);
   --vf-profiles-line-ring: var(--vf-godview-light-chrome-line-ring);
@@ -56,6 +59,7 @@
 
 .vf-godview.theme-dark .vf-profiles-column,
 .vf-godview.theme-dark .vf-work-column,
+.vf-godview.theme-dark .vf-header-cards,
 .vf-godview.theme-dark .vf-monitor-cards {
   --vf-profiles-line: var(--vf-godview-dark-chrome-line);
   --vf-profiles-line-ring: var(--vf-godview-dark-chrome-line-ring);
@@ -225,13 +229,11 @@
   content: "";
 }
 
+/* Godview's popover: a menu's solid in Godview's mode, its ring and its shadow. The pane header's cards are one too. */
 .vf-profiles-pop,
-.vf-profiles-addcard {
+.vf-profiles-addcard,
+.vf-header-card {
   box-sizing: border-box;
-  max-width: inherit;
-  max-height: inherit;
-  overflow-y: auto;
-  display: grid;
   background: var(--vf-profiles-solid);
   box-shadow:
     0 0 0 1px var(--vf-profiles-solid-ring),
@@ -239,6 +241,14 @@
   color: var(--vf-foreground);
   text-align: left;
   cursor: default;
+}
+
+.vf-profiles-pop,
+.vf-profiles-addcard {
+  max-width: inherit;
+  max-height: inherit;
+  overflow-y: auto;
+  display: grid;
   --vf-bands-ground: var(--vf-profiles-solid);
 }
 

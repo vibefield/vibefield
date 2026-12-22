@@ -2097,6 +2097,7 @@ describe("UI system ownership boundaries", () => {
       "components/effort-control/EffortControl.tsx",
       "components/effort-control/EffortWord.tsx",
       "godview/pane-header/HeaderButtons.tsx",
+      "godview/pane-header/HeaderCards.tsx",
       // track VT — the Vitals window
       "vitals/Vitals.tsx",
       "vitals/VitalsView.tsx",

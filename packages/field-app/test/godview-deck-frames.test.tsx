@@ -266,11 +266,15 @@ const chromeFaults = vi.hoisted(() => ({
   launchers: false,
 }));
 
+/** How many times any pane's frame has drawn. */
+const frameDraws = vi.hoisted(() => ({ count: 0 }));
+
 vi.mock("@vibefield/puppeteer-views", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@vibefield/puppeteer-views")>();
   return {
     ...actual,
     PaneFrame: (props: Parameters<typeof actual.PaneFrame>[0]) => {
+      frameDraws.count += 1;
       if (chromeFaults.frameFor.has(props.session.id)) {
         throw new Error("the frame's agent fact lost its model");
       }
@@ -702,6 +706,8 @@ const frameFor = (host: HTMLElement, sessionId: string): HTMLElement | null =>
   host.querySelector<HTMLElement>(`[data-vf-pane-frame="${sessionId}"]`);
 const paneOf = (host: HTMLElement, paneId: string): HTMLElement | null =>
   host.querySelector<HTMLElement>(`.ghostty-pane[data-pane-id="${paneId}"]`);
+const headerButton = (frame: HTMLElement | null, card: string): HTMLButtonElement | null =>
+  frame?.querySelector<HTMLButtonElement>(`[data-header-card="${card}"]`) ?? null;
 const verb = (frame: HTMLElement | null, kind: string): HTMLButtonElement | null =>
   frame?.querySelector<HTMLButtonElement>(`.vf-pane-verb.is-${kind}`) ?? null;
 
@@ -938,11 +944,58 @@ describe("the deck's pane frames", () => {
     const host = await mountDeck();
     const frame = frameFor(host, "pty-1");
     expect(frame?.querySelector(".vf-pane-mark")).not.toBeNull();
-    expect(frame?.querySelector(".vf-pane-readout")?.textContent).toContain("Opus 5");
-    expect(frame?.querySelector(".vf-pane-figure")?.textContent).toBe("86%");
+    expect(frame?.querySelector(".vf-header-readout")?.textContent).toContain("Opus 5");
+    expect(headerButton(frame, "context")?.textContent).toBe("86%");
     expect(frame?.classList.contains("is-hot")).toBe(true);
     expect(verb(frame, "stop")).not.toBeNull();
     expect(verb(frame, "resume")).toBeNull();
+  });
+
+  // PF-23, PF-24 (2026-12-22): an agent's header is buttons, each opening a card over the terminals
+  const spending = (usd: number) => {
+    const row = managedSummary({
+      runtimeRunId: "run-1",
+      terminalSessionId: "pty-1",
+      kind: "claude",
+      label: "Claude",
+      model: { id: "claude-opus-5", displayName: "Opus 5" },
+      contextPercent: 40,
+    });
+    return {
+      ...row,
+      monitor: {
+        ...row.monitor,
+        usage: { samples: [], costUsd: usd, costCoverage: "complete" },
+      } as unknown as NonNullable<typeof row.monitor>,
+    };
+  };
+
+  it("puts an agent's header in buttons, and a new cost draws its own and no frame", async () => {
+    foldRows = [spending(3.35)];
+    const host = await mountDeck();
+    const frame = frameFor(host, "pty-1");
+    expect(frame?.querySelector(".vf-header-readout")?.textContent).toContain("Opus 5");
+    expect(headerButton(frame, "context")?.textContent).toBe("40%");
+    expect(headerButton(frame, "spend")?.textContent).toContain("~$3.35");
+    // the frame's own words are not drawn beside them
+    expect(frame?.querySelector(".vf-pane-readout")).toBeNull();
+    const drawn = frameDraws.count;
+    await act(async () => foldFrame?.([spending(3.41)]));
+    await settle();
+    expect(headerButton(frame, "spend")?.textContent).toContain("~$3.41");
+    expect(frameDraws.count).toBe(drawn);
+  });
+
+  it("opens a header's card beside the panes' element, and closes it when its run leaves the pane", async () => {
+    foldRows = [spending(3.35)];
+    const host = await mountDeck();
+    const card = (): Element | null => host.querySelector(".vf-header-card");
+    await act(async () => headerButton(frameFor(host, "pty-1"), "context")?.click());
+    expect(card()?.getAttribute("aria-label")).toBe("Context");
+    expect(host.querySelector(".vf-deck-zoom")?.contains(card())).toBe(false);
+    await act(async () => foldFrame?.([]));
+    await settle();
+    expect(card()).toBeNull();
   });
 
   it.each(
