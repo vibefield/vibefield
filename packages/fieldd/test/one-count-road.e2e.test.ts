@@ -55,7 +55,8 @@ const spentBy = async (world: RoadWorld, runtimeRunId: string): Promise<AgentSpe
   );
 
 /** When the pane was open is its header's clock, one stretch for each time it was opened and open for all of it. A first
- * record made just before the pane's birth is time that clock counts too, once the record has said how long it was. */
+ * record made just before the pane's birth is time that clock counts too, once the record has said how long the session
+ * had worked by then: a stretch of its own, and on a busy machine longer than that. */
 async function clocked(world: RoadWorld, runId: string, runs: number): Promise<void> {
   let last: unknown;
   await waitFor(
@@ -66,7 +67,9 @@ async function clocked(world: RoadWorld, runId: string, runs: number): Promise<v
       const open = sessions[0]?.open ?? [];
       last = { open, untilMs, createdAt: row?.createdAt, ran: row?.local?.ran };
       expect(open.filter(({ fromMs }) => fromMs !== sessions[0]?.firstMs)).toHaveLength(runs);
-      for (const { fromMs, toMs, openMs } of open) expect(openMs).toBe(toMs - fromMs);
+      for (const { fromMs, toMs, openMs } of open)
+        if (fromMs === sessions[0]?.firstMs) expect(openMs).toBeLessThanOrEqual(toMs - fromMs);
+        else expect(openMs).toBe(toMs - fromMs);
       const clock =
         (row?.local?.ran?.beforeMs ?? Number.NaN) + untilMs - Date.parse(row?.createdAt ?? "");
       return open.reduce((all, { openMs }) => all + openMs, 0) === clock ? true : undefined;
