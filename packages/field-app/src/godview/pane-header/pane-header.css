@@ -229,6 +229,234 @@
   }
 }
 
+/* a card's head: its figures, and what it leads to */
+.vf-header-head {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding: 11px 10px 0 16px;
+}
+
+.vf-header-head > p {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vf-header-figure {
+  color: var(--vf-foreground);
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.vf-header-back,
+.vf-header-way {
+  height: 28px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--vf-text-tertiary);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.vf-header-way {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  margin: 0;
+  padding: 0;
+}
+
+.vf-header-back {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  align-self: center;
+  margin: 0 -3px 0 -6px;
+  padding: 0 9px 0 4px;
+}
+
+.vf-header-back > b {
+  color: var(--vf-foreground);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.vf-header-back:hover,
+.vf-header-way:hover {
+  background: var(--row-fill);
+  color: var(--vf-text-primary);
+}
+
+.vf-header-back:focus-visible,
+.vf-header-way:focus-visible {
+  outline: 2px solid var(--vf-text-secondary);
+  outline-offset: -2px;
+}
+
+/* one line in the place of what can't be shown */
+.vf-header-line {
+  margin: 0;
+  padding: 6px 18px;
+  color: var(--vf-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* ── a card's rows ── */
+.vf-header-rows {
+  margin: 0;
+  padding: 0 6px;
+  overflow: hidden auto;
+  list-style: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* a card whose rows open: what is opened comes in from the right, and the whole back from the left */
+.vf-header-opens {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.vf-header-opens > .vf-header-rows {
+  --from: 0px;
+  margin-bottom: 6px;
+  animation: vf-header-rows-in 240ms var(--vf-ease-island);
+}
+
+.vf-header-opens[data-been] > .vf-header-rows {
+  --from: -18px;
+}
+
+.vf-header-opens[data-into] > .vf-header-rows {
+  --from: 18px;
+}
+
+@keyframes vf-header-rows-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+
+.vf-header-row {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  outline: none;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: left;
+}
+
+/* one that opens something, and its neighbours */
+.vf-header-row[data-part] {
+  height: 34px;
+}
+
+button.vf-header-row {
+  cursor: pointer;
+}
+
+.vf-header-row:hover,
+.vf-header-row[data-lit] {
+  background: var(--row-fill);
+}
+
+.vf-header-row:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--vf-text-secondary);
+}
+
+.vf-header-row[data-off] {
+  opacity: 0.55;
+}
+
+.vf-header-row > .vf-glyph,
+.vf-header-agent {
+  flex: none;
+  margin: 0 1px;
+  color: var(--vf-text-tertiary);
+}
+
+.vf-header-agent {
+  display: grid;
+  font-size: 14px;
+}
+
+button.vf-header-row > .vf-glyph:last-child {
+  margin: 0;
+  opacity: 0.6;
+}
+
+.vf-header-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-header-name[data-code] {
+  font-family: var(--vf-font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.vf-header-name > small {
+  margin-left: 7px;
+  color: var(--vf-text-faint);
+  font-family: var(--vf-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.vf-header-row > b {
+  flex: none;
+  color: var(--vf-text-secondary);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.vf-header-row > em {
+  flex: none;
+  color: var(--vf-text-faint);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 500;
+}
+
 /* what a row says beyond its name: ink, with the card's own solid for its words */
 .vf-header-bubble {
   position: absolute;
@@ -242,6 +470,8 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
+  /* a file's place may have nowhere to break */
+  overflow-wrap: anywhere;
   text-wrap: balance;
   box-shadow: var(--vf-profiles-solid-shadow);
   transition:
@@ -286,11 +516,114 @@
   left: calc(var(--arrow) - 4.5px);
 }
 
+/* what a row holds, a name to a line, in the bubble's place */
+.vf-header-list {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(524px, var(--room-width));
+  max-height: min(420px, var(--room-height));
+  overflow: hidden;
+  border-radius: 22px;
+  user-select: none;
+  pointer-events: auto;
+  transition:
+    left 240ms var(--vf-ease-island),
+    top 240ms var(--vf-ease-island);
+  animation: vf-header-bubble-in 160ms ease;
+}
+
+.vf-header-list > header {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 18px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.vf-header-list > header > .vf-glyph {
+  flex: none;
+  margin: 0 1px;
+  color: var(--vf-text-secondary);
+}
+
+.vf-header-list > header > b {
+  overflow: hidden;
+  color: var(--vf-text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+/* one line of it: what has no room beside the name wraps out of sight */
+.vf-header-list > header > small {
+  display: flex;
+  flex: 1 0 min-content;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: 20px;
+  padding-left: 12px;
+  overflow: hidden;
+  color: var(--vf-text-tertiary);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+.vf-header-held {
+  padding: 0 8px 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.vf-header-held > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  column-gap: 2px;
+}
+
+/* a name too long for its line goes on under itself, further in than the next one begins */
+.vf-header-held li {
+  padding: 4px 10px 4px 20px;
+  break-inside: avoid;
+  color: var(--vf-text-primary);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  text-indent: -10px;
+}
+
+.vf-header-held > [data-code] {
+  font-family: var(--vf-font-mono);
+  letter-spacing: -0.01em;
+}
+
+.vf-header-held > [data-code] > li {
+  font-size: 11px;
+}
+
+.vf-header-held .vf-header-more {
+  color: var(--vf-text-faint);
+  font-family: var(--vf-font-sans);
+  font-size: 12px;
+}
+
 /* ═══ stillness: the system's, and Godview's own switch ═══ */
 @media (prefers-reduced-motion: reduce) {
   .vf-header-button,
   .vf-header-ring circle + circle,
   .vf-header-card,
+  .vf-header-opens > .vf-header-rows,
+  .vf-header-list,
   .vf-header-bubble {
     transition: none;
     animation: none;
@@ -298,7 +631,14 @@
 }
 
 .vf-godview[data-godview-animations="off"]
-  :is(.vf-header-button, .vf-header-ring circle + circle, .vf-header-card, .vf-header-bubble) {
+  :is(
+    .vf-header-button,
+    .vf-header-ring circle + circle,
+    .vf-header-card,
+    .vf-header-opens > .vf-header-rows,
+    .vf-header-list,
+    .vf-header-bubble
+  ) {
   transition: none;
   animation: none;
 }

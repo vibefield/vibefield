@@ -1,4 +1,5 @@
 import {
+  AgentContextResult,
   AgentModelsResult,
   type AgentSwitchModelChange,
   AgentSwitchModelResult,
@@ -13,6 +14,8 @@ export interface HeaderPort {
     runtimeRunId: string,
     change: AgentSwitchModelChange,
   ): Promise<AgentSwitchModelResult>;
+  /** what stands in a run's context window */
+  context(runtimeRunId: string): Promise<AgentContextResult>;
 }
 
 export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort {
@@ -25,5 +28,7 @@ export function headerPortOver(client: Pick<DoorClient, "request">): HeaderPort 
       AgentSwitchModelResult.parse(
         await client.request("agent.switchModel", { runtimeRunId, change }),
       ),
+    context: async (runtimeRunId) =>
+      AgentContextResult.parse(await client.request("agent.context", { runtimeRunId })),
   };
 }

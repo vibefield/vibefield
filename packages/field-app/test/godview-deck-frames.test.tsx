@@ -998,6 +998,22 @@ describe("the deck's pane frames", () => {
     expect(card()).toBeNull();
   });
 
+  it("asks fieldd's record where a card's run stands in History, and closes the card", async () => {
+    foldRows = [spending(3.35)];
+    const host = await mountDeck();
+    await act(async () => headerButton(frameFor(host, "pty-1"), "context")?.click());
+    const card = host.querySelector(".vf-header-card");
+    // no overlay owns this deck, so nothing lends it Settings
+    const ways = [...(card?.querySelectorAll(".vf-header-way") ?? [])];
+    expect(ways.map((way) => way.getAttribute("aria-label"))).toEqual(["Open in History"]);
+    requests = [];
+    await act(async () => card?.querySelector<HTMLButtonElement>(".vf-header-way")?.click());
+    expect(requests).toEqual([
+      { method: "index.sessions", params: { nativeSessionIds: ["run-1-native"] } },
+    ]);
+    expect(host.querySelector(".vf-header-card")).toBeNull();
+  });
+
   it.each(
     ["claude", "grok", "codex"].flatMap((kind) =>
       (["working", "idle"] as const).map((status) => ({ kind, status })),

@@ -1,0 +1,169 @@
+/* THE CONTEXT CARD (DESIGN.md §8 "Context"). A part wears its colour (`--part`) in the bar, in its row's swatch, and in the
+   shades of what is in it; one this build doesn't know, and a window with no parts, is the ink. */
+.vf-header-context {
+  --part: color-mix(in srgb, var(--vf-foreground) 72%, transparent);
+}
+
+.vf-header-context[data-into="system"],
+.vf-header-context [data-part="system"] {
+  --part: var(--vf-part-system);
+}
+
+.vf-header-context[data-into="mcp"],
+.vf-header-context [data-part="mcp"] {
+  --part: var(--vf-part-mcp);
+}
+
+.vf-header-context[data-into="skills"],
+.vf-header-context [data-part="skills"] {
+  --part: var(--vf-part-skills);
+}
+
+.vf-header-context[data-into="instructions"],
+.vf-header-context [data-part="instructions"] {
+  --part: var(--vf-part-instructions);
+}
+
+.vf-header-context[data-into="conversation"],
+.vf-header-context [data-part="conversation"] {
+  --part: var(--vf-part-conversation);
+}
+
+/* ── the bar: the whole window, its parts 2 apart ── */
+.vf-context-bar {
+  --total: color-mix(in srgb, var(--vf-foreground) 72%, transparent);
+  position: relative;
+  flex: none;
+  height: 22px;
+  margin: 9px 16px 6px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--row-fill);
+}
+
+.vf-context-piece {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--left);
+  display: flex;
+  width: calc(var(--width) - 2px);
+  overflow: hidden;
+  border-radius: 2.5px;
+  transition:
+    left 380ms var(--vf-ease-island),
+    width 380ms var(--vf-ease-island),
+    opacity 160ms ease,
+    gap 260ms ease 120ms;
+}
+
+.vf-context-piece > i {
+  flex: 1 1 0;
+  background: var(--total);
+  transition: opacity 200ms ease;
+}
+
+/* the total stands first, and takes its parts' colours as they are read */
+.vf-context-piece[data-part] > i {
+  background: var(--part);
+  animation: vf-context-colour 420ms ease;
+}
+
+@keyframes vf-context-colour {
+  from {
+    background: var(--total);
+  }
+}
+
+.vf-context-piece[data-opens] {
+  cursor: pointer;
+}
+
+.vf-context-bar:not([data-in]):has([data-lit]) > .vf-context-piece:not([data-lit]) {
+  opacity: 0.24;
+}
+
+/* where the agent makes room by itself */
+.vf-context-hatch {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--vf-foreground) 15%, transparent) 0 1.2px,
+    transparent 1.2px 5px
+  );
+  box-shadow: -1.5px 0 0 0 color-mix(in srgb, var(--vf-foreground) 34%, transparent);
+  transition: opacity 200ms ease;
+  animation: vf-header-bubble-in 420ms ease;
+}
+
+/* ── a part has the bar: the ones before it fold to its left, the ones after it to its right ── */
+.vf-context-bar[data-in] > .vf-context-hatch {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vf-context-bar[data-in] > .vf-context-piece {
+  left: 0;
+  width: 0;
+  opacity: 0;
+}
+
+.vf-context-bar[data-in] > [data-opened] {
+  gap: 2px;
+  width: 100%;
+  opacity: 1;
+}
+
+.vf-context-bar[data-in] > [data-opened] ~ .vf-context-piece {
+  left: 100%;
+}
+
+.vf-context-bar[data-in] > [data-opened] > i {
+  opacity: var(--shade);
+}
+
+.vf-context-bar[data-in]:has([data-lit]) > [data-opened] > i:not([data-lit]) {
+  opacity: calc(var(--shade) * 0.3);
+}
+
+.vf-context-bar[data-in] > [data-opened] > i[data-lit] {
+  opacity: 1;
+}
+
+/* ── its list ── */
+.vf-context-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 3px;
+  border-radius: 3px;
+  background: var(--part);
+  opacity: var(--shade, 1);
+}
+
+/* a part that opens nothing keeps its figure in the others' column */
+li.vf-header-row[data-part] > b {
+  margin-right: 20px;
+}
+
+.vf-header-context > .vf-header-line {
+  padding: 4px 16px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-context-piece,
+  .vf-context-piece > i,
+  .vf-context-hatch {
+    transition: none;
+    animation: none;
+  }
+}
+
+.vf-godview[data-godview-animations="off"]
+  :is(.vf-context-piece, .vf-context-piece > i, .vf-context-hatch) {
+  transition: none;
+  animation: none;
+}

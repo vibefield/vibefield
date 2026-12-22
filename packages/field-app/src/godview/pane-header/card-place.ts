@@ -6,10 +6,16 @@ const UNDER_PANE_TOP = 27;
 const OVER_PANE_TOP = 3;
 /** never nearer than this to the deck's edges */
 const DECK_EDGE = 6;
-/** the bubble from the row it speaks for, and from the deck's edges */
-const BESIDE_ROW = 12;
+/** the bubble from its card, and from the deck's edges; a list stands a little further, by its row's top */
+const BESIDE_CARD = 6;
+const LIST_BESIDE_CARD = 8;
+const LIST_OVER_ROW = 6;
+/** the narrowest a list is worth reading */
+const LIST_LEAST = 200;
 const UNDER_ROW = 9;
 const BUBBLE_EDGE = 8;
+/** where the arrow of one under or over a wide row points, from the row's start */
+const ARROW_IN = 20;
 
 export interface Size {
   readonly width: number;
@@ -70,22 +76,47 @@ export interface BubblePlace {
   readonly arrow: number;
 }
 
-/** Beside its row, on the right where there is room, else on the left, else under it, else over it. */
-export function bubblePlace(deck: Size, row: Box, bubble: Size): BubblePlace {
+/** The most a list may take in the bubble's place, so that it never covers its own row. */
+export function listRoom(deck: Size, card: Box, row: Box): Size {
+  const right = deck.width - card.left - card.width;
+  const beside = Math.max(right, card.left) - LIST_BESIDE_CARD - BUBBLE_EDGE;
+  if (beside >= LIST_LEAST) return { width: beside, height: deck.height - 2 * BUBBLE_EDGE };
+  const under = deck.height - row.top - row.height;
+  return {
+    width: deck.width - 2 * BUBBLE_EDGE,
+    height: Math.max(under, row.top) - UNDER_ROW - BUBBLE_EDGE,
+  };
+}
+
+/** Beside the card, level with what it speaks for: on the right where there is room, else on the left. With room at
+ * neither it stands under that, else over it. */
+export function bubblePlace(
+  deck: Size,
+  card: Box,
+  row: Box,
+  bubble: Size,
+  list = false,
+): BubblePlace {
   const middle = row.top + row.height / 2;
-  const top = within(middle - bubble.height / 2, bubble.height, deck.height, BUBBLE_EDGE);
+  const gap = list ? LIST_BESIDE_CARD : BESIDE_CARD;
+  const top = within(
+    list ? row.top - LIST_OVER_ROW : middle - bubble.height / 2,
+    bubble.height,
+    deck.height,
+    BUBBLE_EDGE,
+  );
   const beside = (left: number, side: "right" | "left"): BubblePlace => ({
     left: Math.round(left),
     top,
     side,
     arrow: middle - top,
   });
-  const right = row.left + row.width + BESIDE_ROW;
+  const right = card.left + card.width + gap;
   if (right + bubble.width <= deck.width - BUBBLE_EDGE) return beside(right, "right");
-  const left = row.left - BESIDE_ROW - bubble.width;
+  const left = card.left - gap - bubble.width;
   if (left >= BUBBLE_EDGE) return beside(left, "left");
   const at = within(row.left, bubble.width, deck.width, BUBBLE_EDGE);
-  const arrow = Math.min(bubble.width - 16, row.left - at + 20);
+  const arrow = Math.min(bubble.width - 16, row.left - at + Math.min(ARROW_IN, row.width / 2));
   const under = Math.round(row.top + row.height + UNDER_ROW);
   return under + bubble.height <= deck.height - BUBBLE_EDGE
     ? { left: at, top: under, side: "under", arrow }

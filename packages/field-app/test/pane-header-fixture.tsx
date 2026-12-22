@@ -12,6 +12,7 @@ import {
 } from "../src/godview/monitor/pane-frame-facts";
 import { HeaderButtons } from "../src/godview/pane-header/HeaderButtons";
 import { HeaderCards } from "../src/godview/pane-header/HeaderCards";
+import type { HeaderWays } from "../src/godview/pane-header/HeaderWay";
 import type { HeaderPort } from "../src/godview/pane-header/header-port";
 import type { PaneHeader } from "../src/godview/pane-header/header-store";
 import { PaneHeaderProvider } from "../src/godview/pane-header/header-store";
@@ -39,6 +40,8 @@ export interface RunFacts {
   modelId?: string;
   effort?: { value: string; intent: string } | undefined;
   usedPercent?: number | undefined;
+  /** the session the agent's own record goes by */
+  native?: string;
   cost?: { usd: number; coverage: string } | undefined;
   tokens?: number | undefined;
   modelSwitch?: object | undefined;
@@ -83,7 +86,7 @@ export function headerRun(facts: RunFacts = {}): ChromeRun {
       ...(said.tokens === undefined ? {} : { tokens: { total: said.tokens } }),
     },
     local: {
-      nativeSessionId: "native-1",
+      nativeSessionId: said.native ?? "native-1",
       cwd: "/Users/me/vibe-field",
       ran: said.ran ?? { beforeMs: 0 },
       ...(said.modelSwitch ? { modelSwitch: said.modelSwitch } : {}),
@@ -123,7 +126,11 @@ export const listGolden = (name: string): AgentModelsResult =>
 const never = (): Promise<never> => new Promise(() => undefined);
 
 /** A daemon that never answers. */
-export const quietPort = (): HeaderPort => ({ models: never, switchModel: never });
+export const quietPort = (): HeaderPort => ({
+  models: never,
+  switchModel: never,
+  context: never,
+});
 
 export class StillResizeObserver {
   observe(): void {}
@@ -188,7 +195,8 @@ export function mountPaneHeader(
   {
     session = { id: "pty-1", exited: false, cwd: "/Users/me/vibe-field" },
     other,
-  }: { session?: PaneFrameSession; other?: ChromeRun } = {},
+    ways = {},
+  }: { session?: PaneFrameSession; other?: ChromeRun; ways?: HeaderWays } = {},
 ): MountedDeck {
   const host = document.createElement("div");
   document.body.append(host);
@@ -237,6 +245,7 @@ export function mountPaneHeader(
         colors={new Map([["pane-1", "rebeccapurple"]])}
         zoomedPaneId={facts.zoomedPaneId ?? null}
         active={facts.active ?? true}
+        ways={ways}
       />
     </PaneHeaderProvider>
   );

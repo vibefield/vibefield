@@ -33,6 +33,8 @@ const READING: ModelList = { models: [], words: "Reading its models…" };
 const UNREAD = "Couldn't read its models.";
 
 export interface PaneHeader {
+  /** what a card asks for itself, while it stands */
+  readonly port: HeaderPort;
   /** Reads this desktop's runs from here on; null while Godview is closed. Answers what stops it. */
   follow(chrome: ChromeFacts | null): () => void;
   subscribe(listener: () => void): () => void;
@@ -56,7 +58,8 @@ export interface PaneHeader {
   ask(runtimeRunId: string, ask: Ask): void;
 }
 
-const profileOf = (run: ChromeRun): string | undefined =>
+/** The Agent Profile a run is filed under; none is This Mac's. */
+export const profileOf = (run: ChromeRun): string | undefined =>
   run.profileSet ?? run.monitorRow?.profileSet;
 const listOf = (run: ChromeRun): string => JSON.stringify([run.kind, profileOf(run)]);
 
@@ -104,6 +107,7 @@ export function createPaneHeader(port: HeaderPort): PaneHeader {
   };
 
   return {
+    port,
     follow(next) {
       chrome = next;
       moved();

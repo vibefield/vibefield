@@ -114,7 +114,8 @@ export function GodviewOverlay({
    * absent while Settings is open */
   openNewProfile?: (() => void) | undefined;
   /** UM-3 (ruling 9) — the frame's Settings on one profile's page, for the
-   * profiles column's Sign in and Agent Profiles…; absent while Settings is open */
+   * profiles column's Sign in and Agent Profiles… and a pane header's context
+   * card; absent while Settings is open */
   openProfile?: ((setId: string) => void) | undefined;
 } = {}): ReactElement | null {
   const open = useViewIs("godview");
@@ -140,6 +141,7 @@ export function GodviewOverlay({
   const reduceTransparency = useReduceTransparency();
   const glass = glassWanted(open, appearance.opacity, reduceTransparency);
   const monitor = useMonitorTuning();
+  const { selectView } = monitor;
   const fieldd = useFielddClient();
   const offersConnect = useOffersConnect();
   const labSwitches = useLabSwitches();
@@ -168,6 +170,11 @@ export function GodviewOverlay({
     () => setDeckState((state) => deckAfter(state, "minimize")),
     [],
   );
+  // a pane header's card leads to the Spend view, which a maximized deck would cover
+  const openSpend = useCallback(() => {
+    selectView("spend");
+    setDeckState((state) => deckAfter(state, "restore"));
+  }, [selectView]);
   useEffect(() => answerGodviewDeckUp(callTerminalsUp), [callTerminalsUp]);
   /** THE FIRST CALL (W7 — GV-D5, N14 (a)). A launch opens Godview on the
    * monitor alone: the deck is mounted — its door is the monitor's — but not
@@ -462,6 +469,8 @@ export function GodviewOverlay({
                 onRendererBackend={setRendererBackend}
                 onRemoteDoor={setRemoteDoor}
                 onPanes={setPanes}
+                openProfile={openProfile}
+                openSpend={openSpend}
               />
             </ChromeBoundary>
           ) : (

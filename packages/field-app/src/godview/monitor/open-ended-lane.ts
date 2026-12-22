@@ -5,6 +5,7 @@ import { getActiveView, requestView, subscribeActiveView } from "../../frame/vie
 import { openHistoryAt } from "../../history/open-at";
 import { getRendererLogger } from "../../logging";
 import { historySettingsReachable, openHistorySettings } from "../../panels/history-settings-focus";
+import type { ChromeRun } from "./chrome-facts";
 
 // TV-8 (RULED 2026-10-11) — AN ENDED LANE OPENS ITS SESSION IN HISTORY: the
 // host's half. A view names the lane by its `past:` id (`MonitorEndedRow.id`),
@@ -74,6 +75,8 @@ export interface EndedLanesLent {
 /** `MonitorEndedRow.id` is `past:<provider id>:<native session id>` (the view
  * SDK's contract; minted by the backend). */
 const ENDED_LANE_PREFIX = "past:";
+/** What an opening reads of a lane. */
+type Lane = Pick<MonitorEndedRow, "id" | "provider">;
 
 const SAYS = {
   /** the timeline does not lend this lane now: it left the day, or the past did */
@@ -172,7 +175,7 @@ function providerIn(id: string): string | undefined {
  * Whatever follows the provider's colon is the native id, colons and all: the
  * id is never split on a later one. Undefined when nothing follows it, or no
  * provider can be read. */
-function recordOf(lane: MonitorEndedRow): { native: string; provider: string } | undefined {
+function recordOf(lane: Lane): { native: string; provider: string } | undefined {
   const provider = lane.provider?.id ?? providerIn(lane.id);
   if (provider === undefined) return undefined;
   const head = `${ENDED_LANE_PREFIX}${provider}:`;
@@ -256,12 +259,7 @@ function leftGodview(lane: string): boolean {
  * conversation began where VibeField could not see it start, and the line says so with its way in (HR-V3); else, or
  * when that cannot be said, today's refusal. The second answer obeys the first's rules: only the newest pick's lands,
  * and nothing after Godview was left. */
-function unrecorded(
-  port: RecordedSessionsPort,
-  lane: MonitorEndedRow,
-  provider: string,
-  mine: number,
-): void {
+function unrecorded(port: RecordedSessionsPort, lane: Lane, provider: string, mine: number): void {
   const ask = port.broughtIn;
   if (typeof ask !== "function") {
     refuse("unrecorded", lane.id);
@@ -290,7 +288,7 @@ function unrecorded(
     .catch((cause: unknown) => fault(lane.id, cause));
 }
 
-/** One pick, as far as its ask (`openEndedLane` is the door a view calls). */
+/** One pick of an ended lane (`openEndedLane` is the door a view calls). */
 function pick(id: string): void {
   if (typeof id !== "string" || !id.startsWith(ENDED_LANE_PREFIX)) {
     // Not an ended lane's id by the SDK's own grammar (`past:…`, "never a model
@@ -308,23 +306,32 @@ function pick(id: string): void {
     return;
   }
   if (asking === id) return;
-  asked += 1;
-  const mine = asked;
-  asking = null;
-  // the unseen line leaves at the next pick (HR-V3)
-  withdrawUnseen();
+  const mine = nextPick();
   const lane = lent?.ended.find((entry) => entry.id === id);
   if (lent === null || lane === undefined) {
     refuse("gone", id);
     return;
   }
+  askFor(lane, lent.port, mine);
+}
+
+/** A new pick's number. The one before it lands nothing any more, and the unseen line leaves (HR-V3). */
+function nextPick(): number {
+  asked += 1;
+  asking = null;
+  withdrawUnseen();
+  return asked;
+}
+
+/** A pick's lane, as far as its ask. */
+function askFor(lane: Lane, port: RecordedSessionsPort, mine: number): void {
+  const { id } = lane;
   const record = recordOf(lane);
   if (record === undefined) {
     refuse("unrecorded", id);
     return;
   }
   const { native, provider } = record;
-  const { port } = lent;
   asking = id;
   // inside a promise, so a door that throws before it answers refuses like one that rejects
   new Promise<readonly RecordedSessionRow[]>((resolve) => resolve(port.sessions([native])))
@@ -372,6 +379,21 @@ function pick(id: string): void {
 export function openEndedLane(id: string): void {
   try {
     pick(id);
+  } catch (cause) {
+    fault(id, cause);
+  }
+}
+
+/**
+ * Open a running run's own conversation in History (DESIGN.md §8 "The pane header's cards"), by an ended lane's rules
+ * and as one pick among them. It is asked of the record alone: a run with no session there may only just have begun,
+ * so nothing is said of where it did.
+ */
+export function openRunInHistory(run: ChromeRun, sessions: RecordedSessionsPort["sessions"]): void {
+  const id = `${ENDED_LANE_PREFIX}${run.kind}:${run.local?.nativeSessionId ?? ""}`;
+  if (asking === id) return;
+  try {
+    askFor({ id, provider: { id: run.kind, label: run.label } }, { sessions }, nextPick());
   } catch (cause) {
     fault(id, cause);
   }

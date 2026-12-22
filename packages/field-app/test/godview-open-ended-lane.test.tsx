@@ -29,6 +29,8 @@
  *   NEVER throws, whatever the id is; an id that is not an ended lane's is a
  *   view's bug — logged, with nothing said and nothing moved.
  * - A receded lane is lent like any other, and opens like any other.
+ * - 2026-12-22 — a RUNNING run's own conversation, from its pane header's card,
+ *   opens by the same rules (`openRunInHistory`).
  */
 
 import { readFileSync } from "node:fs";
@@ -46,6 +48,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getStatusNotice, resetStatusLineForTest, statusLineSaid } from "../src/frame/status-line";
 import { resetActiveViewForTest, subscribeActiveView } from "../src/frame/view-state";
+import type { ChromeRun } from "../src/godview/monitor/chrome-facts";
 import {
   HISTORY_LEFT_DEBOUNCE_MS,
   type RecordedLanesPort,
@@ -54,6 +57,7 @@ import {
 import {
   lendEndedLanes,
   openEndedLane,
+  openRunInHistory,
   type RecordedSessionRow,
   resetOpenEndedLaneForTest,
   UNSEEN_NOTICE_ID,
@@ -498,6 +502,54 @@ describe("a refusal is said on the status line, once", () => {
     openEndedLane(TODAY.id);
     await settle();
     expect(asks).toHaveLength(2);
+  });
+});
+
+describe("a running run's own conversation, from its pane header's card (DESIGN.md §8 \"The pane header's cards\")", () => {
+  const running = (native: string) =>
+    ({ kind: "claude", label: "Claude Code", local: { nativeSessionId: native } }) as ChromeRun;
+
+  it("asks which session the run's native id is, and opens History there: the place, then the view", async () => {
+    const port = fakeSessions();
+    openRunInHistory(running("nat-now"), port.sessions);
+    expect(port.asks).toEqual([["nat-now"]]);
+    await port.answer([
+      row("ses-codex", "nat-now", { provider: "codex" }),
+      row("ses-now", "nat-now", { provider: "claude" }),
+    ]);
+    expect(viewAsked).toEqual([
+      { view: "history", place: { sessionId: "ses-now", timelineId: null } },
+    ]);
+    expect(statusLineSaid()).toEqual([]);
+  });
+
+  it("not recorded: said in the plain words, since a run that only just began isn't recorded yet either", async () => {
+    const port = fakeSessions();
+    openRunInHistory(running("nat-now"), port.sessions);
+    await port.answer([]);
+    expect(getStatusNotice()).toEqual(UNRECORDED);
+    expect(viewAsked).toEqual([]);
+  });
+
+  it("is one pick among the timeline's: asked once while it waits, and a newer pick wins", async () => {
+    const port = fakeSessions();
+    lendEndedLanes({ ended: [TODAY], port });
+    openRunInHistory(running("nat-now"), port.sessions);
+    openRunInHistory(running("nat-now"), port.sessions);
+    expect(port.asks).toEqual([["nat-now"]]);
+    openEndedLane(TODAY.id);
+    await port.answer([row("ses-now", "nat-now")]);
+    expect(viewAsked).toEqual([]);
+    await port.answer([row("ses-today", "nat-today")]);
+    expect(getHistoryOpenAt()).toEqual({ sessionId: "ses-today", timelineId: null });
+  });
+
+  it("a door that throws is a refusal, and nothing leaves the press", async () => {
+    openRunInHistory(running("nat-now"), () => {
+      throw new Error("the door is closed");
+    });
+    await settle();
+    expect(getStatusNotice()).toEqual({ ...UNREAD, detail: "the door is closed" });
   });
 });
 

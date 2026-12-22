@@ -40,6 +40,8 @@ import {
   runSystemControl,
 } from "../src/frame/system-control-door";
 import { resetActiveViewForTest } from "../src/frame/view-state";
+import { DECK_STATE_STORAGE_KEY } from "../src/godview/deck-state";
+import type { GodviewDeckProps } from "../src/godview/GodviewDeck";
 import { composeLastRun, lastRunState, resetLastRunForTests } from "../src/godview/last-run";
 import type { MonitorDoor } from "../src/godview/monitor/remote-door";
 import { type FieldHost, setHost } from "../src/host";
@@ -65,6 +67,8 @@ const stand = vi.hoisted(() => ({
   /** every render the deck was asked for, thrown or not */
   deckRenders: 0,
   door: null as unknown,
+  /** what the overlay last handed it */
+  deckProps: {} as Partial<GodviewDeckProps>,
   tick: 0,
   ticked: new Set<() => void>(),
   /** LR, 2026-11-25 — what fieldd's `agent.lastRun` answers: by default nothing this build
@@ -78,8 +82,10 @@ const stand = vi.hoisted(() => ({
  * as `GodviewDeck` does ("the deck going away takes the door with it"), and it
  * throws while told to — the way a deck reader's throw reaches its boundary. */
 vi.mock("../src/godview/GodviewDeck", () => ({
-  GodviewDeck: ({ onRemoteDoor }: { onRemoteDoor?: (door: MonitorDoor | null) => void }) => {
+  GodviewDeck: (props: GodviewDeckProps) => {
+    const { onRemoteDoor } = props;
     stand.deckRenders += 1;
+    stand.deckProps = props;
     useSyncExternalStore(
       (fn) => {
         stand.ticked.add(fn);
@@ -178,12 +184,14 @@ async function setView(view: FrameViewState["view"]): Promise<void> {
   await settle();
 }
 
-async function mountOverlay(): Promise<HTMLElement> {
+async function mountOverlay(
+  settings: Parameters<typeof GodviewOverlay>[0] = {},
+): Promise<HTMLElement> {
   container = document.createElement("div");
   document.body.append(container);
   const caught = vi.fn();
   root = createRoot(container, { onCaughtError: caught, onUncaughtError: vi.fn() });
-  await act(async () => root?.render(<GodviewOverlay />));
+  await act(async () => root?.render(<GodviewOverlay {...settings} />));
   await setView("godview");
   return container;
 }
@@ -300,6 +308,20 @@ afterEach(() => {
   disposeTerminalPool();
   for (const name of Object.keys(TOKENS)) document.documentElement.style.removeProperty(name);
   vi.restoreAllMocks();
+});
+
+describe("where a pane header's card leads (DESIGN.md §8 \"The pane header's cards\")", () => {
+  it("to a profile's page, the frame's own door, and to the Spend view, out from under a maximized deck", async () => {
+    sessionStorage.setItem(DECK_STATE_STORAGE_KEY, "maximized");
+    const openProfile = vi.fn();
+    const host = await mountOverlay({ openProfile });
+    expect(stand.deckProps.openProfile).toBe(openProfile);
+    expect([getGodviewDeck(), latest()?.viewId]).toEqual(["maximized", "swarm"]);
+    await act(async () => stand.deckProps.openSpend?.());
+    await settle();
+    expect([getGodviewDeck(), latest()?.viewId]).toEqual(["up", "spend"]);
+    expect(monitorParts(host).view).not.toBeNull();
+  });
 });
 
 describe("the overlay's chrome cannot take down the monitor (M49)", () => {

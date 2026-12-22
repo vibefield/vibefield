@@ -286,16 +286,23 @@ describe("a model's own line", () => {
   const pointer = (at: HTMLElement | undefined, type: "pointerover" | "pointerout") =>
     act(() => void at?.dispatchEvent(new PointerEvent(type, { bubbles: true })));
 
-  it("is said beside its row once it is rested on, and the next row's at once", async () => {
+  it("is said beside its row once it is rested on, and stands until the next row's is", async () => {
     const card = await open();
-    const [, opus, fable] = card.all("[role=radio]");
+    const [, opus, fable, sonnet] = card.all("[role=radio]");
     pointer(opus, "pointerover");
     await settle(80);
     expect(bubble()).toBeUndefined();
     await settle(20);
     expect(bubble()).toBe("Opus 5.6 · Best for everyday, complex tasks");
     pointer(opus, "pointerout");
+    // a row that is only crossed on the way says nothing
+    pointer(sonnet, "pointerover");
+    await settle(40);
+    pointer(sonnet, "pointerout");
     pointer(fable, "pointerover");
+    await settle(80);
+    expect(bubble()).toContain("Opus 5.6");
+    await settle(20);
     expect(bubble()).toContain("Fable 5.2");
     pointer(fable, "pointerout");
     await settle(130);

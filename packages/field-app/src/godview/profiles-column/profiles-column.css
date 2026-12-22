@@ -232,7 +232,8 @@
 /* Godview's popover: a menu's solid in Godview's mode, its ring and its shadow. The pane header's cards are one too. */
 .vf-profiles-pop,
 .vf-profiles-addcard,
-.vf-header-card {
+.vf-header-card,
+.vf-header-list {
   box-sizing: border-box;
   background: var(--vf-profiles-solid);
   box-shadow:

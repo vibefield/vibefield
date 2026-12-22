@@ -22,14 +22,6 @@
   font-weight: 500;
 }
 
-.vf-header-line {
-  margin: 0;
-  padding: 6px 18px;
-  color: var(--vf-text-secondary);
-  font-size: 13px;
-  line-height: 20px;
-}
-
 .vf-header-models {
   display: grid;
   gap: 2px;

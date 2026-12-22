@@ -112,6 +112,7 @@ import {
   usagePortOver,
 } from "./monitor/doors";
 import { useDeckAgentFacts, useMonitorFeed } from "./monitor/GodviewAgentsProvider";
+import { openRunInHistory } from "./monitor/open-ended-lane";
 import { paneFrameClocks } from "./monitor/pane-frame-facts";
 import { PaneTransitions } from "./monitor/pane-transitions";
 import { instrumentDevicesPort } from "./monitor/perf/door-instruments";
@@ -129,6 +130,7 @@ import { paneCardTarget } from "./pane-card-target";
 import { type DeckSession, describePane, type PaneFace } from "./pane-faces";
 import { HeaderButtons } from "./pane-header/HeaderButtons";
 import { HeaderCards } from "./pane-header/HeaderCards";
+import type { HeaderWays } from "./pane-header/HeaderWay";
 import { headerPortOver } from "./pane-header/header-port";
 import { createPaneHeader, PaneHeaderProvider } from "./pane-header/header-store";
 import { PaneSessionStack } from "./pane-stickers/PaneSessionStack";
@@ -340,6 +342,11 @@ export interface GodviewDeckProps {
    * Absent (a deck no overlay owns), the old answer: the frame is asked for
    * Canvas. */
   onLastPaneClose?: () => void;
+  /** Where a pane header's card leads outside the deck (DESIGN.md §8 "The pane
+   * header's cards"): Settings on an Agent Profile, and Godview's Spend view.
+   * One that is absent has no button. */
+  openProfile?: ((profileSet: string) => void) | undefined;
+  openSpend?: (() => void) | undefined;
 }
 
 export function GodviewDeck({
@@ -350,6 +357,8 @@ export function GodviewDeck({
   onRemoteDoor,
   onPanes,
   onLastPaneClose,
+  openProfile,
+  openSpend,
 }: GodviewDeckProps): ReactElement | null {
   const fieldd = useFielddClient();
   /** THE POOL (TP-S0b), claimed and read.
@@ -1585,6 +1594,14 @@ export function GodviewDeck({
   const [header] = useState(() => createPaneHeader(headerPortOver(fieldd)));
   const chrome = useMonitorFeed()?.chrome ?? null;
   useLayoutEffect(() => header.follow(chrome), [header, chrome]);
+  const headerWays = useMemo<HeaderWays>(
+    () => ({
+      history: (run) => openRunInHistory(run, recordedLanesPortOver(fieldd).sessions),
+      settings: openProfile,
+      spend: openSpend,
+    }),
+    [fieldd, openProfile, openSpend],
+  );
 
   // WHAT GODVIEW LENDS THE LINE (One Frame FR-2, `frame/line-door.ts`). The
   // line's New terminal (⌘T, its create in Godview) is this door's
@@ -2713,6 +2730,7 @@ export function GodviewDeck({
           colors={framePaneColors}
           zoomedPaneId={zoomedPaneId}
           active={active}
+          ways={headerWays}
         />
       </PaneHeaderProvider>
     </GhostteaProvider>

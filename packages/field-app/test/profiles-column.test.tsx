@@ -1627,8 +1627,9 @@ describe("the cards layer (UM-R1): a card stands above the terminals, in the col
     }
     // one popover: the header's cards wear this solid, ring and shadow, and say none of their own
     const popover =
-      /\n\.vf-profiles-pop,\n\.vf-profiles-addcard,\n\.vf-header-card \{[^}]*\}/u.exec(CSS)?.[0] ??
-      "";
+      /\n\.vf-profiles-pop,\n\.vf-profiles-addcard,\n\.vf-header-card,\n\.vf-header-list \{[^}]*\}/u.exec(
+        CSS,
+      )?.[0] ?? "";
     expect(popover).toContain("background: var(--vf-profiles-solid);");
     expect(popover).toContain("var(--vf-profiles-solid-shadow);");
     // the deck composites while a card stands, as for the tuning panel (a promoted WebGPU canvas)

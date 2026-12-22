@@ -10,23 +10,57 @@ import {
   useState,
 } from "react";
 import type { ChromeRun } from "../monitor/chrome-facts";
+import { ContextCard } from "./ContextCard";
 import { boxIn, type CardSide, cardPlace, cardSide } from "./card-place";
 import { HeaderBubble, RestProvider, useBubble } from "./HeaderBubble";
-import { type HeaderCard, useHeaderRun, useHeaderWord, usePaneHeader } from "./header-store";
+import type { HeaderWays } from "./HeaderWay";
+import {
+  type HeaderCard,
+  profileOf,
+  useHeaderRun,
+  useHeaderWord,
+  usePaneHeader,
+} from "./header-store";
 import { ModelCard } from "./ModelCard";
 import "./pane-header.css";
 
 // THE CARD A HEADER'S BUTTON OPENS (DESIGN.md §8 "The pane header's cards"): one at a time, over the deck's terminals and
 // outside the deck's own element, so no observer of the panes hears it draw. While it stands the keyboard is the card's.
 
-const NAMES: Record<HeaderCard, string> = {
-  model: "Model and effort",
-  context: "Context",
-  spend: "Time and cost",
+interface CardKind {
+  readonly name: string;
+  /** how tall it is once its answer is in: it opens before that, and its side is chosen once */
+  readonly filled: number;
+  /** what of a run's row it reads: it draws again when that changes */
+  reads(run: ChromeRun): unknown;
+  draw(run: ChromeRun, ways: HeaderWays): ReactElement;
+}
+const CARDS: Readonly<Record<HeaderCard, CardKind>> = {
+  model: {
+    name: "Model and effort",
+    filled: 440,
+    reads: (run) => [run.runtimeRunId, run.model, run.effort, run.local?.modelSwitch],
+    draw: (run) => <ModelCard run={run} />,
+  },
+  context: {
+    name: "Context",
+    filled: 300,
+    reads: (run) => [
+      run.runtimeRunId,
+      run.context,
+      run.local?.mirror?.contextSource,
+      run.local?.nativeSessionId,
+      profileOf(run),
+    ],
+    draw: (run, ways) => <ContextCard run={run} ways={ways} />,
+  },
+  spend: {
+    name: "Time and cost",
+    filled: 360,
+    reads: (run) => run.runtimeRunId,
+    draw: () => <>Time and cost</>,
+  },
 };
-
-/** How tall each card is once its answer is in. It opens before that, and its side is chosen once. */
-const FILLED: Record<HeaderCard, number> = { model: 440, context: 300, spend: 360 };
 
 export function HeaderCards({
   deckRef,
@@ -34,6 +68,7 @@ export function HeaderCards({
   colors,
   zoomedPaneId,
   active,
+  ways,
 }: {
   /** the element the panes stand in; this layer has its box */
   deckRef: RefObject<HTMLElement | null>;
@@ -41,6 +76,8 @@ export function HeaderCards({
   colors: ReadonlyMap<string, string>;
   zoomedPaneId: string | null;
   active: boolean;
+  /** where a card may lead */
+  ways: HeaderWays;
 }): ReactElement {
   const header = usePaneHeader();
   const asked = useHeaderWord(header.open);
@@ -104,7 +141,7 @@ export function HeaderCards({
       if (side.current?.of !== of) {
         side.current = {
           of,
-          is: cardSide(deck.height, from.top, Math.max(height, FILLED[kind])),
+          is: cardSide(deck.height, from.top, Math.max(height, CARDS[kind].filled)),
         };
       }
       const next = cardPlace(
@@ -170,44 +207,37 @@ export function HeaderCards({
           ref={card}
           className="vf-header-card"
           role="dialog"
-          aria-label={NAMES[open.card]}
+          aria-label={CARDS[open.card].name}
           tabIndex={-1}
           style={{ ...place, "--pane-color": colors.get(open.paneId) } as CSSProperties}
           onKeyDown={walk}
           onScrollCapture={hush}
         >
           <div key={open.card} ref={contents} className="vf-header-contents">
-            <ChromeBoundary name={NAMES[open.card]} retryKey={open}>
+            <ChromeBoundary name={CARDS[open.card].name} retryKey={open}>
               <RestProvider value={rest}>
-                <Contents card={open.card} sessionId={open.sessionId} />
+                <Contents of={CARDS[open.card]} sessionId={open.sessionId} ways={ways} />
               </RestProvider>
             </ChromeBoundary>
           </div>
         </div>
       )}
-      <HeaderBubble said={said} layer={layer} />
+      <HeaderBubble said={said} rest={rest} layer={layer} />
     </div>
   );
 }
 
-/** What of a run's row each card reads. */
-const READS: Record<HeaderCard, (run: ChromeRun) => unknown> = {
-  model: (run) => [run.runtimeRunId, run.model, run.effort, run.local?.modelSwitch],
-  context: (run) => run.runtimeRunId,
-  spend: (run) => run.runtimeRunId,
-};
-
 function Contents({
-  card,
+  of,
   sessionId,
+  ways,
 }: {
-  card: HeaderCard;
+  of: CardKind;
   sessionId: string;
+  ways: HeaderWays;
 }): ReactElement | null {
-  const run = useHeaderRun(sessionId, READS[card]);
-  if (run === undefined) return null;
-  if (card === "model") return <ModelCard run={run} />;
-  return <>{NAMES[card]}</>;
+  const run = useHeaderRun(sessionId, of.reads);
+  return run === undefined ? null : of.draw(run, ways);
 }
 
 /** The arrows walk the card's rows, and Tab stays inside it. */

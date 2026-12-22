@@ -5,7 +5,13 @@
  */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bubblePlace, cardPlace, cardSide } from "../src/godview/pane-header/card-place";
+import {
+  bubblePlace,
+  cardPlace,
+  cardSide,
+  listRoom,
+  type Size,
+} from "../src/godview/pane-header/card-place";
 import { createPaneHeader, type PaneHeader } from "../src/godview/pane-header/header-store";
 import {
   headerRun,
@@ -86,30 +92,63 @@ describe("where it stands", () => {
     });
   });
 
-  it("a row's bubble stands beside it where there is room, else under it, else over it", () => {
-    const row = { left: 101, top: 160, width: 328, height: 32 };
-    const bubble = { width: 200, height: 48 };
-    expect(bubblePlace(deck, row, bubble)).toEqual({
-      left: 441,
-      top: 152,
-      side: "right",
-      arrow: 24,
-    });
-    expect(bubblePlace(deck, { ...row, left: 500 }, bubble)).toMatchObject({
-      left: 288,
-      side: "left",
-    });
+  /** The card standing at `left`, and a row of it. */
+  const at = (left: number, top = 160) => ({
+    card: { left, top: 27, width: 340, height: 300 },
+    row: { left: left + 6, top, width: 328, height: 32 },
+  });
+
+  it("a row's bubble stands beside the card where there is room, else under its row, else over it", () => {
+    const place = (deck: Size, { card, row }: ReturnType<typeof at>) =>
+      bubblePlace(deck, card, row, { width: 200, height: 48 });
+    expect(place(deck, at(95))).toEqual({ left: 441, top: 152, side: "right", arrow: 24 });
+    expect(place(deck, at(494))).toMatchObject({ left: 288, side: "left" });
     // it keeps to the deck, and its arrow to its row
-    expect(bubblePlace(deck, { ...row, top: 0 }, bubble)).toMatchObject({ top: 8, arrow: 8 });
+    expect(place(deck, at(95, 0))).toMatchObject({ top: 8, arrow: 8 });
     const narrow = { width: 380, height: 300 };
-    expect(bubblePlace(narrow, { ...row, left: 26 }, bubble)).toEqual({
-      left: 26,
-      top: 201,
-      side: "under",
-      arrow: 20,
+    expect(place(narrow, at(20))).toEqual({ left: 26, top: 201, side: "under", arrow: 20 });
+    expect(place(narrow, at(20, 250))).toMatchObject({ top: 193, side: "over" });
+  });
+
+  it("what is said of less than a row stands clear of the card too, and points at that", () => {
+    const hatch = { left: 390, top: 74, width: 26, height: 22 };
+    const bubble = { width: 170, height: 32 };
+    expect(bubblePlace(deck, at(95).card, hatch, bubble)).toEqual({
+      left: 441,
+      top: 69,
+      side: "right",
+      arrow: 16,
     });
-    expect(bubblePlace(narrow, { ...row, left: 26, top: 250 }, bubble)).toMatchObject({
-      top: 193,
+    expect(bubblePlace({ width: 450, height: 300 }, at(95).card, hatch, bubble)).toEqual({
+      left: 272,
+      top: 105,
+      side: "under",
+      arrow: 131,
+    });
+  });
+
+  it("a list stands beside the card, by its row's top", () => {
+    const place = ({ card, row }: ReturnType<typeof at>) =>
+      bubblePlace(deck, card, row, { width: 300, height: 200 }, true);
+    expect(place(at(95))).toMatchObject({ left: 443, top: 154, side: "right" });
+    expect(place(at(494))).toMatchObject({ left: 186, side: "left" });
+    expect(place(at(95, 500)).top).toBe(392);
+  });
+
+  it("a list is never larger than its place: the wider side of the card, or where neither will do, over or under its row", () => {
+    const room = (deck: Size, { card, row }: ReturnType<typeof at>) => listRoom(deck, card, row);
+    expect(room(deck, at(95))).toEqual({ width: 449, height: 584 });
+    expect(room(deck, at(544))).toEqual({ width: 528, height: 584 });
+    // no side has 200 for it
+    const narrow = { width: 640, height: 460 };
+    expect(room(narrow, at(95))).toEqual({ width: 624, height: 251 });
+    const low = at(95, 320);
+    const most = room(narrow, low);
+    expect(most).toEqual({ width: 624, height: 303 });
+    // as large as that, it still stands clear of its row and inside the deck
+    expect(bubblePlace(narrow, low.card, low.row, most, true)).toMatchObject({
+      left: 8,
+      top: 8,
       side: "over",
     });
   });
