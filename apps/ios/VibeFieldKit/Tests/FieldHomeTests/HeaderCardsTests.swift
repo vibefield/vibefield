@@ -129,11 +129,43 @@ struct SpendStoryTests {
     #expect(written == SpendCurve.Used(tokens: 59_600, micro: 483_125))
   }
 
+  /// Ten minutes that were open, in steps of one: at a minute, the dollars that were used and the minutes of work.
+  private static func minutes(_ steps: [(at: Int64, used: Int64, worked: Int64)]) throws -> SpendCurve {
+    let open = try AgentSpendOpen(
+      json: .object(["fromMs": .int(0), "toMs": .int(600_000), "openMs": .int(600_000)]))
+    let steps = try steps.map { step in
+      var json: [String: JSONValue] = [
+        "at": .int(step.at * 60_000), "tokens": .int(step.used * 1000), "workedMs": .int(step.worked * 60_000),
+      ]
+      if step.used > 0 { json["costMicroUsd"] = .int(step.used * 1_000_000) }
+      return try AgentSpendStep(json: .object(json))
+    }
+    return SpendCurve(steps, stepMs: 60_000, on: SpendAxis([open]))
+  }
+
+  @Test("a request's money climbs from where the work on it began, and not across a wait")
+  func theWork() throws {
+    let curve = try Self.minutes([(1, 1, 1), (2, 0, 1), (3, 0, 1), (4, 3, 1), (5, 0, 1), (9, 4, 0)])
+    let stood = [1, 2, 3, 4, 5, 6, 9, 9.5, 10].map { (curve.at($0 * 60_000).used.micro ?? 0) / 1_000_000 }
+    #expect(stood == [0, 1, 2, 3, 4, 4, 4, 6, 8])
+    #expect(curve.at(180_000).worked == 120_000, "the time it worked is its own")
+  }
+
+  @Test("two subagents side by side are one climb and one piece of the strip")
+  func sideBySide() throws {
+    let curve = try Self.minutes([(1, 1, 1), (1, 3, 1), (2, 0, 1), (2, 2, 1)])
+    let xs = curve.points.map { $0.x / 60_000 }
+    #expect(xs == [0, 1, 2, 2, 3, 10])
+    let stood = [1, 1.5, 2, 2.5, 3, 10].map { (curve.at($0 * 60_000).used.micro ?? 0) / 1_000_000 }
+    #expect(stood == [0, 2, 4, 5, 6, 6])
+    #expect(curve.lit == [60_000...180_000])
+  }
+
   @Test("the strip is lit while the agent worked, one piece for each stretch of it")
   func theStrip() throws {
     let story = try Self.story()
     #expect(story.whole.lit == [0...114_000, 480_000...540_000])
-    // work that begins inside a step reaches its end, where the next goes on with it
+    // work that begins inside a step reaches its end
     let steps = try [(0, 400), (1000, 1000), (2000, 300), (5000, 200)].map { at, worked in
       try AgentSpendStep(
         json: .object(["at": .int(at), "tokens": .int(1), "workedMs": .int(worked)]))
@@ -141,7 +173,7 @@ struct SpendStoryTests {
     let open = try AgentSpendOpen(
       json: .object(["fromMs": .int(0), "toMs": .int(10_000), "openMs": .int(10_000)]))
     let curve = SpendCurve(steps, stepMs: 1000, on: SpendAxis([open]))
-    #expect(curve.lit == [600...2300, 5000...5200])
+    #expect(curve.lit == [600...2300, 5800...6000])
   }
 
   @Test("the bands stand on one another to the whole, in money or in tokens")

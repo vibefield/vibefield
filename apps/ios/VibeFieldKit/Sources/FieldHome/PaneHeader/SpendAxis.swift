@@ -38,7 +38,7 @@ struct SpendAxis: Equatable {
   }
 }
 
-/// How a session's figures climb along its axis: through each step, and level between two.
+/// How a session's figures climb along its axis: to each request over the time it was worked on, and level between two.
 struct SpendCurve: Equatable {
   struct Used: Equatable {
     var tokens = 0.0
@@ -80,37 +80,62 @@ struct SpendCurve: Equatable {
     }
 
     fileprivate var none: Sum { Sum(used: used.none, kinds: kinds.mapValues { $0.none }) }
+
+    /// What stood part of the way from here to a later one.
+    fileprivate func toward(_ later: Sum, _ along: Double) -> Sum {
+      func between(_ from: Used, _ to: Used) -> Used {
+        Used(
+          tokens: from.tokens + (to.tokens - from.tokens) * along,
+          micro: to.micro.map { to in (from.micro ?? 0) + (to - (from.micro ?? 0)) * along })
+      }
+      var sum = Sum(used: between(used, later.used), worked: worked + (later.worked - worked) * along)
+      for (kind, to) in later.kinds { sum.kinds[kind] = between(kinds[kind] ?? Used(), to) }
+      return sum
+    }
   }
 
   struct Point: Equatable {
     let x: Double
-    let sum: Sum
+    fileprivate(set) var sum: Sum
   }
 
   /// oldest first, from nothing at the start to all of it at the end
   let points: [Point]
-  /// where the agent worked, a piece for each stretch of it. A step says how long it worked, not when, so its work is
-  /// laid against the work beside it
+  /// where the agent worked, a piece for each stretch of it. A step says how long it worked, not when: work that goes
+  /// on from the step before stands at its start, and work that begins in it at its end
   let lit: [ClosedRange<Double>]
 
+  /// One agent's steps, or several agents' together: they are cut alike, so those of one moment are one.
   init(_ steps: [AgentSpendStep], stepMs: Int64, on axis: SpendAxis) {
     var sum = steps.reduce(into: Sum()) { $0.add($1) }.none
     var points = [Point(x: 0, sum: sum)]
     var lit: [ClosedRange<Double>] = []
-    for (at, step) in steps.enumerated() {
-      let from = axis.place(step.at)
-      let to = max(from, axis.place(step.at + stepMs))
-      points.append(Point(x: from, sum: sum))
-      sum.add(step)
+    // where the climb to the next request begins: one is counted as it ends, and was worked on in the steps before that
+    // used nothing
+    var foot = 1
+    for (at, those) in Dictionary(grouping: steps, by: \.at).sorted(by: { $0.key < $1.key }) {
+      let from = axis.place(at)
+      let to = max(from, axis.place(at + stepMs))
+      let before = sum
+      if from - points[points.count - 1].x >= 1 { foot = points.count }
+      points.append(Point(x: from, sum: before))
+      for step in those { sum.add(step) }
       points.append(Point(x: to, sum: sum))
-      let worked = min(to - from, Double(step.workedMs ?? 0))
+      if sum.used != before.used {
+        let start = points[foot].x
+        for on in foot..<points.count - 1 where to > start {
+          var stood = before.toward(sum, (points[on].x - start) / (to - start))
+          stood.worked = points[on].sum.worked
+          points[on].sum = stood
+        }
+        foot = points.count
+      }
+      let worked = min(to - from, sum.worked - before.worked)
       guard worked > 0 else { continue }
       if let last = lit.last, from - last.upperBound < 1 {
         lit[lit.count - 1] = last.lowerBound...max(last.upperBound, from + worked)
-      } else if at + 1 < steps.count, steps[at + 1].at == step.at + stepMs, (steps[at + 1].workedMs ?? 0) > 0 {
-        lit.append((to - worked)...to)
       } else {
-        lit.append(from...(from + worked))
+        lit.append((to - worked)...to)
       }
     }
     points.append(Point(x: axis.length, sum: sum))
@@ -124,16 +149,7 @@ struct SpendCurve: Equatable {
   func at(_ x: Double) -> Sum {
     guard let next = points.firstIndex(where: { $0.x > x }), next > 0 else { return x < 0 ? points[0].sum : end }
     let (a, b) = (points[next - 1], points[next])
-    let along = (x - a.x) / (b.x - a.x)
-    func between(_ from: Used, _ to: Used) -> Used {
-      Used(
-        tokens: from.tokens + (to.tokens - from.tokens) * along,
-        micro: to.micro.map { to in (from.micro ?? 0) + (to - (from.micro ?? 0)) * along })
-    }
-    var sum = Sum(
-      used: between(a.sum.used, b.sum.used), worked: a.sum.worked + (b.sum.worked - a.sum.worked) * along)
-    for (kind, to) in b.sum.kinds { sum.kinds[kind] = between(a.sum.kinds[kind] ?? Used(), to) }
-    return sum
+    return a.sum.toward(b.sum, (x - a.x) / (b.x - a.x))
   }
 
   /// The picture's bands from the foot up: what a request says, reads, keeps and is sent, and what is no kind's.
@@ -188,7 +204,7 @@ struct SpendStory: Equatable {
         curve: SpendCurve(member.steps, stepMs: stepMs, on: axis), partial: member.figure.coverage == .partial)
     }
     count = subagents.reduce(0) { $0 + Int($1.others ?? 1) }
-    together = SpendCurve(subagents.flatMap(\.steps).sorted { $0.at < $1.at }, stepMs: stepMs, on: axis)
+    together = SpendCurve(subagents.flatMap(\.steps), stepMs: stepMs, on: axis)
     agentsPartial = agents.contains { $0.partial }
   }
 
