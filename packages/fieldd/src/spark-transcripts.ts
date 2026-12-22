@@ -622,12 +622,15 @@ export class SparkTranscriptRecorder {
         turn: envelope.event.turnId ?? envelope.turnId,
       });
     });
+    /** the calls of this turn that have their line, or wait for it */
+    const underWay = new Set<string>();
     const ended = (
       edge: "end" | "failed",
       turn: string | undefined,
       words?: { readonly messageId: string; readonly text: string },
     ) => {
       this.#flush(runtimeRunId);
+      underWay.clear();
       const text = words?.text.trim();
       if (words !== undefined && text !== "" && text !== state.said)
         reply(words.messageId, turn, words.text);
@@ -650,31 +653,36 @@ export class SparkTranscriptRecorder {
     agent.on("turn:failed", (envelope) => {
       if (ownLive(envelope)) ended("failed", envelope.event.turnId ?? envelope.turnId);
     });
-    agent.on("tool:requested", (envelope) => {
-      if (!ownLive(envelope)) return;
-      const presentation = envelope.event.presentation;
-      // its kind and what it touched, never its name nor the title that carries it (AR-L1)
-      const body: ToolBody = {
-        kind: "tool",
-        toolCallId: envelope.event.toolCallId,
-        turn: envelope.turnId,
-        toolKind: presentation?.kind ?? "other",
-        detail:
-          presentation?.detail === undefined || presentation.detail.trim() === ""
-            ? undefined
-            : presentation.detail.slice(0, DETAIL_MAX),
-      };
-      if (body.toolKind !== "mcp") {
-        this.store.append(spark, runtimeRunId, body);
-        return;
-      }
-      const recording = this.#runs.get(runtimeRunId);
-      if (recording === undefined) return;
-      const ours = recording.credits > 0;
-      if (ours) recording.credits -= 1;
-      recording.pending.push({ body, ours });
-    });
+    // a call's first word is its line: `tool:requested` where an agent says that it asks, `tool:started` where it says
+    // only that the call began (Codex's app-server), and some say both (CP-5c, 2026-12-22)
+    for (const word of ["tool:requested", "tool:started"] as const)
+      agent.on(word, (envelope) => {
+        if (!ownLive(envelope) || underWay.has(envelope.event.toolCallId)) return;
+        underWay.add(envelope.event.toolCallId);
+        const presentation = envelope.event.presentation;
+        // its kind and what it touched, never its name nor the title that carries it (AR-L1)
+        const body: ToolBody = {
+          kind: "tool",
+          toolCallId: envelope.event.toolCallId,
+          turn: envelope.turnId,
+          toolKind: presentation?.kind ?? "other",
+          detail:
+            presentation?.detail === undefined || presentation.detail.trim() === ""
+              ? undefined
+              : presentation.detail.slice(0, DETAIL_MAX),
+        };
+        if (body.toolKind !== "mcp") {
+          this.store.append(spark, runtimeRunId, body);
+          return;
+        }
+        const recording = this.#runs.get(runtimeRunId);
+        if (recording === undefined) return;
+        const ours = recording.credits > 0;
+        if (ours) recording.credits -= 1;
+        recording.pending.push({ body, ours });
+      });
     const toolEnded = (toolCallId: string) => {
+      underWay.delete(toolCallId);
       const recording = this.#runs.get(runtimeRunId);
       const at = recording?.pending.findIndex((each) => each.body.toolCallId === toolCallId) ?? -1;
       if (recording === undefined || at < 0) return;

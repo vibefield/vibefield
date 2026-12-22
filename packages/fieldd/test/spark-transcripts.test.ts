@@ -1029,6 +1029,43 @@ describe("the recorder (TH-1; a spark's own run's events, and VibeField's own fa
     expect(lines[3]?.["ours"]).toBeUndefined();
     expect(JSON.stringify(lines)).not.toContain("mcp__");
   });
+  it("CP-5c — writes a tool once, by an agent that says only that it started, and by one that says both", () => {
+    const h = harness();
+    const recorder = new SparkTranscriptRecorder(h.open());
+    const run = fakeAgent();
+    recorder.entered({ agent: run.agent, spark: VELA, runtimeRunId: RUN, begun: "spawn" });
+    const command = {
+      tool: "command",
+      presentation: { kind: "command", title: "Running command" },
+    };
+    const mcp = { tool: "agents_list", presentation: { kind: "mcp", title: "Using MCP tool" } };
+    run.emit("turn:started", { turnId: "t-1" });
+    // the start alone, as an app-server's items say it
+    run.emit("tool:started", { toolCallId: "c-1", ...command });
+    run.emit("tool:completed", { toolCallId: "c-1", ...command });
+    run.emit("tool:started", { toolCallId: "c-2", ...mcp });
+    recorder.served(RUN);
+    run.emit("tool:completed", { toolCallId: "c-2", ...mcp });
+    // both words of one call
+    run.emit("tool:requested", { toolCallId: "c-3", ...command });
+    run.emit("tool:started", { toolCallId: "c-3", ...command });
+    run.emit("tool:completed", { toolCallId: "c-3", ...command });
+    run.emit("tool:requested", { toolCallId: "c-4", ...mcp });
+    run.emit("tool:started", { toolCallId: "c-4", ...mcp });
+    run.emit("turn:completed", { turnId: "t-1" });
+    // an id used again in a later turn is another call
+    run.emit("turn:started", { turnId: "t-2" });
+    run.emit("tool:started", { toolCallId: "c-1", ...command });
+    run.emit("turn:completed", { turnId: "t-2" });
+    const tools = h.raw(VELA, RUN).filter((line) => line["kind"] === "tool");
+    expect(tools.map((line) => [line["toolCallId"], line["ours"] ?? false])).toEqual([
+      ["c-1", false],
+      ["c-2", true],
+      ["c-3", false],
+      ["c-4", false],
+      ["c-1", false],
+    ]);
+  });
 
   it("writes a crew's act line, naming its crew, into the run the crew was made in, and again as its words change (SP-1e2; item 180)", () => {
     const h = harness();
