@@ -288,6 +288,55 @@ describe("PF-21 — the run ledger's file", () => {
     });
   });
 
+  it("keeps what stands in a run's window as long as its row has it, across a daemon, and no longer", () => {
+    const { ledger, path } = ledgerAt();
+    const context = { sessionId: "sess-a", usedPercent: 50, usedTokens: 9, capacityTokens: 18 };
+    ledger.keepContext("run-9", context); // no line: a run it never heard of
+    ledger.note("run-1", { ranMs: 90_000 });
+    ledger.keepContext("run-1", context);
+    // a run no one can observe moves its clock alone
+    ledger.note("run-1", { ranMs: 91_000 });
+    ledger.flush();
+    const next = new RunLedger({ path });
+    next.load();
+    expect(next.read("run-1")).toEqual({
+      ranMs: 91_000,
+      context,
+      asOf: "2026-11-23T10:00:00.000Z",
+    });
+    expect(next.size).toBe(1);
+    expect(carriedFrom(next.read("run-1")!)).toEqual({ ranMs: 91_000 });
+    next.keepContext("run-1", undefined);
+    next.flush();
+    expect(readFileSync(path, "utf8")).not.toContain("context");
+  });
+
+  it("reads an odd window as none, and one with a share alone as that share", () => {
+    const { ledger, path } = ledgerAt();
+    ledger.note("seed", { ranMs: 1 });
+    ledger.flush();
+    const odd = [
+      5,
+      null,
+      { sessionId: "sess-a" },
+      { sessionId: "", usedPercent: 5 },
+      { usedPercent: 5 },
+      { sessionId: "sess-a", usedPercent: -1 },
+      { sessionId: "sess-a", usedPercent: "5" },
+    ];
+    const runs = [...odd, { sessionId: "sess-a", usedPercent: 5, usedTokens: "many" }].map(
+      (context, n) => [`run-${n}`, { ranMs: 1, context }],
+    );
+    writeFileSync(path, JSON.stringify({ v: 1, runs: Object.fromEntries(runs) }), { mode: 0o600 });
+    const next = new RunLedger({ path });
+    next.load();
+    for (const n of odd.keys()) expect(next.read(`run-${n}`)).toEqual({ ranMs: 1, asOf: "" });
+    expect(next.read(`run-${odd.length}`)?.context).toEqual({
+      sessionId: "sess-a",
+      usedPercent: 5,
+    });
+  });
+
   it("reads a list tolerantly: what is no id is left out, and a list of none is none", () => {
     const { ledger, path } = ledgerAt();
     ledger.note("seed", { ranMs: 1 });

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { AgentMonitorMirror, AgentSessionCarried } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
 
@@ -56,7 +57,18 @@ export interface RunTotals {
   /** when the pane was open, oldest first, the run's own stretch last. Time in `ranMs` that no stretch covers has no
    * moments: it is from before they were kept, or from outside VibeField */
   open?: readonly OpenStretch[] | undefined;
+  /** what stands in the run's window, for the run that goes on from here until its agent says it. Unlike a cost it is
+   * not kept once the row has none: a compaction empties the window */
+  context?: RunContext | undefined;
   asOf: string;
+}
+
+/** What stands in the window of the conversation `sessionId`. */
+export interface RunContext {
+  sessionId: string;
+  usedPercent: number;
+  usedTokens?: number | undefined;
+  capacityTokens?: number | undefined;
 }
 
 /** The index's own count of a pane's sessions. It is never added to the figures beside it. */
@@ -69,7 +81,7 @@ export interface RecordedTotals {
 /** How often a live run's line is written. A crash or a power cut costs at most this much of a clock. */
 export const RUN_LEDGER_WRITE_MS = 30_000;
 
-/** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 300 bytes. */
+/** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 450 bytes. */
 export const RUN_LEDGER_MAX_RUNS = 4_000;
 
 /** The most conversations one line names; past it a later one is not kept, so nothing an agent starts grows the file
@@ -279,6 +291,7 @@ export class RunLedger {
       ...(held?.conversations !== undefined ? { conversations: held.conversations } : {}),
       ...(held?.recorded !== undefined ? { recorded: held.recorded } : {}),
       ...(open.length > 0 ? { open } : {}),
+      ...(held?.context !== undefined ? { context: held.context } : {}),
       asOf: this.now().toISOString(),
     };
     if (
@@ -318,6 +331,14 @@ export class RunLedger {
     if (line === undefined || (held?.tokens === tokens && held.usd === usd)) return;
     const recorded = { ...(usd !== undefined ? { usd } : {}), tokens };
     this.runs.set(runtimeRunId, { ...line, recorded, asOf: this.now().toISOString() });
+    this.dirty = true;
+  }
+
+  /** Take what the row of a run that has a line says of its window, or that it says nothing. */
+  keepContext(runtimeRunId: string, context: RunContext | undefined): void {
+    const line = this.runs.get(runtimeRunId);
+    if (line === undefined || isDeepStrictEqual(line.context, context)) return;
+    this.runs.set(runtimeRunId, { ...line, context, asOf: this.now().toISOString() });
     this.dirty = true;
   }
 
@@ -399,6 +420,15 @@ function stretchOf(value: unknown): OpenStretch[] {
   return [{ fromMs: Math.floor(from), toMs: Math.floor(to) }];
 }
 
+/** A stored line's window, or none. */
+function contextOf(value: unknown): RunContext | undefined {
+  const { sessionId, ...raw } = (value ?? {}) as { [Key in keyof RunContext]?: unknown };
+  const usedPercent = amount(raw.usedPercent);
+  if (typeof sessionId !== "string" || sessionId === "" || usedPercent === undefined) return;
+  const [usedTokens, capacityTokens] = [amount(raw.usedTokens), amount(raw.capacityTokens)];
+  return { sessionId, usedPercent, usedTokens, capacityTokens };
+}
+
 /** A stored line, read tolerantly: a line with no time is no line, and a figure that is no amount is left out. */
 function lineOf(value: unknown): RunTotals | undefined {
   if (typeof value !== "object" || value === null) return undefined;
@@ -412,6 +442,7 @@ function lineOf(value: unknown): RunTotals | undefined {
   const counted = (raw["recorded"] ?? {}) as { usd?: unknown; tokens?: unknown };
   const recorded = { usd: amount(counted.usd), tokens: amount(counted.tokens) };
   const open = Array.isArray(raw["open"]) ? raw["open"].flatMap(stretchOf) : [];
+  const context = contextOf(raw["context"]);
   return {
     ranMs: Math.floor(ranMs),
     ...(usd !== undefined ? { usd } : {}),
@@ -427,6 +458,7 @@ function lineOf(value: unknown): RunTotals | undefined {
         }
       : {}),
     ...(open.length > 0 ? { open } : {}),
+    ...(context !== undefined ? { context } : {}),
     asOf: typeof raw["asOf"] === "string" ? raw["asOf"] : "",
   };
 }

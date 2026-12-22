@@ -127,8 +127,8 @@ import {
   carriedFrom,
   ownUsage,
   RUN_LEDGER_WRITE_MS,
+  type RunContext,
   RunLedger,
-  type RunTotals,
   recordedRanMs,
   runTotals,
 } from "./agent-run-ledger";
@@ -695,24 +695,26 @@ interface ManagedEntry {
    * the run it continues, a re-attached run's time from its record and its usage from its own ledger line, and, at
    * a new epoch of the same run, what the last epoch counted (`applyMonitor`). Absent: nothing came before. */
   carried?: AgentSessionCarried | undefined;
-  /** 2026-12-22 — what the record says is in the window of the conversation `sessionId`, for an agent that gives no
-   * share of it (`keepRecordedContext`) */
-  recordedContext?:
-    | { sessionId: string; context: NonNullable<AgentMonitorMirror["context"]> }
-    | undefined;
+  /** 2026-12-22 — what is known of a window whose agent gives no share of it: what its record says
+   * (`keepRecordedContext`), or what the run ledger kept from before this run, or this fieldd */
+  recordedContext?: RunContext | undefined;
 }
 
-/** A run's state as its agent says it, with its record's figures of the window where the agent gives no share of it. */
-function rowMirror({
-  info,
-  mirror,
-  recordedContext: recorded,
-}: ManagedEntry): AgentMonitorMirror | undefined {
-  return mirror === undefined ||
-    mirror.context?.usedPercent !== undefined ||
-    recorded?.sessionId !== info.nativeSession.id
-    ? mirror
-    : { ...mirror, context: recorded.context };
+/** What stands in a run's window: its agent's own share, else what is recorded of the conversation it is in. */
+function windowOf({ info, mirror, recordedContext }: ManagedEntry): RunContext | undefined {
+  const sessionId = info.nativeSession.id;
+  const { usedPercent, usedTokens, capacityTokens } = mirror?.context ?? {};
+  if (usedPercent !== undefined) return { sessionId, usedPercent, usedTokens, capacityTokens };
+  return recordedContext?.sessionId === sessionId ? recordedContext : undefined;
+}
+
+/** A run's state as its agent says it, with what is recorded of its window where the agent gives no share of it. */
+function rowMirror(entry: ManagedEntry): AgentMonitorMirror | undefined {
+  const { mirror } = entry;
+  const recorded = windowOf(entry);
+  if (!mirror || mirror.context?.usedPercent !== undefined || !recorded) return mirror;
+  const { sessionId: _, ...figures } = recorded;
+  return { ...mirror, context: { ...figures, percentageSource: "derived" } };
 }
 
 /** Item 124 — one birth's identity (`AgentRuntimeService.identity`): each attempt of a briefed birth has its own. */
@@ -3879,6 +3881,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       // its own ledger line, because this fieldd's monitor counts it again from nothing
       carried:
         launch.reattached === undefined ? carried : this.carriedAgain(launch.reattached.record),
+      // the window as the run it continues left it, or, for a run met again, as this one's own line has it
+      recordedContext: this.ledger.read((launch.continues ?? info).runtimeRunId)?.context,
     };
     if (this.disposed) {
       // the service stopped while this run was being born or attached: the
@@ -3905,7 +3909,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.managed.set(info.runtimeRunId, entry);
     this.byTerminal.set(info.terminalSessionId, info.runtimeRunId);
     // the pane's line from its first moment: what it carries in, and all that the line of the run it continues keeps
-    this.ledger.note(info.runtimeRunId, this.totalsOf(entry, this.now().getTime()));
+    this.noteRun(entry, this.now().getTime());
     if (launch.continues !== undefined) {
       this.ledger.handOn(launch.continues.runtimeRunId, info.runtimeRunId);
       this.ledger.flush();
@@ -5856,12 +5860,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     if (entry === undefined) return;
     entry.recordedContext = {
       sessionId,
-      context: {
-        usedTokens,
-        capacityTokens: windowTokens,
-        usedPercent: Math.min(100, (usedTokens / windowTokens) * 100),
-        percentageSource: "derived",
-      },
+      usedPercent: Math.min(100, (usedTokens / windowTokens) * 100),
+      usedTokens,
+      capacityTokens: windowTokens,
     };
     this.publish();
   }
@@ -5871,22 +5872,28 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     return this.ledger.read(record.runtimeRunId)?.ranMs ?? recordedRanMs(record);
   }
 
-  /** PF-21 — a managed run's totals at a moment: what it carries, plus its own time and its mirror's own count. */
-  private totalsOf(entry: ManagedEntry, untilMs: number): Omit<RunTotals, "asOf"> {
-    return runTotals({
-      carried: entry.carried,
-      createdAt: entry.createdAt,
-      untilMs,
-      own: ownUsage(entry.mirror),
-    });
+  /** PF-21 — a managed run's line at a moment: what it carries, plus its own time and its mirror's own count; and what
+   * stands in its window. */
+  private noteRun(entry: ManagedEntry, untilMs: number): void {
+    const { runtimeRunId } = entry.info;
+    this.ledger.note(
+      runtimeRunId,
+      runTotals({
+        carried: entry.carried,
+        createdAt: entry.createdAt,
+        untilMs,
+        own: ownUsage(entry.mirror),
+      }),
+    );
+    this.ledger.keepContext(runtimeRunId, windowOf(entry));
   }
 
   /** PF-21 — every live run's line, then the file. A managed run's totals are its own; a pending run (alive,
    * unobserved) moves its clock alone, and its line keeps the usage it had. */
   private keepLedger(): void {
     const nowMs = this.now().getTime();
-    for (const [runtimeRunId, entry] of this.managed) {
-      if (!entry.exiting) this.ledger.note(runtimeRunId, this.totalsOf(entry, nowMs));
+    for (const entry of this.managed.values()) {
+      if (!entry.exiting) this.noteRun(entry, nowMs);
     }
     for (const [runtimeRunId, entry] of this.pending) {
       this.ledger.note(
@@ -6081,6 +6088,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       }
     }
     entry.mirror = mirror;
+    // 2026-12-22 — what is recorded of the window is of before: the agent's own share ends it, and so does a compaction
+    if (mirror?.context?.usedPercent !== undefined || state.compaction?.active)
+      entry.recordedContext = undefined;
     const status = foldStatus(mirror);
     if (status !== entry.status) {
       entry.status = status;
@@ -6480,7 +6490,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.exitCleanups.set(runtimeRunId, cleanup);
     const exitedAt = this.now();
     // PF-21 — the run's last line: its clock stops here, and a resume starts from these totals
-    this.ledger.note(runtimeRunId, this.totalsOf(entry, exitedAt.getTime()));
+    this.noteRun(entry, exitedAt.getTime());
     this.ledger.flush();
     this.records.stampExit(runtimeRunId, {
       at: exitedAt.toISOString(),

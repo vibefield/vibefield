@@ -115,11 +115,13 @@ function capture(events: Logged[]): Logger {
   return logger;
 }
 
-/** The fold's two entries this file drives: a run entering, and puppeteer's monitor state for it. */
+/** What this file drives of the fold: a run entering, puppeteer's monitor state for it, and the run ledger's beat. */
 type Fold = {
   enter(agent: Agent, launch: Record<string, unknown>): unknown;
   onMonitorState(state: AgentMonitorState): void;
   onMonitorRemoved(runtimeRunId: string): void;
+  /** the run ledger's beat, which this harness arms no timer for */
+  keepLedger(): void;
 };
 
 interface Harness {
@@ -997,5 +999,118 @@ describe("the run ledger keeps every conversation a pane has held", () => {
       },
     });
     expect(held(h, "r-again")).toEqual(["sess-a", "sess-b"]);
+  });
+});
+
+// 2026-12-22 — how full a run's window is stands on its row after a restart: its line of the run ledger keeps the row's
+// own figures with the conversation they are of, for the run that goes on from there.
+describe("a run's window stands after VibeField was quit or fieldd was killed, until its agent says its own", () => {
+  const HALF = { usedTokens: 100_000, capacityTokens: 200_000, usedPercent: 50 };
+  /** The run's state, with what its agent says of its window. */
+  const says = (h: Harness, runtimeRunId: string, more: object = {}): void =>
+    h.fold.onMonitorState({
+      schemaVersion: 3,
+      runtimeEpoch: 1,
+      revision: 1,
+      runtimeRunId,
+      status: "idle",
+      statusSince: T0,
+      blockers: [],
+      alive: true,
+      compaction: { active: false, count: 0 },
+      ...more,
+    } as unknown as AgentMonitorState);
+  const share = (h: Harness, runtimeRunId: string) =>
+    h.service.list().sessions.find((row) => row.runtimeRunId === runtimeRunId)?.monitor?.context;
+  const line = (h: Harness, runtimeRunId: string) => h.service.ledger.read(runtimeRunId)?.context;
+  const resume = (h: Harness, from: string, to: string, sessionId: string) =>
+    h.fold.enter(fakeRun(h, to, sessionId).agent, {
+      ...birth,
+      resumed: true,
+      continues: h.records.read(from),
+    });
+  const meet = (h: Harness, runtimeRunId: string, sessionId: string) =>
+    h.fold.enter(fakeRun(h, runtimeRunId, sessionId).agent, {
+      cwd: CWD,
+      reattached: {
+        record: h.records.read(runtimeRunId),
+        terminal: { sessionId: `term-${runtimeRunId}` } as unknown as TerminalInfo,
+      },
+    });
+
+  it("a Quit and a Resume: until the agent's own share, or a compaction, and never again after", async () => {
+    const first = harness();
+    for (const id of ["r-1", "r-2"]) {
+      first.fold.enter(fakeRun(first, id, `sess-${id}`).agent, birth);
+      says(first, id, { context: HALF });
+    }
+    await first.service.dispose();
+
+    const h = harness(first.root);
+    resume(h, "r-1", "r-3", "sess-r-1");
+    resume(h, "r-2", "r-4", "sess-r-2");
+    for (const id of ["r-3", "r-4"]) {
+      says(h, id);
+      expect(share(h, id)).toMatchObject(HALF);
+    }
+    says(h, "r-3", { context: { ...HALF, usedPercent: 53 } });
+    expect(share(h, "r-3")?.usedPercent).toBe(53);
+    says(h, "r-4", { compaction: { active: true, count: 0 } });
+    for (const id of ["r-3", "r-4"]) {
+      says(h, id, { compaction: { active: false, count: 1 } });
+      expect(share(h, id)).toBeUndefined();
+    }
+  });
+
+  it("a killed fieldd: the run is met again with what its last line has, however often", () => {
+    const first = harness();
+    first.fold.enter(fakeRun(first, "r-1", "sess-a").agent, birth);
+    says(first, "r-1", { context: HALF });
+    first.fold.keepLedger();
+    // no fieldd here is stopped; the second is killed before the agent has said anything to it
+    const second = harness(first.root);
+    meet(second, "r-1", "sess-a");
+    second.fold.keepLedger();
+    const third = harness(first.root);
+    meet(third, "r-1", "sess-a");
+    says(third, "r-1");
+    expect(share(third, "r-1")).toMatchObject(HALF);
+  });
+
+  it("the line has none where the row has none: once compacted, and in a conversation begun since", async () => {
+    const first = harness();
+    const [compacted, cleared] = [fakeRun(first, "r-1", "sess-a"), fakeRun(first, "r-2", "sess-b")];
+    for (const run of [compacted, cleared]) {
+      first.fold.enter(run.agent, birth);
+      says(first, run.runtimeRunId, { context: HALF });
+    }
+    first.fold.keepLedger();
+    expect(line(first, "r-1")).toEqual({ sessionId: "sess-a", ...HALF });
+    expect(line(first, "r-2")).toEqual({ sessionId: "sess-b", ...HALF });
+    says(first, "r-1");
+    cleared.started("sess-c");
+    says(first, "r-2");
+    await first.service.dispose();
+
+    const h = harness(first.root);
+    resume(h, "r-1", "r-3", "sess-a");
+    resume(h, "r-2", "r-4", "sess-c");
+    for (const id of ["r-3", "r-4"]) {
+      says(h, id);
+      expect(share(h, id)).toBeUndefined();
+    }
+  });
+
+  it("figures of one conversation are never another's: an agent that resumes under a new id has none", async () => {
+    const first = harness();
+    first.fold.enter(fakeRun(first, "r-1", "sess-a").agent, birth);
+    says(first, "r-1", { context: HALF });
+    await first.service.dispose();
+    const h = harness(first.root);
+    resume(h, "r-1", "r-2", "sess-forked");
+    says(h, "r-2");
+    expect(line(h, "r-1")).toEqual({ sessionId: "sess-a", ...HALF });
+    expect(share(h, "r-2")).toBeUndefined();
+    expect(line(h, "r-2")).toBeUndefined();
   });
 });

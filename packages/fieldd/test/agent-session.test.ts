@@ -1054,6 +1054,7 @@ type ScriptedEvent = Extract<
       | "interaction:permission-resolved"
       | "model:updated"
       | "context-window:updated"
+      | "context-window:invalidated"
       | "monitor:batch";
   }
 >;
@@ -5816,6 +5817,77 @@ describe("ST — a durable Stop (the real floor)", () => {
       expect(reads()).toBe(before + 1);
       await box.daemon.agents.endRun(runtimeRunId);
     }, 60_000);
+
+    it("a run's share stands after its pane is closed, VibeField is quit or fieldd restarts, until its agent gives one", async () => {
+      const config = { floor: "real", observed: true, attach: true } as const;
+      const first = await setup(config);
+      const before = await window(first.daemon, DECK, "context-before");
+      const quit = await bornRun(first, before);
+      const alive = await bornRun(first, before);
+      const closed = await bornRun(first, before);
+      for (const [run, usedTokens] of [
+        [quit, 100_000],
+        [alive, 60_000],
+        [closed, 80_000],
+      ] as const) {
+        scriptedEvent(first, run.terminal.sessionId, {
+          type: "context-window:updated",
+          usedTokens,
+          capacityTokens: 200_000,
+        });
+        await rowWhere(
+          before,
+          run.session.runtimeRunId,
+          (row) => row.monitor?.context !== undefined,
+          "its agent's share",
+        );
+      }
+      const closedId = closed.session.runtimeRunId;
+      await first.daemon.agents.endRun(closedId);
+      await rowWhere(before, closedId, (row) => row.continuation?.exited === true, "its exit");
+      await first.daemon.stop();
+      // a Quit ends a pane with the daemons, so the next floor lists no such terminal
+      first.records.write({
+        ...readRecord(first.dataDir, quit.session.runtimeRunId),
+        terminalSessionId: "sess-that-never-was",
+      });
+
+      const second = await setup({ ...config, restartOf: first });
+      const win = await window(second.daemon, DECK, "context-after");
+      const share = (runtimeRunId: string, percent: number | undefined, what: string) =>
+        rowWhere(
+          win,
+          runtimeRunId,
+          ({ monitor }) => monitor !== undefined && monitor.context?.usedPercent === percent,
+          what,
+        );
+      const resumed = async (run: AgentSpawnResult) =>
+        (await born(win, "agent.resume", {
+          runtimeRunId: run.session.runtimeRunId,
+        })) as AgentSpawnResult;
+      await share(alive.session.runtimeRunId, 30, "the share of the run met again");
+      const reopened = (await resumed(closed)).session.runtimeRunId;
+      await share(reopened, 40, "the share of the run whose pane was closed");
+      const { session, terminal } = await resumed(quit);
+      await share(session.runtimeRunId, 50, "the share of the run the Quit ended");
+      expect(await win.call("agent.context", { runtimeRunId: session.runtimeRunId })).toMatchObject(
+        { usedTokens: 100_000, windowTokens: 200_000 },
+      );
+
+      scriptedEvent(second, terminal.sessionId, {
+        type: "context-window:updated",
+        usedTokens: 106_000,
+        capacityTokens: 200_000,
+      });
+      await share(session.runtimeRunId, 53, "the agent's own share");
+      scriptedEvent(second, terminal.sessionId, {
+        type: "context-window:invalidated",
+        reason: "compacted",
+      });
+      await share(session.runtimeRunId, undefined, "no share once it has compacted");
+      for (const id of [session.runtimeRunId, alive.session.runtimeRunId, reopened])
+        await second.daemon.agents.endRun(id);
+    }, 150_000);
   });
 });
 
