@@ -472,7 +472,7 @@
   margin: -2px;
   background: color-mix(in srgb, var(--vf-effort-codex-ultra) 60%, white);
   opacity: 0;
-  animation: vf-effort-burst 760ms cubic-bezier(0.16, 1, 0.3, 1) 140ms;
+  animation: vf-effort-burst 760ms var(--vf-ease-island) 140ms;
 }
 
 @keyframes vf-effort-burst {

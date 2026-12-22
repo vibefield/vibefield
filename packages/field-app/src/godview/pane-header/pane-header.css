@@ -149,7 +149,7 @@
 
 .vf-header-ring circle + circle {
   stroke: color-mix(in srgb, var(--ink) 72%, transparent);
-  transition: stroke-dasharray 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: stroke-dasharray 420ms var(--vf-ease-island);
 }
 
 .vf-header-ring[data-hot] circle + circle {
