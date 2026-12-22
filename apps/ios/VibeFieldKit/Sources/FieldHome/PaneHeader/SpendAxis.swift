@@ -1,3 +1,4 @@
+import FieldAgents
 import FieldProduct
 
 // PF-24 — WHAT A SESSION HAD USED BY EACH MOMENT IT WAS OPEN (DESIGN.md §8 "The pane header's cards"), kept pure. The
@@ -201,6 +202,13 @@ struct SpendStory: Equatable {
   func usd(_ used: SpendCurve.Used, partial: Bool) -> Double? {
     guard priced, let micro = used.micro, !partial || micro >= 10_000 else { return nil }
     return micro / 1_000_000
+  }
+
+  /// What the head says of something it used: money, or the tokens of what has no price. nil: nothing was used yet.
+  func figure(_ used: SpendCurve.Used, partial: Bool) -> String? {
+    guard used.tokens >= 1 else { return nil }
+    let usd = usd(used, partial: partial) ?? 0
+    return usd > 0 ? HeaderWords.money(usd, partial: partial) : formatTokens(used.tokens)
   }
 
   /// Why there is no story to tell. nil: nobody says, as of a desktop older than the door.

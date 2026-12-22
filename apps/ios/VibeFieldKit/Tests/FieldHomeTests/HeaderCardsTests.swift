@@ -283,6 +283,20 @@ struct SpendStoryTests {
     #expect(part.usd(part.whole.end.used, partial: part.partial) == 0.05016)
   }
 
+  @Test("before anything was used the head has no figure to say, with a price or without one")
+  func nothingYet() throws {
+    let story = try Self.story()
+    let priced = [0, 200_000, story.length].map { story.figure(story.whole.at($0).used, partial: false) }
+    #expect(priced.first == .some(nil))
+    #expect(priced.last == "~$0.60")
+    let theirs = story.together.at(0).used
+    #expect(story.figure(theirs, partial: false) == nil)
+    // tokens alone, and what cost nothing beside what has a price
+    #expect(story.figure(SpendCurve.Used(tokens: 6400), partial: false) == "6.4k")
+    #expect(story.figure(SpendCurve.Used(), partial: true) == nil)
+    #expect(story.figure(SpendCurve.Used(tokens: 6400, micro: 0), partial: false) == "6.4k")
+  }
+
   @Test("a session History hasn't read says so, and a History that is away says that, over such an answer too")
   func unread() throws {
     let none = try AgentSpendResult(json: .object(["sessions": .array([])]))

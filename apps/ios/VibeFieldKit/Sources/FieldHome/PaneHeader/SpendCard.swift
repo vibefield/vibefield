@@ -25,6 +25,8 @@ struct SpendCard: View {
   @GestureState private var held: Double?
   @State private var stepped: Double?
 
+  /// what a moment says before anything was used
+  private static let nothing = "nothing yet"
   /// the finest step a desktop cuts a session in
   private static let leastStep: Int64 = 1_000
 
@@ -90,9 +92,7 @@ struct SpendCard: View {
       if inside, let story {
         HStack(spacing: 8) {
           HeaderCardBack(name: "Subagents") { go(false) }
-          Text(HeaderWords.named(cost(at(story.together).used, in: story)))
-            .font(ChromeType.sans(12, .medium).monospacedDigit())
-            .foregroundStyle(ChromePalette.inkTertiary)
+          small(cost(at(story.together).used, in: story).map(HeaderWords.named) ?? Self.nothing)
         }
       } else {
         if let ran = moment.map({ $0 / 1000 }) ?? ran {
@@ -103,7 +103,11 @@ struct SpendCard: View {
             }
           }
         }
-        if let used { figure(used.figure) { Text(used.line) } }
+        if let used {
+          figure(used.figure) { Text(used.line) }
+        } else if moment != nil {
+          small(Self.nothing).frame(height: 28)
+        }
       }
     }
     .frame(minHeight: 46, alignment: .top)
@@ -123,6 +127,12 @@ struct SpendCard: View {
         ChromePalette.inkSecondary.mask { GodviewMark(face: GodviewViewChoice.spend.face) }
       }
     }
+  }
+
+  private func small(_ words: String) -> some View {
+    Text(words)
+      .font(ChromeType.sans(12, .medium).monospacedDigit())
+      .foregroundStyle(ChromePalette.inkTertiary)
   }
 
   private func figure(_ words: String, @ViewBuilder under: () -> some View) -> some View {
@@ -156,11 +166,9 @@ struct SpendCard: View {
     return (figure, "\(tokens.map { "\(formatTokens($0)) tokens, " } ?? "")at API prices")
   }
 
-  /// What the page's own figure says: money, or the tokens of what has no price.
-  private func cost(_ used: SpendCurve.Used, in story: SpendStory) -> String {
-    let partial = inside ? story.agentsPartial : story.partial
-    let usd = story.usd(used, partial: partial)
-    return usd.map { HeaderWords.money($0, partial: partial) } ?? formatTokens(used.tokens)
+  /// What the page's own figure says at its moment. nil: nothing was used by then.
+  private func cost(_ used: SpendCurve.Used, in story: SpendStory) -> String? {
+    story.figure(used, partial: inside ? story.agentsPartial : story.partial)
   }
 
   private func at(_ curve: SpendCurve?) -> SpendCurve.Sum {
@@ -171,7 +179,7 @@ struct SpendCard: View {
   private func spoken(_ story: SpendStory) -> String {
     guard let moment else { return "Now" }
     let then = at(inside ? story.together : story.whole).used
-    return "\(HeaderWords.time(moment / 1000)) in, \(HeaderWords.spoken(cost(then, in: story)))"
+    return "\(HeaderWords.time(moment / 1000)) in, \(cost(then, in: story).map(HeaderWords.spoken) ?? Self.nothing)"
   }
 
   // MARK: - The list
