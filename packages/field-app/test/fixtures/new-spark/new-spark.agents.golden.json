@@ -164,6 +164,62 @@
       ]
     },
     {
+      "name": "claim-helper",
+      "about": "a spark whose tools run under a helper of its own (CP-5c, 2026-12-22): the claim says so, not the facts",
+      "providers": [
+        {
+          "id": "claude",
+          "label": "Claude Code",
+          "available": true,
+          "resumable": true,
+          "personas": [],
+          "briefing": {
+            "mcpServers": true,
+            "allowTools": true,
+            "instructions": true,
+            "mcpServerProcess": "run-helper"
+          },
+          "offers": {
+            "spark": true
+          }
+        }
+      ],
+      "agents": [
+        {
+          "id": "claude",
+          "label": "Claude Code",
+          "takes": true
+        }
+      ]
+    },
+    {
+      "name": "no-claim-helper",
+      "about": "an older daemon whose briefing names a helper of the run's own: not yet, as its own hatch says (CP-5c)",
+      "providers": [
+        {
+          "id": "claude",
+          "label": "Claude Code",
+          "available": true,
+          "resumable": true,
+          "personas": [],
+          "briefing": {
+            "mcpServers": true,
+            "allowTools": true,
+            "instructions": true,
+            "mcpServerProcess": "run-helper"
+          }
+        }
+      ],
+      "agents": [
+        {
+          "id": "claude",
+          "label": "Claude Code",
+          "takes": false,
+          "why": "can't take VibeField's tools yet"
+        }
+      ]
+    },
+    {
       "name": "no-claim-no-process",
       "about": "an older daemon whose briefing names no terminal process: not yet",
       "providers": [

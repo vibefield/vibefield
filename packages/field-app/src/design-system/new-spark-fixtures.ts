@@ -1,5 +1,6 @@
 import {
   AGENT_CATALOG,
+  type AgentModelChoice,
   type AgentModelControl,
   type AgentModelSelection,
   type AgentModelsResult,
@@ -28,17 +29,26 @@ import { FIXTURE_HATCHED } from "./spark-fixtures";
 // offers, the Agent Profiles, an agent's picker, a hatch — behind the product's own port (`NewSparkPort`), and the
 // sheet's still states read through the product's own helpers (`chat/new-spark.ts`). The catalog's first four agents
 // stand in, never a literal id (R23b). As fieldd answers them (CP-5a, CP5-Q1 (b)): the catalog lets the first be a
-// spark (`offers.spark`); it does not let the second or the third yet (one declares the briefing on a process the
-// door cannot name, one declares none), so they are listed disabled; and the fourth is not installed here, so the menu
-// leaves it out.
+// spark (`offers.spark`), and since CP-5c (2026-12-22) the second, whose tools run under a helper of its own and whose
+// models offer up to seven levels of effort; it does not let the third yet (it declares the briefing on a process the
+// door cannot name), so it is listed disabled; and the fourth is not installed here, so the menu leaves it out.
 
-export const NEW_SPARK_STATES = ["live", "night", "menu", "profiles", "taken", "job"] as const;
+export const NEW_SPARK_STATES = [
+  "live",
+  "night",
+  "menu",
+  "levels",
+  "profiles",
+  "taken",
+  "job",
+] as const;
 export type NewSparkState = (typeof NEW_SPARK_STATES)[number];
 
 export const NEW_SPARK_STATE_LABEL: Record<NewSparkState, string> = {
   live: "Live",
   night: "From the night",
   menu: "Agent menu",
+  levels: "Every effort",
   profiles: "Profiles",
   taken: "Name taken",
   job: "Its first job",
@@ -48,6 +58,8 @@ export const NEW_SPARK_STATE_LABEL: Record<NewSparkState, string> = {
 export const FIXTURE_SEED = FIXTURE_HATCHED.seed;
 
 const THINKER = AGENT_CATALOG[0];
+/** …and the one whose tools run under a helper of its own. */
+const HELPED = AGENT_CATALOG[1];
 
 const PROVIDERS: AgentProviderSummary[] = [
   {
@@ -65,8 +77,8 @@ const PROVIDERS: AgentProviderSummary[] = [
     offers: { spawn: true, spark: true },
   },
   {
-    id: AGENT_CATALOG[1].id,
-    label: AGENT_CATALOG[1].label,
+    id: HELPED.id,
+    label: HELPED.label,
     available: true,
     resumable: true,
     personas: [],
@@ -74,9 +86,9 @@ const PROVIDERS: AgentProviderSummary[] = [
       mcpServers: true,
       allowTools: true,
       instructions: true,
-      mcpServerProcess: "helper",
+      mcpServerProcess: "run-helper",
     },
-    offers: { spawn: true, spark: false },
+    offers: { spawn: true, spark: true },
   },
   {
     id: AGENT_CATALOG[2].id,
@@ -84,6 +96,12 @@ const PROVIDERS: AgentProviderSummary[] = [
     available: true,
     resumable: false,
     personas: [],
+    briefing: {
+      mcpServers: true,
+      allowTools: true,
+      instructions: true,
+      mcpServerProcess: "helper",
+    },
     offers: { spawn: true, spark: false },
   },
   {
@@ -108,6 +126,25 @@ const EFFORT: AgentModelControl = {
   defaultValue: "medium",
 };
 
+/** The second agent's levels, as its own picker spells them: the most a model here offers, and one fewer. */
+const LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"] as const;
+const effortUpTo = (count: number): AgentModelControl => ({
+  ...EFFORT,
+  values: LEVELS.slice(0, count).map((id) => ({ id, label: id })),
+});
+
+const MODELS_OF: Record<string, readonly AgentModelChoice[]> = {
+  [THINKER.id]: [
+    { id: "deep", label: "Deep", description: "For the long, hard ones", controls: [EFFORT] },
+    { id: "quick", label: "Quick", description: "For the small things", controls: [EFFORT] },
+  ],
+  [HELPED.id]: [
+    { id: "wide", label: "Wide", description: "For the longest work", controls: [effortUpTo(7)] },
+    { id: "steady", label: "Steady", description: "For most work", controls: [effortUpTo(6)] },
+    { id: "light", label: "Light", description: "For the small things", controls: [effortUpTo(5)] },
+  ],
+};
+
 function modelsOf(provider: string, profileSet: string): AgentModelsResult {
   return {
     provider,
@@ -119,10 +156,7 @@ function modelsOf(provider: string, profileSet: string): AgentModelsResult {
       source: { kind: "native-protocol", freshness: "live" },
       completeness: "complete",
       customModels: false,
-      models: [
-        { id: "deep", label: "Deep", description: "For the long, hard ones", controls: [EFFORT] },
-        { id: "quick", label: "Quick", description: "For the small things", controls: [EFFORT] },
-      ],
+      models: [...(MODELS_OF[provider] ?? [])],
     },
     refreshing: false,
   };
@@ -180,15 +214,25 @@ export function newSparkPlateOf(
     refusal: null,
     creating: false,
   };
-  if (state === "menu") {
-    const answer = modelsOf(THINKER.id, FIXTURE_NATIVE.id);
-    const selection: AgentModelSelection = { modelId: "deep", controls: { effort: "high" } };
+  // "levels" is the same menu for the agent whose models offer the most (CP-5c)
+  if (state === "menu" || state === "levels") {
+    const chosen = state === "menu" ? THINKER : HELPED;
+    const answer = modelsOf(chosen.id, FIXTURE_NATIVE.id);
+    const selection: AgentModelSelection =
+      state === "menu"
+        ? { modelId: "deep", controls: { effort: "high" } }
+        : { modelId: "wide", controls: { effort: "xhigh" } };
     const model = answer.catalog?.models.find((choice) => choice.id === selection.modelId);
     return {
       ...base,
-      agentLine: agentLine(thinker, model, selection),
+      agentId: chosen.id,
+      agentLine: agentLine(
+        agents.find((agent) => agent.id === chosen.id),
+        model,
+        selection,
+      ),
       menuOpen: true,
-      menu: agentMenuOf(agents, THINKER.id, { state: "read", answer }, selection),
+      menu: agentMenuOf(agents, chosen.id, { state: "read", answer }, selection),
       effort: effortOf(model, selection),
     };
   }

@@ -372,6 +372,29 @@
   margin-left: auto;
 }
 
+/* five values or more: under the label, across the menu, in the New spark sheet's columns (`effortPlace`; CP-5c,
+   2026-12-22). The kit's track is one row and full-round; in two its corners are a row's own. */
+.vf-chat-at-effort[data-under] {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding: 8px 4px 2px;
+}
+
+.vf-chat-at-effort[data-under] > :first-child {
+  padding-left: 6px;
+}
+
+.vf-chat-at-effort[data-under] > :last-child {
+  flex: 1 0 100%;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(var(--vf-effort-columns), minmax(0, 1fr));
+  border-radius: 15px;
+}
+
+.vf-chat-at-effort[data-under] button {
+  padding: 0;
+}
+
 /* reduced motion: @'s list fades in over 120ms at full size */
 @media (prefers-reduced-motion: reduce) {
   .vf-chat-at {

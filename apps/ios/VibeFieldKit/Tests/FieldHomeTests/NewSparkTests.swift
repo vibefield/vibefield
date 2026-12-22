@@ -45,7 +45,7 @@ struct NewSparkGoldenTests {
     #expect(.string(NewSparkWords.cannotListAgents) == words["cannotListAgents"])
     #expect(.string(NewSparkWords.cannotListProfiles) == words["cannotListProfiles"])
     let cases = try #require(golden["cases"]?.arrayValue)
-    #expect(cases.count == 8)
+    #expect(cases.count == 10)
     for each in cases {
       let name = each["name"]?.stringValue ?? "?"
       let providers = try (each["providers"]?.arrayValue ?? []).map(AgentProviderSummary.init(json:))

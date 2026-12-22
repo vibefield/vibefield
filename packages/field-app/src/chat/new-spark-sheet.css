@@ -239,6 +239,27 @@
   box-shadow: 0 0 0 1px var(--vf-hairline);
 }
 
+/* five values or more: under the label, across the menu, in columns of equal width (`effortPlace`; CP-5c, 2026-12-22) */
+.vf-new-spark-effort[data-under] {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding: 8px 4px 2px;
+}
+
+.vf-new-spark-effort[data-under] > :first-child {
+  padding-inline-start: 6px;
+}
+
+.vf-new-spark-effort[data-under] .vf-new-spark-segments {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--vf-effort-columns), minmax(0, 1fr));
+}
+
+.vf-new-spark-effort[data-under] .vf-new-spark-segments button {
+  padding: 0;
+}
+
 /* Its first job (track ES, ES-2; DESIGN.md §8 "The New spark sheet", Its first job, Drawn): 14 under the agent,
    centred, its label 6 over the starter held still (16 + 6 + 34). × drops it: the row folds away and the sheet settles
    to its height over 240ms on the island curve. */

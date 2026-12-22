@@ -8,7 +8,13 @@ import {
 import { AgentIcon } from "@vibefield/puppeteer-view-sdk/react";
 import { type ReactElement, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StillStarter } from "./ChatStarter";
-import type { AgentMenuRow, EffortChoice, ProfileChip, SheetRefusal } from "./new-spark";
+import {
+  type AgentMenuRow,
+  type EffortChoice,
+  effortPlace,
+  type ProfileChip,
+  type SheetRefusal,
+} from "./new-spark";
 import {
   type Box,
   boxOf,
@@ -356,7 +362,7 @@ export function NewSparkSheetView({
             <div ref={menuRef} className="vf-new-spark-menu" role="menu">
               {menu.map((row, index) => menuRow(row, index, onAgent, onModel))}
               {effort === undefined ? null : (
-                <div className="vf-new-spark-effort">
+                <div className="vf-new-spark-effort" {...effortPlace(effort.values.length)}>
                   <span>{effort.label}</span>
                   <span className="vf-new-spark-segments">
                     {effort.values.map((value) => (

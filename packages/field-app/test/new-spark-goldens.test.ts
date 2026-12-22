@@ -116,6 +116,7 @@ const provider = (
 
 const BRIEFED = { mcpServers: true, allowTools: true, instructions: true } as const;
 const BRIEFED_TERMINAL = { ...BRIEFED, mcpServerProcess: "terminal" } as const;
+const BRIEFED_HELPER = { ...BRIEFED, mcpServerProcess: "run-helper" } as const;
 
 // ── the name ──
 
@@ -152,6 +153,18 @@ const AGENT_CASES: { name: string; about: string; providers: AgentProviderSummar
     about:
       "an older daemon, no claim: read by the briefing it declares, with a process the door can name",
     providers: [provider(FIRST, { briefing: BRIEFED_TERMINAL })],
+  },
+  {
+    name: "claim-helper",
+    about:
+      "a spark whose tools run under a helper of its own (CP-5c, 2026-12-22): the claim says so, not the facts",
+    providers: [provider(FIRST, { briefing: BRIEFED_HELPER, offers: { spark: true } })],
+  },
+  {
+    name: "no-claim-helper",
+    about:
+      "an older daemon whose briefing names a helper of the run's own: not yet, as its own hatch says (CP-5c)",
+    providers: [provider(FIRST, { briefing: BRIEFED_HELPER })],
   },
   {
     name: "no-claim-no-process",

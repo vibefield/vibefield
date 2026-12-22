@@ -195,6 +195,35 @@ describe("the New spark sheet", () => {
     expect(port.models).toHaveBeenCalledTimes(1);
   });
 
+  it("offers every level a model has, seven under the label in four columns, and hatches with the one chosen (CP-5c, 2026-12-22)", async () => {
+    const levels = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+    const port = portOf();
+    const [deep] = MODELS.catalog?.models ?? [];
+    const [effort] = deep?.controls ?? [];
+    if (MODELS.catalog === undefined || deep === undefined || effort === undefined)
+      throw new Error("the fixture's picker has a model with Effort");
+    const values = levels.map((id) => ({ id, label: id }));
+    const models = [{ ...deep, controls: [{ ...effort, values }] }];
+    port.models.mockResolvedValue({ ...MODELS, catalog: { ...MODELS.catalog, models } });
+    await open(port);
+    await press($(".vf-new-spark-agent"));
+    await settle();
+    await press(named("Deep"));
+    const row = $<HTMLElement>(".vf-new-spark-effort");
+    expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual(levels);
+    expect(row?.dataset.under).toBe("true");
+    expect(row?.style.getPropertyValue("--vf-effort-columns")).toBe("4");
+    await press(named("persistent"));
+    expect(pill()).toContain(`${THINKER.label} · Deep · persistent`);
+    await press(named("Create Polaris"));
+    await settle();
+    expect(port.hatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelSelection: { modelId: "deep", controls: { effort: "persistent" } },
+      }),
+    );
+  });
+
   it("gives its agent menu the room under it to the window's foot, and the menu scrolls inside past that (Spark QA F3, 2026-11-25)", async () => {
     const room = "--vf-new-spark-menu-room";
     // laid out nowhere (no height): no bound is lent, so nothing is cut to nothing

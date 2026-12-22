@@ -22,7 +22,7 @@ import { TYPE_GLYPH } from "../frame/cards/type-glyphs";
 import { menuRowId } from "./agent-chip-menu";
 import { AT_WORDS, type AtAgentRow, type AtList, type AtRow, type AtSessionRow } from "./at-rows";
 import { chipLabel, type DraftChip, type DraftPart, draftPlaceholder } from "./composer-draft";
-import type { AgentMenuRow, EffortChoice } from "./new-spark";
+import { type AgentMenuRow, type EffortChoice, effortPlace } from "./new-spark";
 import "./chat-composer.css";
 
 // CHAT'S COMPOSER, THE VIEW (SP-1d; DESIGN.md §8 "Chat's composer"; LN-D3) — controller-free, so the catalog mounts
@@ -329,7 +329,7 @@ export function AtAgentMenuView({
         );
       })}
       {effort === undefined || chosen === undefined ? null : (
-        <div className="vf-chat-at-effort">
+        <div className="vf-chat-at-effort" {...effortPlace(effort.values.length)}>
           <span>{effort.label}</span>
           <SegmentedControl
             size="small"

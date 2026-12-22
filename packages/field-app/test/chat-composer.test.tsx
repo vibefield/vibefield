@@ -22,6 +22,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AT_WORDS } from "../src/chat/at-rows";
 import { ChatComposer, type ComposerPort } from "../src/chat/ChatComposer";
+import { AtAgentMenuView } from "../src/chat/ChatComposerView";
 import { ChatView } from "../src/chat/ChatView";
 import type { DraftMessage, DraftPart } from "../src/chat/composer-draft";
 import { CANNOT_LIST_AGENTS } from "../src/chat/new-spark";
@@ -718,6 +719,30 @@ describe("@ in Chat's composer (DESIGN.md §8, @'s rows in Chat; the surface `at
     press(editor(), { key: "Escape" });
     expect(surfaceNow).toBeNull();
     expect(chipLabels()).toEqual([`${A.label} · Deep · High · This Mac`]);
+  });
+
+  it("an agent's Effort of five levels or more stands under its label, in the sheet's columns (CP-5c, 2026-12-22)", () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const columnsOf = (levels: readonly string[]): string | undefined => {
+      const values = levels.map((id) => ({ id, label: id, on: id === "low" }));
+      act(() =>
+        root?.render(<AtAgentMenuView rows={[]} effort={{ label: "Effort", values }} hot={null} />),
+      );
+      const row = host?.querySelector<HTMLElement>(".vf-chat-at-effort");
+      expect(row?.querySelectorAll("button")).toHaveLength(levels.length);
+      return row?.dataset.under === undefined
+        ? undefined
+        : row.style.getPropertyValue("--vf-effort-columns");
+    };
+    const levels = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+    expect([4, 5, 6, 7].map((count) => columnsOf(levels.slice(0, count)))).toEqual([
+      undefined,
+      "5",
+      "3",
+      "4",
+    ]);
   });
 
   it("removes a chip with its ×, and sets nothing else aside", async () => {

@@ -13,6 +13,7 @@ import {
   type SparkSummary,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
+import type { CSSProperties } from "react";
 
 // THE NEW SPARK SHEET'S MODEL (SP-1c; DESIGN.md §8 "The New spark sheet"; NS-D1 A, NS-D2 B, NS-D5). Pure but for the
 // port at its foot: what the sheet suggests, which agents can be a spark, what Create sends, and where a refusal is
@@ -256,6 +257,23 @@ export function effortOf(
       on: choice.id === value,
     })),
   };
+}
+
+/** How many columns Effort's values stand in under its label, across the menu (DESIGN.md §8, the agent menu; CP-5c,
+ * 2026-12-22): five in one row, and past five in rows of at most four. Undefined for up to four, which stand beside it. */
+export function effortColumns(count: number): number | undefined {
+  if (count <= 4) return undefined;
+  return count === 5 ? 5 : Math.ceil(count / Math.ceil(count / 4));
+}
+
+/** The same, as Effort's row says it to its stylesheet: the sheet's agent menu, and an agent's menu in Chat's @. */
+export function effortPlace(count: number): {
+  readonly "data-under"?: "true";
+  readonly style?: CSSProperties;
+} {
+  const columns = effortColumns(count);
+  if (columns === undefined) return {};
+  return { "data-under": "true", style: { "--vf-effort-columns": columns } as CSSProperties };
 }
 
 /** One chip of the profiles row (NS-D5). */

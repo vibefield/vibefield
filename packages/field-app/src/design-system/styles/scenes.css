@@ -1789,6 +1789,11 @@
   background: var(--vf-canvas-bg);
 }
 
+/* every level of effort (CP-5c, 2026-12-22): a window tall enough that the menu does not scroll, so its foot is seen */
+.vf-ds-new-spark-plate[data-state="levels"] {
+  height: 920px;
+}
+
 .vf-ds-new-spark-view {
   position: absolute;
   inset: 0;

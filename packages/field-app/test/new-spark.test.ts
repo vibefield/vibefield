@@ -12,6 +12,7 @@ import {
   CANNOT_TAKE_TOOLS,
   dealSeed,
   defaultProfileOf,
+  effortColumns,
   effortOf,
   listWords,
   profileChipsOf,
@@ -247,6 +248,13 @@ describe("the agent menu", () => {
         (v) => v.on,
       ),
     ).toEqual([false, true]);
+  });
+});
+
+describe("Effort's columns (CP-5c, 2026-12-22)", () => {
+  it("up to four values stand beside the label; five stand in one row under it, and more in rows of at most four", () => {
+    expect([1, 2, 3, 4].map(effortColumns)).toEqual([undefined, undefined, undefined, undefined]);
+    expect([5, 6, 7, 8, 9, 12].map(effortColumns)).toEqual([5, 3, 4, 4, 3, 4]);
   });
 });
 

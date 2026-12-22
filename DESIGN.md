@@ -3231,6 +3231,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       - *Added 2026-11-25 (Spark QA F3):* it never runs past the window's foot. It ends at most 8 above it, as §5's
         menus end 8 above the line, and scrolls inside past that, as the Filter menu does in its popup (§8 "Search —
         the Peek"). It stays open while a model is chosen, so Effort is chosen in it.
+      - *Amended 2026-12-22 (CP-5c):* Effort was drawn for three values, and Codex's models offer up to seven. Up to four
+        stand beside its label, as before. Five or more stand under it, across the menu, in columns of equal width: five
+        in one row, and past five in rows of at most four (three and three, four and three). None is cut, none runs into
+        the next, and the menu never scrolls sideways.
     - The menu lists the agents the catalog lets be a spark first, then the ones installed here that it does not let
       yet, disabled, with why ("can't take VibeField's tools yet"). An agent not installed here is not listed. Both
       are read from `agent.providers[]`: `offers.spark`, fieldd's word on the catalog's spark claim for this device,
@@ -3934,6 +3938,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     sheet's agent menu (§8 "The New spark sheet") for the one agent: **Its own model** first, then its picker's models
     as `agent.models` lists them, and Effort as a small segmented control under a model that has one. "Reading Claude
     Code's models…" stands while they are read, and a picker that cannot be read says why, in the sheet's words.
+    *Amended 2026-12-22 (CP-5c):* five of its values or more stand under its label, in the sheet's columns.
     - ↑ ↓ move, ← → turn Effort, Return or Tab keeps the choice, and Esc folds the menu with the chip as it stands.
     - A click on an agent's chip opens its menu again.
     - Untouched, the agent starts at its own model and effort, as the sheet's untouched pill does.
