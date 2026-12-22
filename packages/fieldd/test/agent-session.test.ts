@@ -5650,27 +5650,31 @@ describe("ST — a durable Stop (the real floor)", () => {
         scriptedEvent(box, paneId, { type: "turn:completed" });
         await rowWhere(win, runtimeRunId, (row) => row.status === "idle", "idle");
       };
-      /** Each place a screen reads the run's share from. */
-      const shares = async () => {
-        const { subId, snapshot } = (await win.call("agent.subscribe", {
-          projection: "model",
-        })) as { subId: string; snapshot: { rows: AgentModelDeskRow[] } };
-        await win.call("system.unsubscribe", { subId });
-        const row = snapshot.rows.find((one) => one.runtimeRunId === runtimeRunId);
+      const board = (await win.call("agent.subscribe", { projection: "model" })) as {
+        subId: string;
+        snapshot: { rows: AgentModelDeskRow[] };
+      };
+      /** The run's share in each place a screen reads it, as the open window was told last. */
+      const shares = () => {
+        const frames = win.notifications
+          .filter((n) => n.params.subId === board.subId)
+          .map((n) => (n.params.payload as { upserts: AgentModelDeskRow[] }).upserts);
+        const row = [board.snapshot.rows, ...frames]
+          .flat()
+          .filter((one) => one.runtimeRunId === runtimeRunId)
+          .at(-1);
         return {
           header: row?.context?.usedPercent,
           model: row?.monitorRow?.context?.usedPercent,
           source: row?.local?.mirror?.contextSource,
         };
       };
-      const said = (percent: number, source: string, what: string) =>
+      const said = (percent: number | undefined, what: string) =>
         poll(
           async (seen) => {
-            const now = await shares();
+            const now = shares();
             seen(now);
-            return now.header === percent && now.model === percent && now.source === source
-              ? true
-              : undefined;
+            return now.header === percent && now.model === percent ? now : undefined;
           },
           15_000,
           what,
@@ -5684,9 +5688,13 @@ describe("ST — a durable Stop (the real floor)", () => {
         }),
       );
       await indexReady(win);
-      expect(await shares()).toEqual({});
+      expect(shares()).toEqual({});
       fileConversations(box, [sessionId, "conv-next"]);
-      await said(25, "derived", "the record's share, once rosetta has read the conversation");
+      expect(await said(25, "the record's share, once rosetta has read the conversation")).toEqual({
+        header: 25,
+        model: 25,
+        source: "derived",
+      });
       expect(await win.call("agent.context", { runtimeRunId })).toMatchObject({
         usedTokens: 50_000,
         windowTokens: 200_000,
@@ -5694,29 +5702,28 @@ describe("ST — a durable Stop (the real floor)", () => {
 
       holds(60_000);
       await turn();
-      await said(30, "derived", "the record's share at the turn's end");
+      await said(30, "the record's share at the turn's end");
 
       holds(70_000);
       writeFileSync(
         join(box.root, "rosetta-meta-control.json"),
         JSON.stringify({ usageMoved: { n: 1, root: `rs-${sessionId}` } }),
       );
-      await said(35, "derived", "the record's share once rosetta has read more");
+      await said(35, "the record's share once rosetta has read more");
 
       // the agent goes on in another conversation, which begins with no share, and then has its own
       scriptedEvent(box, paneId, { type: "session:started", nativeSessionId: "conv-next" });
-      await rowWhere(win, runtimeRunId, (row) => row.sessionId === "conv-next", "the next one");
-      expect(await shares()).toEqual({});
+      await said(undefined, "no share in the next conversation");
       holds(8_000, "conv-next");
       await turn();
-      await said(4, "derived", "the next conversation's share");
+      await said(4, "the next conversation's share");
 
       scriptedEvent(box, paneId, {
         type: "context-window:updated",
         usedTokens: 20_000,
         capacityTokens: 200_000,
       });
-      await said(10, "derived", "the agent's own share");
+      await said(10, "the agent's own share");
       // from here on nothing asks the record but the door
       await win.call("agent.context", { runtimeRunId });
       const before = reads();
