@@ -305,6 +305,9 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toContain("splash-still");
     // the vault's pause screen is boxed the same way: its rules are boot.css's and away.css's (2026-12-19)
     expect(catalogCss).not.toMatch(/^\.vf-away(?:\b|-)/m);
+    // the pane header's buttons and cards, and the effort control: their rules are pane-header.css's and
+    // effort-control.css's (2026-12-22)
+    expect(catalogCss).not.toMatch(/^\.vf-(?:header|effort)(?:\b|-)/m);
   });
 
   it("stands the first run's frames on the shipping field over its still — the page a window asks with, never a copy (FG-6)", () => {
@@ -2092,6 +2095,8 @@ describe("UI system ownership boundaries", () => {
       "godview/profiles-column/ProfilePopoverView.tsx",
       // the effort control, which the pane header's card and the New spark sheet share
       "components/effort-control/EffortControl.tsx",
+      "components/effort-control/EffortWord.tsx",
+      "godview/pane-header/HeaderButtons.tsx",
       // track VT — the Vitals window
       "vitals/Vitals.tsx",
       "vitals/VitalsView.tsx",
@@ -2163,6 +2168,7 @@ describe("UI system ownership boundaries", () => {
       "chat/crew-card.css",
       "godview/profiles-column/profiles-column.css",
       "components/effort-control/effort-control.css",
+      "godview/pane-header/pane-header.css",
       // track VT — the Vitals window
       "vitals/vitals.css",
     ]) {

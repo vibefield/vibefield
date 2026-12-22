@@ -435,6 +435,8 @@ describe("the glyph set", () => {
     // step's picture poured in, its box's back with the light and its front, two <svg> so the discs pass between
     // them; its kinds stay FieldGlyph. History after an import: its two circles, one <svg>, the vault drawn in it as
     // the picture's own drawing (§13).
+    // PF-23 (2026-12-22; DESIGN.md §2.7 "On an agent's pane the three are buttons"): the pane header's context ring is the
+    // frame's own meter, a track and an arc — one <svg>; its chevrons stay FieldGlyph.
     const allow = new Map<string, number>([
       // TS-D4 (DESIGN.md §13): Tailscale's logomark, a vendor mark kept exact
       ["account/tailscale-mark.tsx", 1],
@@ -448,6 +450,7 @@ describe("the glyph set", () => {
       ["frame/cards/face/TerminalCard.tsx", 1],
       ["frame/cards/inspect/LeaderLines.tsx", 1],
       ["godview/os-marks.tsx", 2],
+      ["godview/pane-header/HeaderButtons.tsx", 1],
       ["godview/profiles-column/BandsCircle.tsx", 1],
       ["panels/agents/PlanTierMark.tsx", 1],
       ["setup/HistoryVenn.tsx", 1],

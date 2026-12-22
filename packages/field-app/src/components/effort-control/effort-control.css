@@ -284,7 +284,32 @@
   --fill: var(--vf-effort-codex-persistent-fill);
 }
 
+/* ── a level as a word in a line of text: only the agent's top ones wear their sign ── */
+.vf-effort-word > i {
+  margin-right: 3px;
+  font-style: normal;
+}
+
+.vf-effort-word[data-signs="codex"]:is(
+  [data-level="max"],
+  [data-level="ultra"],
+  [data-level="persistent"]
+) {
+  color: var(--name);
+  font-weight: 650;
+}
+
+.vf-effort-word[data-signs="claude"][data-level="max"] {
+  font-weight: 700;
+}
+
+.vf-effort-word[data-signs="claude"][data-level="ultracode"] {
+  color: var(--vf-effort-claude-xhigh);
+  font-weight: 650;
+}
+
 /* ── Claude Code: the rainbow runs through Max, and a light crosses Ultracode ── */
+.vf-effort-word[data-signs="claude"][data-level="max"],
 .vf-effort[data-signs="claude"] .vf-effort-name[data-level="max"] > span,
 .vf-effort[data-signs="claude"] .vf-effort-names button[data-on][data-level="max"] {
   background: var(--vf-effort-claude-max) 0 0 / 56px 100%;
@@ -620,6 +645,7 @@
 
 /* ═══ stillness: the system's, and Godview's own switch ═══ */
 @media (prefers-reduced-motion: reduce) {
+  .vf-effort-word,
   .vf-effort *,
   .vf-effort *::before {
     /* biome-ignore lint/complexity/noImportantStyles: each sign's own animation is more specific than this. */
@@ -633,6 +659,7 @@
   }
 }
 
+.vf-godview[data-godview-animations="off"] .vf-effort-word,
 .vf-godview[data-godview-animations="off"] .vf-effort *,
 .vf-godview[data-godview-animations="off"] .vf-effort *::before {
   /* biome-ignore lint/complexity/noImportantStyles: as above. */

@@ -19,6 +19,8 @@ export interface EffortLook {
   readonly bursts?: string;
   /** the level that is no stop of the track but a button beside it, held to turn on */
   readonly held?: string;
+  /** a control of another role the agent keeps beside its level, on or off: what it is called, and what it does */
+  readonly setting?: { readonly role: string; readonly word: string; readonly line: string };
 }
 
 const LOOKS: ReadonlyMap<string, EffortLook> = new Map<string, EffortLook>([
@@ -33,6 +35,7 @@ const LOOKS: ReadonlyMap<string, EffortLook> = new Map<string, EffortLook>([
         xhigh: "Deeper reasoning, more tokens",
         max: "For hard problems. May use excessive tokens",
       },
+      setting: { role: "mode", word: "Ultracode", line: "Dynamic workflows on every task" },
     },
   ],
   ["codex", { names: { low: "Light", xhigh: "Extra High" }, bursts: "ultra", held: "persistent" }],
