@@ -155,6 +155,7 @@ import {
   stopReadable,
 } from "./agent-stop";
 import {
+  descendsFrom,
   endTypedRun,
   isTypedRun,
   processIsGone,
@@ -448,12 +449,17 @@ export type PlainStopCensus =
 
 /** AR-4 — what a birth was given and what its adapter reported before the
  * process launched: the creation request (puppeteer's durable claim), the
- * ingress it bound, and (RA-D3) its attach record, the latest one reported */
+ * ingress it bound, and (RA-D3) its attach record, the latest one reported;
+ * CP-5c — and the helper it started, where its start could be read */
 export interface LaunchedIdentity {
   creationRequestId: string;
   ingress?: BoundIngress | undefined;
   attach?: AgentSessionAttach | undefined;
+  helper?: RunHelper | undefined;
 }
+
+/** CP-5c (2026-12-22) — a run's helper as its record keeps it: a pid, and the start it is proved by. */
+type RunHelper = NonNullable<AgentSessionRecord["helper"]>;
 
 /** AR-7 — the fold's entry points for a typed run, as the gateway service
  * (`agent-gateway.ts`) reaches them: the identity every birth is given (a
@@ -676,6 +682,8 @@ interface ManagedEntry {
   typed?: { pid: number; startedAt: string } | undefined;
   /** AR-7 — stops the watch on that pid */
   unwatch?: (() => void) | undefined;
+  /** CP-5c — stops the watch on a spark's helper (`watchHelper`) */
+  unwatchHelper?: (() => void) | undefined;
   /** CP-D15 — who started the run, as its record says (absent reads `you`) */
   origin?: AgentSessionOrigin | undefined;
   /** CP-1c — the spark this run is the own session of */
@@ -989,8 +997,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * past the verification's timeout. */
   private readonly loginPanes = new Map<string, { profileId: string; since: string }>();
   /** QL — the conversations a resume is starting right now ("provider\0native
-   * id"), claimed before its first await (`claimConversation`). */
-  private readonly resumingConversations = new Set<string>();
+   * id"), claimed before its first await (`claimConversation`); each settles
+   * when its claim is given back (`continuing` waits on it). */
+  private readonly resumingConversations = new Map<string, Promise<void>>();
   /** Q29 (i) — the held runs whose replacement is in flight, by the held run's own id, each held by its own
    * replacement's token, so an end can close only its own span (`replacing`) */
   private readonly replacingRuns = new Map<string, symbol>();
@@ -1364,6 +1373,13 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * fold lacks (the settle joiners' crews and kept words, the last run's picture, fieldd's own stop census). */
   reattachSettled(): boolean {
     return this.reattachState === "done" && this.awaitingBoot.size === 0;
+  }
+
+  /** CP-5c (2026-12-22) — no held run is between its old process and its new one. The fold lacks such a run for as long
+   * as its successor's birth takes, and it is not gone: what ends whatever the fold lacks asks this beside
+   * `reattachSettled` (the settle joiners dropped the words that waited for it). */
+  replacementsSettled(): boolean {
+    return this.replacements.size === 0;
   }
 
   /** Item 192 (RV #6, gap3-1) — what fieldd's OWN stop ends, the one authority on it (`system.shutdown.census`, and
@@ -1946,6 +1962,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       profileId,
     );
     const selection = this.resumeSelection(params.provider, launched);
+    if (previous !== undefined) await this.requireHelperEnded(previous);
     // Item 192 (RV #6) — the gate again, at the birth: the awaits above (the persona, the index's round trip) are
     // outside `creating`, so a consented stop that closed the launches meanwhile counted no birth for this resume
     this.requireLaunchesOpen();
@@ -2034,7 +2051,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     nativeSessionId: string,
     runtimeRunId?: string,
   ): () => void {
-    const key = `${providerId}\u0000${nativeSessionId}`;
+    const key = conversationKey(providerId, nativeSessionId);
     if (this.resumingConversations.has(key)) {
       throw new RpcCallError(
         "PRECONDITION_FAILED",
@@ -2048,10 +2065,35 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         },
       );
     }
-    this.resumingConversations.add(key);
+    let settle = (): void => undefined;
+    this.resumingConversations.set(
+      key,
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
     return () => {
       this.resumingConversations.delete(key);
+      settle();
     };
+  }
+
+  /** CP-5c (2026-12-22) — the run a session goes on in now: the one named, or the last of those that took its
+   * conversation over, each named by the record before it. A resume of that conversation under way (fieldd's own at
+   * idle, or a person's through any door) is waited for first, so whoever asks never starts a second run beside it. */
+  async continuing(runtimeRunId: string): Promise<string> {
+    const seen = new Set<string>();
+    for (let run = runtimeRunId; ; ) {
+      seen.add(run);
+      const held = this.records.read(run)?.continuation;
+      if (held !== undefined)
+        await this.resumingConversations.get(
+          conversationKey(held.providerId, held.nativeSessionId),
+        );
+      const next = this.records.read(run)?.reattach?.replacedBy;
+      if (next === undefined || seen.has(next)) return run;
+      run = next;
+    }
   }
 
   /** AR-4b's one-run law across both forms: the run (live, or pending a
@@ -2201,6 +2243,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     );
     let entry: ManagedEntry;
     try {
+      await this.requireHelperEnded(record);
       // Item 192 (RV #6) — the gate again, at the birth: `awaitExitCleanup` above is outside `creating`, so a
       // consented stop that closed the launches meanwhile counted no birth for this resume
       this.requireLaunchesOpen();
@@ -2921,6 +2964,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     return birth;
   }
 
+  /** CP-5c — the spark a run's record says it is the own session of, whether or not the run is still in the fold. */
+  sparkOf(runtimeRunId: string): SparkId | undefined {
+    return this.records.read(runtimeRunId)?.spark;
+  }
+
   /** What a run's record says for the door, either way the door reached it. */
   private doorRun(runtimeRunId: string): ReturnType<AgentRuntimeService["runForTerminal"]> {
     if (!this.managed.has(runtimeRunId) && !this.pending.has(runtimeRunId)) return undefined;
@@ -3574,6 +3622,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       this.clearStopTimer(entry);
       entry.unwatch?.();
       entry.unwatch = undefined;
+      // CP-5c — before the runtime lets go of the bindings, which end their helpers: no run ends with those (AR-4)
+      entry.unwatchHelper?.();
+      entry.unwatchHelper = undefined;
     }
     for (const entry of this.pending.values()) {
       if (entry.backstop !== undefined) clearTimeout(entry.backstop);
@@ -3641,6 +3692,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     const creationRequestId = randomUUID();
     let bound: BoundIngress | undefined;
     let attach: AgentSessionAttach | undefined;
+    let helper: RunHelper | undefined;
+    const name = this.helperRoots.announce(creationRequestId, spark);
     return {
       creationRequestId,
       // OB-3d — the attempt's own id is its helper root's: fresh for every attempt, and on the run's record
@@ -3660,12 +3713,16 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
             }
           },
         },
-        this.helperRoots.announce(creationRequestId, spark),
+        // CP-5c — its start is read beside the floor's word, so the run's record names it from its first writing
+        async (started) => {
+          [helper] = await Promise.all([this.helperOf(started.pid), name(started)]);
+        },
       ),
       launched: () => ({
         creationRequestId,
         ...(bound !== undefined ? { ingress: bound } : {}),
         ...(attach !== undefined ? { attach } : {}),
+        ...(helper !== undefined ? { helper } : {}),
       }),
       abandon: () => this.helperRoots.end(creationRequestId),
     };
@@ -3697,6 +3754,100 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     if (record === undefined || record.exited !== undefined) return;
     if (JSON.stringify(record.attach) === JSON.stringify(attach)) return;
     this.records.write({ ...record, attach, updatedAt: this.now().toISOString() });
+  }
+
+  // ── a run's helper (CP-5c, 2026-12-22): a process outside its pane, started below this fieldd ──
+
+  /** What the record keeps of a helper: its pid, and the start one read of the process table gives it, where that read
+   * shows it below this process. undefined: neither is known, and nothing later is done to that pid. */
+  private async helperOf(pid: number): Promise<RunHelper | undefined> {
+    const table = await this.processTable().catch(() => undefined);
+    const startedAt = table?.get(pid)?.startedAt;
+    return table !== undefined && startedAt !== undefined && descendsFrom(table, pid, process.pid)
+      ? { pid, startedAt }
+      : undefined;
+  }
+
+  /** A spark's own run ends with its helper, the one way fieldd ends a run: its pane would stand there and hear nothing,
+   * and once the run has ended the spark's next words wake it in the same conversation. A person's own run is left as
+   * it stands, with whatever they have written in its pane. */
+  private watchHelper(entry: ManagedEntry, helper: RunHelper): void {
+    if (entry.spark === undefined || this.disposed) return;
+    const { runtimeRunId } = entry.info;
+    entry.unwatchHelper = watchTypedProcess(
+      helper.pid,
+      () => {
+        entry.unwatchHelper = undefined;
+        // a run that is ending ends its helper itself
+        if (this.disposed || entry.exiting || this.managed.get(runtimeRunId) !== entry) return;
+        this.audited(
+          {
+            action: "agent.session.end",
+            target: { kind: "agent-session", id: runtimeRunId },
+            attrs: { provider: entry.info.provider.id, reason: "helper-gone" },
+          },
+          () => this.endRun(runtimeRunId),
+          () => ({ outcome: "succeeded" }),
+        ).then(
+          () =>
+            this.logger.warn(
+              "fieldd.agents.helper_gone",
+              "A spark's helper ended and its pane did not; the run was ended, and its next words wake it",
+              { runtimeRunId, provider: entry.info.provider.id },
+            ),
+          (error: unknown) =>
+            this.logger.warn(
+              "fieldd.agents.helper_gone_unended",
+              "A spark's helper ended, and its run could not be; its pane stands and hears nothing",
+              { runtimeRunId, error: error instanceof Error ? error.message : String(error) },
+            ),
+        );
+      },
+      this.opts.typedWatch,
+    );
+  }
+
+  /** End the helper a record names, where no binding of this fieldd's will: one whose fieldd died without a word runs on
+   * with the run's conversation open in it. Nothing is sent to a pid its start does not prove, and it is given what
+   * every process fieldd ends is given (`endTypedRun`). Whether nothing of it is left. */
+  private async endHelper({ runtimeRunId, helper }: AgentSessionRecord): Promise<boolean> {
+    if (helper === undefined || processIsGone(helper.pid)) return true;
+    const end = await endTypedRun(
+      helper,
+      typedEndDeps(this.opts, this.processTable, undefined),
+    ).catch(() => "unknown" as const);
+    const said = { runtimeRunId, end };
+    if (end === "unknown")
+      this.logger.warn("fieldd.agents.helper_end", "A run's helper could not be ended", said);
+    else
+      this.logger.info(
+        "fieldd.agents.helper_end",
+        "The helper a run was left with when its fieldd died was ended",
+        said,
+      );
+    return end !== "unknown";
+  }
+
+  /** Before a conversation is continued: two processes on one conversation is the one thing a resume must never make,
+   * and an agent refuses a second one on its own. Refused while the first may still run, with nothing ended or born. */
+  private async requireHelperEnded(record: AgentSessionRecord): Promise<void> {
+    if (await this.endHelper(record)) return;
+    throw new RpcCallError(
+      "UNAVAILABLE",
+      "a process this session left behind could not be ended yet; ask again in a moment",
+      true,
+      { service: "agents", state: "helper-alive", runtimeRunId: record.runtimeRunId },
+    );
+  }
+
+  /** Whether the agent of a run this boot holds may still be at work: the index saw its conversation move within the
+   * time a resume at idle waits for, and what does its work is not gone. Nothing known reads false: a person who asks
+   * for the session is not refused it for want of evidence. */
+  async heldAtWork(runtimeRunId: string): Promise<boolean> {
+    const record = this.pending.get(runtimeRunId)?.record;
+    if (record === undefined || (record.helper !== undefined && processIsGone(record.helper.pid)))
+      return false;
+    return (await this.idleVerdict(record)).moved;
   }
 
   /** Item 121 — a run born where TC-D4's fallback put it, off the agent cell:
@@ -3748,6 +3899,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       ingress?: BoundIngress | undefined;
       /** RA-D3 — the adapter's attach record, the latest reported before launch */
       attach?: AgentSessionAttach | undefined;
+      /** CP-5c — the helper the adapter started, when its start was read before this */
+      helper?: RunHelper | undefined;
       /** the floor session this run replaced (resume-when-idle) */
       replaced?: string | undefined;
       /** AR-7 — the run was ADOPTED in a terminal the person's own shell
@@ -3815,6 +3968,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         placement,
         replaced: launch.replaced,
         adopted: launch.adopted?.process,
+        helper: launch.helper,
         modelSelection: launch.modelSelection,
         origin: launch.origin,
         spark: launch.spark,
@@ -3921,6 +4075,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       this.ledger.handOn(launch.continues.runtimeRunId, info.runtimeRunId);
       this.ledger.flush();
     }
+    if (launch.helper !== undefined) this.watchHelper(entry, launch.helper);
     this.armLedger();
     this.settleEarlyExit(info.terminalSessionId);
     // TU-1 (D7) — a spark's session that enters having worked tells its spark again
@@ -4020,6 +4175,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       creationRequestId: input.launched.creationRequestId,
       ingress: input.launched.ingress,
       attach: input.launched.attach,
+      helper: input.launched.helper,
       adopted: { process: input.process, terminal: row },
       // TU-1 — fieldd saw no turn of it yet (a typed `--resume` too, until its next turn here)
       turnedAt: null,
@@ -4676,6 +4832,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         signal: null,
         reason: "unknown",
       });
+      void this.endHelper(record);
       // item 97 — the pane survived and its process did not
       const husk = terminalId === undefined ? undefined : rows.get(terminalId);
       this.logger.info(
@@ -5280,10 +5437,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * (an unenrolled root, a provider it does not index) stays pending until a
    * person resumes it; an index that is down answers nothing (`answered:
    * false`, and the poll backs off); a stamp that is not a finite past time
-   * is no evidence either. */
+   * is no evidence either. `moved` is the other half of the evidence: it was
+   * seen to move, and not that long ago (CP-5c, `heldAtWork`). */
   private async idleVerdict(
     record: AgentSessionRecord,
-  ): Promise<{ answered: boolean; idle: boolean }> {
+  ): Promise<{ answered: boolean; idle: boolean; moved: boolean }> {
     let facts: Awaited<ReturnType<IndexService["sessionByNativeId"]>>;
     try {
       facts = await this.opts.index.sessionByNativeId(record.continuation.nativeSessionId);
@@ -5296,13 +5454,16 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
           error: error instanceof Error ? error.message : String(error),
         },
       );
-      return { answered: false, idle: false };
+      return { answered: false, idle: false, moved: false };
     }
-    if (facts === undefined || facts.activity === null) return { answered: true, idle: false };
+    if (facts === undefined || facts.activity === null)
+      return { answered: true, idle: false, moved: false };
     const now = this.now().getTime();
     const lastAt = facts.activity.lastAt;
-    if (!Number.isFinite(lastAt) || lastAt > now) return { answered: true, idle: false };
-    return { answered: true, idle: now - lastAt >= this.idleAfterMs };
+    if (!Number.isFinite(lastAt) || lastAt > now)
+      return { answered: true, idle: false, moved: false };
+    const idle = now - lastAt >= this.idleAfterMs;
+    return { answered: true, idle, moved: !idle };
   }
 
   /** Keep a replacement in flight where `dispose` can wait for it. */
@@ -5464,16 +5625,18 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         briefing = await this.briefingFor(record.spark, record.provider);
         if (oldId !== undefined) {
           const row = this.listed(terminals, oldId) ? terminals.get(oldId) : undefined;
+          // AR-4b's cell rule, as the boot's re-attach reads it (item 121)
+          if (row !== undefined && !this.cellVerdict(record, oldId, row).admits) {
+            throw new RpcCallError(
+              "PRECONDITION_FAILED",
+              "the session's terminal is not on the agent cell; it is not this daemon's to end",
+              false,
+              { runtimeRunId: record.runtimeRunId, sessionId: oldId, state: "not-agent-cell" },
+            );
+          }
+          // CP-5c — its helper before its PTY: one that cannot be ended refuses the resume while the pane still runs
+          await this.requireHelperEnded(record);
           if (row !== undefined) {
-            // AR-4b's cell rule, as the boot's re-attach reads it (item 121)
-            if (!this.cellVerdict(record, oldId, row).admits) {
-              throw new RpcCallError(
-                "PRECONDITION_FAILED",
-                "the session's terminal is not on the agent cell; it is not this daemon's to end",
-                false,
-                { runtimeRunId: record.runtimeRunId, sessionId: oldId, state: "not-agent-cell" },
-              );
-            }
             // 1. the old PTY leaves first, and has EXITED, by the floor's word,
             // before the new run is born — two processes on one native session
             // is the one thing a resume must never make. Item 201 (RV #43):
@@ -5629,6 +5792,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.notePending(entry, closedAt.getTime());
     this.ledger.flush();
     this.records.stampExit(runtimeRunId, { at: closedAt.toISOString(), ...exit });
+    // CP-5c — nothing of the run outlives it: the helper no binding of this fieldd's holds ends with its pane
+    void this.endHelper(entry.record);
     // Item 201 (RV #17, gap2-6) — told while the run is still in the fold, so it is named as fieldd names it
     // (CO-Q4 (b)); then it leaves
     this.ended(runtimeRunId, entry.record.creationRequestId);
@@ -6416,6 +6581,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     // row leaves; the record stays for a resume
     entry.unwatch?.();
     entry.unwatch = undefined;
+    entry.unwatchHelper?.();
+    entry.unwatchHelper = undefined;
     this.clearStopTimer(entry);
     this.managed.delete(runtimeRunId);
     this.byTerminal.delete(entry.info.terminalSessionId);
@@ -6444,6 +6611,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     }
     entry.unwatch?.();
     entry.unwatch = undefined;
+    entry.unwatchHelper?.();
+    entry.unwatchHelper = undefined;
     // ST-D6 — an exit while a Stop is held is the Stop heard (one already heard by its status is not this exit's)
     const stopped = entry.stop !== undefined && entry.stop.stage !== "heard";
     if (stopped) this.stopHeard(entry, "exit");
@@ -6926,6 +7095,10 @@ function canonical(path: string): string {
 }
 
 export type { AgentProfileFailure };
+
+/** QL — a conversation, as the resume starting it claims it. */
+const conversationKey = (providerId: string, nativeSessionId: string): string =>
+  `${providerId}\u0000${nativeSessionId}`;
 
 /** QL-D10 — a resume of a conversation a run already continues: refused with
  * that run, so a caller can offer it instead (AR-4b's one-run law). */

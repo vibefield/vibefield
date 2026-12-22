@@ -267,6 +267,21 @@ function endedWithin(
   });
 }
 
+/** CP-5c (2026-12-22) — whether one read of the table shows `pid` below `ancestor`: who its parents are, as far up as
+ * the read goes. */
+export function descendsFrom(table: ProcessTable, pid: number, ancestor: number): boolean {
+  const seen = new Set<number>();
+  for (
+    let at = table.get(pid);
+    at !== undefined && !seen.has(at.pid);
+    at = table.get(at.parentPid)
+  ) {
+    if (at.parentPid === ancestor) return true;
+    seen.add(at.pid);
+  }
+  return false;
+}
+
 /** The descendants of `root` in one read of the table, breadth first: each
  * one's parent is `root` or a descendant already found, and its start is known
  * and no earlier than its parent's — no child starts before the process that

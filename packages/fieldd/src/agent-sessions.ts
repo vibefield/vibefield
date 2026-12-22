@@ -287,6 +287,8 @@ export function recordForRun(input: {
    * compares before it re-attaches. The record then says where the run came
    * from; a run a door started says nothing, which reads `app`. */
   adopted?: { pid: number; startedAt: string } | undefined;
+  /** CP-5c (2026-12-22) — the helper its adapter runs outside its pane, once its start has been read */
+  helper?: AgentSessionRecord["helper"];
   /** PJ-6 (Q4) — the model the launch started at (its three keys, as
    * puppeteer took them), so a Resume starts at it again */
   modelSelection?: AgentModelSelection | undefined;
@@ -338,6 +340,7 @@ export function recordForRun(input: {
           process: { pid: input.adopted.pid, startedAt: input.adopted.startedAt },
         }
       : {}),
+    ...(input.helper !== undefined ? { helper: input.helper } : {}),
     ...(input.modelSelection !== undefined ? { modelSelection: input.modelSelection } : {}),
     ...(input.origin !== undefined ? { origin: input.origin } : {}),
     ...(input.spark !== undefined ? { spark: input.spark } : {}),

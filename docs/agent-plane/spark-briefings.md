@@ -168,6 +168,25 @@ follows.
   command left running holds nothing after it. A fieldd that stops ends its helpers with it. One that crashes leaves
   them running, and the next fieldd holds such a run without attaching to it (the pin's Codex declares no `reattach`):
   its old helper is named by nobody, and its calls are answered `unavailable`.
+- **Two processes never hold one conversation.** A helper that a crash left behind has the run's thread open, and beside
+  one every resume of that thread was refused for 40 to 47 seconds (measured, Codex 0.179.0). So the run's record names
+  its helper, `helper {pid, startedAt}` (`AgentSessionRecord`), read from the process table before the launch goes on,
+  and only for a process below this fieldd. The next fieldd ends that process, proved by its start, before it continues
+  the conversation, and when the held run ends. One it cannot end refuses the resume, `UNAVAILABLE {service: "agents",
+  state: "helper-alive"}`, retryable. Until then its turn in flight is let finish. Not covered: a crash inside a birth,
+  before the record is written, leaves a helper that no record names. It holds no tools, and runs until it is ended by
+  hand or the machine restarts.
+- **A spark's run ends with its helper.** Codex's pane outlives its app-server: it waits for it, then stands there, and
+  hears nothing. puppeteer does not say that a helper ended, so fieldd watches the pid of a spark's own, and when it
+  goes ends the run (`agent.session.end`, `reason: "helper-gone"`, the daemon's own). The spark is asleep, and the next
+  words wake it in the same conversation. A person's own run is left as it stands, with whatever is typed in its pane.
+- **After fieldd restarts alone, words bring a spark back.** Its run is held (AR-4): the pane lives, and nothing fieldd
+  sends reaches it. A Wake, or words from Chat, continues the conversation in a new run at once
+  (`tool-plane/sparks.ts`, `#wakeNow`), unless History saw it move in the last 30 seconds: then its agent may be at
+  work, the words wait, and fieldd continues it once it has been still that long, as it does for any held run. What
+  waited in the held run's queue goes with it (`AgentInputQueues.follow`), yours, another spark's and VibeField's own
+  facts, each once. A held run that ends without being continued drops its words, and the thread says they were not
+  delivered.
 
 ## Validation
 
@@ -179,6 +198,10 @@ follows.
   `tool-plane-service.test.ts` lists a spark's birth its rows and its instructions, serves it nothing until it verifies,
   and keeps a plain birth beside it to a plain run's rows; `agent-runtime.test.ts` answers `offers.spark` true for a
   claim on the pin's own Codex; R23's self-test takes `run-helper` and refuses `helper`.
+- CP-5c, on the real floor with a scripted helper (`run-helper-world.ts`, a real process with a real bridge under it):
+  `run-helper-door.test.ts` holds who the door names; `run-helper-restart.test.ts` a Quit, a fieldd that restarts alone
+  and a fieldd that crashes, for a person's run and a spark; `spark-held-run.test.ts` the words said to a held spark, a
+  resume through another door, and a helper that dies.
 - CP-5a: `agent-briefing.test.ts` refuses an unclaimed row `spark-not-offered` at hatch and at every birth before a fact is read, lets a deprecated row's claimed spark be born again, and leaves `forRun` unchanged; `compose-sparks.test.ts` shows that refusal writes no folder or record; `agent-runtime.test.ts` answers `offers.spark` on the real pin; R23's self-test holds the claim's four rotten shapes (no fields, a helper's process, unclaimed on a supported row, claimed on a preview row); `new-spark.test.ts` holds the sheet's order, its filter and its fallback.
 
 The daemon witness uses an isolated `CARGO_TARGET_DIR` and disposable user roots. Native vendor delivery is covered by the upstream Claude and Codex briefing proofs. These are separate from a live-user Chat smoke and from authorizing helper-process callers.
