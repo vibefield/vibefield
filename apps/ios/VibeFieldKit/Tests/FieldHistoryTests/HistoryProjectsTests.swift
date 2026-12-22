@@ -588,6 +588,19 @@ struct HistoryProjectsTests {
     #expect(group.projects.corpus.projects.count == 7)
     #expect(group.projects.corpus.desktops.map(\.name) == ["studio"])
   }
+
+  /// This door offers no `index.sessions`, so a look there would throw.
+  @Test("a run whose project is read is found among its sessions, and nothing is asked")
+  @MainActor
+  func theRoadToAReadRun() async throws {
+    let group = HistoryDesktops(cache: nil)
+    group.attach(deviceId: studio, name: "studio", isHome: true, door: ProjectsDoor(), ownsDoor: false)
+    group.chooseLedger(roster: roster)
+    group.need(.project(id: vibeField))
+    await settle("its sessions") { !group.projects.corpus.sessions(of: vibeField).isEmpty }
+    let road = try await group.road(to: "665e3e71-7c12-4810-925a-e8b92cb6f29d", on: studio)
+    #expect(road == [.project(id: vibeField), .session(device: studio, id: "ses-9b2f0c7d")])
+  }
 }
 
 // MARK: - Item 364

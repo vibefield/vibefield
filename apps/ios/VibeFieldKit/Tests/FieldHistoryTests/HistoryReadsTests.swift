@@ -18,6 +18,8 @@ private final class ScriptedDoor: HistoryDoor {
   var asked: [String] = []
   /// SE-P1 — what each `index.search` asked, in order
   var searched: [JSONValue] = []
+  /// what the last `index.sessions` asked
+  var looked: JSONValue?
   var refuse: FieldProductError?
   var tailSnapshot: JSONValue?
   var tailDeltas: [JSONValue] = []
@@ -27,6 +29,7 @@ private final class ScriptedDoor: HistoryDoor {
   func call(_ method: String, params: JSONValue?) async throws -> JSONValue {
     asked.append(method)
     if method == "index.search" { searched.append(params ?? .null) }
+    if method == "index.sessions" { looked = params }
     if let refuse { throw refuse }
     switch method {
     case "index.status": return try Fixture.json("index-status.valid")
@@ -230,6 +233,22 @@ struct HistoryReadsTests {
     await past.value
     #expect(studio.searched.isEmpty)
     #expect(loft.searched.isEmpty)
+  }
+
+  @Test("a run's conversation is found by one look in its own desktop's index, by the id its agent gave it")
+  @MainActor
+  func theRoadToARun() async throws {
+    let studio = ScriptedDoor()
+    let desktops = HistoryDesktops(cache: nil)
+    desktops.attach(deviceId: "dev-1", name: "studio", isHome: true, door: studio, ownsDoor: false)
+    let native = "3b9d4c2e-6f18-4a7b-9c3d-2e1f0a8b7c6d"
+    let road = try await desktops.road(to: native, on: "dev-1")
+    #expect(road == [.session(device: "dev-1", id: "s_7c1e2f9a")])
+    let looked = (studio.looked?["nativeSessionIds"]?.arrayValue ?? []).compactMap { $0.stringValue }
+    #expect(looked == [native])
+    let unrecorded = try await desktops.road(to: "a-run-that-just-began", on: "dev-1")
+    let unheard = try await desktops.road(to: native, on: "dev-2")
+    #expect(unrecorded == nil && unheard == nil)
   }
 
   /// SE-P1 (SE-D4 A) — Live now's ask: the words over this desktop's live runs alone (`nativeSessionIds`), at the

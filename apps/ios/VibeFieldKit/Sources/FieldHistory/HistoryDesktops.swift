@@ -224,6 +224,20 @@ public final class HistoryDesktops {
     return lines
   }
 
+  /// The way to the conversation an agent calls `native`, for the card of the run that is on it: by the sessions that
+  /// are read, which are an opened project's and those that just moved, else by one look in its desktop's index. nil:
+  /// nothing is recorded of it there, or that desktop doesn't answer.
+  public func road(to native: String, on device: String) async throws -> [HistoryRouter.Route]? {
+    if let read = projects.corpus.sessions.values.joined().first(where: { $0.nativeSessionId == native }) {
+      return [.project(id: read.projectId), .session(device: read.device ?? device, id: read.id)]
+    }
+    guard let door = reader(for: device)?.openDoor else { return nil }
+    let answer = try IndexSessionsResult(
+      json: try await door.call("index.sessions", params: .object(["nativeSessionIds": .array([.string(native)])])))
+    guard let session = answer.rows.first(where: { $0.nativeSessionId == native }) else { return nil }
+    return (session.projectKey.map { [.project(id: $0)] } ?? []) + [.session(device: device, id: session.sessionId)]
+  }
+
   private func replace(_ reader: HistoryDesktopReader) {
     readers.removeAll { $0.deviceId == reader.deviceId }
     readers.append(reader)
