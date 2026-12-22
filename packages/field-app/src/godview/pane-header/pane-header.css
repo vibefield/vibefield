@@ -260,7 +260,7 @@
 }
 
 .vf-header-figure {
-  color: var(--vf-foreground);
+  color: var(--vf-text-primary);
   font-size: 23px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -296,7 +296,7 @@
 }
 
 .vf-header-back > b {
-  color: var(--vf-foreground);
+  color: var(--vf-text-primary);
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
