@@ -1,0 +1,26 @@
+{
+  "usedTokens": 74495,
+  "windowTokens": 256000,
+  "compactsAtTokens": 204800,
+  "parts": [
+    {
+      "id": "system",
+      "name": "System",
+      "tokens": 12125,
+      "rows": [
+        { "name": "Built-in tools", "tokens": 10145 },
+        { "name": "System prompt", "tokens": 1804 },
+        { "name": "Workflows", "tokens": 176 }
+      ]
+    },
+    { "id": "mcp", "name": "MCP servers", "tokens": 114, "count": 1, "rows": [] },
+    { "id": "skills", "name": "Skills", "tokens": 1068, "count": 3, "rows": [] },
+    { "id": "instructions", "name": "Instructions", "rows": [] },
+    {
+      "id": "conversation",
+      "name": "Conversation",
+      "tokens": 61188,
+      "rows": [{ "name": "Messages", "tokens": 52040 }, { "name": "Reasoning", "tokens": 9148 }]
+    }
+  ]
+}

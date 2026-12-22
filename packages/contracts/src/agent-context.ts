@@ -63,7 +63,8 @@ export type AgentContextRow = z.infer<typeof AgentContextRow>;
 
 /** One part of the window. `id` is `system` · `mcp` · `skills` · `instructions` ·
  * `conversation`, in this order (OPEN: a screen draws one it does not know by its
- * `name`, in a plain colour). A part with nothing in it has no rows: "None". */
+ * `name`, in a plain colour). A part with no `rows` holds nothing ("None") unless it
+ * has a `count` or `tokens`: some agents count what a part holds and name none of it. */
 export const AgentContextPart = z
   .object({
     id: z.string().min(1),

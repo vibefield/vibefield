@@ -1312,7 +1312,8 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   "index-spend-response": IndexSpendResponse,
   // `agent.context` (2026-12-22): a window whose every part has figures; the same
   // for a phone or another desktop, no file's path in it (`remote`); an agent
-  // that gives one figure for all its skills (`one-figure`); the total alone.
+  // that gives one figure for all its skills (`one-figure`), or that counts them
+  // and names none (`counted`); the total alone.
   "agent-context-params": AgentContextParams,
   "agent-context": AgentContextResult,
   // LR (2026-10-15) — what the last run left: the board whole with the rows

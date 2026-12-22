@@ -64,6 +64,23 @@ describe("agent.context", () => {
     });
   });
 
+  it("a part that is counted but not named says how many, and is not the part that holds nothing", () => {
+    const counted = answer("agent-context.counted");
+    expect(sum(counted.parts ?? [])).toBe(counted.usedTokens);
+    expect(part(counted, "skills")).toEqual({
+      id: "skills",
+      name: "Skills",
+      tokens: 1068,
+      count: 3,
+      rows: [],
+    });
+    expect(part(counted, "instructions")).toEqual({
+      id: "instructions",
+      name: "Instructions",
+      rows: [],
+    });
+  });
+
   it("another screen's answer is this desktop's without the files' paths", () => {
     const here = answer("agent-context.valid");
     const there = answer("agent-context.remote");
