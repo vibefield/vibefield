@@ -48,6 +48,8 @@
     "search",
     "close",
     "mesh",
-    "link"
+    "link",
+    "person",
+    "plugin"
   ]
 }

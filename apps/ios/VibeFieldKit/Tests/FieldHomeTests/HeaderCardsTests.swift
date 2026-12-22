@@ -1,0 +1,306 @@
+import CoreGraphics
+import FieldProduct
+import Testing
+
+@testable import FieldHome
+
+@Suite("the context bar gives each part its share of the window, and the bar to the part that is opened")
+struct ContextBarTests {
+  private static let width: CGFloat = 308
+
+  private static func window(_ name: String) throws -> AgentContextResult {
+    try AgentContextResult(json: HomeFixture.json(name))
+  }
+
+  private static func near(_ a: CGFloat, _ b: Double) -> Bool { abs(Double(a) - b) < 0.01 }
+
+  @Test("a piece for each part, side by side, the smallest still seen, and hatched where the agent makes room")
+  func theParts() throws {
+    let window = try Self.window("agent-context.remote")
+    let bar = ContextBarLayout(window, open: nil, width: Self.width)
+    let parts = bar.pieces.map { $0.part }
+    #expect(parts == [0, 1, 2, 3, 4])
+    // 14,916, 1,105, 826, 21,129 and 43,876 of 400,000, and no part under 1.1% of the bar
+    let shares = [0.03729, 0.011, 0.011, 0.0528225, 0.10969]
+    var x = 0.0
+    for (piece, share) in zip(bar.pieces, shares) {
+      #expect(Self.near(piece.x, x))
+      #expect(Self.near(piece.width, share * 308 - 2))
+      x += share * 308
+    }
+    let hatch = try #require(bar.hatch)
+    #expect(Self.near(hatch, 308 * 0.9175))
+  }
+
+  @Test("a part with no figure has no piece, and a row with none has no share")
+  func noFigure() throws {
+    let bar = ContextBarLayout(try Self.window("agent-context.one-figure"), open: nil, width: Self.width)
+    let parts = bar.pieces.map { $0.part }
+    #expect(parts == [0, 1, 2, 4])
+    let skills = try #require(bar.pieces.first { $0.part == 2 })
+    #expect(skills.rows == [0, 0])
+    let remote = ContextBarLayout(try Self.window("agent-context.remote"), open: nil, width: Self.width)
+    let servers = try #require(remote.pieces.first { $0.part == 1 })
+    #expect(servers.rows.count == 3)
+    #expect(Self.near(servers.rows[0], 635.0 / 1105))
+    #expect(servers.rows[2] == 0)
+  }
+
+  @Test("an opened part has the whole bar, those before it fold to the left and those after it to the right")
+  func anOpenedPart() throws {
+    let bar = ContextBarLayout(try Self.window("agent-context.remote"), open: 2, width: Self.width)
+    let xs = bar.pieces.map { $0.x }
+    let widths = bar.pieces.map { $0.width }
+    #expect(xs == [0, 0, 0, 308, 308])
+    #expect(widths == [0, 0, 308, 0, 0])
+    #expect(bar.hatch == nil)
+  }
+
+  @Test("the total alone has no pieces, and a full window still ends at the bar's own end")
+  func theEnds() throws {
+    #expect(ContextBarLayout(try Self.window("agent-context.total"), open: nil, width: Self.width).pieces.isEmpty)
+    func part(_ id: String, _ tokens: Int64) -> JSONValue {
+      .object(["id": .string(id), "name": .string(id), "tokens": .int(tokens), "rows": .array([])])
+    }
+    let full = try AgentContextResult(
+      json: .object([
+        "usedTokens": .int(1000), "windowTokens": .int(1000),
+        "parts": .array([part("system", 1), part("mcp", 1), part("conversation", 998)]),
+      ]))
+    let last = try #require(ContextBarLayout(full, open: nil, width: Self.width).pieces.last)
+    #expect(Self.near(last.x + last.width + ContextBarLayout.gap, 308))
+  }
+
+  @Test("a part that is counted and not named holds something, and only one with nothing said of it holds none")
+  func nothingInIt() throws {
+    func part(_ more: [String: JSONValue]) throws -> Bool {
+      let part: [String: JSONValue] = ["id": .string("skills"), "name": .string("Skills"), "rows": .array([])]
+      return try AgentContextPart(json: .object(part.merging(more) { $1 })).isNone
+    }
+    let none = [
+      try part([:]), try part(["count": .int(0)]), try part(["count": .int(3)]), try part(["tokens": .int(1068)]),
+    ]
+    #expect(none == [true, true, false, false])
+  }
+
+  @Test("an opened part's rows step down from its own colour, and the last shade stands for the rest")
+  func theShades() {
+    #expect(ContextBarLayout.shade(0) == 1)
+    #expect(ContextBarLayout.shade(3) == 0.42)
+    #expect(ContextBarLayout.shade(40) == 0.2)
+  }
+}
+
+@Suite("the cost climbs along the time a session was open")
+struct SpendStoryTests {
+  private static func story() throws -> SpendStory {
+    try #require(SpendStory(AgentSpendResult(json: HomeFixture.json("agent-spend.pane"))))
+  }
+
+  /// the golden's first moment
+  private static let start: Int64 = 1_797_930_000_000
+
+  @Test("stretches are laid end to end, one kept without its moments is spread evenly, and a gap is its joint")
+  func theAxis() throws {
+    let session = try Self.story().session
+    let axis = SpendAxis(session.open)
+    #expect(axis.length == 720_000)
+    // ten minutes that were open for seven; then twenty-nine with no pane; then five, all open
+    let moments: [Int64] = [-5000, 0, 60_000, 600_000, 1_500_000, 2_400_000, 2_460_000, 2_700_000, 9_000_000]
+    let places = moments.map { axis.place(Self.start + $0) }
+    #expect(places == [0, 0, 42_000, 420_000, 420_000, 420_000, 480_000, 720_000, 720_000])
+    #expect(SpendAxis([]).length == 0)
+  }
+
+  @Test("the curve climbs through each step, lies flat between two, and ends at the row's own figure")
+  func theCurve() throws {
+    let story = try Self.story()
+    let whole = story.whole
+    #expect(whole.end.used == SpendCurve.Used(tokens: 139_437, micro: 604_262))
+    #expect(whole.end.worked == 204_000)
+    #expect(whole.at(0).used.micro == 0)
+    #expect(whole.at(21_000).used.micro == 132_145)
+    // the first three steps are in, and the agent waits
+    let waits = [130_000.0, 420_000, 479_999].map { whole.at($0).used.micro }
+    #expect(waits == [358_897, 358_897, 358_897])
+    #expect(whole.at(story.length) == whole.end)
+    let written = try #require(whole.end.kinds[.cacheWrite])
+    #expect(written == SpendCurve.Used(tokens: 59_600, micro: 483_125))
+  }
+
+  @Test("the strip is lit while the agent worked, one piece for each stretch of it")
+  func theStrip() throws {
+    let story = try Self.story()
+    #expect(story.whole.lit == [0...114_000, 480_000...540_000])
+    // work that begins inside a step reaches its end, where the next goes on with it
+    let steps = try [(0, 400), (1000, 1000), (2000, 300), (5000, 200)].map { at, worked in
+      try AgentSpendStep(
+        json: .object(["at": .int(at), "tokens": .int(1), "workedMs": .int(worked)]))
+    }
+    let open = try AgentSpendOpen(
+      json: .object(["fromMs": .int(0), "toMs": .int(10_000), "openMs": .int(10_000)]))
+    let curve = SpendCurve(steps, stepMs: 1000, on: SpendAxis([open]))
+    #expect(curve.lit == [600...2300, 5000...5200])
+  }
+
+  @Test("the bands stand on one another to the whole, in money or in tokens")
+  func theBands() throws {
+    let whole = try Self.story().whole
+    let end = try #require(whole.points.last)
+    let money = whole.tops(end, priced: true)
+    let tokens = whole.tops(end, priced: false)
+    #expect(abs(money[0] - 77_725.0 / 604_262) < 1e-9)
+    #expect(abs(money[4] - 1) < 1e-9)
+    #expect(abs(tokens[0] - 3_605.0 / 139_437) < 1e-9)
+    #expect(abs(tokens[4] - 1) < 1e-9)
+    let first = try #require(whole.points.first)
+    #expect(whole.tops(first, priced: true) == [0, 0, 0, 0, 0])
+  }
+
+  @Test("what a step holds beyond its kinds is a band of its own, so the bands still reach the whole")
+  func theUnsplit() throws {
+    let step = try AgentSpendStep(
+      json: .object([
+        "at": .int(0), "tokens": .int(1000), "costMicroUsd": .int(50_000),
+        "byKind": .object(["output": .object(["tokens": .int(400), "costMicroUsd": .int(20_000)])]),
+      ]))
+    let open = try AgentSpendOpen(json: .object(["fromMs": .int(0), "toMs": .int(1000), "openMs": .int(1000)]))
+    let curve = SpendCurve([step], stepMs: 1000, on: SpendAxis([open]))
+    #expect(curve.end.kinds[.other] == SpendCurve.Used(tokens: 600, micro: 30_000))
+    let last = try #require(curve.points.last)
+    #expect(curve.tops(last, priced: true) == [0.4, 0.4, 0.4, 0.4, 1])
+  }
+
+  @Test("what has no price says none, and what has one later has cost nothing yet")
+  func theUnpriced() throws {
+    let output: JSONValue = .object(["tokens": .int(400), "costMicroUsd": .int(50_000)])
+    let steps: [[String: JSONValue]] = [
+      ["at": .int(0), "tokens": .int(600), "byKind": .object(["input": .object(["tokens": .int(600)])])],
+      [
+        "at": .int(1000), "tokens": .int(400), "costMicroUsd": .int(50_000),
+        "byKind": .object(["output": output]),
+      ],
+    ]
+    let open = try AgentSpendOpen(json: .object(["fromMs": .int(0), "toMs": .int(2000), "openMs": .int(2000)]))
+    let curve = try SpendCurve(
+      steps.map { try AgentSpendStep(json: .object($0)) }, stepMs: 1000, on: SpendAxis([open]))
+    #expect(curve.end.used == SpendCurve.Used(tokens: 1000, micro: 50_000))
+    #expect(curve.end.kinds == [.input: .init(tokens: 600), .output: .init(tokens: 400, micro: 50_000)])
+    let early = curve.at(500)
+    #expect(early.used == SpendCurve.Used(tokens: 300, micro: 0))
+    #expect(early.kinds == [.input: .init(tokens: 300), .output: .init(tokens: 0, micro: 0)])
+  }
+
+  @Test("the picture goes on to the clock's now, past the answer, and there is none of a time nobody kept")
+  func theNow() throws {
+    let story = try Self.story()
+    #expect(story.length(ran: 600) == 720_000)
+    #expect(story.length(ran: 900) == 900_000)
+    #expect(story.length(ran: nil) == 720_000)
+    let answer = try AgentSpendResult(
+      json: .object([
+        "sessions": .array([
+          .object([
+            "key": .string("s"), "total": .object(["tokens": .int(6400), "coverage": .string("complete")]),
+          ])
+        ])
+      ]))
+    #expect(SpendStory(answer)?.length(ran: 900) == 0)
+  }
+
+  @Test("the subagents have a curve each and one together")
+  func theSubagents() throws {
+    let story = try Self.story()
+    let names = story.agents.map { $0.name }
+    #expect(names == ["Explore"])
+    #expect(story.count == 1)
+    #expect(story.together.end.used == SpendCurve.Used(tokens: 25_532, micro: 30_437))
+    #expect(story.priced)
+  }
+
+  @Test("the rest of many subagents are one row, by how many they are")
+  func theRest() throws {
+    let figure: [String: JSONValue] = [
+      "tokens": .int(500), "costMicroUsd": .int(20_000), "coverage": .string("complete"),
+    ]
+    func told(_ members: [[String: JSONValue]]) throws -> SpendStory {
+      let members = members.map { JSONValue.object(figure.merging($0) { $1 }.merging(["root": .bool(false)]) { $1 }) }
+      let answer = try AgentSpendResult(
+        json: .object([
+          "stepMs": .int(1000),
+          "sessions": .array([
+            .object([
+              "key": .string("s"), "total": .object(figure.merging(["coverage": .string("partial")]) { $1 }),
+              "members": .array(members),
+            ])
+          ]),
+        ]))
+      return try #require(SpendStory(answer))
+    }
+    let marked = try told([[:], ["coverage": .string("partial")]])
+    let marks = marked.agents.map { $0.partial }
+    #expect(marks == [false, true])
+    #expect(marked.agentsPartial)
+    let story = try told([["kind": .string("Explore")], [:], ["others": .int(12)]])
+    let names = story.agents.map { $0.name }
+    #expect(names == ["Explore", "Subagent", "12 more"])
+    #expect(story.count == 14)
+    // what has no price is the agent's own, and says nothing of theirs
+    #expect(story.partial)
+    #expect(!story.agentsPartial)
+  }
+
+  @Test("beside a part with no price, less than a cent is no price: its tokens are said, and such a kind has its row")
+  func theDearPart() throws {
+    func story(_ coverage: String) throws -> SpendStory {
+      func amount(_ tokens: Int64, _ micro: Int64) -> [String: JSONValue] {
+        ["tokens": .int(tokens), "costMicroUsd": .int(micro)]
+      }
+      let all = amount(432, 50_160).merging([
+        "byKind": .object(["input": .object(amount(32, 160)), "output": .object(amount(400, 50_000))])
+      ]) { $1 }
+      let answer = try AgentSpendResult(
+        json: .object([
+          "stepMs": .int(1000),
+          "sessions": .array([
+            .object([
+              "key": .string("s"), "total": .object(all.merging(["coverage": .string(coverage)]) { $1 }),
+              "open": .array([.object(["fromMs": .int(0), "toMs": .int(1000), "openMs": .int(1000)])]),
+              "steps": .array([.object(all.merging(["at": .int(0)]) { $1 })]),
+            ])
+          ]),
+        ]))
+      return try #require(SpendStory(answer))
+    }
+    let known = try story("complete")
+    let part = try story("partial")
+    #expect(known.kinds == [.output])
+    #expect(part.kinds == [.input, .output])
+    let early = part.whole.at(125).used
+    #expect(known.usd(early, partial: known.partial) == 0.00627)
+    #expect(part.usd(early, partial: part.partial) == nil)
+    #expect(part.usd(part.whole.end.used, partial: part.partial) == 0.05016)
+  }
+
+  @Test("with no price the card is tokens, and a session History doesn't hold tells no story")
+  func noPrice() throws {
+    let answer = try AgentSpendResult(json: HomeFixture.json("agent-spend.valid"))
+    let last = try #require(answer.sessions.last)
+    #expect(last.total.amount.costMicroUsd == nil)
+    let one = try AgentSpendResult(
+      json: .object([
+        "sessions": .array([
+          .object([
+            "key": .string("s"),
+            "total": .object(["tokens": .int(6400), "coverage": .string("partial")]),
+            "steps": .array([.object(["at": .int(0), "tokens": .int(6400)])]),
+          ])
+        ])
+      ]))
+    #expect(SpendStory(one)?.priced == false)
+    #expect(SpendStory(one)?.usd(SpendCurve.Used(tokens: 9, micro: 4000), partial: false) == nil)
+    // its record splits nothing, and one row for all of it would say the head again
+    #expect(SpendStory(one)?.kinds == [])
+    #expect(SpendStory(try AgentSpendResult(json: .object(["sessions": .array([])]))) == nil)
+  }
+}

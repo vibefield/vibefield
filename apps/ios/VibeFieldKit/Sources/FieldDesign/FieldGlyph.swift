@@ -63,8 +63,12 @@ public enum FieldGlyphName: String, CaseIterable, Sendable {
   /// DV-D1 A (2026-12-01; DESIGN.md §8 "The phone's corner", amended that day) — the Me menu's Devices row, as the
   /// Mac's Me menu wears it: your desktops folded into one row that opens the Devices sheet.
   case mesh
-  /// AP-7d (2026-12-04; DESIGN.md §8 "The phone's Apps") — a URL page's card: §13's `link`, over the site's host.
+  /// AP-7d (2026-12-04; DESIGN.md §8 "The phone's Apps") — a URL page's card: §13's `link`, over the site's host; and an MCP server in the context card.
   case link
+  /// PF-25 (DESIGN.md §8 "The pane header's cards") — whose a source of skills is, in the context card: yours
+  /// (`person`), or a plugin's.
+  case person
+  case plugin
 
   var assetName: String { "glyph-\(rawValue)" }
 

@@ -485,7 +485,7 @@ const requiredMirrors = [
   ["launch", launchFixtures, ["Tests/FieldProductTests"]],
   ["launch", sheetFixtures, ["Tests/FieldWorkspaceTests"]],
   ["launch", sheetFixtures.slice(0, 2), ["Sources/FieldWorkspace"]],
-  ["pane-header", paneHeaderFixtures, ["Tests/FieldProductTests"]],
+  ["pane-header", paneHeaderFixtures, ["Tests/FieldProductTests", "Tests/FieldHomeTests"]],
   ["pane-header", paneHeaderAsks, ["Tests/FieldMeshTests"]],
   // TS-7b — the phone code's vector: the Swift parser reads the bytes the TypeScript one does
   ["phone-code", ["phone-code.vector.json"], ["Tests/FieldMeshTests"]],
@@ -1890,6 +1890,21 @@ pins.push({
     file: "apps/ios/VibeFieldKit/Sources/FieldProduct/LaunchShapes.swift",
     pattern: /^ {2}public static let labelMax = ([0-9_]+)$/m,
     label: "AgentPlanTier.labelMax",
+  },
+});
+
+// PF-25 — the finest step the cost card may ask a pane's spend in: a door refuses a finer one.
+pins.push({
+  name: "agentSpendLeastStep",
+  origin: {
+    file: REGISTRIES,
+    pattern: /^export const AGENT_SPEND = \{\n {2}MIN_STEP_MS: ([0-9_]+),$/m,
+    label: "AGENT_SPEND.MIN_STEP_MS",
+  },
+  copy: {
+    file: "apps/ios/VibeFieldKit/Sources/FieldHome/PaneHeader/SpendCard.swift",
+    pattern: /^ {2}private static let leastStep: Int64 = ([0-9_]+)$/m,
+    label: "SpendCard.leastStep",
   },
 });
 

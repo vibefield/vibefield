@@ -13554,10 +13554,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   adapt our latest three buttons design to it", and "Yes, build it"): `opus 5.6 ⌄ | ◔ 23% | 1h 05m · ~$3.35`, the
   capsule above grown by two parts, still 28pt tall in its type and tint, a 14pt hairline between them. Each part is a
   button as tall as the band (44pt), and the open one wears text main at 17%, the hairlines beside it gone. They open
-  the desktop's three cards (§8 "The pane header's cards") as popovers under the pill on the sheet's glass, 340pt
+  the desktop's three cards (§8 "The pane header's cards") as popovers under the pill, on the desktop's own solid, 340pt
   wide, corners 26, rows 42pt: the switch list above becomes the first, with the desktop's effort control in the place
   of its row of capsules. A finger reads the time card's picture by holding or sliding, as it reads a stock's chart,
-  and lets go for now. A context card has no way to Settings, which has no such page here.
+  and lets go for now. A context card has no way to Settings, which has no such page here. *(Corrected 2026-12-22:
+  this said "on the sheet's glass", the old list's. What a card lies on showed through its controls, and a menu is
+  solid, §5.)*
   - **Where the three don't fit** the cost goes first, then the effort, then the project's name in the badge is cut
     short, and last the model's own name. Every one of them is in its card.
   - **The handle is 4pt tall and 4pt from the top**, so the pill clears it by 4; the row, the 44pt band and the
@@ -18564,7 +18566,8 @@ phone (PJ-7) the OS marks are template SVGs in FieldDesign's `OSMarks.xcassets` 
 copies of `os-marks.tsx`'s paths that `pnpm check:ios-fixtures` holds to them; and `start`,
 `resume` and `jump` join the phone's picks, so History's New agent, Resume and Jump to draw the
 same Session Glyphs the desktop does. *(2026-12-01, SG-D1 A:)* `session` and `history` joined them, and `panes` left
-with the set.
+with the set. *(2026-12-22, PF-25:)* `person` and `plugin` joined them: whose a source of skills is, in the context
+card.
 
 *History:* pass 1 (2026-09-23) redrew the set at three stroke treatments and was rejected as three
 weights of one drawing; pass 2 drew three constructions — a 9×9 dot matrix on the ground's grid,

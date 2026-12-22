@@ -1,0 +1,101 @@
+{
+  "sinceMs": 1797930600000,
+  "untilMs": 1797932700000,
+  "stepMs": 60000,
+  "truncated": false,
+  "sessions": [
+    {
+      "key": "ses_a",
+      "runtimeRunId": "pty-7",
+      "provider": "claude",
+      "title": "Retry the billing webhook",
+      "project": {
+        "name": "billing-api",
+        "seq": 4
+      },
+      "firstMs": 1797930024000,
+      "lastMs": 1797932508000,
+      "total": {
+        "tokens": 139437,
+        "costMicroUsd": 604262,
+        "coverage": "complete",
+        "unpricedTokens": 0,
+        "unrecordedOutput": 0
+      },
+      "window": {
+        "tokens": 42713,
+        "costMicroUsd": 245365,
+        "coverage": "complete",
+        "unpricedTokens": 0,
+        "unrecordedOutput": 0
+      },
+      "steps": [
+        {
+          "at": 1797932460000,
+          "tokens": 42713,
+          "costMicroUsd": 245365
+        }
+      ]
+    },
+    {
+      "key": "ses_c",
+      "provider": "codex",
+      "title": "Split the invoice writer",
+      "project": {
+        "name": "billing-api",
+        "seq": 4
+      },
+      "firstMs": 1797930750000,
+      "lastMs": 1797930786000,
+      "total": {
+        "tokens": 18300,
+        "costMicroUsd": 68000,
+        "coverage": "partial",
+        "unpricedTokens": 9200,
+        "unrecordedOutput": 0
+      },
+      "window": {
+        "tokens": 18300,
+        "costMicroUsd": 68000,
+        "coverage": "partial",
+        "unpricedTokens": 9200,
+        "unrecordedOutput": 0
+      },
+      "steps": [
+        {
+          "at": 1797930720000,
+          "tokens": 9100,
+          "costMicroUsd": 68000
+        },
+        {
+          "at": 1797930780000,
+          "tokens": 9200
+        }
+      ]
+    },
+    {
+      "key": "ses_d",
+      "provider": "codex",
+      "firstMs": 1797931800000,
+      "lastMs": 1797931800000,
+      "total": {
+        "tokens": 6400,
+        "coverage": "partial",
+        "unpricedTokens": 6400,
+        "unrecordedOutput": 0
+      },
+      "window": {
+        "tokens": 6400,
+        "coverage": "partial",
+        "unpricedTokens": 6400,
+        "unrecordedOutput": 0
+      },
+      "steps": [
+        {
+          "at": 1797931800000,
+          "tokens": 6400
+        }
+      ]
+    }
+  ]
+}
