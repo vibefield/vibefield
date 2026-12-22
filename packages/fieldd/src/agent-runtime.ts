@@ -5498,13 +5498,17 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         throw error;
       }
       // ── the point of no return: the old PTY is gone ──
+      // 2026-12-22 — and its clock stops here, before its successor reads what it carries
+      const endedAt = this.now();
+      this.notePending(entry, endedAt.getTime());
+      this.ledger.flush();
       // Item 201 (RV #17) — and so is the held run: a late exit for its PTY finds no run, and its listeners hear the
       // end while it is still in the fold (named as fieldd names it, CO-Q4 (b)) and before its successor is born. A
       // resume that fails past here has still ended it, and tells nothing more.
       if (oldId !== undefined) this.byTerminal.delete(oldId);
       this.ended(record.runtimeRunId, record.creationRequestId);
       this.pending.delete(record.runtimeRunId);
-      const at = this.now().toISOString();
+      const at = endedAt.toISOString();
       this.records.write({
         ...record,
         reattach: { state: "resumed", at, ...(oldId !== undefined ? { replaced: oldId } : {}) },
@@ -5613,16 +5617,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     if (entry.record.terminalSessionId !== undefined)
       this.byTerminal.delete(entry.record.terminalSessionId);
     const closedAt = this.now();
-    // PF-21 — a pending run's clock stops where its process was found ended; its line keeps the usage it had
-    this.ledger.note(
-      runtimeRunId,
-      runTotals({
-        carried: { ranMs: entry.record.carried?.ranMs ?? 0 },
-        createdAt: entry.record.createdAt,
-        untilMs: closedAt.getTime(),
-        own: {},
-      }),
-    );
+    // PF-21 — a pending run's clock stops where its process was found ended
+    this.notePending(entry, closedAt.getTime());
     this.ledger.flush();
     this.records.stampExit(runtimeRunId, { at: closedAt.toISOString(), ...exit });
     // Item 201 (RV #17, gap2-6) — told while the run is still in the fold, so it is named as fieldd names it
@@ -5888,24 +5884,26 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     this.ledger.keepContext(runtimeRunId, windowOf(entry));
   }
 
-  /** PF-21 — every live run's line, then the file. A managed run's totals are its own; a pending run (alive,
-   * unobserved) moves its clock alone, and its line keeps the usage it had. */
+  /** PF-21 — a pending run (alive, unobserved) moves its clock alone, and its line keeps the usage it had. */
+  private notePending({ record }: PendingEntry, untilMs: number): void {
+    this.ledger.note(
+      record.runtimeRunId,
+      runTotals({
+        carried: { ranMs: record.carried?.ranMs ?? 0 },
+        createdAt: record.createdAt,
+        untilMs,
+        own: {},
+      }),
+    );
+  }
+
+  /** PF-21 — every live run's line, then the file. */
   private keepLedger(): void {
     const nowMs = this.now().getTime();
     for (const entry of this.managed.values()) {
       if (!entry.exiting) this.noteRun(entry, nowMs);
     }
-    for (const [runtimeRunId, entry] of this.pending) {
-      this.ledger.note(
-        runtimeRunId,
-        runTotals({
-          carried: { ranMs: entry.record.carried?.ranMs ?? 0 },
-          createdAt: entry.record.createdAt,
-          untilMs: nowMs,
-          own: {},
-        }),
-      );
-    }
+    for (const entry of this.pending.values()) this.notePending(entry, nowMs);
     this.ledger.flush();
   }
 

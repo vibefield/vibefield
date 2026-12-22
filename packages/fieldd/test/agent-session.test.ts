@@ -6466,6 +6466,44 @@ describe("PF-21 — a session's clock and totals go on across a resume (the real
     expect((await modelRowOf(win, nextId))?.local?.ran).toEqual({ beforeMs: line?.ranMs });
     await win.call("terminal.terminate", { sessionId: resumed.terminal.sessionId });
   }, 120_000);
+
+  it("a held pane that is replaced hands on the time up to its end, and its line keeps the usage it had", async () => {
+    const first = await setup({ floor: "real" });
+    const win = await window(first.daemon, DECK, "pf21-held");
+    const spawned = (await born(win, "agent.spawn", {
+      provider: "scripted",
+      cwd: first.envOut,
+    })) as AgentSpawnResult;
+    const runId = spawned.session.runtimeRunId;
+    await joinedRow(win, runId);
+    first.daemon.agents.ledger.note(runId, { ranMs: 0, usd: 1.5, tokens: 900 });
+    await first.daemon.stop();
+
+    // the next fieldd can't attach it, and holds it
+    const atBirth: (Line | undefined)[] = [];
+    const second = await setup({
+      floor: "real",
+      restartOf: first,
+      beforeBirth: () => atBirth.push(ledgerOf(first.dataDir).runs[runId]),
+    });
+    const next = await window(second.daemon, DECK, "pf21-held-next");
+    await poll(
+      async () => (await rowOf(next, runId))?.continuation?.pending,
+      20_000,
+      "the run held",
+    );
+    const resumed = (await born(next, "agent.resume", { runtimeRunId: runId })) as AgentSpawnResult;
+
+    const { createdAt, exited } = readRecord(first.dataDir, runId);
+    const total = {
+      ranMs: Date.parse(exited?.at ?? "") - Date.parse(createdAt),
+      usd: 1.5,
+      tokens: 900,
+    };
+    expect(atBirth).toMatchObject([total]);
+    expect(readRecord(first.dataDir, resumed.session.runtimeRunId).carried).toEqual(total);
+    await next.call("terminal.terminate", { sessionId: resumed.terminal.sessionId });
+  }, 150_000);
 });
 
 // 2026-12-22 — one count, end to end: a scripted agent in a real pane, and a scripted rosetta that counts its requests.
