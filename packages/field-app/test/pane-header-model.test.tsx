@@ -15,6 +15,7 @@ import { createPaneHeader } from "../src/godview/pane-header/header-store";
 import {
   golden,
   headerRun,
+  laidLonger,
   listGolden,
   mountPaneHeader,
   quietPort,
@@ -34,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountHeaders();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -147,6 +149,11 @@ describe("the agent's own list", () => {
       card.all("[role=radio]").map((row) => row.querySelectorAll(".vf-effort-dots i").length),
     ).toEqual([5, 5, 5, 5, 0]);
     expect(card.text(".vf-effort-name")).toEqual(["High"]);
+  });
+
+  it("fades with its card at the foot where that is longer than its room", async () => {
+    laidLonger("vf-header-switch", 500, 200);
+    expect((await open()).all(".vf-header-switch[data-overflow]")).toHaveLength(1);
   });
 
   it("says it is being read, and why where it can't be", async () => {

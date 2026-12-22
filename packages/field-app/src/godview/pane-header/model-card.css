@@ -1,9 +1,6 @@
 /* THE MODEL AND EFFORT CARD (DESIGN.md §8 "Model and effort"). The control under Effort is its own component. */
 .vf-header-switch {
-  overflow: hidden auto;
   padding: 4px 0 16px;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .vf-header-heading {

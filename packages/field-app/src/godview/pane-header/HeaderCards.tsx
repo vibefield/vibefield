@@ -99,7 +99,7 @@ export function HeaderCards({
   const contents = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLElement | null>(null);
   const [place, setPlace] = useState<{ side: CardSide; style: object }>();
-  const { said, rest, hush } = useBubble();
+  const { said, rest, moved, hush } = useBubble();
 
   // it goes with its pane, and when the deck does
   const open =
@@ -212,7 +212,7 @@ export function HeaderCards({
           data-side={place?.side}
           style={{ ...place?.style, "--pane-color": colors.get(open.paneId) } as CSSProperties}
           onKeyDown={walk}
-          onScrollCapture={hush}
+          onScrollCapture={moved}
         >
           <div key={open.card} ref={contents} className="vf-header-contents">
             <ChromeBoundary name={CARDS[open.card].name} retryKey={open}>
@@ -266,6 +266,11 @@ function walk(event: KeyboardEvent<HTMLElement>): void {
     (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
     return;
   }
+  const way = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (way !== undefined && readsOn(event.currentTarget, way)) {
+    event.preventDefault();
+    return;
+  }
   const rows = all("[data-header-row]:not(:disabled)");
   const at = rows.indexOf(focused);
   const next = {
@@ -277,4 +282,16 @@ function walk(event: KeyboardEvent<HTMLElement>): void {
   if (next === undefined) return;
   event.preventDefault();
   rows[next]?.focus();
+}
+
+/** What a row holds may be longer than its place: the arrows read it to its end before they go on to the next row. */
+function readsOn(card: HTMLElement, way: number): boolean {
+  const list = card.parentElement?.querySelector(".vf-header-held");
+  if (!list) return false;
+  const from = list.scrollTop;
+  const end = list.scrollHeight - list.clientHeight;
+  // less than all that stands, so that the line in the fade is read whole
+  const to = Math.max(0, Math.min(from + way * list.clientHeight * 0.8, end));
+  list.scrollTop = to;
+  return Math.abs(to - from) > 1;
 }

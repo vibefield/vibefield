@@ -6,10 +6,12 @@ import {
 import { FieldGlyph, type GlyphName } from "@vibefield/design-kit/glyphs";
 import { AgentIcon } from "@vibefield/puppeteer-view-sdk/react";
 import { formatPercent, formatTokens } from "@vibefield/puppeteer-view-sdk/toolkit";
-import { type CSSProperties, Fragment, type ReactElement, type ReactNode, useEffect } from "react";
+import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import type { ChromeRun } from "../monitor/chrome-facts";
 import { paneFrameAgentFacts } from "../monitor/pane-frame-facts";
+import { useOverflowMark } from "../profiles-column/column-parts";
 import { useSaid } from "./HeaderBubble";
+import { HeaderRows } from "./HeaderRows";
 import { HeaderBack, HeaderWay, type HeaderWays, HistoryWay } from "./HeaderWay";
 import { profileOf, usePaneHeader } from "./header-store";
 import { useLit, useOpened } from "./use-opened";
@@ -91,7 +93,7 @@ export function ContextCard({ run, ways }: { run: ChromeRun; ways: HeaderWays })
       </div>
       <WindowBar answer={answer} percent={percent ?? 0} opened={opened} lit={lit} onOpen={open} />
       {parts.length > 0 && (
-        <ul key={into} className="vf-header-rows">
+        <HeaderRows key={into}>
           {opened
             ? opened.rows.map((row, at) => (
                 <ThingRow
@@ -114,7 +116,7 @@ export function ContextCard({ run, ways }: { run: ChromeRun; ways: HeaderWays })
                   onOpen={open}
                 />
               ))}
-        </ul>
+        </HeaderRows>
       )}
       {parts.length === 0 && (failed || (answer && answer.reason !== "unread")) && (
         <p className="vf-header-line">What's in it can't be read here.</p>
@@ -207,9 +209,9 @@ function ThingRow({
   const more = names.length > 0 && unnamed > 0 ? `and ${unnamed} more` : undefined;
   const said = useSaid(
     names.length > 0 ? (
-      <Held mark={mark} thing={thing} row={row} names={names} more={more} />
+      <Held key={inList.at} mark={mark} thing={thing} row={row} names={names} more={more} />
     ) : (
-      row.path && <Jointed>{row.path}</Jointed>
+      row.path && <Pieces joint="/">{row.path}</Pieces>
     ),
     names.length > 0,
   );
@@ -243,15 +245,14 @@ function markOf(
   return <FieldGlyph name={thing.whose?.[kind] ?? thing.mark} size={14} />;
 }
 
-/** A tool's name or a file's place, which goes on to a second line only after one of its own joints. */
-const Jointed = ({ children }: { children: string }): ReactElement => (
+/** A name in its pieces, each with the joint it ends at: it goes on to a second line between two of them, never inside one. */
+const Pieces = ({ joint, children }: { joint: "_" | "/"; children: string }): ReactElement => (
   <>
-    {children.split(/(?<=[_/])/).map((piece, at) => (
+    {children.split(new RegExp(`(?<=${joint})`, "u")).map((piece, at) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: one name's own pieces, in their order
-      <Fragment key={at}>
+      <span key={at} className="vf-header-piece">
         {piece}
-        <wbr />
-      </Fragment>
+      </span>
     ))}
   </>
 );
@@ -271,6 +272,8 @@ function Held({
   more: string | undefined;
 }): ReactElement {
   const many = count ?? names.length;
+  const list = useRef<HTMLDivElement>(null);
+  useOverflowMark(list, true, names.length);
   return (
     <>
       <header>
@@ -284,14 +287,14 @@ function Held({
           {tokens !== undefined && <span> · {formatTokens(tokens)} tokens</span>}
         </small>
       </header>
-      <div className="vf-header-held">
+      <div ref={list} className="vf-header-held">
         <ul
           data-code={thing?.code ? "" : undefined}
           style={{ columns: `150px ${names.length > 16 ? 3 : names.length > 5 ? 2 : 1}` }}
         >
           {names.map((one) => (
             <li key={one}>
-              <Jointed>{one}</Jointed>
+              <Pieces joint="_">{one}</Pieces>
             </li>
           ))}
           {more && <li className="vf-header-more">{more}</li>}

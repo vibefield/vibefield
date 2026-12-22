@@ -5436,16 +5436,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     deck. With no room for it there (a pane at the deck's foot) it stands over its button instead, its foot 3 from the
     pane's top, so the button it came from stays in sight; with room at neither it keeps inside the deck. The side is
     chosen as it opens, and again when the deck changes size, never because the card grew. What it opens is never
-    taller than the room on that side: its list scrolls. It opens in 200ms on `cubic-bezier(.25,1,.3,1)` from 98% and
-    4 above, or 4 below where it stands over its button, and slides on the same curve when its button moves. Nothing
-    in it moves under reduced motion.
+    taller than the room on that side: its list scrolls, under §4's fade (`--vf-scroll-fade`). It opens in 200ms on
+    `cubic-bezier(.25,1,.3,1)` from 98% and 4 above, or 4 below where it stands over its button, and slides on the
+    same curve when its button moves. Nothing in it moves under reduced motion.
   - **One card at a time.** A second button swaps it; the same button, a press outside, a zoom, or the pane going
     closes it. While it is open the keyboard is the card's: arrows walk its rows, Escape goes back a step and then
     closes, and none of it reaches the agent. Closed, the keyboard is the terminal's again.
   - **A row** is 32 tall, 34 where it opens something, padded 0 10 with corners of 10: a mark at 16, the name at
     13/550 (a server, a file or a tool in mono 11.5/500), a count or a folder after it at 12 in the faint ink, and its
     figure at the end at 12. The row under the pointer wears the hover fill. What a row says beyond its name is said
-    in a bubble when the pointer or the keyboard rests on it.
+    in a bubble when the pointer or the keyboard rests on it. A file's place breaks there after a folder only, never
+    inside a name.
   - **Model and effort.** "Model" over the agent's own models as `agent.models` lists them, the serving one checked,
     each with a dot for every effort it has. "Effort" under a hairline: the effort control below, with the levels of
     the chosen model and no fixed set. A press asks at once and the card stays open. The model, the effort and
@@ -5488,7 +5489,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     bar's legend: the part, how many, its tokens. A press on a part, in the bar or the list, gives the bar to that part
     in shades of its colour and the list to what is in it, and its name in the head goes back. A row and its piece of
     the bar light together. A server or a source of skills says its tools or skills in the bubble's place, one name to
-    a line; a server that can't be used is dim and says why. "None" stands where a part is empty.
+    a line; longer than that place, the list scrolls under the same fade, and the arrows read it to its end before they
+    go on to the next row. A server that can't be used is dim and says why. "None" stands where a part is empty.
     - Until the parts are read, and where they can't be, the bar is the total alone in one colour. Then one line says
       so: "What's in it can't be read here."
   - **Time and cost.** Two figures at 23/650: how long the session has run, over "38m working" with a 12 × 3 dash of

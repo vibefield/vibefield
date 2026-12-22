@@ -141,7 +141,7 @@ export function cardKeys(
  * padding is read off instead: the list's own padding under its end, taken while it stands unmarked, against the
  * padding it wears marked. The mark moves only when the answer does. */
 export function useOverflowMark(
-  list: RefObject<HTMLDivElement | null>,
+  list: RefObject<HTMLElement | null>,
   measure: boolean,
   count: number,
 ): void {

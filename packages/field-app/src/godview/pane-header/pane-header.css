@@ -323,14 +323,25 @@
   line-height: 20px;
 }
 
+/* ── what may be longer than its room scrolls there, with no scrollbar; while there is more (`useOverflowMark`) it wears §4's
+   fade, and at its end its last line clears it ── */
+:is(.vf-header-rows, .vf-header-switch, .vf-header-held) {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+:is(.vf-header-rows, .vf-header-switch, .vf-header-held)[data-overflow] {
+  padding-bottom: var(--vf-scroll-fade);
+  scroll-padding-bottom: var(--vf-scroll-fade);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--vf-scroll-fade)), transparent);
+}
+
 /* ── a card's rows ── */
 .vf-header-rows {
   margin: 0;
   padding: 0 6px;
-  overflow: hidden auto;
   list-style: none;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 /* a card whose rows open: what is opened comes in from the right, and the whole back from the left */
@@ -475,7 +486,6 @@ button.vf-header-row > .vf-glyph:last-child {
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  /* a file's place may have nowhere to break */
   overflow-wrap: anywhere;
   text-wrap: balance;
   box-shadow: var(--vf-profiles-solid-shadow);
@@ -483,6 +493,12 @@ button.vf-header-row > .vf-glyph:last-child {
     left 150ms var(--vf-ease-island),
     top 150ms var(--vf-ease-island);
   animation: vf-header-bubble-in 130ms ease;
+}
+
+/* a piece of a tool's name or of a file's place, whole on its line; one longer than a line goes on inside */
+.vf-header-piece {
+  display: inline-block;
+  text-indent: 0;
 }
 
 @keyframes vf-header-bubble-in {
@@ -521,7 +537,8 @@ button.vf-header-row > .vf-glyph:last-child {
   left: calc(var(--arrow) - 4.5px);
 }
 
-/* what a row holds, a name to a line, in the bubble's place */
+/* what a row holds, a name to a line, in the bubble's place. One longer than that ends half a line in (its head is 42, a line
+   24), so that the next line is seen in the fade */
 .vf-header-list {
   position: absolute;
   display: flex;
@@ -529,7 +546,7 @@ button.vf-header-row > .vf-glyph:last-child {
   width: max-content;
   min-width: 200px;
   max-width: min(524px, var(--room-width));
-  max-height: min(420px, var(--room-height));
+  max-height: calc(54px + round(down, min(420px, var(--room-height)) - 54px, 24px));
   overflow: hidden;
   border-radius: 22px;
   user-select: none;
@@ -566,11 +583,17 @@ button.vf-header-row > .vf-glyph:last-child {
   text-overflow: ellipsis;
 }
 
-/* one line of it: what has no room beside the name wraps out of sight */
+/* one line of it: what has no room beside the name wraps out of sight, its first words too */
+.vf-header-list > header > small::before {
+  height: 20px;
+  content: "";
+}
+
 .vf-header-list > header > small {
   display: flex;
-  flex: 1 0 min-content;
+  flex: 1 1 0;
   flex-wrap: wrap;
+  min-width: 0;
   justify-content: flex-end;
   height: 20px;
   padding-left: 12px;
@@ -583,9 +606,7 @@ button.vf-header-row > .vf-glyph:last-child {
 
 .vf-header-held {
   padding: 0 8px 10px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scroll-behavior: smooth;
 }
 
 .vf-header-held > ul {
@@ -629,9 +650,11 @@ button.vf-header-row > .vf-glyph:last-child {
   .vf-header-card,
   .vf-header-opens > .vf-header-rows,
   .vf-header-list,
+  .vf-header-held,
   .vf-header-bubble {
     transition: none;
     animation: none;
+    scroll-behavior: auto;
   }
 }
 
@@ -642,8 +665,10 @@ button.vf-header-row > .vf-glyph:last-child {
     .vf-header-card,
     .vf-header-opens > .vf-header-rows,
     .vf-header-list,
+    .vf-header-held,
     .vf-header-bubble
   ) {
   transition: none;
   animation: none;
+  scroll-behavior: auto;
 }

@@ -32,20 +32,33 @@ type Rest = (said: Said | null) => void;
 const RestContext = createContext<Rest>(() => undefined);
 export const RestProvider = RestContext.Provider;
 
-/** The card's one bubble: what it says now, and what a row says when it is rested on or left. */
-export function useBubble(): { said: Said | null; rest: Rest; hush: () => void } {
+/** The card's one bubble: what it says now, what a row says when it is rested on or left, and when the rows move or go. */
+export function useBubble(): {
+  said: Said | null;
+  rest: Rest;
+  moved: () => void;
+  hush: () => void;
+} {
   const [said, setSaid] = useState<Said | null>(null);
+  const next = useRef<Said | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const rest = useCallback<Rest>((next) => {
+  const rest = useCallback<Rest>((to) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSaid(next), next === null ? LINGER_MS : SOON_MS);
+    next.current = to;
+    timer.current = setTimeout(() => setSaid(to), to === null ? LINGER_MS : SOON_MS);
   }, []);
+  // the row that is rested on by now speaks again once it stands still
+  const moved = useCallback(() => {
+    setSaid(null);
+    rest(next.current);
+  }, [rest]);
   const hush = useCallback(() => {
     clearTimeout(timer.current);
+    next.current = null;
     setSaid(null);
   }, []);
-  return { said, rest, hush };
+  return { said, rest, moved, hush };
 }
 
 /** A row's own handlers: rested on, the bubble says `what`, or a list stands in its place. */

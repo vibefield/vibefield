@@ -16,6 +16,7 @@ import {
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from "react";
 import type { ChromeRun } from "../monitor/chrome-facts";
 import { useSaid } from "./HeaderBubble";
+import { HeaderRows } from "./HeaderRows";
 import { HeaderBack, HeaderWay, type HeaderWays, HistoryWay } from "./HeaderWay";
 import { usePaneHeader } from "./header-store";
 import { dollarWords, moneySpoken, moneyWords, type Used, usedOfRun } from "./header-words";
@@ -140,7 +141,7 @@ export function SpendCard({
         />
       )}
       {session && stood && (
-        <ul key={inside.into} className="vf-header-rows">
+        <HeaderRows key={inside.into}>
           {opened
             ? session.members.map(({ member, steps }, at) => (
                 <MemberRow key={member.id ?? "others"} at={at} member={member}>
@@ -172,7 +173,7 @@ export function SpendCard({
               </button>
             </li>
           )}
-        </ul>
+        </HeaderRows>
       )}
       {failed && !answer && <p className="vf-header-line">History can't be read right now.</p>}
     </div>

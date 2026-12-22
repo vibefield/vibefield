@@ -4,6 +4,7 @@ import { AgentModelsResult } from "@vibefield/contracts";
 import { PaneFrame, type PaneFrameSession, type PaneFrameVerbs } from "@vibefield/puppeteer-views";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { vi } from "vitest";
 import type { ChromeFacts, ChromeRun } from "../src/godview/monitor/chrome-facts";
 import {
   type PaneRan,
@@ -132,6 +133,18 @@ export const quietPort = (): HeaderPort => ({
   context: never,
   spend: never,
 });
+
+/** Lays out whatever has the class as `tall` in a room of `room`: happy-dom lays out nothing. */
+export function laidLonger(className: string, tall: number, room: number): void {
+  for (const [of, size] of [
+    ["scrollHeight", tall],
+    ["clientHeight", room],
+  ] as const) {
+    vi.spyOn(HTMLElement.prototype, of, "get").mockImplementation(function (this: HTMLElement) {
+      return this.className === className ? size : 0;
+    });
+  }
+}
 
 export class StillResizeObserver {
   observe(): void {}

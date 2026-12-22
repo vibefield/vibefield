@@ -1,10 +1,11 @@
 import type { AgentModelChoice } from "@vibefield/contracts";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { type ReactElement, useEffect } from "react";
+import { type ReactElement, useEffect, useRef } from "react";
 import { lookOf } from "../../components/effort-control/agent-looks";
 import { EffortControl } from "../../components/effort-control/EffortControl";
 import { EffortDots } from "../../components/effort-control/EffortDots";
 import type { ChromeRun } from "../monitor/chrome-facts";
+import { useOverflowMark } from "../profiles-column/column-parts";
 import { useSaid } from "./HeaderBubble";
 import { useHeaderWord, usePaneHeader } from "./header-store";
 import { askModel, askValue, chosenOf, controlOf, EFFORT, MODEL, standsAt } from "./switch-rules";
@@ -31,8 +32,10 @@ export function ModelCard({ run }: { run: ChromeRun }): ReactElement {
   const { setting, session } = lookOf(run.kind);
   const mode = setting && offered(setting.role);
   const set = setting && standsAt(setting.role, run, models, asks);
+  const all = useRef<HTMLDivElement>(null);
+  useOverflowMark(all, true, models.length);
   return (
-    <div className="vf-header-switch">
+    <div ref={all} className="vf-header-switch">
       {offer?.model && (
         <>
           <Heading

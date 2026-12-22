@@ -9,6 +9,7 @@ import { createPaneHeader } from "../src/godview/pane-header/header-store";
 import {
   golden,
   headerRun,
+  laidLonger,
   mountPaneHeader,
   quietPort,
   type RunFacts,
@@ -92,6 +93,9 @@ async function mount(facts: RunFacts = {}, ways: HeaderWays = {}) {
     bubble: () => document.querySelector<HTMLElement>("[role=tooltip]"),
   };
 }
+/** the pieces a name may be broken between */
+const piecesOf = (at: Element | null): (string | null)[] =>
+  [...(at?.querySelectorAll(".vf-header-piece") ?? [])].map((piece) => piece.textContent);
 const press = (at: Element | null | undefined): void => act(() => (at as HTMLElement)?.click());
 const over = (at: Element | null | undefined, type = "pointerover"): void =>
   act(() => void at?.dispatchEvent(new MouseEvent(type, { bubbles: true })));
@@ -240,7 +244,7 @@ describe("what is in a part", () => {
   it("opens from the list and from the bar, and its name goes back", async () => {
     const { asked, named, head, pieces, list, card } = await mount();
     await asked[0]?.answer(read("agent-context.valid"));
-    named("System").focus();
+    act(() => named("System").focus());
     press(named("System"));
     expect(head()).toBe("System15k tokens");
     expect(list()).toEqual([
@@ -335,14 +339,23 @@ describe("what is in a part", () => {
     expect(marks[0]?.innerHTML).not.toBe(marks[2]?.innerHTML);
   });
 
-  it("a file says its folder after its name, and its place in the bubble", async () => {
+  it("a file says its folder after its name, and its place in the bubble, which breaks at its folders", async () => {
     const { asked, named, list, bubble } = await mount();
-    await asked[0]?.answer(read("agent-context.valid"));
+    const { parts = [], ...rest } = read("agent-context.valid");
+    const path = "/Users/kai/.claude/house_rules.md";
+    await asked[0]?.answer({
+      ...rest,
+      parts: parts.map((part) => ({
+        ...part,
+        rows: part.rows.map((row) => (row.of === "yours" ? { ...row, path } : row)),
+      })),
+    });
     press(named("Instructions3"));
     expect(list()[0]).toEqual(["CLAUDE.mdvibe-field", "13k"]);
     over(named("CLAUDE.mdyours"));
     await pass(90);
-    expect(bubble()?.textContent).toBe("/Users/kai/.claude/CLAUDE.md");
+    expect(bubble()?.textContent).toBe(path);
+    expect(piecesOf(bubble())).toEqual(["/", "Users/", "kai/", ".claude/", "house_rules.md"]);
   });
 
   it("a server says its tools in the bubble's place, one to a line, and how many it can't name", async () => {
@@ -354,6 +367,7 @@ describe("what is in a part", () => {
     const says = () => [...(bubble()?.querySelectorAll("li") ?? [])].map((one) => one.textContent);
     expect(bubble()?.querySelector("header")?.textContent).toBe("vibefield56 tools · 635 tokens");
     expect(says()).toEqual(["canvas_list", "browser_open", "and 54 more"]);
+    expect(piecesOf(bubble())).toEqual(["canvas_", "list", "browser_", "open"]);
     expect(named("vibefield56").getAttribute("aria-description")).toBe(
       "canvas_list, browser_open, and 54 more",
     );
@@ -373,6 +387,64 @@ describe("what is in a part", () => {
     await pass(90);
     expect(bubble()?.querySelector("header")?.textContent).toBe("Yours1 skill · 91 tokens");
     expect(says()).toEqual(["find-skills"]);
+  });
+
+  it("a list longer than its place fades at its foot, and the arrows read it to its end before they go on", async () => {
+    const { asked, named, bubble } = await mount();
+    laidLonger("vf-header-held", 500, 200);
+    await asked[0]?.answer(read("agent-context.valid"));
+    press(named("MCP servers3"));
+    act(() => named("vibefield56").focus());
+    await pass(90);
+    const held = () => bubble()?.querySelector(".vf-header-held");
+    expect(held()?.hasAttribute("data-overflow")).toBe(true);
+    const walked = ["ArrowDown", "ArrowDown", "ArrowUp", "ArrowDown", "ArrowDown"].map((name) => {
+      key(name);
+      return [document.activeElement?.textContent, held()?.scrollTop];
+    });
+    expect(walked).toEqual([
+      ["vibefield56635", 160],
+      ["vibefield56635", 300],
+      ["vibefield56635", 140],
+      ["vibefield56635", 300],
+      ["Claude Docs3470", 300],
+    ]);
+    // another's list begins at its own start
+    await pass(90);
+    expect(bubble()?.querySelector("b")?.textContent).toBe("Claude Docs");
+    expect(held()?.scrollTop).toBe(0);
+    key("ArrowUp");
+    expect(document.activeElement).toBe(named("vibefield56"));
+  });
+
+  it("the card's own list fades where it is longer than its room, and a row it brings into view still speaks", async () => {
+    const { asked, named, bubble, card } = await mount();
+    laidLonger("vf-header-rows", 500, 200);
+    await asked[0]?.answer(read("agent-context.valid"));
+    const list = () => card()?.querySelector(".vf-header-rows");
+    const scrolls = () => act(() => void list()?.dispatchEvent(new Event("scroll")));
+    const whole = list();
+    expect(whole?.hasAttribute("data-overflow")).toBe(true);
+    press(named("Instructions3"));
+    // what is opened begins at its own start
+    expect(list()).not.toBe(whole);
+    act(() => named("CLAUDE.mdyours").focus());
+    await pass(60);
+    scrolls();
+    await pass(60);
+    expect(bubble()).toBeNull();
+    await pass(30);
+    expect(bubble()?.textContent).toContain(".claude");
+    // what stands goes as its row moves, and comes again where that rests
+    scrolls();
+    expect(bubble()).toBeNull();
+    await pass(90);
+    expect(bubble()?.textContent).toContain(".claude");
+    // and never for a row that is gone
+    press(card()?.querySelector("[data-header-back]"));
+    scrolls();
+    await pass(90);
+    expect(bubble()).toBeNull();
   });
 
   it("a part whose rows have no figures keeps the bar whole, and its head counts them", async () => {

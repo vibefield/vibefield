@@ -10,6 +10,7 @@ import { createPaneHeader } from "../src/godview/pane-header/header-store";
 import {
   golden,
   headerRun,
+  laidLonger,
   mountPaneHeader,
   NOW,
   quietPort,
@@ -417,6 +418,18 @@ describe("its subagents", () => {
     over(named("Explore"));
     await pass(90);
     expect(bubble()?.textContent).toBe("claude-haiku-5-5, 48s");
+  });
+
+  it("fade at the card's foot where they are longer than its room", async () => {
+    const { asked, all, named } = await mount();
+    laidLonger("vf-header-rows", 500, 200);
+    await asked[0]?.answer();
+    const [whole] = all(".vf-header-rows[data-overflow]");
+    expect(whole).toBeDefined();
+    press(named("Subagents"));
+    const [theirs] = all(".vf-header-rows[data-overflow]");
+    expect(theirs).toBeDefined();
+    expect(theirs).not.toBe(whole);
   });
 
   it("a session without any has no such row", async () => {
