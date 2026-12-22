@@ -317,6 +317,89 @@ describe("the read verbs, held to a spark's profiles (CP-1b; TL-D5)", () => {
     ).rejects.toMatchObject({ kind: "FORBIDDEN_SCOPE" });
   });
 
+  // CP-5c (2026-12-22) — an agent that holds its session's file open while it runs (Codex) is read by History at
+  // History's own look, up to half a minute after its turn. A spark told "finished" read no turns, or the answer before,
+  // and nothing said so.
+  describe("agent_read, while History is behind the session", () => {
+    const ENDED = Date.parse("2026-12-22T06:00:00.000Z");
+    const SAID = "The second river has 7 herons.";
+    const BEHIND =
+      "History has not read this session's newest answer yet; that can take half a minute. Read it again then.";
+    const asked = { kind: "user" as const, text: "Count the herons.", at: ENDED - 60_000 };
+    const before = { kind: "agent" as const, text: "42 rivers.", at: ENDED - 40_000 };
+    const noteOf = async (
+      entries: readonly { kind: "user" | "agent" | "tool_use"; text: string; at: number }[],
+      over: { said?: object | undefined; turnedAt?: string | null; page?: string } = {},
+    ) => {
+      const said =
+        "said" in over ? over.said : { text: SAID, at: new Date(ENDED).toISOString(), final: true };
+      const run = row("run-work", "work", {
+        status: "idle",
+        turnedAt: "turnedAt" in over ? over.turnedAt : "2026-12-22T05:59:00.000Z",
+        monitor: { blockers: [], ...(said ? { lastAssistantMessage: said } : {}) } as never,
+      });
+      const { verbs } = deps({
+        runs: () => [run],
+        timeline: async (sessionId) => ({
+          sessionId,
+          nextCursor: null,
+          clipped: false,
+          watermark: "w",
+          entries: entries.map((entry, at) => ({
+            ...entry,
+            timelineId: `t${at}`,
+            sessionId,
+            ordinal: at + 1,
+            group: { id: "g", kind: "turn" },
+          })),
+        }),
+      });
+      const read = await verbs.agent_read(SPARK, {
+        session: "run-work",
+        ...(over.page === undefined ? {} : { before: over.page }),
+      });
+      expect(read.turns.map((turn) => turn.text)).toEqual(
+        entries.filter(({ kind }) => kind !== "tool_use").map(({ text }) => text.slice(0, 4000)),
+      );
+      return read.note;
+    };
+
+    it("says so beside the turns it has, and in place of none", async () => {
+      expect(await noteOf([])).toBe(BEHIND);
+      expect(await noteOf([asked, before])).toBe(BEHIND);
+      // a turn has run and the row holds no words of it: still never an empty list alone
+      expect(await noteOf([], { said: undefined })).toBe(BEHIND);
+    });
+
+    it("says nothing once History holds the answer, by its words or by its time", async () => {
+      const read = { kind: "agent" as const, text: SAID, at: ENDED - 200 };
+      expect(await noteOf([asked, before, read])).toBeUndefined();
+      // the row's words are cut at the monitor's bound, and a long answer's time is when it began
+      const long = `${"7 herons ".repeat(100)}end`;
+      const cut = {
+        text: `${long.slice(0, 400)}…`,
+        at: new Date(ENDED).toISOString(),
+        final: true,
+      };
+      expect(
+        await noteOf([{ kind: "agent", text: long, at: ENDED - 30_000 }], { said: cut }),
+      ).toBeUndefined();
+      // History may write an answer otherwise than its agent says it; what stands at its time or after it is read
+      expect(await noteOf([{ kind: "agent", text: "7 herons.", at: ENDED - 900 }])).toBeUndefined();
+      expect(
+        await noteOf([before, { kind: "tool_use", text: "ls", at: ENDED + 5_000 }]),
+      ).toBeUndefined();
+    });
+
+    it("says nothing of older turns asked for, of an answer still being written, or of a session that never worked", async () => {
+      expect(await noteOf([asked, before], { page: "older-1" })).toBeUndefined();
+      const growing = { text: "The sec", at: new Date(ENDED).toISOString(), final: false };
+      expect(await noteOf([asked, before], { said: growing })).toBeUndefined();
+      expect(await noteOf([asked, before], { said: undefined })).toBeUndefined();
+      expect(await noteOf([], { said: undefined, turnedAt: null })).toBeUndefined();
+    });
+  });
+
   it("history_search: one search per runtime under the profiles, merged by time, nothing from another profile", async () => {
     const { verbs, searched } = deps();
     const out = await verbs.history_search(SPARK, { query: "acp" });

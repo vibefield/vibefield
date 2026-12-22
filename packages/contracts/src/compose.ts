@@ -462,8 +462,9 @@ export const ComposeReadOutput = z
     /** pass it back as `before` for the turns before these; absent at the session's start */
     before: z.string().min(1).optional(),
     /** Spark QA F8 (2026-11-25) — why there are no turns when History has none of this session's words: it is not on
-     * for this Mac, or it has not read the session yet. Never beside turns. An empty list alone read as "nothing was
-     * said", and a spark sent its words again. */
+     * for this Mac, or it has not read the session yet. An empty list alone read as "nothing was said", and a spark
+     * sent its words again. *Amended 2026-12-22 (CP-5c):* this said never beside turns. It stands beside them when
+     * History has not read the session's newest answer yet, so that an older one is not taken for it. */
     note: z.string().min(1).optional(),
   })
   .passthrough();

@@ -1,4 +1,5 @@
 import {
+  AgentDeskMessage,
   type AgentModelsResult,
   type AgentProfileSet,
   type AgentProfileSetId,
@@ -61,6 +62,39 @@ export function unreadNote(phase: IndexPhase, mark: SessionMarkState = "unmarked
   if (phase === "unconfigured")
     return "History is not on for this Mac, so VibeField has no copy of this session's words.";
   return "This session is not in History: it began outside what VibeField saw, and this agent's sessions from outside VibeField are not brought in. Bringing them in is the person's to do, in History.";
+}
+
+/** CP-5c (2026-12-22) — agent_read's note for a session whose newest answer History has not read yet. An agent that
+ * holds its session's file open while it runs (Codex) is read at History's own look, up to half a minute after its
+ * turn. A spark told "finished" read an empty list, or the answer before, and took it for the new one. */
+const BEHIND_NOTE =
+  "History has not read this session's newest answer yet; that can take half a minute. Read it again then.";
+/** How much earlier than fieldd heard it History may put one answer. */
+const SAME_ANSWER_MS = 2000;
+
+/** Who says a row of a session's timeline, when it says words: `user`, `agent`, or no one (a tool, a thought). HR-V2
+ * (2026-11-26, S6) — a turn's end with text (a failed turn's reason) is the agent's, as its error reply was. */
+function speakerOf(entry: IndexTimelineResult["entries"][number]): "user" | "agent" | undefined {
+  if ((entry.text ?? "").trim() === "") return undefined;
+  if (entry.notice === "turn_ended") return "agent";
+  return entry.kind === "user" || entry.kind === "agent" ? entry.kind : undefined;
+}
+
+/** Whether History's newest rows of a session end before the answer its run's row holds: puppeteer's monitor keeps the
+ * newest one, its words cut at its own bound, and its time. A session that has worked and has no words there is behind
+ * too. PURE. */
+function historyIsBehind(row: AgentSessionSummary, { entries }: IndexTimelineResult): boolean {
+  if (typeof row.turnedAt === "string" && !entries.some((e) => speakerOf(e) !== undefined))
+    return true;
+  const said = AgentDeskMessage.safeParse(row.monitor?.lastAssistantMessage).data;
+  if (said === undefined || said.final === false || said.at === undefined) return false;
+  const start = said.text.replace(/…$/u, "").trim();
+  const from = Date.parse(said.at) - SAME_ANSWER_MS;
+  return !entries.some(
+    (e) =>
+      (e.at !== undefined && e.at >= from) ||
+      (speakerOf(e) === "agent" && (e.text ?? "").trim().startsWith(start)),
+  );
 }
 const SEARCH_DEFAULT = 20;
 const MODELS_WAIT_MS = 4000;
@@ -217,19 +251,14 @@ export function createComposeVerbs(deps: VerbDeps): ComposeVerbs {
   /** A page of a conversation as turns: what was asked and what was answered, oldest first, each bounded. */
   const turnsOf = (page: IndexTimelineResult, keep: number): ComposeReadOutput => {
     const turns: ComposeTurn[] = page.entries
-      // HR-V2 (2026-11-26, S6) — a turn's end with text (a failed turn's reason) is the agent's, as its error reply was
-      .filter(
-        (e) =>
-          (e.kind === "user" || e.kind === "agent" || e.notice === "turn_ended") &&
-          (e.text ?? "").trim().length > 0,
-      )
+      .filter((e) => speakerOf(e) !== undefined)
       .sort((a, b) => a.ordinal - b.ordinal)
       .slice(-keep)
       .map((e) => {
         const text = e.text ?? "";
         const cut = text.length > TURN_TEXT_MAX || e.textClipped === true;
         return {
-          who: e.notice === "turn_ended" ? "agent" : e.kind,
+          who: speakerOf(e) ?? e.kind,
           text: text.slice(0, TURN_TEXT_MAX),
           ...(e.at !== undefined ? { at: e.at } : {}),
           ...(cut ? { cut: true } : {}),
@@ -242,11 +271,9 @@ export function createComposeVerbs(deps: VerbDeps): ComposeVerbs {
     };
   };
 
-  const read = async (sessionId: string, before: string | undefined, turns: number | undefined) => {
-    const keep = turns ?? TURNS_DEFAULT;
-    // tool rows, thoughts and notices sit between the turns: ask for several rows per turn kept
-    return turnsOf(await deps.timeline(sessionId, before, Math.min(keep * 8, 200)), keep);
-  };
+  // tool rows, thoughts and notices sit between the turns: ask for several rows per turn kept
+  const pageOf = (sessionId: string, before: string | undefined, keep: number) =>
+    deps.timeline(sessionId, before, Math.min(keep * 8, 200));
 
   return {
     async agents_available(caller) {
@@ -321,8 +348,13 @@ export function createComposeVerbs(deps: VerbDeps): ComposeVerbs {
             deps.markOf?.(row.kind, row.sessionId) ?? "unmarked",
           ),
         };
-      const out = await read(indexId, input.before, input.turns);
-      return { ...out, session: input.session };
+      const keep = input.turns ?? TURNS_DEFAULT;
+      const page = await pageOf(indexId, input.before, keep);
+      return {
+        ...turnsOf(page, keep),
+        session: input.session,
+        ...(input.before === undefined && historyIsBehind(row, page) ? { note: BEHIND_NOTE } : {}),
+      };
     },
 
     async history_search(caller, input) {
@@ -372,7 +404,8 @@ export function createComposeVerbs(deps: VerbDeps): ComposeVerbs {
       const { profileId } = await deps.indexSessionProfile(input.session);
       const profile = profileSetOfRun({ profileId }, personaSetsOf(await deps.profileSets()));
       if (!inScope(caller.profiles, profile)) throw outside(`session ${input.session}`);
-      return read(input.session, input.before, input.turns);
+      const keep = input.turns ?? TURNS_DEFAULT;
+      return turnsOf(await pageOf(input.session, input.before, keep), keep);
     },
   };
 }
