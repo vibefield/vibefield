@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "runtimeRunId": "run-helper",
+  "runtimeEpoch": 1,
+  "provider": "codex",
+  "profileId": "codex:native-default",
+  "cwd": "/repo",
+  "title": "vibe-field",
+  "terminalSessionId": "sess-01J8Z3KA",
+  "continuation": {
+    "providerId": "codex",
+    "nativeSessionId": "native-helper",
+    "implementation": "native",
+    "state": "{\"v\":1}"
+  },
+  "workspace": {
+    "mode": "direct",
+    "root": "/repo",
+    "sourcePath": "/repo",
+    "branch": "main"
+  },
+  "createdAt": "2026-12-22T05:29:43.000Z",
+  "updatedAt": "2026-12-22T05:29:44.000Z",
+  "creationRequestId": "req-01J8Z3KA",
+  "helper": {
+    "pid": 98968,
+    "startedAt": "2026-12-22T05:29:43.000Z"
+  },
+  "signature": "0000000000000000000000000000000000000000000000000000000000000000"
+}

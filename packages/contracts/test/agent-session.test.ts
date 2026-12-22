@@ -711,6 +711,41 @@ describe("item 121 — the record names the non-agent cell its PTY was born on",
   });
 });
 
+describe("CP-5c — the record names the helper an adapter runs outside the run's pane", () => {
+  it("carries its pid and its start beside the launch facts; a record without one is every run that has none", () => {
+    const record = AgentSessionRecord.parse(fixture("agent-session-record.helper.json"));
+    expect(record.helper).toEqual({ pid: 98968, startedAt: "2026-12-22T05:29:43.000Z" });
+    expect("helper" in AgentSessionRecord.parse(fixture("agent-session-record.valid.json"))).toBe(
+      false,
+    );
+    // under the record's HMAC: a pid fieldd may signal is a control input (EL7)
+    expect(Object.keys(AgentSessionRecord.shape)).toContain("helper");
+  });
+
+  it("refuses a pid that is none and a helper with no start, and keeps a key a newer fieldd adds", () => {
+    const record = fixture("agent-session-record.helper.json") as Record<string, unknown>;
+    const startedAt = "2026-12-22T05:29:43.000Z";
+    for (const helper of [
+      { pid: 98968 },
+      { pid: 98968, startedAt: "" },
+      { pid: 0, startedAt },
+      { pid: -98968, startedAt },
+      { pid: "98968", startedAt },
+      98968,
+    ]) {
+      expect(
+        AgentSessionRecord.safeParse({ ...record, helper }).success,
+        JSON.stringify(helper),
+      ).toBe(false);
+    }
+    const later = AgentSessionRecord.parse({
+      ...record,
+      helper: { pid: 98968, startedAt, role: "later-word" },
+    });
+    expect(later.helper).toMatchObject({ role: "later-word" });
+  });
+});
+
 describe("TU-1 — the record and its row say whether the run's conversation has worked (Q6)", () => {
   it("is the signed record's own: a time, null, or absent on a record from before TU-1", () => {
     const turned = AgentSessionRecord.parse(fixture("agent-session-record.turned.json"));

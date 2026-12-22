@@ -555,6 +555,15 @@ export const AgentSessionRecord = z
       .object({ pid: z.number().int().positive(), startedAt: z.string().min(1) })
       .passthrough()
       .optional(),
+    /** CP-5c (2026-12-22) — the helper the run's adapter runs outside its pane (Codex's app-server, a Grok leader of
+     * the run's own), as puppeteer named it at the launch and with the start the process table gives it, compared
+     * before it is signalled as `process` is above. It is a child of the fieldd that launched the run: one that dies
+     * without a word leaves it running with the conversation open, and the next fieldd ends it before it continues that
+     * conversation. Absent on a run with no helper, and where the start could not be read. */
+    helper: z
+      .object({ pid: z.number().int().positive(), startedAt: z.string().min(1) })
+      .passthrough()
+      .optional(),
     /** PJ-6 (Q4) — the model the run was LAUNCHED at, as the launch asked for
      * it (opaque, AR-L1), so a Resume starts at it again. Absent: the agent's
      * own settings, and every record written before PJ-6. Optional and
