@@ -5,7 +5,7 @@
  */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bubblePlace, cardPlace } from "../src/godview/pane-header/card-place";
+import { bubblePlace, cardPlace, cardSide } from "../src/godview/pane-header/card-place";
 import { createPaneHeader, type PaneHeader } from "../src/godview/pane-header/header-store";
 import {
   headerRun,
@@ -60,16 +60,30 @@ describe("where it stands", () => {
   const card = { width: 340, height: 300 };
 
   it("under its button, 27 from its pane's top, over the pane below", () => {
-    expect(cardPlace(deck, 0, 95, card)).toEqual({ left: 95, top: 27 });
-    expect(cardPlace(deck, 200, 455, card)).toEqual({ left: 455, top: 227 });
+    expect(cardPlace(deck, 0, 95, card, "under")).toEqual({ left: 95, top: 27 });
+    expect(cardPlace(deck, 200, 455, card, "under")).toEqual({ left: 455, top: 227 });
+  });
+
+  it("over its button where there is no room under it, and under it with room at neither", () => {
+    expect(cardSide(600, 267, 300)).toBe("under");
+    expect(cardSide(600, 268, 300)).toBe("under");
+    expect(cardSide(600, 308, 300)).toBe("under");
+    expect(cardSide(600, 309, 300)).toBe("over");
+    // its foot stays 3 from its pane's top, however tall it is
+    expect(cardPlace(deck, 400, 95, card, "over")).toEqual({ left: 95, top: 97 });
+    expect(cardPlace(deck, 400, 95, { ...card, height: 120 }, "over").top).toBe(277);
   });
 
   it("never nearer than 6 to the deck's sides, and never past its foot", () => {
-    expect(cardPlace(deck, 0, 5, card).left).toBe(6);
-    expect(cardPlace(deck, 0, 700, card).left).toBe(900 - 340 - 6);
-    expect(cardPlace(deck, 400, 95, card).top).toBe(600 - 300 - 6);
+    expect(cardPlace(deck, 0, 5, card, "under").left).toBe(6);
+    expect(cardPlace(deck, 0, 700, card, "under").left).toBe(900 - 340 - 6);
+    expect(cardPlace(deck, 400, 95, card, "under").top).toBe(600 - 300 - 6);
+    expect(cardPlace(deck, 200, 95, card, "over").top).toBe(6);
     // taller than its deck: it starts at the top, and its list scrolls
-    expect(cardPlace({ width: 320, height: 200 }, 100, 40, card)).toEqual({ left: 6, top: 6 });
+    expect(cardPlace({ width: 320, height: 200 }, 100, 40, card, "under")).toEqual({
+      left: 6,
+      top: 6,
+    });
   });
 
   it("a row's bubble stands beside it where there is room, else under it, else over it", () => {
@@ -100,7 +114,8 @@ describe("where it stands", () => {
     });
   });
 
-  it("is measured in the deck, and follows its button and its contents", () => {
+  /** A deck of 600, a pane in it whose top is `paneTop`, and a card as tall as `at.height`, all laid out. */
+  function laidOut(paneTop: number, at: { height: number; deck: number }) {
     let moved: (() => void) | undefined;
     vi.stubGlobal(
       "ResizeObserver",
@@ -111,17 +126,16 @@ describe("where it stands", () => {
         }
       },
     );
-    const { button, card: shown, pane } = mount();
+    const deckOf = mount();
     const within = (element: HTMLElement) => element.className === "vf-header-contents";
-    let height = 300;
     const boxes = new Map<Element, DOMRect>([
-      [pane, new DOMRect(110, 240, 500, 200)],
-      [button("context") as Element, new DOMRect(190, 244, 40, 18)],
+      [deckOf.pane, new DOMRect(110, 40 + paneTop, 500, 200)],
+      [deckOf.button("context") as Element, new DOMRect(190, 44 + paneTop, 40, 18)],
     ]);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      return boxes.get(this) ?? new DOMRect(100, 40, 900, 600);
+      return boxes.get(this) ?? new DOMRect(100, 40, 900, at.deck);
     });
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
       this: HTMLElement,
@@ -131,23 +145,50 @@ describe("where it stands", () => {
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
       this: HTMLElement,
     ) {
-      return within(this) ? height : 600;
+      return within(this) ? at.height : at.deck;
     });
-    press(button("context"));
-    expect(shown()?.style.left).toBe("90px");
-    expect(shown()?.style.top).toBe("227px");
-    expect(shown()?.style.height).toBe("300px");
-    height = 420;
-    act(() => moved?.());
-    expect(shown()?.style.height).toBe("420px");
-    expect(shown()?.style.top).toBe("174px");
-    boxes.set(button("context") as Element, new DOMRect(150, 244, 40, 18));
-    act(() => moved?.());
-    expect(shown()?.style.left).toBe("50px");
+    press(deckOf.button("context"));
+    return {
+      ...deckOf,
+      style: () => deckOf.card()?.style,
+      buttonAt: (box: DOMRect) => boxes.set(deckOf.button("context") as Element, box),
+      moved: () => act(() => moved?.()),
+    };
+  }
+
+  it("is measured in the deck, and follows its button and its contents", () => {
+    const at = { height: 300, deck: 600 };
+    const { style, buttonAt, moved } = laidOut(200, at);
+    expect(style()?.left).toBe("90px");
+    expect(style()?.top).toBe("227px");
+    expect(style()?.height).toBe("300px");
+    at.height = 420;
+    moved();
+    expect(style()?.height).toBe("420px");
+    expect(style()?.top).toBe("174px");
+    buttonAt(new DOMRect(150, 244, 40, 18));
+    moved();
+    expect(style()?.left).toBe("50px");
     // a narrow pane has dropped the button: the card keeps to its pane
-    boxes.set(button("context") as Element, new DOMRect());
-    act(() => moved?.());
-    expect(shown()?.style.left).toBe("10px");
+    buttonAt(new DOMRect());
+    moved();
+    expect(style()?.left).toBe("10px");
+  });
+
+  it("chooses its side as it opens, for what it will hold, and again only when the deck changes size", () => {
+    // it opens before its answer is in, and would have room under it as it is
+    const at = { height: 90, deck: 600 };
+    const { style, moved } = laidOut(380, at);
+    expect(style()?.top).toBe("287px");
+    at.height = 280;
+    moved();
+    expect(style()?.top).toBe("97px");
+    at.deck = 900;
+    moved();
+    expect(style()?.top).toBe("407px");
+    at.height = 500;
+    moved();
+    expect(style()?.top).toBe("394px");
   });
 });
 

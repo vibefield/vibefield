@@ -2,6 +2,8 @@
 
 /** its top from its pane's: the band's foot and 3 */
 const UNDER_PANE_TOP = 27;
+/** where it stands over its button, its foot from its pane's top */
+const OVER_PANE_TOP = 3;
 /** never nearer than this to the deck's edges */
 const DECK_EDGE = 6;
 /** the bubble from the row it speaks for, and from the deck's edges */
@@ -34,15 +36,30 @@ export function boxIn(layer: HTMLElement, element: Element): Box {
 const within = (at: number, size: number, room: number, edge: number): number =>
   Math.round(Math.max(edge, Math.min(at, room - size - edge)));
 
-/** Under its button, over its own pane and the ones below it, and never past the deck. */
+export type CardSide = "under" | "over";
+
+/** Under its button, or over it where there is no room under it and there is over it. */
+export const cardSide = (deckHeight: number, paneTop: number, height: number): CardSide =>
+  paneTop + UNDER_PANE_TOP + height > deckHeight - DECK_EDGE &&
+  paneTop - OVER_PANE_TOP - height >= DECK_EDGE
+    ? "over"
+    : "under";
+
+/** On its side of its button, over its own pane and the ones beside it, and never past the deck. */
 export const cardPlace = (
   deck: Size,
   paneTop: number,
   buttonLeft: number,
   card: Size,
+  side: CardSide,
 ): { left: number; top: number } => ({
   left: within(buttonLeft, card.width, deck.width, DECK_EDGE),
-  top: within(paneTop + UNDER_PANE_TOP, card.height, deck.height, DECK_EDGE),
+  top: within(
+    side === "over" ? paneTop - OVER_PANE_TOP - card.height : paneTop + UNDER_PANE_TOP,
+    card.height,
+    deck.height,
+    DECK_EDGE,
+  ),
 });
 
 export interface BubblePlace {
