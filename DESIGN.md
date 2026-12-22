@@ -731,10 +731,13 @@ and each pane's clock, and draws one chip of its own.
   - **The time** reads `1h 05m · ~$3.35`: how long the session has run, and what its tokens would
     cost at its provider's own API list prices. It is an estimate, so it always wears `~`, and it is
     never called a bill. `~$3.35+` is at least that much: part of the work has no price. With no
-    price at all the tokens stand there, `1h 05m · 214k`, never $0.
-  - **A narrow pane** drops each button's second word first: the cost at 400 wide and under, the
-    effort at 340, then the time whole at 300 and the model at 215. The ring stays to the last: it
-    is the way in.
+    price at all the tokens stand there, `1h 05m · 214k`, never $0; so they do when the part that
+    has one comes to less than a cent, which says nothing of the rest. Under a cent with nothing
+    left out it reads `<$0.01`.
+  - **Short of room** (a narrow pane, or its verbs out under the pointer), the pane's own name gives
+    way first, by its end, down to **52** wide. Then a narrow pane drops each button's second word:
+    the cost at 400 wide and under, the effort at 340, then the time whole at 300 and the model at
+    215. The ring stays to the last: it is the way in.
   - **The money moves alone.** A new figure redraws its button and never the deck.
   - **A bare shell's clock stays words**, as do another desktop's readout and ring: its header is
     read here and changed there.
@@ -5441,9 +5444,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     in a bubble when the pointer or the keyboard rests on it.
   - **Model and effort.** "Model" over the agent's own models as `agent.models` lists them, the serving one checked,
     each with a dot for every effort it has. "Effort" under a hairline: the effort control below, with the levels of
-    the chosen model and no fixed set. A press asks at once and the card stays open. Where the agent keeps a choice
-    as its own default, the head says "Also for new sessions". A refusal stands at the foot in the attention ink, in
-    the phone's words (§8 "The capsule is the switch"), and the control goes back to what serves.
+    the chosen model and no fixed set. A press asks at once and the card stays open. The model, the effort and
+    Ultracode are each asked for on their own, one after another, so a level picked right after a model drops neither;
+    what the agent won't take in the middle of a turn waits for the turn's end, and the foot says so. Where the agent
+    keeps a choice as its own default, the head says "Also for new sessions". A refusal stands at the foot in the
+    attention ink, in the phone's words (§8 "The capsule is the switch"), and the control goes back to what serves.
   - **The effort control** is one slider for every agent, wearing that agent's own signs, since the person knows them
     from there. The level's name stands over it at 20/650 with its line under it at 12; the track is 24 tall, the
     thumb 28, a stop for each level and the names under them.
