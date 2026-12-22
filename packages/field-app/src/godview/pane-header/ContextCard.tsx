@@ -10,7 +10,6 @@ import { formatPercent, formatTokens } from "@vibefield/puppeteer-view-sdk/toolk
 import {
   type CSSProperties,
   type HTMLAttributes,
-  type MouseEvent,
   type ReactElement,
   type ReactNode,
   useEffect,
@@ -83,10 +82,9 @@ export function ContextCard({ run, ways }: { run: ChromeRun; ways: HeaderWays })
   const opens = part
     ? rows.map(({ name, holds }) => (holds?.length ? name : undefined))
     : parts.map(({ id, rows: { length } }) => (length > 0 ? id : undefined));
-  const press = (at: number, { detail }: MouseEvent): void => {
+  const press = (at: number): void => {
     const step = opens[at];
-    // the second press of a double-click lands on what the first had opened
-    if (step !== undefined && detail < 2) header.enter(step);
+    if (step !== undefined) header.enter(step);
   };
   const inList = (at: number): InList => ({
     at,
@@ -193,7 +191,7 @@ interface InList {
   readonly lit: boolean;
   /** what a press on it goes into */
   readonly opens: string | undefined;
-  readonly onPress: (at: number, press: MouseEvent) => void;
+  readonly onPress: (at: number) => void;
 }
 
 /** A row of the card's list: walked by the arrows, one of them Tab's stop, lit with its piece of the bar. */
@@ -216,7 +214,7 @@ function Row({
   if (opens === undefined) return <li {...row}>{children}</li>;
   return (
     <li>
-      <button type="button" {...row} data-opens={opens} onClick={(press) => onPress(at, press)}>
+      <button type="button" {...row} data-opens={opens} onClick={() => onPress(at)}>
         {children}
         <FieldGlyph name="chevron" size={11} />
       </button>

@@ -5440,8 +5440,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     `cubic-bezier(.25,1,.3,1)` from 98% and 4 above, or 4 below where it stands over its button, and slides on the
     same curve when its button moves. Nothing in it moves under reduced motion.
   - **One card at a time.** A second button swaps it; the same button, a press outside, a zoom, or the pane going
-    closes it. While it is open the keyboard is the card's: arrows walk its rows, Escape goes back a step and then
-    closes, and none of it reaches the agent. Closed, the keyboard is the terminal's again.
+    closes it. The second press of a double-click is no press of its own: what has come under it asks nothing, and a
+    place that the card has just left is still its own for half a second. While it is open the keyboard is the card's:
+    arrows walk its rows, Escape goes back a step and then closes, and none of it reaches the agent. Closed, the
+    keyboard is the terminal's again.
   - **A row** is 32 tall, 34 where it opens something, padded 0 10 with corners of 10: a mark at 16, the name at
     13/550 (a server, a file or a tool in mono 11.5/500), a count or a folder after it at 12 in the faint ink, and its
     figure at the end at 12. The row under the pointer wears the hover fill. What a row says beyond its name is said

@@ -114,11 +114,13 @@ async function open(
       all("[role=radio]").map(
         (row) => `${row.getAttribute("aria-checked") === "true" ? "*" : ""}${row.textContent}`,
       ),
-    pick: (name: string) =>
-      act(() =>
-        all("[role=radio]")
-          .find((row) => row.textContent === name)
-          ?.click(),
+    /** the first press of a double-click, or its second */
+    pick: (name: string, detail: 1 | 2 = 1) =>
+      act(
+        () =>
+          void all("[role=radio]")
+            .find((row) => row.textContent === name)
+            ?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })),
       ),
     level: (name: string) =>
       act(() =>
@@ -263,6 +265,15 @@ describe("a press", () => {
     card.pick("Haiku");
     expect(card.all(".vf-effort")).toEqual([]);
     expect(card.header()?.textContent).toBe("Haiku");
+  });
+
+  it("the second of a double-click asks nothing: the list may have moved another model under it", async () => {
+    const card = await open();
+    card.pick("Haiku");
+    card.pick("Sonnet", 2);
+    expect(card.rows()).toContain("*Haiku");
+    await card.say({ status: "sent" });
+    expect(card.calls).toEqual([{ kind: "model", modelId: "haiku" }]);
   });
 
   it("the arrows walk the models and ask nothing", async () => {

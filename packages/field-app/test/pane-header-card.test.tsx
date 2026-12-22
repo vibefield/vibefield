@@ -3,6 +3,8 @@
  * THE CARD A HEADER'S BUTTON OPENS (DESIGN.md §8 "The pane header's cards"): where it stands, what closes it, and that the
  * keyboard is its own while it stands and the terminal's again after.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -331,6 +333,29 @@ describe("what closes it", () => {
     pointer(button("model") as Element);
     press(button("model"));
     expect(card()).toBeNull();
+  });
+
+  it("not the second press of a double-click, on the place that a card grown shorter has just left", () => {
+    const { button, card } = mount();
+    press(button("context"));
+    const was = card()?.previousElementSibling as HTMLElement;
+    // it stands where the card does, and leaves half a second after it
+    expect(was.className).toBe("vf-header-was");
+    expect(card()?.style.top).not.toBe("");
+    for (const of of ["left", "top", "height"] as const) {
+      expect(was.style[of]).toBe(card()?.style[of]);
+    }
+    const css = readFileSync(join(__dirname, "../src/godview/pane-header/pane-header.css"), "utf8");
+    expect(css).toMatch(
+      /\.vf-header-was \{\s*transition-delay: 500ms;\s*transition-property: top, height;\s*\}/u,
+    );
+    const keyboard = document.activeElement;
+    pointer(was);
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 2 });
+    act(() => void was.dispatchEvent(down));
+    expect(down.defaultPrevented).toBe(true);
+    expect(card()).not.toBeNull();
+    expect(document.activeElement).toBe(keyboard);
   });
 
   it("the keyboard landing in a terminal", () => {

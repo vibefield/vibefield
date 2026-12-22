@@ -5,6 +5,7 @@ import {
 } from "@vibefield/puppeteer-views";
 import {
   type CSSProperties,
+  Fragment,
   type KeyboardEvent,
   type ReactElement,
   type RefObject,
@@ -202,31 +203,40 @@ export function HeaderCards({
   return (
     <div ref={layer} className="vf-header-cards">
       {open !== null && (
-        <div
-          key={open.paneId}
-          ref={card}
-          className="vf-header-card"
-          role="dialog"
-          aria-label={CARDS[open.card].name}
-          tabIndex={-1}
-          data-side={place?.side}
-          style={{ ...place?.style, "--pane-color": colors.get(open.paneId) } as CSSProperties}
-          onKeyDown={walk}
-          onScrollCapture={moved}
-        >
-          <div key={open.card} ref={contents} className="vf-header-contents">
-            <ChromeBoundary name={CARDS[open.card].name} retryKey={open}>
-              <RestProvider value={rest}>
-                <Contents
-                  of={CARDS[open.card]}
-                  sessionId={open.sessionId}
-                  ways={ways}
-                  clock={clocks.get(open.sessionId)}
-                />
-              </RestProvider>
-            </ChromeBoundary>
+        <Fragment key={open.paneId}>
+          <div
+            className="vf-header-was"
+            aria-hidden="true"
+            style={place?.style}
+            onMouseDown={(press) => press.preventDefault()}
+          />
+          <div
+            ref={card}
+            className="vf-header-card"
+            role="dialog"
+            aria-label={CARDS[open.card].name}
+            tabIndex={-1}
+            data-side={place?.side}
+            style={{ ...place?.style, "--pane-color": colors.get(open.paneId) } as CSSProperties}
+            // the second press of a double-click asks nothing: what it lands on may have come there with the first
+            onClickCapture={(press) => press.detail > 1 && press.stopPropagation()}
+            onKeyDown={walk}
+            onScrollCapture={moved}
+          >
+            <div key={open.card} ref={contents} className="vf-header-contents">
+              <ChromeBoundary name={CARDS[open.card].name} retryKey={open}>
+                <RestProvider value={rest}>
+                  <Contents
+                    of={CARDS[open.card]}
+                    sessionId={open.sessionId}
+                    ways={ways}
+                    clock={clocks.get(open.sessionId)}
+                  />
+                </RestProvider>
+              </ChromeBoundary>
+            </div>
           </div>
-        </div>
+        </Fragment>
       )}
       <HeaderBubble said={said} rest={rest} layer={layer} />
     </div>

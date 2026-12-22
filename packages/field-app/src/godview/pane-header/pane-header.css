@@ -191,20 +191,30 @@
   pointer-events: none;
 }
 
+.vf-header-card,
+.vf-header-was {
+  position: absolute;
+  width: 340px;
+  max-width: calc(100% - 12px);
+  pointer-events: auto;
+}
+
+/* where the card stood half a second ago: the first press of a double-click may have made it shorter under the second */
+.vf-header-was {
+  transition-delay: 500ms;
+  transition-property: top, height;
+}
+
 .vf-header-card {
   /* what is cut out of the card is the card's own solid, in Godview's mode */
   --vf-foreground-inverse: var(--vf-profiles-solid);
   --vf-effort-ground: var(--vf-profiles-solid);
   --row-fill: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
   --lift: -4px;
-  position: absolute;
-  width: 340px;
-  max-width: calc(100% - 12px);
   overflow: hidden;
   border-radius: 20px;
   outline: none;
   user-select: none;
-  pointer-events: auto;
   transform-origin: 24px 0;
   transition:
     left 200ms var(--vf-ease-island),

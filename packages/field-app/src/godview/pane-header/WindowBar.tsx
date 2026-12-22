@@ -1,6 +1,6 @@
 import type { AgentContextPart, AgentContextResult, AgentContextRow } from "@vibefield/contracts";
 import { formatPercent, formatTokens } from "@vibefield/puppeteer-view-sdk/toolkit";
-import { type CSSProperties, type MouseEvent, type ReactElement, useState } from "react";
+import { type CSSProperties, type ReactElement, useState } from "react";
 import { useSaid } from "./HeaderBubble";
 import { placeOf } from "./use-opened";
 import { piecesOf, type Shade, shadesOf } from "./window-parts";
@@ -30,7 +30,7 @@ export function WindowBar({
   /** which row of the list under it the pointer or the keyboard rests on, and what each of them goes into */
   lit: number | undefined;
   opens: readonly (string | undefined)[];
-  onPress: (at: number, press: MouseEvent) => void;
+  onPress: (at: number) => void;
 }): ReactElement {
   const {
     parts = [],
@@ -65,7 +65,7 @@ export function WindowBar({
       data-in={inPart ? "" : undefined}
       onClick={(press) => {
         const at = placeOf(press.target);
-        if (at !== undefined) onPress(at, press);
+        if (at !== undefined) onPress(at);
       }}
     >
       {compactsAt && (
