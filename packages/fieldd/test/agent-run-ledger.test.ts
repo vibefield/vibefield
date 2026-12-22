@@ -254,6 +254,31 @@ describe("PF-21 — the run ledger's file", () => {
     expect(carriedFrom(next.read("run-1")!)).not.toHaveProperty("conversations");
   });
 
+  it("keeps the index's last count beside the run's own and never as it, across a daemon", () => {
+    const { ledger, path } = ledgerAt();
+    ledger.keepRecorded("run-1", { usd: 9, tokens: 9 }); // no line: a run it never heard of
+    ledger.note("run-1", { ranMs: 90_000, usd: 1.5, coverage: "complete", tokens: 400 });
+    ledger.keepRecorded("run-1", { usd: 2.25, tokens: 640 });
+    ledger.note("run-1", { ranMs: 91_000, usd: 1.75, tokens: 420 });
+    ledger.note("run-2", { ranMs: 1 });
+    ledger.keepRecorded("run-2", { usd: undefined, tokens: 70 }); // a model with no price
+    ledger.flush();
+    const next = new RunLedger({ path });
+    next.load();
+    expect(next.read("run-1")).toMatchObject({
+      usd: 1.75,
+      tokens: 420,
+      recorded: { usd: 2.25, tokens: 640 },
+    });
+    expect(next.read("run-2")?.recorded).toEqual({ tokens: 70 });
+    expect(carriedFrom(next.read("run-1")!)).toEqual({
+      ranMs: 91_000,
+      usd: 1.75,
+      coverage: "complete",
+      tokens: 420,
+    });
+  });
+
   it("reads a list tolerantly: what is no id is left out, and a list of none is none", () => {
     const { ledger, path } = ledgerAt();
     ledger.note("seed", { ranMs: 1 });

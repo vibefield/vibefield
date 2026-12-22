@@ -43,7 +43,16 @@ export interface RunTotals {
   tokens?: number | undefined;
   /** the agent's own ids of the conversations the pane has held, oldest first */
   conversations?: readonly string[] | undefined;
+  /** what the index last counted for the pane, shown while the index cannot be asked (`agent-spend.ts`) */
+  recorded?: RecordedTotals | undefined;
   asOf: string;
+}
+
+/** The index's own count of a pane's sessions. It is never added to the figures beside it. */
+export interface RecordedTotals {
+  /** absent: none of it has a price */
+  usd?: number | undefined;
+  tokens: number;
 }
 
 /** How often a live run's line is written. A crash or a power cut costs at most this much of a clock. */
@@ -240,6 +249,7 @@ export class RunLedger {
       ...(usd !== undefined && coverage !== undefined ? { coverage } : {}),
       ...(tokens !== undefined ? { tokens } : {}),
       ...(held?.conversations !== undefined ? { conversations: held.conversations } : {}),
+      ...(held?.recorded !== undefined ? { recorded: held.recorded } : {}),
       asOf: this.now().toISOString(),
     };
     if (
@@ -270,6 +280,16 @@ export class RunLedger {
     });
     this.dirty = true;
     return true;
+  }
+
+  /** Take the index's count for a run that has a line. */
+  keepRecorded(runtimeRunId: string, { usd, tokens }: RecordedTotals): void {
+    const line = this.runs.get(runtimeRunId);
+    const held = line?.recorded;
+    if (line === undefined || (held?.tokens === tokens && held.usd === usd)) return;
+    const recorded = { ...(usd !== undefined ? { usd } : {}), tokens };
+    this.runs.set(runtimeRunId, { ...line, recorded, asOf: this.now().toISOString() });
+    this.dirty = true;
   }
 
   /** Drop a run's line (its record is gone: a deleted profile's, `forgetUnder`). */
@@ -336,12 +356,22 @@ function lineOf(value: unknown): RunTotals | undefined {
   const tokens = amount(raw["tokens"]);
   const coverage = typeof raw["coverage"] === "string" ? raw["coverage"] : undefined;
   const conversations = Array.isArray(raw["conversations"]) ? joined([], raw["conversations"]) : [];
+  const counted = (raw["recorded"] ?? {}) as { usd?: unknown; tokens?: unknown };
+  const recorded = { usd: amount(counted.usd), tokens: amount(counted.tokens) };
   return {
     ranMs: Math.floor(ranMs),
     ...(usd !== undefined ? { usd } : {}),
     ...(usd !== undefined && coverage !== undefined && coverage !== "" ? { coverage } : {}),
     ...(tokens !== undefined ? { tokens } : {}),
     ...(conversations.length > 0 ? { conversations } : {}),
+    ...(recorded.tokens !== undefined
+      ? {
+          recorded: {
+            ...(recorded.usd !== undefined ? { usd: recorded.usd } : {}),
+            tokens: recorded.tokens,
+          },
+        }
+      : {}),
     asOf: typeof raw["asOf"] === "string" ? raw["asOf"] : "",
   };
 }

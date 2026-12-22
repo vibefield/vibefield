@@ -954,6 +954,31 @@ describe("the run ledger keeps every conversation a pane has held", () => {
     expect(held(h, "r-1")).toEqual(["sess-a", "sess-b"]);
   });
 
+  it("a resume shows the index's last count of the run it continues until the index is asked again", () => {
+    const h = harness();
+    h.fold.enter(fakeRun(h, "r-1", "sess-a").agent, birth);
+    h.service.ledger.keepRecorded("r-1", { usd: 4.5, tokens: 900 });
+    h.fold.enter(fakeRun(h, "r-2", "sess-a").agent, {
+      ...birth,
+      resumed: true,
+      continues: h.records.read("r-1"),
+    });
+    expect(h.service.ledger.read("r-2")?.recorded).toEqual({ usd: 4.5, tokens: 900 });
+  });
+
+  it("a clock is raised to what the session had worked before its pane, and never lowered", () => {
+    const h = harness();
+    h.fold.enter(fakeRun(h, "r-old", "sess-a").agent, birth);
+    const before = () =>
+      h.service.list().sessions.find((row) => row.runtimeRunId === "r-old")?.carried?.ranMs;
+    expect(before()).toBeUndefined();
+    h.service.raiseClock("r-old", 3 * 3_600_000);
+    expect(before()).toBe(3 * 3_600_000);
+    h.service.raiseClock("r-old", 60_000);
+    expect(before()).toBe(3 * 3_600_000);
+    h.service.raiseClock("no-such-run", 1); // a run that ended meanwhile
+  });
+
   it("a run met again after a restart keeps its list", async () => {
     const root = mkdtempSync(join(tmpdir(), "vf-bound-"));
     roots.push(root);

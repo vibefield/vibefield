@@ -886,7 +886,7 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   private readonly modelCatalogs: AgentModelCatalogs;
   private readonly records: SessionRecordStore;
   /** PF-21 — what each run has run and used so far (`agent-run-ledger.ts`) */
-  private readonly ledger: RunLedger;
+  readonly ledger: RunLedger;
   private ledgerTimer: NodeJS.Timeout | null = null;
   private readonly ledgerWriteMs: number;
   private readonly home: string;
@@ -3886,9 +3886,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     }
     this.managed.set(info.runtimeRunId, entry);
     this.byTerminal.set(info.terminalSessionId, info.runtimeRunId);
-    // the pane's line from its first moment: what it carries in, and the conversations of the run it continues
+    // the pane's line from its first moment: what it carries in, and the conversations of the run it continues, with
+    // the index's last count of them
     this.ledger.note(info.runtimeRunId, this.totalsOf(entry, this.now().getTime()));
     const before = launch.continues && this.ledger.read(launch.continues.runtimeRunId);
+    if (before?.recorded) this.ledger.keepRecorded(info.runtimeRunId, before.recorded);
     if (this.ledger.hold(info.runtimeRunId, before?.conversations ?? [])) this.ledger.flush();
     this.armLedger();
     this.settleEarlyExit(info.terminalSessionId);
@@ -5808,6 +5810,15 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       ...(line.usd !== undefined && line.coverage !== undefined ? { coverage: line.coverage } : {}),
       ...(line.tokens !== undefined ? { tokens: line.tokens } : {}),
     };
+  }
+
+  /** 2026-12-22 — a session begun outside VibeField has no clock here, and none is open for less time than it worked:
+   * a run that carries less than `ranMs` carries it from now on (`agent-spend.ts`). */
+  raiseClock(runtimeRunId: string, ranMs: number): void {
+    const entry = this.managed.get(runtimeRunId);
+    if (entry === undefined || ranMs <= (entry.carried?.ranMs ?? 0)) return;
+    entry.carried = { ...entry.carried, ranMs };
+    this.publish();
   }
 
   /** PF-21 — the whole time an ended run's session ran: its ledger line's, else what its record can say. */
