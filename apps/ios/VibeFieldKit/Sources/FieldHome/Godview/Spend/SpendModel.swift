@@ -12,6 +12,8 @@ import Foundation
 // cite. The rest out of sight is the view's, not this model's, and is not ported: it is owed. 0.4.1's #81 (item 291) is
 // ported from its dist at `e940419d7` at the EL8 to 0.4.2: the burn and the head at a moment
 // (`heroRate`, `headA`), the chart's caption measured (`colcapWords`), the Now pill under it, and "$0" lifted.
+// Re-transcribed 2026-12-22 from the view that takes the record's count: a row's burn at now, the line in reach as it
+// is drawn, the tag on the side that has room for it, and the row pointed at only while the view still has it.
 //
 // React lays out the window's DOM from the view's state; here `frame` lays out the same from `State`, and each act
 // changes `State` as its handler does, after which the caller lays out again (React's re-render). The canvas's scene
@@ -42,7 +44,7 @@ enum SpendModel {
   static let nowTitle = "Back to now"
   /// The view's label: the window's, less its key sentence (`Dropped.viewLabel`).
   static let viewLabel =
-    "Spend: what each agent spent in the last ten minutes, a line each from $0, and each run's total in the list."
+    "Spend: what each agent spent in the last 10 minutes, a line each from $0, and each run's total in the list."
 
   /// The window's words the phone does not say (PG's words rule for every PG lane: a view's words never name a key,
   /// hover or a pane, for the phone has none), each a NAMED deviation pinned against the golden.
@@ -133,9 +135,10 @@ enum SpendModel {
   }
 
   /// The faces words are measured in: the rows' two (`600 12px` the state, `400 12px` the task, which a narrow hero's
-  /// caption shares), the narrow hero's number (`300 20px`) and burn (`550 13px`), as `NARROW_HERO` names them, and
-  /// the chart's caption (`600 10px`, `COLCAP`'s face), whose long words are measured in caps (0.4.1, #81 · 3b).
-  enum TextStyle: Sendable { case state, row, heroFigure, heroRate, colcap }
+  /// caption shares), the narrow hero's number (`300 20px`) and burn (`550 13px`), as `NARROW_HERO` names them, the
+  /// chart's caption (`600 10px`, `COLCAP`'s face), whose long words are measured in caps (0.4.1, #81 · 3b), and the
+  /// tag (`650 12px`, `TAG`'s).
+  enum TextStyle: Sendable { case state, row, heroFigure, heroRate, colcap, tag }
 
   /// What the view lays out from: the rows as spend reads them, now, its own box, and how it measures and says time.
   struct Input {
@@ -220,7 +223,8 @@ enum SpendModel {
     let top: Double
   }
 
-  /// The tag at the pointed line's head: what it spent by then; `trailing`, its right edge 10 pt before `x`.
+  /// The tag at the pointed line's head, what it spent by then, or where it starts. `x` is its right edge when it is
+  /// `trailing`, else its left.
   struct Tag: Equatable, Sendable {
     let id: String
     let text: String
@@ -294,6 +298,8 @@ enum SpendModel {
     let target: (step: Double, max: Double)
     let yMax: Double
     let sib: [String: Int]
+    /// The row or line pointed at, while the view still has it.
+    let hot: String?
     let fit: SpendList.Fit
     let hero: Hero
     let colcap: Label
@@ -358,14 +364,13 @@ enum SpendModel {
       let value = before ? nil : SpendSeries.valueAt(line, tView)
       // started, and still no figure: a row with a total alone, at any moment but now
       let unrecorded = !before && value == nil
-      let rate = value == nil ? nil : SpendSeries.rateAt(line, tView)
+      let rate = tCross == nil ? SpendSeries.burnNow(line, nowMs: nowMs) : SpendSeries.rateAt(line, tView)
       return Entry(
         id: line.id, agent: line.agent, name: names[line.id] ?? Self.nameless, state: rowState, value: value,
         partial: line.partial,
         status: unrecorded
           ? SpendWords.notRecorded : SpendWords.stateWords(rowState, t: tView, perMinute: rate, timeZone: zone),
-        burn: unrecorded ? nil : SpendWords.printedBurn(rowState, perMinute: rate), unrecorded: unrecorded,
-        priced: true)
+        burn: SpendWords.printedBurn(rowState, perMinute: rate), unrecorded: unrecorded, priced: true)
     }
     let unpricedRows: [Entry] = set.unpriced.map { row in
       let rowState = SpendWords.spendStateAt(bornMs: row.bornMs, agent: row.agent, t: tView, nowMs: nowMs)
@@ -377,6 +382,8 @@ enum SpendModel {
         id: row.id, agent: row.agent, name: names[row.id] ?? Self.nameless, state: rowState, value: nil,
         partial: false, status: status, burn: nil, unrecorded: false, priced: false)
     }
+    // a row that has gone lights nothing, and dims nothing
+    let hot = (rows + unpricedRows).contains { $0.id == state.hover } ? state.hover : nil
 
     // ───────────────────────────── the hero: what the field had spent by the moment, and the burn the rows print
     var spent = 0.0
@@ -425,9 +432,9 @@ enum SpendModel {
     for (index, id) in fit.docked.enumerated() { dockIndex[id] = index }
     let shownRows = fit.more ? cap : rows.count
     let listRows =
-      rows.enumerated().map { place(input, g, $0.element, $0.offset, foot: false, fit, dockIndex, shownRows, state) }
+      rows.enumerated().map { place(input, g, $0.element, $0.offset, foot: false, fit, dockIndex, shownRows, hot) }
       + unpricedRows.enumerated().map {
-        place(input, g, $0.element, $0.offset, foot: true, fit, dockIndex, shownRows, state)
+        place(input, g, $0.element, $0.offset, foot: true, fit, dockIndex, shownRows, hot)
       }
     let more =
       fit.more
@@ -438,19 +445,19 @@ enum SpendModel {
 
     // ───────────────────────────── the tag at the pointed line's head, the chart's only label
     var tag: Tag?
-    if let hot = state.hover, let line = byId[hot] {
-      if let tCross, tCross < line.bornMs {
-        // a row not yet started shows its start instead
+    if let hot, let line = byId[hot] {
+      // a row not yet started shows its start instead
+      let startsLater = tView < line.bornMs
+      let t = startsLater ? line.bornMs : tView
+      if let spentThen = startsLater ? 0 : SpendSeries.spentAt(line, span.ta, t) {
+        let text = startsLater ? "starts \(clock(t))" : SpendWords.est(spentThen, partial: line.partial)
+        let x = xOf(Swift.max(t, span.ta))
+        // a head's stands at its left and a start's at its right, or on the other side where that one has no room
+        let gap: Double = startsLater ? 8 : 10
+        let reach = gap + input.measure(text, .tag) + 2 * SpendWords.tagPadPx
+        let left = startsLater ? x + reach > g.x1 : x - reach >= 0
         tag = Tag(
-          id: hot, text: "starts \(clock(line.bornMs))", x: xOf(Swift.max(line.bornMs, span.ta)) + 8,
-          y: yOf(0) - 30, trailing: false)
-      } else {
-        let t = tCross ?? span.tb
-        if let spentThen = t < line.bornMs ? nil : SpendSeries.spentAt(line, span.ta, t) {
-          tag = Tag(
-            id: hot, text: SpendWords.est(spentThen, partial: line.partial), x: xOf(t) - 10, y: yOf(spentThen) - 11,
-            trailing: true)
-        }
+          id: hot, text: text, x: left ? x - gap : x + gap, y: yOf(spentThen) - (startsLater ? 30 : 11), trailing: left)
       }
     }
 
@@ -473,7 +480,7 @@ enum SpendModel {
     let colcap = colcapWords(g, measure: input.measure)
     return Frame(
       g: g, span: span, pinned: pinned, tCross: tCross, lines: lines, order: order, target: target, yMax: yMax,
-      sib: sib, fit: fit, hero: hero, colcap: Label(text: colcap, left: g.x0, top: g.y0 + 8), head: head,
+      sib: sib, hot: hot, fit: fit, hero: hero, colcap: Label(text: colcap, left: g.x0, top: g.y0 + 8), head: head,
       yTicks: yTicks, xTicks: xTicks, chips: chips,
       now: pinned == nil ? nil : NowPill(right: g.width - g.x1 + 4, top: g.y0 + 22), tag: tag, rows: listRows,
       more: more, empty: rows.isEmpty && unpricedRows.isEmpty)
@@ -486,7 +493,7 @@ enum SpendModel {
   /// classes, its title and its label.
   private static func place(
     _ input: Input, _ g: Geometry, _ row: Entry, _ index: Int, foot: Bool, _ fit: SpendList.Fit,
-    _ dockIndex: [String: Int], _ shownRows: Int, _ state: State
+    _ dockIndex: [String: Int], _ shownRows: Int, _ hot: String?
   ) -> Row {
     let one = g.compact
     let docked = dockIndex[row.id]
@@ -524,8 +531,7 @@ enum SpendModel {
     if one { flags.insert(.one) }
     if !row.priced { flags.insert(.none) }
     if row.unrecorded { flags.insert(.unrecorded) }
-    if state.hover == row.id { flags.insert(.hot) }
-    if state.hover != nil && state.hover != row.id { flags.insert(.dim) }
+    if let hot { flags.insert(hot == row.id ? .hot : .dim) }
     if before { flags.insert(.before) }
     if docked != nil { flags.insert(.docked) }
     if docked == 0 { flags.insert(.dockFirst) }
@@ -588,13 +594,13 @@ enum SpendModel {
     return SpendScale.momentIn(span.ta + ((x - g.x0) / (g.x1 - g.x0)) * (span.tb - span.ta), span)
   }
 
-  /// `nearest`: the line whose spend at `t` is within reach of `y`, the nearest of them.
-  private static func nearest(_ frame: Frame, _ t: Double, _ y: Double) -> String? {
+  /// `nearest`: the line drawn within reach of a point, the nearest of them. A later line lies over an earlier one, and
+  /// wins a tie.
+  private static func nearest(_ frame: Frame, _ x: Double, _ y: Double) -> String? {
     var best: String?
     var distance = reachPx
-    for line in frame.lines {
-      guard let spent = t < line.bornMs ? nil : SpendSeries.spentAt(line, frame.span.ta, t) else { continue }
-      let d = abs(yOf(frame.g, frame.yMax, spent) - y)
+    for line in frame.lines.reversed() {
+      let d = SpendScene.distance(from: SpendScene.points(line, frame), x: x, y: y)
       if d < distance {
         distance = d
         best = line.id
@@ -612,9 +618,8 @@ enum SpendModel {
       state.hover = nil
       return
     }
-    let t = tAt(frame, x)
-    let near = nearest(frame, t, y)
-    state.pointer = State.Pointer(t: t, near: near)
+    let near = nearest(frame, x, y)
+    state.pointer = State.Pointer(t: tAt(frame, x), near: near)
     state.hover = near
   }
 
@@ -638,8 +643,8 @@ enum SpendModel {
     guard let from = state.press, from.token == token else { return nil }
     state.press = nil
     guard abs(x - from.x) <= 4, abs(y - from.y) <= 4 else { return nil }
+    if let near = nearest(frame, x, y) { return near }
     let t = tAt(frame, x)
-    if let near = nearest(frame, t, y) { return near }
     if let pinned = frame.pinned, abs(xOf(frame.g, frame.span, t) - xOf(frame.g, frame.span, pinned)) < 8 {
       state.held = nil
     } else {

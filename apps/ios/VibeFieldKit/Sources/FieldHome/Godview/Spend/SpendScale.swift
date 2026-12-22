@@ -2,17 +2,15 @@ import Foundation
 
 // PG-7 — SPEND'S SCALES, transcribed from puppeteer-views 0.3.3 at the pin `52d09c8e` (the spend module `5abe8f75`):
 // `src/views/spend/spend-scale.ts` :7-95 (dist `spend-scale.js` :6-70). Money up the right of the plot, linear from $0
-// to a round top (SV-D8, no Log); time along the foot over the last ten minutes Core holds, always ending at now
-// (runtime only, §B′: no ranges, no pan, no zoom). JavaScript's double arithmetic in its own order; held to
-// `phone-spend.golden.json` (SpendParityTests P5, V0, V2, V3).
+// to a round top (SV-D8, no Log); time along the foot over the last ten minutes, always ending at now (runtime only,
+// §B′: no ranges, no pan, no zoom). JavaScript's double arithmetic in its own order; held to `phone-spend.golden.json`
+// (SpendParityTests P5, V0, V2, V3).
 
 enum SpendScale {
   static let minute = 60_000.0
-  /// A cost series' step and its length, as the model carries them (`MonitorCost.series`: 20 × 30 s).
-  static let stepMs = 30_000.0
-  static let stepCount = 20.0
-  /// The window: the nine and a half minutes every row's buckets always cover (`SPEND_WINDOW_MS`).
-  static let windowMs = (stepCount - 1) * stepMs
+  /// The window (the toolkit's `spendSince`): of the last ten minutes, the nine and a half that every row's buckets
+  /// always cover. They are twenty of 30 s, the last the one now is in.
+  static let windowMs = 9.5 * minute
   /// A tick every two minutes.
   static let timeTickMs = 2 * minute
 
@@ -26,7 +24,7 @@ enum SpendScale {
     let x: Double
   }
 
-  /// `spendWindow` (:27): the last window, ending at now.
+  /// The window drawn: the last one, ending at now.
   static func spendWindow(nowMs: Double) -> Window { Window(ta: nowMs - windowMs, tb: nowMs) }
 
   /// `momentIn` (:30): a moment the pointer reads or a click sets, never outside the window.

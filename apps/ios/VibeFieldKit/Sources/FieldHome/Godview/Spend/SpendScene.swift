@@ -4,9 +4,10 @@ import Foundation
 // PG-7 — WHAT THE SPEND VIEW'S CANVAS DRAWS: each line's ink and fill, and the scene the paint draws from (its grid,
 // its now line, the lines in points, the heads, the cross and its dots, the ghost, a start), transcribed from
 // puppeteer-views 0.3.3 at the pin `52d09c8e` (the spend module `5abe8f75`): `SpendView.tsx` (dist `SpendView.js`
-// :39 the grey, :148-157 the colours, :260-318 the scene) and `spend-paint.js` :42 (`sceneMoves`). Pure, so
-// host-built; the paint itself is by eye (Q2). Held by hand rows that tie every point to the frame's own places
-// (SpendParityTests S1…S6), which P7 holds to the shipping view's DOM. The scene's `ratio` and `time` are the paint's.
+// :39 the grey, :148-157 the colours, :260-318 the scene) and `spend-paint.js` :42 (`sceneMoves`); how far a finger is
+// from a line, 2026-12-22 (`spend-paint.ts`, `distanceTo`). Pure, so host-built; the paint itself is by eye (Q2). Held
+// by hand rows that tie every point to the frame's own places (SpendParityTests S1…S6), which P7 holds to the shipping
+// view's DOM. The scene's `ratio` and `time` are the paint's.
 
 enum SpendScene {
   /// Spend's own fallback ink (`GREY`): a line whose colour has not resolved — the palette not yet read, or a colour
@@ -122,6 +123,27 @@ enum SpendScene {
     return out
   }
 
+  /// A line in points on the plot, what it spent in the window from $0: what the paint draws and a finger reaches.
+  static func points(_ line: SpendSeries.Meter, _ frame: SpendModel.Frame) -> [Point] {
+    SpendSeries.spentPoints(line, frame.span.ta, frame.span.tb).map {
+      Point(x: SpendModel.xOf(frame.g, frame.span, $0.t), y: SpendModel.yOf(frame.g, frame.yMax, $0.v))
+    }
+  }
+
+  /// `distanceTo`: how far (`x`, `y`) is from a line as it is drawn: a steep climb is as near from its side as a flat
+  /// one from above.
+  static func distance(from line: [Point], x: Double, y: Double) -> Double {
+    var nearest = Double.infinity
+    for (a, b) in zip(line, line.dropFirst()) {
+      let dx = b.x - a.x
+      let dy = b.y - a.y
+      let along = ((x - a.x) * dx + (y - a.y) * dy) / Swift.max(1e-9, dx * dx + dy * dy)
+      let at = Swift.min(1, Swift.max(0, along))
+      nearest = Swift.min(nearest, hypot(a.x + at * dx - x, a.y + at * dy - y))
+    }
+    return nearest
+  }
+
   /// The scene at one frame (:259-318).
   static func scene(
     _ input: SpendModel.Input, _ state: SpendModel.State, _ frame: SpendModel.Frame, colours: [String: Colour]
@@ -131,18 +153,14 @@ enum SpendScene {
     let xOf = { (t: Double) in SpendModel.xOf(g, span, t) }
     let yOf = { (value: Double) in SpendModel.yOf(g, frame.yMax, value) }
     let inkOf = { (id: String) in colours[id]?.ink ?? grey }
-    let lines = frame.lines.map { line in
-      Line(
-        id: line.id, colour: inkOf(line.id),
-        points: SpendSeries.spentPoints(line, span.ta, span.tb).map { Point(x: xOf($0.t), y: yOf($0.v)) })
-    }
+    let lines = frame.lines.map { Line(id: $0.id, colour: inkOf($0.id), points: points($0, frame)) }
     // every head is at now, on what its run spent in the window; a row with a total alone has neither line nor head
     let heads: [Head] = frame.lines.compactMap { line in
       guard let spent = SpendSeries.spentAt(line, span.ta, span.tb) else { return nil }
       let state = SpendWords.spendStateAt(bornMs: line.bornMs, agent: line.agent, t: span.tb, nowMs: input.nowMs)
       return Head(id: line.id, x: xOf(span.tb), y: yOf(spent), colour: inkOf(line.id), key: state.key)
     }
-    let hot = state.hover
+    let hot = frame.hot
     let hotLine = hot.flatMap { id in frame.lines.last { $0.id == id } }
     // a moment fades the heads, and a faded head has no wave: the loop rests while one is read
     let cross = frame.tCross.map { t in

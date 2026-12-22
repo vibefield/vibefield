@@ -202,7 +202,7 @@ struct SpendParityTests {
   }
 
   /// P2 — each line at now (`spendAt`): its head at the total, what it spent in the window and the points it draws
-  /// from $0, its value and its five-minute rate.
+  /// from $0, its value and its burn.
   @Test func eachLineAtNowStepByStep() throws {
     let span = SpendScale.spendWindow(nowMs: SpendWitness.nowMs)
     for (at, agents, golden) in try SpendWitness.paired() {
@@ -219,7 +219,7 @@ struct SpendParityTests {
         #expect(spentPoints == SpendGolden.points(said["spentPoints"]), "step \(at) \(line.id): spentPoints")
         let value = SpendSeries.valueAt(line, span.tb)
         #expect(value == SpendGolden.number(said["value"]), "step \(at) \(line.id): value")
-        let rate = value == nil ? nil : SpendSeries.rateAt(line, span.tb)
+        let rate = SpendSeries.burnNow(line, nowMs: span.tb)
         #expect(rate == SpendGolden.number(said["rate"]), "step \(at) \(line.id): rate")
       }
     }
@@ -268,7 +268,7 @@ struct SpendParityTests {
         let state = SpendWords.spendStateAt(bornMs: line.bornMs, agent: line.agent, t: span.tb, nowMs: nowMs)
         #expect(state == SpendGolden.state(said["state"]), "step \(at) \(line.id): state")
         let value = SpendSeries.valueAt(line, span.tb)
-        let rate = value == nil ? nil : SpendSeries.rateAt(line, span.tb)
+        let rate = SpendSeries.burnNow(line, nowMs: span.tb)
         let unrecorded = state.key != .before && value == nil
         let status =
           unrecorded
@@ -324,10 +324,6 @@ struct SpendParityTests {
     let vectors = try SpendGolden.vectors()
     let constants = vectors["constants"]
     #expect(SpendSeries.rateWindowMs == constants?["RATE_WINDOW_MS"]?.doubleValue)
-    #expect(SpendScale.stepMs == constants?["SPEND_STEP_MS"]?.doubleValue)
-    #expect(SpendScale.stepCount == constants?["SPEND_STEP_COUNT"]?.doubleValue)
-    #expect(SpendScale.windowMs == constants?["SPEND_WINDOW_MS"]?.doubleValue)
-    #expect(SpendScale.timeTickMs == constants?["TIME_TICK_MS"]?.doubleValue)
     let nowMs = vectors["nowMs"]?.doubleValue ?? .nan
     let span = SpendScale.spendWindow(nowMs: nowMs)
     #expect(span.ta == vectors["window"]?["ta"]?.doubleValue)
@@ -588,14 +584,15 @@ struct SpendParityTests {
 
   /// V9 — the lines the witness lacks: a birth inside the window (the line begins there), a birth after now (another
   /// clock's: the line begins at now), no steps, a negative step, an open coverage word (priced, not partial), no
-  /// price, a negative total, a peer's series, a terminal's cost, buckets all before the window. Each line at now,
-  /// read at eight moments, cut to the window, and drawn from $0.
+  /// price, a negative total, a peer's series, a terminal's cost, buckets all before the window; and two the record
+  /// counts, a conversation taken up again (its line begins where its earlier run's spend does) and another desktop's
+  /// row. Each line at now, its burn, read at eight moments, cut to the window, and drawn from $0.
   @Test func theSeriesVectors() throws {
     let vectors = try SpendGolden.vectors()
     let nowMs = vectors["nowMs"]?.doubleValue ?? .nan
     let span = SpendScale.spendWindow(nowMs: nowMs)
     let agents = try (vectors["seriesRows"]?.arrayValue ?? []).map(SpendGolden.agent)
-    #expect(agents.count == 10)
+    #expect(agents.count == 12)
     let meters = SpendSeries.spendMeters(agents)
     let lines = vectors["seriesMeters"]?.arrayValue ?? []
     let ids = meters.lines.map { $0.id }
@@ -616,6 +613,8 @@ struct SpendParityTests {
       let line = SpendSeries.lineAt(meter, nowMs: nowMs)
       #expect(line.bornMs == said["bornMs"]?.doubleValue, "\(line.id): lineAt's birth")
       #expect(line.points == SpendGolden.points(said["points"]), "\(line.id): lineAt's points")
+      let burn = SpendSeries.burnNow(line, nowMs: nowMs)
+      #expect(burn == SpendGolden.number(said["burn"]), "\(line.id): burnNow")
       for reading in said["at"]?.arrayValue ?? [] {
         let t = reading["t"]?.doubleValue ?? .nan
         let value = SpendSeries.valueAt(line, t)

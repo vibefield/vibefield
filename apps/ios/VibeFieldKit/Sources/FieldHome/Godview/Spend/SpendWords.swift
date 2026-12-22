@@ -187,6 +187,10 @@ enum SpendWords {
     static let trackingEm = 0.07
   }
 
+  /// `TAG`: the padding at each end of the tag's words, with which the view measures them (spend.css is the authority).
+  /// Its face is `SpendModel.TextStyle`'s `.tag`.
+  static let tagPadPx = 8.0
+
   /// `heroCaption` (:112-125): the caption beside the hero's total and burn — what the figure is, then who it leaves
   /// out, the one by name, several by how many. A narrow stage keeps only who it leaves out, in short
   /// (rv-godview-honesty (2) B', ruled 2026-11-06), cut at a word to its room as a row's words are: the one by name

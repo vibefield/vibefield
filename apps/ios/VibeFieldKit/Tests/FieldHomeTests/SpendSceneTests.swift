@@ -135,7 +135,8 @@ extension SpendParityTests {
   }
 
   /// S3 — pointed: the line lit is the row lit (`hot`), the tag sits at its head; a line pointed at before its birth
-  /// draws its start where the tag says it starts (the tag 8 pt right of it, 30 pt up).
+  /// draws its start where the tag says it starts (the tag 30 pt up, 8 pt right of it, or left where the right has no
+  /// room: a run that starts near now).
   @Test func aPointedLineAndItsStart() throws {
     let pointed = try Self.sceneAt { first, state in
       let point = SpendDOM.at(first, SpendWitness.nowMs - 200_000, top: false)
@@ -149,19 +150,21 @@ extension SpendParityTests {
     let vectors = try SpendGolden.vectors()
     let lines = try (vectors["seriesRows"]?.arrayValue ?? []).map(SpendGolden.agent)
     let nowMs = vectors["nowMs"]?.doubleValue ?? .nan
-    let before = try Self.sceneAt(lines, nowMs: nowMs, box: "lines · before") { _, state in
-      state.held = nowMs - 300_000
-      state.hover = "l-born-inside"
+    for (id, back, left) in [("l-resumed", 500_000.0, false), ("l-born-inside", 300_000.0, true)] {
+      let before = try Self.sceneAt(lines, nowMs: nowMs, box: "lines · before") { _, state in
+        state.held = nowMs - back
+        state.hover = id
+      }
+      let start = try #require(before.scene.start, "\(id): its start")
+      let tag = try #require(before.frame.tag, "\(id): its tag")
+      #expect(tag.trailing == left && tag.text.hasPrefix("starts "), "\(id): its side")
+      #expect(tag.x == start.x + (left ? -8 : 8) && tag.y == start.y - 30, "\(id): the tag says where it starts")
+      let meter = try #require(before.frame.lines.first { $0.id == id })
+      let x = SpendModel.xOf(before.frame.g, before.frame.span, max(meter.bornMs, before.frame.span.ta))
+      #expect(start.x == x && start.y == SpendModel.yOf(before.frame.g, before.frame.yMax, 0), "\(id): its place")
+      let tone = SpendInk.siblingTone(Self.ink, sib: before.frame.sib[id] ?? 0, dark: false)
+      #expect(start.colour == tone, "\(id): its ink")
     }
-    let start = try #require(before.scene.start)
-    let tag = try #require(before.frame.tag)
-    #expect(!tag.trailing && tag.text.hasPrefix("starts "))
-    #expect(tag.x == start.x + 8 && tag.y == start.y - 30, "the tag says where it starts")
-    let meter = try #require(before.frame.lines.first { $0.id == "l-born-inside" })
-    let x = SpendModel.xOf(before.frame.g, before.frame.span, max(meter.bornMs, before.frame.span.ta))
-    #expect(start.x == x && start.y == SpendModel.yOf(before.frame.g, before.frame.yMax, 0))
-    let tone = SpendInk.siblingTone(Self.ink, sib: before.frame.sib["l-born-inside"] ?? 0, dark: false)
-    #expect(start.colour == tone)
   }
 
   /// S4 — the inks: a project's first agent keeps its colour, the second is a step darker, the third and on a step

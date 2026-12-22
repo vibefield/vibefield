@@ -90,18 +90,22 @@ enum SpendDOM {
 }
 
 extension SpendParityTests {
-  /// The rows and acts behind each step the golden mounted the view at (the witness steps are paired by `at`).
+  /// The rows and acts behind each step the golden mounted the view at (the witness steps are paired by `at`). `row` is
+  /// a moment set, then a finger on the row of a line not yet started.
   private static func viewInputs() throws -> [(at: String, agents: [SpendAgent], nowMs: Double, act: String?)] {
     let agents = try SpendWitness.open()
     let vectors = try SpendGolden.vectors()
     let lines = try (vectors["seriesRows"]?.arrayValue ?? []).map(SpendGolden.agent)
     let now = SpendWitness.nowMs
+    let linesNow = vectors["nowMs"]?.doubleValue ?? .nan
     var out = try SpendWitness.paired().map { (at: $0.at, agents: $0.agents, nowMs: now, act: String?.none) }
     out += [
       ("open · compact", agents, now, nil), ("open · pointed", agents, now, "point"),
       ("open · moment", agents, now, "tap"), ("open · moment · unrecorded", agents, now, "tap"),
       ("open · short", agents, now, nil), ("open · short · scrolled", agents, now, "scroll"),
-      ("lines · before", lines, vectors["nowMs"]?.doubleValue ?? .nan, "tap"), ("empty", [], now, nil),
+      ("lines", lines, linesNow, nil), ("lines · pointed", lines, linesNow, "point"),
+      ("lines · before", lines, linesNow, "tap"), ("lines · before · pointed", lines, linesNow, "row"),
+      ("empty", [], now, nil),
     ]
     return out
   }
@@ -113,7 +117,7 @@ extension SpendParityTests {
   @Test func theCompositionStepByStep() throws {
     let zone = try SpendGolden.zone()
     let frames = try Self.viewFrames(zone: zone)
-    #expect(frames.count == 18)
+    #expect(frames.count == 21)
     for (at, frame, golden) in frames {
       Self.compareView(frame, golden["view"], zone: zone, at: at)
       Self.compareRows(frame.rows, golden["viewRows"]?.arrayValue ?? [], zone: zone, at: at)
@@ -134,7 +138,7 @@ extension SpendParityTests {
         let frame = SpendDOM.settled(input, &state)
         if act == "point" {
           let point = SpendDOM.at(frame, moment, top: false)
-          SpendModel.point(frame, &state, x: point.x, y: point.y)
+          SpendModel.point(frame, &state, x: point.x, y: golden["pointerY"]?.doubleValue ?? point.y)
         } else {
           SpendDOM.tap(input, &state, t: moment)
         }
@@ -142,6 +146,11 @@ extension SpendParityTests {
       if act == "scroll" {
         let shown = SpendDOM.settled(input, &state)
         SpendModel.scrollList(shown, &state, deltaY: 1)
+      }
+      if act == "row" {
+        let shown = SpendDOM.settled(input, &state)
+        let row = try #require(shown.rows.first { $0.id == "l-born-inside" })
+        SpendModel.touchList(shown, &state, x: row.x + 1, y: row.top + 1)
       }
       out.append((at, SpendDOM.settled(input, &state), golden))
     }
@@ -245,7 +254,8 @@ extension SpendParityTests {
     let tag = view?["tag"]
     #expect((frame.tag == nil) == (tag == nil), "\(at): the tag")
     if let mark = frame.tag, let tag {
-      #expect(mark.text == tag["text"]?.stringValue, "\(at): tag text")
+      let text = SpendGolden.clocks(tag["text"]?.stringValue ?? "?", zone: zone)
+      #expect(mark.text == text, "\(at): tag text")
       let place = SpendDOM.translate(tag["transform"])
       #expect(place?.x == mark.x && place?.y == mark.y && place?.trailing == mark.trailing, "\(at): tag place")
     }
@@ -297,7 +307,7 @@ extension SpendParityTests {
   /// names the End key.
   @Test func thePhonesWordsNameNoKeyNorPane() throws {
     let phoneLabel =
-      "Spend: what each agent spent in the last ten minutes, a line each from $0, and each run's total in the list."
+      "Spend: what each agent spent in the last 10 minutes, a line each from $0, and each run's total in the list."
     #expect(SpendModel.viewLabel == phoneLabel)
     let keySentence = " Up and down move between agents, Return opens one, End lets go of a set moment."
     #expect(SpendModel.Dropped.viewLabel == keySentence)
@@ -461,6 +471,22 @@ extension SpendParityTests {
     #expect(frame.rows.isEmpty)
     #expect(frame.fit.offset == 0)
     #expect(frame.pinned == SpendWitness.nowMs - 60_000)
+  }
+
+  /// H20 — a row that goes while a finger points at it (its agent closed) lights nothing: no tag, and no other row
+  /// dims.
+  @Test func aRowThatGoesUnderAFingerDimsNothing() throws {
+    let whole = try Self.openInput()
+    var state = SpendModel.State()
+    state.hover = "pty-h1"
+    let lit = SpendDOM.settled(whole, &state)
+    #expect(lit.hot == "pty-h1" && lit.tag != nil)
+    #expect(lit.rows.contains { $0.flags.contains(.dim) }, "the others dim under it")
+    let left = try Self.openInput(whole.agents.filter { $0.id != "pty-h1" })
+    let gone = SpendDOM.settled(left, &state)
+    #expect(gone.hot == nil && gone.tag == nil)
+    let marked = gone.rows.filter { $0.flags.contains(.dim) || $0.flags.contains(.hot) }.map { $0.id }
+    #expect(marked.isEmpty, "still marked: \(marked)")
   }
 
   /// H9 — touch (PG's Q3, the pointer's own semantics): a lift more than 4 pt from its press is no tap and sets

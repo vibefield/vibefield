@@ -101,12 +101,13 @@ struct SpendView: View {
 
   /// The window's `measure` (a canvas's `measureText`), in the system's sans: the state words at `600 12px`, a task
   /// (and a narrow hero's caption) at `400 12px`, the narrow hero's number at `300 20px` and its burn at `550 13px`
-  /// (550 as `SpendType.weight` maps it: medium), and the chart's caption at `600 10px` (handed its words in caps;
-  /// the model adds the tracking). No tracking and no tabular figures, as the window's canvas has none.
+  /// (550 as `SpendType.weight` maps it: medium), the chart's caption at `600 10px` (handed its words in caps; the
+  /// model adds the tracking), and the tag at `650 12px` (650: semibold). No tracking and no tabular figures, as the
+  /// window's canvas has none.
   nonisolated static func measure(_ text: String, _ style: SpendModel.TextStyle) -> Double {
     let font: UIFont =
       switch style {
-      case .state: UIFont.systemFont(ofSize: 12, weight: .semibold)
+      case .state, .tag: UIFont.systemFont(ofSize: 12, weight: .semibold)
       case .row: UIFont.systemFont(ofSize: 12, weight: .regular)
       case .heroFigure: UIFont.systemFont(ofSize: 20, weight: .light)
       case .heroRate: UIFont.systemFont(ofSize: 13, weight: .medium)
@@ -361,7 +362,7 @@ struct SpendView: View {
     return Text(tag.text)
       .font(SpendType.font(12, 650).monospacedDigit())
       .foregroundStyle(SpendInks.deep.spendColor)
-      .padding(.horizontal, 8)
+      .padding(.horizontal, SpendWords.tagPadPx)
       .frame(height: 22)
       .background(shape.fill(fill.spendColor))
       .background(shape.inset(by: -2).fill(inks.ground.spendColor))
