@@ -66,6 +66,8 @@ interface Run {
   ranMs?: number;
   /** when its ledger line says the pane was open */
   open?: [fromMs: number, toMs: number][];
+  /** the tokens its row says, where that is the run's own count */
+  counted?: number;
 }
 
 function world(script: SpendScript, runs: Run[] = []) {
@@ -121,9 +123,11 @@ function world(script: SpendScript, runs: Run[] = []) {
     catalog.emit("changed");
   };
 
+  let shown: Run[] = [];
   let listed = { sessions: [] } as unknown as AgentListResult;
   const foldListeners = new Set<(rows: AgentListResult) => void>();
   const show = (next: Run[]): void => {
+    shown = next;
     for (const run of next) {
       ledger.note(run.id, { ranMs: 0 });
       ledger.hold(run.id, run.held ?? []);
@@ -171,7 +175,11 @@ function world(script: SpendScript, runs: Run[] = []) {
         profileOf: async (runtime) => profiles[runtime],
       },
       agents: createAgentCatalogReaders(AGENT_CATALOG),
-      rowOf: (run) => ({ title: `row ${run}`, project: { name: "billing-api", seq: 4 } }),
+      rowOf: (run) => ({
+        title: `row ${run}`,
+        project: { name: "billing-api", seq: 4 },
+        tokens: { total: shown.find((one) => one.id === run)?.counted },
+      }),
       identity: { seq: () => 7 },
     });
     cleanup.push(() => spend.dispose());
@@ -892,12 +900,25 @@ describe("agent.spend", () => {
     expect(w.spend.recordedOf("r1")?.tokens).toBe(100);
   });
 
-  it("refuses a run that is not there and an index that has read nothing, and says nothing of an agent rosetta does not read", async () => {
-    const w = world({ requests: [] }, [{ id: "r1", held: ["a"], provider: "kimi" }]);
+  it("refuses a run that is not there and an index that has read nothing, and answers no session while what a run has counted is not read", async () => {
+    const w = world({ runtimes: { "s-b": "claude-code", "s-c": "claude-code" } }, [
+      { id: "r1", held: ["a"], provider: "kimi", counted: 5 },
+      { id: "r2", held: ["b"], counted: 5 },
+      { id: "r3", held: ["c"] },
+    ]);
     await expect(w.spend.read({ ...ask, runtimeRunId: "gone" }, true)).rejects.toMatchObject({
       kind: "NOT_FOUND",
     });
-    expect((await w.spend.read({ ...ask, runtimeRunId: "r1" }, true)).sessions).toEqual([]);
+    w.file("b");
+    w.file("c");
+    await w.after();
+    expect(w.asks.at(-1)?.get("sessions")).toBe("s-b,s-c");
+    // an agent rosetta does not read, a session whose use it has not read yet, and one that has used nothing
+    for (const [runtimeRunId, said] of Object.entries({ r1: [], r2: [], r3: [[0, "complete"]] })) {
+      expect(w.spend.recordedOf(runtimeRunId)).toBeUndefined();
+      const { sessions } = await w.spend.read({ ...ask, runtimeRunId }, true);
+      expect(sessions.map(({ total }) => [total.tokens, total.coverage])).toEqual(said);
+    }
     w.catalog.ready = false;
     w.catalog.phase = "connecting";
     await expect(w.spend.read(ask, true)).rejects.toMatchObject({

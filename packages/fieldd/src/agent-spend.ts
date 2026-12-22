@@ -53,10 +53,11 @@ export const SPEND_ASK_MS = 1_000;
 /** how long a refused ask waits */
 export const SPEND_RETRY_MS = 5_000;
 
-/** What `agent.spend` calls a pane's session: its row's own title and project. */
+/** What a pane's row says: its title and project, which `agent.spend` calls its session by, and what it has used. */
 export interface SpendRow {
   readonly title?: string | undefined;
   readonly project?: { readonly name: string; readonly seq?: number | undefined } | undefined;
+  readonly tokens?: { readonly total?: number | undefined } | undefined;
 }
 
 export interface AgentSpendOptions {
@@ -169,7 +170,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     const last = lastOf(pane);
     if (last && total.tokens < last.tokens)
       return { ...last, coverage: last.usd === undefined ? "unavailable" : "partial" };
-    if (total.tokens === 0 && !total.costMicroUsd) return undefined;
+    if (!uses(total)) return undefined;
     const lastStepAt = stepAt(now());
     const spent = shortWindow(rows, lastStepAt);
     const rate = sum(spent.slice(-RATE_STEPS));
@@ -421,7 +422,10 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     };
     const { sessions } = await ask({ ...window, parts: true, worked: true }, roots);
     const answer = { ...window, truncated: false };
-    if (sessions.length === 0) return { ...answer, sessions: [] };
+    // what the run has counted and rosetta has read nothing of yet is its row's to say, not a 0 here
+    const counted = opts.rowOf(pane.runtimeRunId)?.tokens?.total ?? 0;
+    if (sessions.length === 0 || (counted > 0 && !uses(lifeOf(sessions, false))))
+      return { ...answer, sessions: [] };
     const short = shortOf(pane, sessions);
     const session = sessionOf(named(sessions, pane), sessions, sessions, short, true);
     return { ...answer, sessions: [{ ...session, open }] };
@@ -451,8 +455,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
             );
       const short = pane !== undefined && shortOf(pane, whole);
       const session = sessionOf(named(rows, pane), whole, rows, short, false);
-      const used = session.window.tokens > 0 || (session.window.costMicroUsd ?? 0) > 0;
-      if (used && session.provider !== "") sessions.push(session);
+      if (uses(session.window) && session.provider !== "") sessions.push(session);
     }
     return { truncated: body.truncated, sessions: sessions.sort(dearest((s) => s.window)) };
   };
@@ -499,6 +502,8 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
 const sum = (amounts: readonly number[]): number => amounts.reduce((all, one) => all + one, 0);
 const usdOf = (micro: number): number => micro / 1_000_000;
 const stepAt = (ms: number): number => Math.floor(ms / STEP_MS) * STEP_MS;
+const uses = ({ tokens, costMicroUsd = 0 }: AgentSpendAmount): boolean =>
+  tokens > 0 || costMicroUsd > 0;
 
 /** Micro-dollars in each step of the short window that ends at `lastStepAt`, oldest first. */
 function shortWindow(rows: readonly IndexSpendSessionRow[], lastStepAt: number): number[] {
@@ -533,9 +538,7 @@ function kindsOf(rows: readonly (IndexSpendKindsRow | null | undefined)[]): Agen
     output: kind("output"),
     other: kind("other"),
   };
-  return Object.fromEntries(
-    Object.entries(kinds).filter(([, one]) => one.tokens > 0 || (one.costMicroUsd ?? 0) > 0),
-  );
+  return Object.fromEntries(Object.entries(kinds).filter(([, one]) => uses(one)));
 }
 
 /** Figures as one; `short` says the record has not read all of it. */

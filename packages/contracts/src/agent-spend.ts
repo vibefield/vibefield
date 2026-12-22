@@ -188,10 +188,10 @@ const spendResult = {
  * window than are here (rosetta's cut, or the caller's: a phone's rows, a peer
  * desktop's bytes); the ones that used the most are kept. The board's scope
  * shows the sessions the board shows, so a caller without `index.search` is
- * answered the running panes alone. A pane rosetta holds nothing of (an agent
- * it doesn't read) answers no session, and its row's own figure stands. A
- * desktop that cannot read its record refuses UNAVAILABLE, never an empty
- * answer. */
+ * answered the running panes alone. A pane that used something rosetta has read
+ * nothing of (an agent it doesn't read, a session it has only begun to) answers
+ * no session, and its row's own figure stands. A desktop that cannot read its
+ * record refuses UNAVAILABLE, never an empty answer. */
 export const AgentSpendResult: z.ZodObject<typeof spendResult, "passthrough"> = z
   .object(spendResult)
   .passthrough();
