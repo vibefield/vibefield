@@ -157,6 +157,17 @@ follows.
   the root it is, each call answers `unavailable` and leaves no line, and it becomes the spark when the record and the
   spark both verify (`tool-plane/index.ts`, `#identify` and `listFor`). A birth that fails, or whose record names a
   spark no store holds, is listed nothing more.
+- **Who the door takes for it.** Everything below the helper: the servers it starts, and the shells its turns run, as
+  everything below a pane is that pane's run (CP-D1). Such a shell may dial the door, and is this spark and never
+  another. A pane anywhere on the caller's way up wins over a helper, so an agent that a spark's shell starts in a
+  terminal of VibeField's is itself. Another program of the same user is nobody, and so is a child of fieldd's that no
+  adapter named. Which process is the helper is puppeteer's word, and that fieldd started it is the kernel's: since
+  2026-12-22 the floor takes a helper only below the process that holds fieldd's management connection
+  (`pid-not-descended`), and one process is one run's helper alone (`pid-held`).
+- **It is held for the run's life, and by the fieldd that started it.** A run's end asks its doors again, so what a
+  command left running holds nothing after it. A fieldd that stops ends its helpers with it. One that crashes leaves
+  them running, and the next fieldd holds such a run without attaching to it (the pin's Codex declares no `reattach`):
+  its old helper is named by nobody, and its calls are answered `unavailable`.
 
 ## Validation
 

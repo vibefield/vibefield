@@ -4834,8 +4834,9 @@ export async function bootstrap(
       const door = toolPlane;
       native.on("connected", () => void door.ensureStarted());
       void door.ensureStarted();
-      // EY-2 — a run's browser session ends with it; a resume's own pages follow it (after the desk's grants have)
-      agents.onRunEnded((runtimeRunId) => door.pagesRunEnded(runtimeRunId));
+      // EY-2 — a run's browser session ends with it, and so does what its doors hold (CP-5c); a resume's own pages
+      // follow it (after the desk's grants have)
+      agents.onRunEnded((runtimeRunId) => door.runEnded(runtimeRunId));
       agents.onRunReplaced((old, next) => door.pagesRunReplaced(old, next));
       // a run's end told to main (2026-11-24) — once the re-attach has settled (after the objects' own reconcile), main
       // hears the end of each run a previous fieldd held pages for; a run's end main did not hear is told again when a

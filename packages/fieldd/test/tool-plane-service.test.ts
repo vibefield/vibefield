@@ -96,6 +96,8 @@ function harness(
     personaSets?: ReadonlyMap<string, string> | null;
     /** OB-3d — the run a helper root names */
     runForRoot?: ToolPlaneServiceOptions["runForRoot"];
+    /** panes whose run has ended: they hold none */
+    endedPanes?: ReadonlySet<string>;
   } = {},
 ) {
   let personaSets = opts.personaSets === undefined ? personaSetsOf(SETS) : opts.personaSets;
@@ -167,20 +169,22 @@ function harness(
       flush: async () => undefined,
     },
     runForTerminal: (tid) =>
-      tid === "sess-vela"
-        ? { runtimeRunId: "run-12", verified: true, spark: SPARK.id, profileSet: "native" }
-        : tid === "sess-plain"
-          ? { runtimeRunId: "run-7", verified: true, profileSet: "work" }
-          : tid === "sess-forged"
-            ? { runtimeRunId: "run-9", verified: true, spark: "sp-forged00" }
-            : tid === "sess-unread"
-              ? { runtimeRunId: "run-8", verified: false }
-              : tid === "sess-persona"
-                ? // TU-1 — a record from before AR-S5: its persona, no filed set
-                  { runtimeRunId: "run-6", verified: true, profileId: "claude:work" }
-                : tid === "sess-orphan"
-                  ? { runtimeRunId: "run-5", verified: true, profileId: "claude:gone" }
-                  : undefined,
+      opts.endedPanes?.has(tid)
+        ? undefined
+        : tid === "sess-vela"
+          ? { runtimeRunId: "run-12", verified: true, spark: SPARK.id, profileSet: "native" }
+          : tid === "sess-plain"
+            ? { runtimeRunId: "run-7", verified: true, profileSet: "work" }
+            : tid === "sess-forged"
+              ? { runtimeRunId: "run-9", verified: true, spark: "sp-forged00" }
+              : tid === "sess-unread"
+                ? { runtimeRunId: "run-8", verified: false }
+                : tid === "sess-persona"
+                  ? // TU-1 — a record from before AR-S5: its persona, no filed set
+                    { runtimeRunId: "run-6", verified: true, profileId: "claude:work" }
+                  : tid === "sess-orphan"
+                    ? { runtimeRunId: "run-5", verified: true, profileId: "claude:gone" }
+                    : undefined,
     runForRoot: opts.runForRoot ?? (() => undefined),
     personaSets: () => personaSets,
     spark: (id) => (id === SPARK.id ? SPARK : undefined),
@@ -791,6 +795,56 @@ describe("a run's helper root at the door (OB-3d)", () => {
       unsettled: "spark-unverified",
     });
     expect(h.audited.map((a) => a.action)).not.toContain("tools.agents_list");
+  });
+
+  it("asks a door again when its caller's run ends: what the run left running holds nothing, and a run beside it keeps its rows (CP-5c)", async () => {
+    const ended = new Set<string>();
+    const h = harness({
+      doors: [
+        rooted("c-spark-helper", 1103, "attempt-3"),
+        rooted("c-run-helper", 1101, "attempt-1"),
+      ],
+      runForRoot: (id) =>
+        ended.has(id)
+          ? undefined
+          : id === "attempt-3"
+            ? SPARK_RUN
+            : { ...RUN_7, runtimeRunId: "run-21" },
+      endedPanes: ended,
+    });
+    await h.plane.ensureStarted();
+    const LANES = [1103, 1101, 1001, 1002];
+    for (const lane of LANES) h.call(lane, 1, "agents_list");
+    for (const lane of LANES) h.ask(lane, { ...LIST, id: 2 });
+    await h.settle();
+    expect(names(h.answers(1103)[1])).toContain("agent_spawn");
+    expect(names(h.answers(1001)[1])).toContain("agent_spawn");
+    const audited = h.audited.length;
+
+    // the spark's run by its helper and the plain run in its pane end. Within the re-ask bound, so no clock has moved
+    ended.add("attempt-3").add("sess-plain");
+    h.plane.runEnded("run-12");
+    h.plane.runEnded("run-7");
+    for (const lane of LANES) {
+      h.call(lane, 3, "agents_list");
+      h.ask(lane, { ...LIST, id: 4 });
+    }
+    await h.settle();
+    expect(factOf(h.answers(1103)[2])).toBe("unavailable");
+    expect(names(h.answers(1103)[3])).toEqual([]);
+    expect(names(h.answers(1002)[3])).toEqual([]);
+    expect(h.plane.doors().get("c-spark-helper")).toEqual({ kind: "root", rootId: "attempt-3" });
+    expect(h.plane.doors().get("c-plain")).toEqual({
+      kind: "pane",
+      terminalSessionId: "sess-plain",
+    });
+    // the runs that did not end are served as before: the plain helper's, and the spark's own pane (still its run's)
+    expect(names(h.answers(1101)[3])).toEqual(names(h.answers(1101)[1]));
+    expect(names(h.answers(1001)[3])).toEqual(names(h.answers(1001)[1]));
+    // and each door that lost its caller says so once
+    expect(h.audited.slice(audited).map((a) => `${a.action} ${a.target.id}`)).toEqual(
+      expect.arrayContaining(["tools.door.plain c-spark-helper", "tools.door.plain c-plain"]),
+    );
   });
 
   it("serves a root it cannot place nothing, recorded once under the root", async () => {

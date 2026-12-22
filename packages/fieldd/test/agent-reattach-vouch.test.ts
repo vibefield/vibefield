@@ -367,7 +367,11 @@ describe("OB custody §8.1 — who a run is after a restart: the floor's entry a
     expect(stale.mock.startedForAsks).toEqual([{ sessionId: ZSH }]);
   });
 
-  it("a helper-rooted run answers the door again after a restart: at sealed by the root its ENTRY names, at files by its record's creation request", async () => {
+  // *Corrected 2026-12-22 (CP-5c):* this row had the helper of a HELD run answer the door again. A helper is a child of
+  // the fieldd that started it, so one still alive here outlived its fieldd: nothing watches its turns, takes its asks
+  // or ends it, and it held the run's tools all the same. A run an adapter attached to again is watched, and its root
+  // is named again (agent-started-for.test.ts).
+  it("a HELD run's helper is not named again after a restart, at sealed by its ENTRY's root or at files by its record's creation request: it outlived the fieldd that started it, and holds nothing at the door (CP-5c)", async () => {
     const staged = (dataDir: string) => [
       runRecord("run-helped", CLAUDE, dataDir, { creationRequestId: "request-on-the-record" }),
     ];
@@ -375,19 +379,17 @@ describe("OB custody §8.1 — who a run is after a restart: the floor's entry a
       table: [{ sessionId: CLAUDE, run: "run-helped", root: "request-on-the-entry" }],
     });
     await inTheFold(sealed.daemon, "run-helped");
-    expect(sealed.daemon.agents.runForRoot("request-on-the-entry")).toMatchObject({
-      runtimeRunId: "run-helped",
-    });
+    // the run itself is vouched as before; its helper's root names nothing
+    expect(sealed.daemon.agents.bornFor("run-helped")).toEqual({});
+    expect(sealed.daemon.agents.runForRoot("request-on-the-entry")).toBeUndefined();
     expect(sealed.daemon.agents.runForRoot("request-on-the-record")).toBeUndefined();
-
-    // sealed and unvouched: no root is named again, by anybody's word
-    const unvouched = await world("sealed", staged);
-    await inTheFold(unvouched.daemon, "run-helped");
-    expect(unvouched.daemon.agents.runForRoot("request-on-the-record")).toBeUndefined();
 
     const files = await world("files", staged);
     await inTheFold(files.daemon, "run-helped");
-    expect(files.daemon.agents.runForRoot("request-on-the-record")).toMatchObject({
+    expect(files.daemon.agents.bornFor("run-helped")).toEqual({});
+    expect(files.daemon.agents.runForRoot("request-on-the-record")).toBeUndefined();
+    // what runs in its pane is still the run's: the pane is the floor's, which outlived fieldd
+    expect(files.daemon.agents.runForTerminal(CLAUDE)).toMatchObject({
       runtimeRunId: "run-helped",
     });
   });
@@ -409,10 +411,9 @@ describe("OB custody §8.1 — who a run is after a restart: the floor's entry a
     });
     await inTheFold(daemon, "run-canary");
     await inTheFold(daemon, "run-path");
-    // both entries were USED: each run is vouched, and each root names its run at the door
+    // both entries were USED: each run is vouched by its own
     expect(daemon.agents.bornFor("run-canary")).toEqual({ spark: S });
-    expect(daemon.agents.runForRoot(CANARY)).toMatchObject({ runtimeRunId: "run-canary" });
-    expect(daemon.agents.runForRoot(planted)).toMatchObject({ runtimeRunId: "run-path" });
+    expect(daemon.agents.bornFor("run-path")).toEqual({});
 
     const answers = [
       await rpc.call("terminal.list", {}),

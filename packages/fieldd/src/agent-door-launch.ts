@@ -147,7 +147,10 @@ export class RunHelperRoots {
    * process's memory only. The floor still holds the root from the fieldd that announced it, and is told nothing;
    * before this, the next fieldd had forgotten the name, and the run's helper held nothing at the door (OB-3d).
    * The id is the record's creation request at `files` and the floor's entry's `root` at `sealed`
-   * (`AgentRuntimeService.vouch`). A run that never had a helper is named too, and no door ask ever uses it. */
+   * (`AgentRuntimeService.attachRecord`). A run that never had a helper is named too, and no door ask ever uses it.
+   * *Corrected 2026-12-22 (CP-5c):* a run this fieldd only HOLDS was named again too. A helper is a child of the
+   * fieldd that started it, so one that outlived that fieldd is watched and ended by nobody until an adapter attaches
+   * to its run: it holds nothing at the door. */
   nameAgain(rootId: string, spark?: SparkId): void {
     this.#named.set(rootId, spark !== undefined ? { spark } : {});
   }

@@ -2915,10 +2915,9 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     // else must not name a run that has no helper
     const birth = this.helperRoots.birth(rootId);
     if (birth === undefined) return undefined;
+    // a held run's is never among them: this fieldd neither started its helper nor attached to it (`nameAgain`)
     for (const [runtimeRunId, entry] of this.managed)
       if (entry.creationRequestId === rootId) return this.doorRun(runtimeRunId);
-    for (const [runtimeRunId, entry] of this.pending)
-      if (entry.record.creationRequestId === rootId) return this.doorRun(runtimeRunId);
     return birth;
   }
 
@@ -4581,13 +4580,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   }
 
   /** OB custody (rule 6) — a re-attached run enters the fold, attached or held: launch memory takes what vouches for
-   * it, and its helper root is named again so that its helper answers at the door after the restart (OB-3d's gap,
-   * closed at both levels). Unvouched: nothing, and `bornFor` stays undefined. No set is sent: the floor holds the
-   * entry already. */
+   * it. Unvouched: nothing, and `bornFor` stays undefined. No set is sent: the floor holds the entry already.
+   * *Corrected 2026-12-22 (CP-5c):* this named the run's helper root again too, attached or held. Only an attach does
+   * now (`attachRecord`, `RunHelperRoots.nameAgain`). */
   private vouch(runtimeRunId: string, standing: RunStanding): void {
-    if (!standing.vouched) return;
-    this.keepBorn(runtimeRunId, standing.spark);
-    if (standing.root !== undefined) this.helperRoots.nameAgain(standing.root, standing.spark);
+    if (standing.vouched) this.keepBorn(runtimeRunId, standing.spark);
   }
 
   /** A record whose PTY the first inventory lacked (AR-4b): the same grace
@@ -4850,8 +4847,11 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
         if (outcome.state === "attached") {
           // G5 — a retried attach that succeeded: the row it held gives way
           this.releasePending(record.runtimeRunId);
-          // OB custody (rule 6) — vouched before it enters, so whoever hears the run enter can ask who it is
+          // OB custody (rule 6) — vouched before it enters, so whoever hears the run enter can ask who it is. Its helper
+          // root is named again, so that its helper answers at the door after the restart (OB-3d's gap)
           this.vouch(record.runtimeRunId, standing);
+          if (standing.vouched && standing.root !== undefined)
+            this.helperRoots.nameAgain(standing.root, standing.spark);
           const entry = this.enter(outcome.agent, {
             cwd: record.cwd,
             title: record.title,

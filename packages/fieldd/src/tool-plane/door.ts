@@ -31,6 +31,8 @@ import { McpConnection, type McpServerOptions } from "./mcp";
 // profile that names a persona is placed by the profile listing that persona, so until fieldd has read the profiles
 // (the monitor's first frame) it is unsettled, and a door opened in a boot's first moments is never fixed in no
 // profile for its life.
+// *Amended 2026-12-22 (CP-5c):* final while the run lives. A run's end asks its doors again (`runEnded`), so a process
+// it left running, a shell's child or a helper's, holds nothing more over a door that stayed open.
 // OB-3d: a helper outside every pane (Codex's app-server, a Grok leader of its own) is walked to the root fieldd named
 // to the floor, and a root maps to its run by the attempt that named it. The settle rule is the same.
 
@@ -133,6 +135,8 @@ interface Door {
   readonly decoder: TextDecoder;
   /** Who is calling, asked again until it is settled (DoorServiceOptions.identify). */
   readonly caller: () => DoorCaller;
+  /** Asks who is calling now, settled or not. */
+  readonly ask: () => DoorCaller;
   pending: string;
   chain: Promise<void>;
   toldPlain: boolean;
@@ -189,6 +193,18 @@ export class DoorService {
     return new Map([...this.#doors].map(([id, d]) => [id, d.caller()]));
   }
 
+  /** A run ended: every door settled as it is asked again now, by the pane or the root it was walked to. */
+  runEnded(runtimeRunId: string): void {
+    for (const door of this.#doors.values()) {
+      const caller = door.caller();
+      if (
+        (caller.kind === "spark" || caller.kind === "run") &&
+        caller.runtimeRunId === runtimeRunId
+      )
+        door.ask();
+    }
+  }
+
   #event(payload: unknown, kind: "snapshot" | "delta"): void {
     if (kind === "snapshot") {
       // A snapshot is the whole truth (a first subscribe, a floor's replay after a reconnect, a coalesced backlog):
@@ -222,18 +238,20 @@ export class DoorService {
     if (known && known.open.laneId === open.laneId) return;
     if (known) this.#release(open.connId);
     const now = this.opts.now ?? Date.now;
-    let seen = this.opts.identify(open.pane, open.root);
-    let askedAt = now();
-    const caller = (): DoorCaller => {
-      if (!isSettled(seen) && now() - askedAt >= REASK_MS) {
-        seen = this.opts.identify(open.pane, open.root);
-        askedAt = now();
-      }
+    let seen: DoorCaller;
+    let askedAt: number;
+    const ask = (): DoorCaller => {
+      askedAt = now();
+      seen = this.opts.identify(open.pane, open.root);
       return seen;
     };
+    ask();
+    const caller = (): DoorCaller =>
+      !isSettled(seen) && now() - askedAt >= REASK_MS ? ask() : seen;
     const door: Door = {
       open,
       caller,
+      ask,
       connection: new McpConnection(this.opts.serve(caller, { connId: open.connId })),
       decoder: new TextDecoder("utf-8"),
       pending: "",

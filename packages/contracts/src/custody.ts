@@ -97,7 +97,8 @@ export type TerminalStartedForProcess = z.infer<typeof TerminalStartedForProcess
  *  · `spark` — the spark it was started for; absent for a plain run;
  *  · `process` — a typed run's alone: the process fieldd adopted;
  *  · `root` — the creation request fieldd announced for the launch, which is also the id it names the run's helper
- *    root by (`native.door.roots.set`'s `rootId`), so the next fieldd names that root again from here. */
+ *    root by (`native.door.roots.set`'s `rootId`), so the next fieldd names that root again from here, for a run it
+ *    attaches to (CP-5c, 2026-12-22: never for one it only holds). */
 export const TerminalStartedFor = z
   .object({
     run: TerminalStartedForId,

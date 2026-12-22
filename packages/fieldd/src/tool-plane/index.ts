@@ -674,8 +674,10 @@ export class ToolPlaneService {
     });
   }
 
-  /** EY-2 — a run ended: its browser session ends with it (the pages room's run-level close). */
-  pagesRunEnded(run: string): void {
+  /** A run ended: a door it held is asked again who is calling (CP-5c), and its browser session ends with it (EY-2, the
+   * pages room's run-level close). */
+  runEnded(run: string): void {
+    this.#door.runEnded(run);
     this.#pages?.runEnded(run);
   }
 

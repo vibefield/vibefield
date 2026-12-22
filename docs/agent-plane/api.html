@@ -2642,7 +2642,9 @@
               verify or names a spark that does not are listed nothing, are asked again at most once a second, answer
               <code>ttlMs: 0</code> so the client asks again, and leave one audit line per door
               (<code>tools.door.plain</code> with its reason, outcome <code>denied</code>). A named caller's list is the
-              same for its whole session (MT-D4). Every call is held to its row again whatever the list showed (MT-L2),
+              same for its whole session (MT-D4). <em>Amended 2026-12-22 (CP-5c):</em> that session ends with its run.
+              The end asks every door the run held again, so a process a command left behind holds nothing more over a
+              door it kept open. Every call is held to its row again whatever the list showed (MT-L2),
               parsed by its schema, and held to the caller's Agent Profiles: a spark's record's, or the one a plain run
               is filed under. <em>Amended 2026-11-01 (TU-1):</em> a run is placed in an Agent Profile by one rule,
               <code>profileSetOfRun</code> (<code>agent-index.ts</code>), for the plain run a door names and for every
