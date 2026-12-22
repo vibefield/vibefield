@@ -33,6 +33,7 @@ import type {
   MonitorModelSnapshot,
   MonitorPastSnapshot,
 } from "@vibefield/puppeteer-view-sdk/model";
+import type { AgentSpend } from "./agent-spend";
 import { isTypedRun } from "./agent-typed-run";
 
 // MV-3a (MV-D22, MV-D18) — THE MONITOR BACKEND, BESIDE THE RUNTIME.
@@ -119,6 +120,8 @@ export interface AgentMonitorServiceOptions {
   /** TL — the record, read at each `readPast` (`index-activity.ts`); absent:
    * the past is `unavailable` and views draw runtime state alone */
   history?: MonitorHistoryPort | undefined;
+  /** 2026-12-22 — what the record counts for each run (`agent-spend.ts`); absent: a row says its run's own count */
+  spend?: Pick<AgentSpend, "recordedOf" | "onMoved"> | undefined;
   /** test seams; the backend's own clock (Date.now + setTimeout) and one-macrotask scheduler by default */
   clock?: MonitorClock | undefined;
   scheduler?: MonitorScheduler | undefined;
@@ -383,17 +386,20 @@ export function hostFactsFrom(input: {
   device: { id: string; name?: string | undefined; platform?: string | undefined };
   profileSets: AgentsProfileSetsListResult | null;
   catalog: Pick<AgentCatalogReaders, "entry">;
+  recordedOf?: AgentSpend["recordedOf"] | undefined;
 }): MonitorHostFacts {
   return {
     device: deviceRefFrom(input.device),
-    runs: input.rows.sessions.map((row) =>
-      hostRunFromSummary(
+    runs: input.rows.sessions.map((row) => ({
+      ...hostRunFromSummary(
         row,
         row.terminal?.hosted === "local" && row.terminal.runtimeSessionId !== undefined
           ? input.creationIdOf?.(row.terminal.runtimeSessionId)
           : undefined,
       ),
-    ),
+      // the record's count is the row's, whole; the backend then adds nothing to it, neither `carried` nor the run's own
+      recorded: input.recordedOf?.(row.runtimeRunId),
+    })),
     terminals: (input.terminals ?? []).map((info) =>
       hostTerminalFrom(info, input.profileSetOf(info.sessionId)),
     ),
@@ -467,6 +473,7 @@ export function createAgentMonitorService(opts: AgentMonitorServiceOptions): Age
           device: opts.devices.current(),
           profileSets,
           catalog: opts.catalog,
+          recordedOf: opts.spend?.recordedOf,
         });
       }
       return facts;
@@ -487,6 +494,7 @@ export function createAgentMonitorService(opts: AgentMonitorServiceOptions): Age
       profileSets = frame;
       wake();
     }),
+    ...(opts.spend === undefined ? [] : [opts.spend.onMoved(wake)]),
   ];
   let disposed = false;
   // the first profiles frame: the feed publishes on change only, so the menu

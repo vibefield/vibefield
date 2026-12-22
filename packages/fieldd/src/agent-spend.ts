@@ -19,8 +19,7 @@ import {
   type IndexSpendSessionRow,
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
-import type { ProjectIdentityStore } from "@vibefield/puppeteer-monitor";
-import type { MonitorSeries } from "@vibefield/puppeteer-view-sdk/model";
+import type { MonitorRecordedUsage, ProjectIdentityStore } from "@vibefield/puppeteer-monitor";
 import { boundText } from "./agent-field";
 import type { IndexService, SpendAsk } from "./agent-index";
 import type { AgentMonitorFold } from "./agent-monitor";
@@ -51,19 +50,6 @@ export const SPEND_ASK_MS = 1_000;
 /** how long a refused ask waits */
 export const SPEND_RETRY_MS = 5_000;
 
-/** What a row says it used, in the monitor's words. */
-export interface RecordedUsage {
-  /** absent: nothing of it has a price */
-  readonly usd?: number | undefined;
-  /** `partial`: at least this much */
-  readonly coverage: "complete" | "partial" | "unavailable";
-  readonly tokens: number;
-  /** the last five minutes, times twelve; absent: nothing was spent in them */
-  readonly burnPerHour?: number | undefined;
-  /** absent: the short window holds no spend */
-  readonly series?: MonitorSeries | undefined;
-}
-
 /** What `agent.spend` calls a pane's session: its row's own title and project. */
 export interface SpendRow {
   readonly title?: string | undefined;
@@ -90,7 +76,7 @@ export interface AgentSpendOptions {
 
 export interface AgentSpend {
   /** What the pane's sessions used; undefined while the record holds nothing of them. */
-  recordedOf(runtimeRunId: string): RecordedUsage | undefined;
+  recordedOf(runtimeRunId: string): MonitorRecordedUsage | undefined;
   /** Told when what `recordedOf` answers may have moved. Returns the unsubscribe. */
   onMoved(listener: () => void): () => void;
   /** `agent.spend`. `everySession` false answers the running panes alone. */
@@ -151,7 +137,7 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     for (const root of answers.keys()) if (!holders.has(root)) answers.delete(root);
   };
 
-  const recordedOf = (runtimeRunId: string): RecordedUsage | undefined => {
+  const recordedOf = (runtimeRunId: string): MonitorRecordedUsage | undefined => {
     const pane = panes.get(runtimeRunId);
     if (pane === undefined) return undefined;
     const roots = rootsOf(pane);
@@ -305,8 +291,8 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     }
     if (disposed) return;
     for (const { runtimeRunId } of panes.values()) {
-      const said = recordedOf(runtimeRunId);
-      if (said) opts.ledger.keepRecorded(runtimeRunId, { usd: said.usd, tokens: said.tokens });
+      const { usd, tokens } = recordedOf(runtimeRunId) ?? {};
+      if (tokens !== undefined) opts.ledger.keepRecorded(runtimeRunId, { usd, tokens });
     }
     moved();
     await Promise.all([...panes.values()].map(holdClock));

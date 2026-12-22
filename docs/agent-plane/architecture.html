@@ -1563,6 +1563,26 @@
                       2026-10-10; this desktop only (B-D4), the phone later (B-D5)</p></td>
                   </tr>
                   <tr>
+                    <td><span class="route">what a session used → its row, and a view (capability <code>spend</code>)</span></td>
+                    <td><span class="badge tone-puppeteer">puppeteer</span></td>
+                    <td><p>fieldd · field-app</p></td>
+                    <td><p><code>@vibefield/puppeteer-monitor</code> (<code>MonitorHostRun.recorded</code>)<br />
+                      <code>@vibefield/puppeteer-view-sdk/host</code> (<code>viewWantsSpend</code>, <code>lendSpend</code>)<br />
+                      <code>packages/fieldd/src/agent-spend.ts</code> · <code>agent-monitor.ts</code><br />
+                      <code>packages/field-app/src/godview/monitor/monitor-spend.ts</code></p></td>
+                    <td><p>One count: rosetta counts and prices what every session used, and fieldd says which of its
+                      sessions a running agent's pane has held. That figure is handed to the backend as
+                      <code>recorded</code>, and it is the row's cost and tokens, whole: neither what the run carried nor
+                      its own count is added. A run the record holds nothing of (an agent rosetta does not read, a
+                      conversation's first seconds) keeps its own count. While rosetta cannot be asked, a row stands at
+                      its last figure and says "at least". A view asks for a longer window through its manifest
+                      (<code>capabilities.optional: ["spend"]</code>) and its report (<code>spendSpan</code>); while it is
+                      mounted, the window reads <code>agent.spend</code> for that span, again every 15 seconds, and lends
+                      the answer as <code>capabilities.spend</code>. It is this desktop's record: another desktop's row
+                      says its total alone. A desktop with no rosettad lends nothing.</p></td>
+                    <td><span class="badge tone-built">Built</span><p>2026-12-22; the phone's views later</p></td>
+                  </tr>
+                  <tr>
                     <td><span class="route">host chrome ports</span></td>
                     <td><span class="badge tone-puppeteer">puppeteer</span></td>
                     <td><span class="badge tone-vibefield">field-app</span></td>
@@ -1633,6 +1653,13 @@
                         <em>Corrected 2026-12-20:</em> a removed folder is not one of them. Only a root that may be on
                         a drive that is away is: its parent folder not there either, or a link whose target is not
                         there. A root missing under a parent folder that is there is gone, and a list says so.
+                      </p>
+                      <p>
+                        <em>Amended 2026-12-22 (one count; protocol 31):</em> fieldd dials one more <code>GET</code>
+                        route, <code>/api/spend</code>: what named root sessions used and what it costs at list prices,
+                        their subagents folded in, over any window, by step, kind of token, model and subagent. The meta
+                        stream's <code>usage_moved</code> names a session whose figures moved, so nothing is polled.
+                        fieldd prices nothing and adds nothing to a figure.
                       </p>
                     </td>
                     <td><span class="badge tone-built">Built</span><p>AR-0 / AR-1; search at AR-5</p></td>

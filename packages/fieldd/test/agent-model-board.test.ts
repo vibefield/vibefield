@@ -635,14 +635,11 @@ describe("MV-3d — the chrome's facts ride the window's own run rows (M35, M42)
 });
 
 // PG-1f (PU-I, `draft/petitions/PU-I-puppeteer-idle-cost-step.md`) — an idle
-// board sends nothing; puppeteer-monitor's own README §Cost says "idle emits
-// nothing". At the pin (0.3.2) the usage ledger stamps `lastStepAt` from the
-// clock on every read (`dist/backend/usage-ledger.js:37`), so `settle` finds a
-// PRICED row's history changed at each 30 s step (:87-89), the backend re-emits
-// the row, and this board sends a frame per step for an idle run. An unpriced
-// row's cost stays absent, so it is spared. The two controls keep the `.fails`
-// row honest both ways: the same harness hears a priced run's new spend, and it
-// hears nothing from an unpriced idle run across the same steps.
+// board sends nothing. Until 2026-12-22 the backend's usage ledger stamped a
+// clock on a window with nothing in it, so every priced row was sent again at
+// each 30 s step; now a window with no spend is no series. The two controls
+// keep the row honest both ways: the same harness hears a priced run's new
+// spend, and it hears nothing from an unpriced idle run across the same steps.
 describe("PG-1f (PU-I) — an idle priced row across the backend's 30 s cost step", () => {
   const STEP_MS = 30_000;
   const IDLE_STEPS = 10;
@@ -699,9 +696,9 @@ describe("PG-1f (PU-I) — an idle priced row across the backend's 30 s cost ste
 
   it("the control: a priced run's new spend is heard on the model board", async () => {
     const { monitor, frames, step, close } = await settledBoard(true);
-    // the settled board the `.fails` row stands on: priced, its window all zero
+    // the settled board the silent row stands on: priced, with nothing left in its window
     expect(monitor.row("run-idle").cost?.usd).toBe(0.42);
-    expect(monitor.row("run-idle").cost?.series?.steps.every((usd) => usd === 0)).toBe(true);
+    expect(monitor.row("run-idle").cost?.series).toBeUndefined();
     monitor.runtime.push(pricedState(0.97, monitor.clock.clock.now(), 2));
     step(0);
     const heard = frames.flatMap((frame) => frame.upserts);
@@ -720,16 +717,10 @@ describe("PG-1f (PU-I) — an idle priced row across the backend's 30 s cost ste
     close();
   });
 
-  // `.fails` until PU-I lands upstream: the puppeteer EL8 that carries the fix
-  // turns this row RED in its own `pnpm verify` (`siblings:pin` typechecks the
-  // consumers only), and that red is the signal to drop `.fails` here.
-  it.fails("a priced idle run is silent across ten steps (PU-I)", async () => {
+  it("a priced idle run is silent across ten steps (PU-I)", async () => {
     const { frames, idleSteps, close } = await settledBoard(true);
-    try {
-      idleSteps();
-      expect(frames).toHaveLength(0);
-    } finally {
-      close();
-    }
+    idleSteps();
+    expect(frames).toHaveLength(0);
+    close();
   });
 });

@@ -5,6 +5,7 @@ import {
   profileSetOfRun,
 } from "@vibefield/contracts";
 import type { AgentMonitorState } from "@vibefield/puppeteer-core";
+import type { MonitorRecordedUsage } from "@vibefield/puppeteer-monitor";
 import type { MonitorAgentRow } from "@vibefield/puppeteer-view-sdk/model";
 import { describe, expect, it } from "vitest";
 import {
@@ -152,6 +153,36 @@ describe("hostRunFromSummary — the fold's row as the backend's host record", (
     expect(fresh.row("run-working").cost?.usd).not.toBe(4.5);
     expect(fresh.row("run-working").tokens?.total).toBe(900);
     fresh.service.dispose();
+  });
+
+  it("2026-12-22 — a row is the record's count, whole: neither what it carried nor its own count is added", async () => {
+    let recorded: MonitorRecordedUsage | undefined;
+    let told = (): void => undefined;
+    const held = await testMonitor({
+      summaries: [{ ...working, carried: { usd: 4.5, tokens: 250 } }, blocked],
+      spend: {
+        recordedOf: (runtimeRunId) => (runtimeRunId === "run-working" ? recorded : undefined),
+        onMoved: (listener) => {
+          told = listener;
+          return () => undefined;
+        },
+      },
+    });
+    // nothing read yet: the run's own count, on what it carried
+    expect(held.row("run-working")).toMatchObject({ cost: { usd: 4.5 }, tokens: { total: 1150 } });
+    const series = { stepMs: 30_000, steps: [0.25, 0.25], lastStepAt: T0 };
+    recorded = { usd: 7.5, coverage: "partial", tokens: 90_000, burnPerHour: 6, series };
+    told();
+    const { tokens: _tokens, ...cost } = recorded;
+    expect(held.row("run-working").cost).toEqual({ ...cost, recorded: true });
+    expect(held.row("run-working").tokens).toEqual({ total: 90_000 });
+    // none of it has a price: its tokens, and never $0
+    recorded = { coverage: "unavailable", tokens: 90_100 };
+    told();
+    expect(held.row("run-working").cost).toBeUndefined();
+    expect(held.row("run-working").tokens).toEqual({ total: 90_100 });
+    expect(held.row("run-blocked").tokens?.total).not.toBe(90_100);
+    held.service.dispose();
   });
 
   it("an exited typed run is not alive and claims no PTY — its shell is a bare terminal again (AR-7)", () => {

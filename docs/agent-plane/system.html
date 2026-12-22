@@ -1746,6 +1746,9 @@
               desktop's row is routed by <code>device</code> through its home and kept on the owner as that
               reader's own screen (<code>agent-screens.ts</code>; api.html's <code>agent.reportShown</code> row has
               the keying and the lifetime). Only this desktop's window acknowledges a failure (Q06).
+              <em>Amended 2026-12-22:</em> the cost and tokens of a row are rosetta's count of every conversation its
+              pane has held, wherever rosetta has one (<code>agent-spend.ts</code>, handed over as
+              <code>MonitorHostRun.recorded</code>); the backend counts only for a run the record holds nothing of.
             </p>
             <p>
               <code>GodviewAgentsProvider</code> owns the window's one model subscription and replica. The deck,

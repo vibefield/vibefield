@@ -51,6 +51,7 @@ import {
   type AgentProvidersResult,
   AgentSessionRecord,
   type AgentSpawnResult,
+  AgentSpendResult,
   type AgentsExtensionsListResult,
   type AgentsExtensionsSignInResult,
   type AgentsProfileSetsDeleteResult,
@@ -65,6 +66,7 @@ import {
   ComposeSparksOpenResult,
   CUSTODY,
   LAYOUT,
+  type MonitorAgentRow,
   NeedsAnswerResult,
   NeedsListResult,
   ObjectsPresenceSnapshot,
@@ -129,6 +131,7 @@ import {
   SEALED_FLOOR_ENV,
 } from "./custody-harness";
 import { fakeClaudePath, installFakeClaude } from "./fake-claude";
+import { type SpendScript, spendAnswer } from "./fixtures/fake-spend.mjs";
 import { expectPrivatePath, makePrivateDir } from "./native-fs";
 import {
   type FloorScene,
@@ -904,6 +907,8 @@ async function setup(config: SetupConfig): Promise<Box> {
       FAKE_ROSETTAD_REQUEST_LOG: requestLog,
       FAKE_ROSETTAD_RUNTIMES: runtimesFile,
       FAKE_ROSETTAD_SESSION_SOURCES: sourcesFile,
+      FAKE_ROSETTAD_SPEND: join(root, "rosetta-spend.json"),
+      FAKE_ROSETTAD_META_CONTROL: join(root, "rosetta-meta-control.json"),
     }),
     rosettadHome: home,
     vibefieldRoot: root,
@@ -6020,6 +6025,139 @@ describe("PF-21 — a session's clock and totals go on across a resume (the real
     expect((await modelRowOf(win, nextId))?.local?.ran).toEqual({ beforeMs: line?.ranMs });
     await win.call("terminal.terminate", { sessionId: resumed.terminal.sessionId });
   }, 120_000);
+});
+
+// 2026-12-22 — one count, end to end: a scripted agent in a real pane, and a scripted rosetta that counts its requests.
+// The row a window draws, the steps `agent.spend` answers and rosetta's own answer are one number, which a resume goes
+// on from and a restart of fieldd keeps while rosetta cannot be asked.
+describe("one count — a pane's row, agent.spend and the record say the same number (the real floor)", () => {
+  it("from the first request, through a resume from History, and across a restart", async () => {
+    const config = { floor: "real", observed: true, attach: true, catalog: FILED_CATALOG } as const;
+    const box = await setup(config);
+    let win = await window(box.daemon, DECK, "count1");
+    const spawned = (await born(win, "agent.spawn", {
+      provider: "scripted",
+      cwd: box.envOut,
+    })) as AgentSpawnResult;
+    let runId = spawned.session.runtimeRunId;
+    await joinedRow(win, runId);
+    const rowOf = async () => {
+      const { subId, snapshot } = (await win.call("agent.subscribe", { projection: "model" })) as {
+        subId: string;
+        snapshot: { rows: { runtimeRunId: string; monitorRow?: MonitorAgentRow }[] };
+      };
+      await win.call("system.unsubscribe", { subId });
+      return snapshot.rows.find((row) => row.runtimeRunId === runId)?.monitorRow;
+    };
+
+    // before the record has read the conversation, the row is the run's own count
+    scriptedEvent(box, spawned.terminal.sessionId, {
+      type: "usage:tokens-used",
+      usageId: "count-own",
+      boundary: "response",
+      canonical: true,
+      totalTokens: 500,
+    } as unknown as ScriptedEvent);
+    await poll(async () => ((await rowOf())?.tokens?.total === 500 ? true : undefined), 15_000);
+    expect((await rowOf())?.cost?.recorded).toBeUndefined();
+
+    const root = `rs-${spawned.session.sessionId}`;
+    const requests: NonNullable<SpendScript["requests"]> = [];
+    const script: SpendScript = { requests, runtimes: { [root]: "scripted" } };
+    let told = 0;
+    /** The agent makes a request, and rosetta reads it. */
+    const uses = (tokens: number, member?: string): void => {
+      requests.push({
+        root,
+        ...(member !== undefined ? { member, kind: "Explore" } : {}),
+        model: "scripted-1",
+        at: Date.now(),
+        tokens: { input: tokens, output: 10 },
+        cost: { input: tokens * 5, output: 250 },
+      });
+      writeFileSync(join(box.root, "rosetta-spend.json"), JSON.stringify(script));
+      told += 1;
+      writeFileSync(
+        join(box.root, "rosetta-meta-control.json"),
+        JSON.stringify({ usageMoved: { n: told, root } }),
+      );
+    };
+    /** All three, at the moment the row has rosetta's number. */
+    const agree = async (): Promise<number> => {
+      const sinceMs = Date.now() - 3_600_000;
+      const query = `since_ms=${sinceMs}&step_ms=60000&sessions=${root}`;
+      const { body } = spendAnswer(script, new URLSearchParams(query));
+      const [counted] = (body as { sessions: { total: { cost_micro_usd: number } }[] }).sessions;
+      const micro = counted?.total.cost_micro_usd ?? Number.NaN;
+      const row = await poll(
+        async (seen) => {
+          const said = await rowOf();
+          seen({ cost: said?.cost ?? null, wanted: micro / 1e6 });
+          // `partial` for as long as it stands at the last number known, its conversation not read yet
+          return said?.cost?.coverage === "complete" && said.cost.usd === micro / 1e6
+            ? said
+            : undefined;
+        },
+        20_000,
+        "the row saying the record's number, whole",
+      );
+      expect(row.cost?.recorded).toBe(true);
+      const answer = AgentSpendResult.parse(
+        await win.call("agent.spend", { runtimeRunId: runId, sinceMs, stepMs: 60_000 }),
+      );
+      const [session] = answer.sessions;
+      const added = (parts: readonly { costMicroUsd?: number | undefined }[] = []) =>
+        parts.reduce((all, part) => all + (part.costMicroUsd ?? 0), 0);
+      expect(session?.runtimeRunId).toBe(runId);
+      expect(session?.total.costMicroUsd).toBe(micro);
+      expect(added(session?.steps)).toBe(micro);
+      expect(added(session?.members)).toBe(micro);
+      expect(row.tokens?.total).toBe(session?.total.tokens);
+      return micro;
+    };
+
+    uses(40_000);
+    fileConversations(box, [spawned.session.sessionId]);
+    expect(await agree()).toBe(200_250);
+    // more, and a subagent's, which counts for the session that started it
+    uses(8_000);
+    uses(2_000, "sub-1");
+    expect(await agree()).toBe(250_750);
+
+    // its pane closed, the conversation is opened again from History: a new run, and the same count
+    await win.call("terminal.terminate", { sessionId: spawned.terminal.sessionId });
+    await poll(
+      async () => (readRecord(box.dataDir, runId).exited ? true : undefined),
+      15_000,
+      "the run's exit on its record",
+    );
+    const resumed = (await born(win, "agent.resume", {
+      provider: "scripted",
+      nativeSessionId: spawned.session.sessionId,
+      cwd: box.envOut,
+    })) as AgentSpawnResult;
+    runId = resumed.session.runtimeRunId;
+    await joinedRow(win, runId);
+    expect(await agree()).toBe(250_750);
+    uses(4_000);
+    expect(await agree()).toBe(271_000);
+
+    // fieldd restarts and rosetta does not answer: the row stands at the last number, which is at least this much
+    await box.daemon.stop();
+    const again = await setup({ ...config, restartOf: box, rosettadMode: "silent" });
+    win = await window(again.daemon, DECK, "count2");
+    const kept = await poll(
+      async (seen) => {
+        const said = await rowOf();
+        seen({ row: said ?? "not on the board" });
+        return said?.cost;
+      },
+      15_000,
+      "the re-attached run's cost",
+    );
+    expect(kept).toMatchObject({ usd: 0.271, coverage: "partial", recorded: true });
+    await win.call("terminal.terminate", { sessionId: resumed.terminal.sessionId });
+  }, 180_000);
 });
 
 // Item 97 — an exit fieldd never heard. AR-6-0 reddened three times after item 87 with its run never

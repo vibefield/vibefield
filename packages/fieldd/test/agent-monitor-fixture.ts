@@ -20,6 +20,7 @@ import {
   type AgentMonitorFold,
   type AgentMonitorProfiles,
   type AgentMonitorService,
+  type AgentMonitorServiceOptions,
   type AgentMonitorTerminals,
   createAgentMonitorService,
 } from "../src/agent-monitor";
@@ -371,6 +372,8 @@ export async function testMonitor(
     devices?: { id: string; name?: string; platform?: string };
     /** TL — the record the backend reads its past through */
     history?: MonitorHistoryPort;
+    /** 2026-12-22 — the record's count of what each run's sessions used */
+    spend?: AgentMonitorServiceOptions["spend"];
   } = {},
 ): Promise<TestMonitor> {
   const summaries = input.summaries ?? [];
@@ -393,6 +396,7 @@ export async function testMonitor(
     catalog: createAgentCatalogReaders(AGENT_CATALOG),
     identity,
     ...(input.history !== undefined ? { history: input.history } : {}),
+    spend: input.spend,
     clock: clock.clock,
     scheduler: scheduler.scheduler,
   });

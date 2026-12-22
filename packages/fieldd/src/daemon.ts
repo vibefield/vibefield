@@ -7155,6 +7155,7 @@ export async function bootstrap(
       },
       catalog: agents.catalog,
       identity: projectIdentity,
+      spend: spend ?? undefined,
       // TL — the record, read at each ask and held nowhere (index-activity.ts),
       // beside this runtime's own run records: only those runs are lanes (v2).
       // A desktop with no rosettad keeps no record: no port, so its windows are
