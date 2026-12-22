@@ -740,7 +740,7 @@ export function projectModelTerminalRow(
 
 /** PF-21 — the session's running time: the time before this run's terminal, and the whole of it once the run has
  * ended. */
-function runningTimeOf(summary: AgentSessionSummary): AgentRunningTime {
+export function runningTimeOf(summary: AgentSessionSummary): AgentRunningTime {
   return {
     beforeMs: Math.floor(summary.carried?.ranMs ?? 0),
     ...(summary.ranMs !== undefined ? { totalMs: summary.ranMs } : {}),

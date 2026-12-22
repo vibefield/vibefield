@@ -61,6 +61,11 @@ interface Run {
   status?: string;
   /** the conversation it is in now */
   sessionId?: string;
+  /** what its row's clock says: the time before it, and the whole of it once it has ended */
+  beforeMs?: number;
+  ranMs?: number;
+  /** when its ledger line says the pane was open */
+  open?: [fromMs: number, toMs: number][];
 }
 
 function world(script: SpendScript, runs: Run[] = []) {
@@ -102,13 +107,14 @@ function world(script: SpendScript, runs: Run[] = []) {
   /** rosetta has read this conversation: `s-x` is its id of the agent's own `x` */
   const file = (native: string, over: Partial<IndexCatalogSession> & { runtime?: string } = {}) => {
     const sessionId = over.sessionId ?? `s-${native}`;
+    const at = (script.requests ?? []).flatMap((one) => (one.root === sessionId ? [one.at] : []));
     rows.set(sessionId, {
       device: "desk",
       sessionId,
       nativeSessionId: native,
       provider: "claude",
       runtime: "rt-own",
-      activity: null,
+      activity: at.length > 0 ? { firstAt: Math.min(...at), lastAt: Math.max(...at) } : null,
       streamState: "live",
       ...over,
     });
@@ -121,6 +127,8 @@ function world(script: SpendScript, runs: Run[] = []) {
     for (const run of next) {
       ledger.note(run.id, { ranMs: 0 });
       ledger.hold(run.id, run.held ?? []);
+      for (const [fromMs, toMs] of run.open ?? [])
+        ledger.note(run.id, { ranMs: toMs, open: [{ fromMs, toMs }] });
     }
     listed = {
       sessions: next.map((run) => ({
@@ -128,6 +136,8 @@ function world(script: SpendScript, runs: Run[] = []) {
         kind: run.provider ?? "claude",
         ...(run.profileId !== undefined ? { profileId: run.profileId } : {}),
         createdAt: new Date(run.bornAt ?? NOW - HOUR).toISOString(),
+        ...(run.beforeMs !== undefined ? { carried: { ranMs: run.beforeMs } } : {}),
+        ...(run.ranMs !== undefined ? { ranMs: run.ranMs } : {}),
         status: run.status ?? "idle",
         sessionId: run.sessionId ?? run.held?.at(-1) ?? "",
       })),
@@ -626,6 +636,131 @@ describe("agent.spend", () => {
     expect(laid(members)).toEqual(whole(sessions[0]?.window as AgentSpendFigure));
   });
 
+  // Every row's pane was born an hour ago, and its session's first request came at `first`.
+  const DAY = 24 * HOUR;
+  const born = NOW - HOUR;
+  const now = { fromMs: born, toMs: NOW, openMs: HOUR };
+  it.each<[says: string, run: Omit<Run, "id">, first: number, open: object[]]>([
+    [
+      "each run of it, to the moment",
+      {
+        beforeMs: 3 * HOUR,
+        open: [
+          [born - 5 * DAY, born - 5 * DAY + HOUR],
+          [born - 2 * DAY, born - 2 * DAY + 2 * HOUR],
+          [born, NOW - 20_000], // the ledger's line of a run that runs is half a minute old at most
+        ],
+      },
+      born - 5 * DAY + MIN,
+      [
+        { fromMs: born - 5 * DAY, toMs: born - 5 * DAY + HOUR, openMs: HOUR },
+        { fromMs: born - 2 * DAY, toMs: born - 2 * DAY + 2 * HOUR, openMs: 2 * HOUR },
+        now,
+      ],
+    ],
+    [
+      "a clock from before the ledger kept moments: one stretch, open for part of it, before the runs it knows",
+      {
+        beforeMs: 7 * HOUR,
+        open: [
+          [born - 2 * DAY, born - 2 * DAY + 2 * HOUR],
+          [born, NOW],
+        ],
+      },
+      born - 9 * DAY,
+      [
+        { fromMs: born - 9 * DAY, toMs: born - 2 * DAY, openMs: 5 * HOUR },
+        { fromMs: born - 2 * DAY, toMs: born - 2 * DAY + 2 * HOUR, openMs: 2 * HOUR },
+        now,
+      ],
+    ],
+    [
+      "a session begun outside VibeField: the same, up to its pane",
+      { beforeMs: 70 * MIN, open: [[born, NOW]] },
+      born - 3 * HOUR,
+      [{ fromMs: born - 3 * HOUR, toMs: born, openMs: 70 * MIN }, now],
+    ],
+    [
+      "one that went on outside between two of its runs: nothing tells that time from the run before it",
+      {
+        beforeMs: 90 * MIN,
+        open: [
+          [born - DAY, born - DAY + HOUR],
+          [born, NOW],
+        ],
+      },
+      born - DAY - SECOND, // an agent handed its first prompt records it before fieldd has its pane
+      [{ fromMs: born - DAY - SECOND, toMs: born, openMs: 90 * MIN }, now],
+    ],
+    [
+      "a clock longer than its session is old: open all of that time",
+      { beforeMs: 2 * HOUR },
+      born - HOUR,
+      [{ fromMs: born - 2 * HOUR, toMs: born, openMs: 2 * HOUR }, now],
+    ],
+    [
+      "a run that has ended: to its end",
+      {
+        beforeMs: HOUR,
+        ranMs: 100 * MIN,
+        open: [
+          [born - DAY, born - DAY + HOUR],
+          [born, born + 40 * MIN],
+        ],
+      },
+      born - DAY + MIN,
+      [
+        { fromMs: born - DAY, toMs: born - DAY + HOUR, openMs: HOUR },
+        { fromMs: born, toMs: born + 40 * MIN, openMs: 40 * MIN },
+      ],
+    ],
+  ])("says when a pane was open: %s", async (_says, run, first, open) => {
+    const w = world({ requests: [used("s-a", first, 5), used("s-a", born + MIN, 5)] }, [
+      { id: "r1", held: ["a"], bornAt: born, ...run },
+    ]);
+    w.file("a");
+    await w.after();
+    const answer = await w.spend.read({ runtimeRunId: "r1", sinceMs: 0, untilMs: NOW }, true);
+    expect(AgentSpendResult.parse(answer)).toEqual(answer);
+    expect(answer.sessions[0]?.open).toEqual(open);
+    // the window is the pane's life, and that is all of what it used
+    expect(answer.sinceMs).toBe(Math.min(first, answer.sessions[0]?.open?.[0]?.fromMs ?? 0));
+    expect(answer.sessions[0]?.window.tokens).toBe(10);
+    // laid end to end, they are the clock of its header
+    expect(answer.sessions[0]?.open?.reduce((all, one) => all + one.openMs, 0)).toBe(
+      run.ranMs ?? (run.beforeMs ?? 0) + HOUR,
+    );
+  });
+
+  it("cuts a pane's whole life in steps no finer than the record gives, and says which", async () => {
+    const first = NOW - 50 * HOUR;
+    const requests = [used("s-a", first, 7), used("s-a", NOW - MIN, 9)];
+    const w = world({ requests }, [{ id: "r1", held: ["a"] }]);
+    w.file("a");
+    await w.after();
+    const read = (sinceMs: number, stepMs?: number, untilMs = NOW) =>
+      w.spend.read({ runtimeRunId: "r1", sinceMs, untilMs, stepMs }, true);
+
+    const life = await read(0, SECOND);
+    expect(life).toMatchObject({ sinceMs: first, untilMs: NOW, stepMs: 18_000 });
+    expect(w.asks.at(-1)?.get("since_ms")).toBe(String(first));
+    expect(w.asks.at(-1)?.get("step_ms")).toBe("18000");
+    expect(laid(life.sessions[0]?.steps ?? [])).toEqual(
+      whole(life.sessions[0]?.total as AgentSpendFigure),
+    );
+    // one it can give is given, over no more than was asked, and none is made where none was asked for
+    expect(await read(NOW - HOUR, SECOND)).toMatchObject({
+      sinceMs: NOW - HOUR,
+      stepMs: SECOND,
+      sessions: [{ window: { tokens: 9 }, total: { tokens: 16 } }],
+    });
+    expect(await read(0)).not.toHaveProperty("stepMs");
+    // a window that ended before the pane began holds nothing of it
+    const before = await read(first - 2 * HOUR, SECOND, first - HOUR);
+    expect(before).toMatchObject({ sinceMs: first - 2 * HOUR, untilMs: first - HOUR });
+    expect(before.sessions[0]).toMatchObject({ window: { tokens: 0 }, total: { tokens: 16 } });
+  });
+
   it("every session: a pane's conversations as one, the dearest first, those of an agent not offered left out", async () => {
     const requests = [
       used("s-a", NOW - 5 * HOUR, 1_000),
@@ -657,6 +792,7 @@ describe("agent.spend", () => {
     for (const one of answer.sessions) {
       expect(laid(one.steps ?? [])).toEqual(whole(one.window));
       expect(one).not.toHaveProperty("members");
+      expect(one).not.toHaveProperty("open");
     }
     // a caller that may not read History sees what runs
     const { sessions } = await w.spend.read(ask, false);

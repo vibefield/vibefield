@@ -6,13 +6,16 @@
 // already; 4. in the new pane of a conversation opened again from History; 5. after a restart of fieldd and rosettad;
 // 6. over a fork made after it, when rosettad has only the lines themselves to say who made them.
 //
+// Beside it, the time: when `agent.spend` says the pane was open, laid end to end, is the clock of its header, in every
+// one of those states.
+//
 // No price is written here: every turn is the same turn, so N of them cost N times the first.
 import { join } from "node:path";
 import {
+  type AgentModelDeskRow,
   AgentSpendResult,
   type IndexProjectResult,
   type IndexSessionResult,
-  type MonitorAgentRow,
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -31,51 +34,81 @@ afterEach(endRoadWorlds);
 const TURN = 160;
 
 /** The row the window's board carries of a run. */
-async function rowOf(world: RoadWorld, runId: string): Promise<MonitorAgentRow | undefined> {
+async function rowOf(world: RoadWorld, runId: string): Promise<AgentModelDeskRow | undefined> {
   const { subId, snapshot } = (await world.win.call("agent.subscribe", {
     projection: "model",
   })) as {
     subId: string;
-    snapshot: { rows: { runtimeRunId: string; monitorRow?: MonitorAgentRow }[] };
+    snapshot: { rows: AgentModelDeskRow[] };
   };
   await world.win.call("system.unsubscribe", { subId });
-  return snapshot.rows.find((row) => row.runtimeRunId === runId)?.monitorRow;
+  return snapshot.rows.find((row) => row.runtimeRunId === runId);
 }
 
 const added = (parts: readonly { costMicroUsd?: number | null | undefined }[] = []): number =>
   parts.reduce((all, part) => all + (part.costMicroUsd ?? 0), 0);
 
-/** Every reading of the pane, once its row counts `turns` turns: one number, in millionths of a dollar. */
-async function agreed(world: RoadWorld, runId: string, turns: number): Promise<number> {
+/** The pane's whole life, as the header's card asks for it. */
+const spentBy = async (world: RoadWorld, runtimeRunId: string): Promise<AgentSpendResult> =>
+  AgentSpendResult.parse(
+    await world.win.call("agent.spend", { runtimeRunId, sinceMs: 0, stepMs: 1_000 }),
+  );
+
+/** When the pane was open is its header's clock, one stretch for each time it was opened and open for all of it. A first
+ * record made just before the pane's birth is time that clock counts too, once the record has said how long it was. */
+async function clocked(world: RoadWorld, runId: string, runs: number): Promise<void> {
+  let last: unknown;
+  await waitFor(
+    "when the pane was open, laid end to end, being its header's clock",
+    async () => {
+      const { untilMs, sessions } = await spentBy(world, runId);
+      const row = await rowOf(world, runId);
+      const open = sessions[0]?.open ?? [];
+      last = { open, untilMs, createdAt: row?.createdAt, ran: row?.local?.ran };
+      expect(open.filter(({ fromMs }) => fromMs !== sessions[0]?.firstMs)).toHaveLength(runs);
+      for (const { fromMs, toMs, openMs } of open) expect(openMs).toBe(toMs - fromMs);
+      const clock =
+        (row?.local?.ran?.beforeMs ?? Number.NaN) + untilMs - Date.parse(row?.createdAt ?? "");
+      return open.reduce((all, { openMs }) => all + openMs, 0) === clock ? true : undefined;
+    },
+    10_000,
+  ).catch((error: Error) => {
+    throw new Error(`${error.message}; last read ${JSON.stringify(last)}`);
+  });
+}
+
+/** Every reading of the pane, once its row counts `turns` turns: one number, in millionths of a dollar. `runs` is how
+ * many times it was opened. */
+async function agreed(world: RoadWorld, runId: string, turns: number, runs = 1): Promise<number> {
   let last: unknown;
   const row = await waitFor(
     `the row counting ${turns} turns`,
     async () => {
       const now = await rowOf(world, runId);
-      last = { cost: now?.cost, tokens: now?.tokens };
+      const { cost, tokens } = now?.monitorRow ?? {};
+      last = { cost, tokens };
       // `partial`: it stands at the last figure known, or the record has not read all of it yet
-      const whole = now?.cost?.recorded === true && now.cost.coverage === "complete";
-      return whole && now.tokens?.total === turns * TURN ? now : undefined;
+      const whole = cost?.recorded === true && cost.coverage === "complete";
+      return whole && tokens?.total === turns * TURN ? now : undefined;
     },
     90_000,
   ).catch((error: Error) => {
     throw new Error(`${error.message}; the row said ${JSON.stringify(last)}`);
   });
-  const answer = AgentSpendResult.parse(
-    await world.win.call("agent.spend", {
-      runtimeRunId: runId,
-      sinceMs: Date.now() - 3_600_000,
-      stepMs: 60_000,
-    }),
-  );
+  const answer = await spentBy(world, runId);
   const [session] = answer.sessions;
   const micro = session?.total.costMicroUsd ?? Number.NaN;
   expect(micro).toBeGreaterThan(0);
-  expect(row.cost?.usd).toBe(micro / 1e6);
+  expect(row.monitorRow?.cost?.usd).toBe(micro / 1e6);
   expect(session?.total.tokens).toBe(turns * TURN);
   expect(session?.window.costMicroUsd).toBe(micro);
   for (const parts of [session?.steps, session?.models, session?.members])
     expect(added(parts)).toBe(micro);
+  // its whole life was asked for: from the pane's birth, or from a first record made just before it
+  const open = session?.open ?? [];
+  const first = Math.min(open[0]?.fromMs ?? Number.NaN, session?.firstMs ?? Number.NaN);
+  expect(answer).toMatchObject({ sinceMs: first, stepMs: 1_000 });
+  await clocked(world, runId, runs);
   return micro;
 }
 
@@ -101,7 +134,10 @@ describe.skipIf(!ROAD_RUNS)("one count — the real rosettad", () => {
     world.agent.subagent(runId, "Look around.", "Nothing here.");
     expect(await agreed(world, runId, 3)).toBe(3 * one);
     // all of it in the last five minutes, twelve of which make the hour
-    expect((await rowOf(world, runId))?.cost?.burnPerHour).toBeCloseTo((3 * one * 12) / 1e6, 9);
+    expect((await rowOf(world, runId))?.monitorRow?.cost?.burnPerHour).toBeCloseTo(
+      (3 * one * 12) / 1e6,
+      9,
+    );
 
     // the conversation that ended still counts, and so does the fork: its own turn, not the lines it opened with
     world.agent.clear(runId);
@@ -114,12 +150,12 @@ describe.skipIf(!ROAD_RUNS)("one count — the real rosettad", () => {
     const cleared = world.agent.nativeOf(runId);
     await world.agent.end(runId);
     const resumed = await world.agent.resumeSession(cleared);
-    expect(await agreed(world, resumed.runId, 6)).toBe(6 * one);
+    expect(await agreed(world, resumed.runId, 6, 2)).toBe(6 * one);
 
     world = await world.restart();
-    expect(await agreed(world, resumed.runId, 6)).toBe(6 * one);
+    expect(await agreed(world, resumed.runId, 6, 2)).toBe(6 * one);
     world.agent.fork(resumed.runId);
-    expect(await agreed(world, resumed.runId, 7)).toBe(7 * one);
+    expect(await agreed(world, resumed.runId, 7, 2)).toBe(7 * one);
     expect(await historys(world, sessionId)).toBe(7 * one);
   }, 480_000);
 });

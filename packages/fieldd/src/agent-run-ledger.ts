@@ -26,11 +26,19 @@ import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/log
 // Beside its figures a line keeps which conversations the pane has held
 // (2026-12-22): the one it began with, each one its agent moved on to, and those
 // of the run it continues. A pane's time, tokens and cost cover all of them, and
-// the record of each lives under its own id.
+// the record of each lives under its own id. It keeps when the pane was open too,
+// a stretch for each run of it, so that a picture of the session can leave out the
+// time it was closed.
 //
 // Figures to draw and nothing to act on (as the last-board picture is): the
 // file is unsigned, parsed tolerantly, and a line that is no figure is left
 // out. A lost or unreadable ledger costs the figures and nothing else.
+
+/** A time a pane was open: one run of it, from its birth to its end or to its line's last note. */
+export interface OpenStretch {
+  fromMs: number;
+  toMs: number;
+}
 
 /** One run's line: the session's totals as of `asOf`, the run's carried figures included. */
 export interface RunTotals {
@@ -45,6 +53,9 @@ export interface RunTotals {
   conversations?: readonly string[] | undefined;
   /** what the index last counted for the pane, shown while the index cannot be asked (`agent-spend.ts`) */
   recorded?: RecordedTotals | undefined;
+  /** when the pane was open, oldest first, the run's own stretch last. Time in `ranMs` that no stretch covers has no
+   * moments: it is from before they were kept, or from outside VibeField */
+  open?: readonly OpenStretch[] | undefined;
   asOf: string;
 }
 
@@ -58,12 +69,15 @@ export interface RecordedTotals {
 /** How often a live run's line is written. A crash or a power cut costs at most this much of a clock. */
 export const RUN_LEDGER_WRITE_MS = 30_000;
 
-/** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 120 bytes. */
+/** The most lines the file keeps; past it the oldest by `asOf` go. A run's line is about 300 bytes. */
 export const RUN_LEDGER_MAX_RUNS = 4_000;
 
 /** The most conversations one line names; past it a later one is not kept, so nothing an agent starts grows the file
  * without end. A pane cleared ten times a day takes a year to reach it. */
 export const RUN_LEDGER_MAX_CONVERSATIONS = 4_096;
+
+/** The most stretches one line keeps: the latest. The time of an older one stays in the clock and loses its moments. */
+export const RUN_LEDGER_MAX_STRETCHES = 256;
 
 function amount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -87,6 +101,17 @@ function joined(held: readonly string[], ids: readonly unknown[]): readonly stri
     if (typeof id === "string" && id !== "") all.add(id);
   }
   return all.size === held.length ? held : [...all];
+}
+
+/** A line's stretches with its run's own as it is now, which never gets shorter: a clock never runs backward. */
+function stretched(
+  held: readonly OpenStretch[] = [],
+  [own]: readonly OpenStretch[] = [],
+): readonly OpenStretch[] {
+  const last = held.at(-1);
+  if (own === undefined) return held;
+  if (last?.fromMs !== own.fromMs) return [...held, own];
+  return [...held.slice(0, -1), { ...own, toMs: Math.max(last.toMs, own.toMs) }];
 }
 
 /** What a run's own mirror has counted, in the ledger's words: nothing a mirror does not say. */
@@ -117,7 +142,8 @@ export function ownUsage(mirror: AgentMonitorMirror | undefined): {
 }
 
 /**
- * A run's totals at a moment: what it carried in, plus its own time since its birth and its own count. Pure.
+ * A run's totals at a moment: what it carried in, plus its own time since its birth and its own count. `open` is its
+ * own stretch alone, the ledger's line holds the ones before it. Pure.
  * `untilMs` is now for a live run and its end for an ended one.
  */
 export function runTotals(input: {
@@ -152,6 +178,7 @@ export function runTotals(input: {
     ...(usd !== undefined ? { usd } : {}),
     ...(coverage !== undefined ? { coverage } : {}),
     ...(tokens !== undefined ? { tokens } : {}),
+    ...(Number.isFinite(born) ? { open: [{ fromMs: born, toMs: born + ownMs }] } : {}),
   };
 }
 
@@ -243,6 +270,7 @@ export class RunLedger {
     const usd = amount(totals.usd) ?? held?.usd;
     const tokens = amount(totals.tokens) ?? held?.tokens;
     const coverage = totals.coverage ?? held?.coverage;
+    const open = stretched(held?.open, totals.open);
     const next: RunTotals = {
       ranMs: Math.max(Math.floor(ranMs), held?.ranMs ?? 0),
       ...(usd !== undefined ? { usd } : {}),
@@ -250,6 +278,7 @@ export class RunLedger {
       ...(tokens !== undefined ? { tokens } : {}),
       ...(held?.conversations !== undefined ? { conversations: held.conversations } : {}),
       ...(held?.recorded !== undefined ? { recorded: held.recorded } : {}),
+      ...(open.length > 0 ? { open } : {}),
       asOf: this.now().toISOString(),
     };
     if (
@@ -289,6 +318,22 @@ export class RunLedger {
     if (line === undefined || (held?.tokens === tokens && held.usd === usd)) return;
     const recorded = { ...(usd !== undefined ? { usd } : {}), tokens };
     this.runs.set(runtimeRunId, { ...line, recorded, asOf: this.now().toISOString() });
+    this.dirty = true;
+  }
+
+  /** A resume: `to` goes on from `from`, with its conversations, the index's last count of them and when the pane was
+   * open. Those stretches leave the old line: a session resumed every day would else write each once for every day. */
+  handOn(from: string, to: string): void {
+    const before = this.runs.get(from);
+    const line = this.runs.get(to);
+    if (before === undefined || line === undefined) return;
+    this.runs.set(to, {
+      ...line,
+      conversations: joined(before.conversations ?? [], line.conversations ?? []),
+      recorded: line.recorded ?? before.recorded,
+      open: [...(before.open ?? []), ...(line.open ?? [])].slice(-RUN_LEDGER_MAX_STRETCHES),
+    });
+    this.runs.set(from, { ...before, open: undefined });
     this.dirty = true;
   }
 
@@ -346,6 +391,14 @@ export class RunLedger {
   }
 }
 
+/** A stored stretch, or none. */
+function stretchOf(value: unknown): OpenStretch[] {
+  const { fromMs, toMs } = (value ?? {}) as { fromMs?: unknown; toMs?: unknown };
+  const [from, to] = [amount(fromMs), amount(toMs)];
+  if (from === undefined || to === undefined || to < from) return [];
+  return [{ fromMs: Math.floor(from), toMs: Math.floor(to) }];
+}
+
 /** A stored line, read tolerantly: a line with no time is no line, and a figure that is no amount is left out. */
 function lineOf(value: unknown): RunTotals | undefined {
   if (typeof value !== "object" || value === null) return undefined;
@@ -358,6 +411,7 @@ function lineOf(value: unknown): RunTotals | undefined {
   const conversations = Array.isArray(raw["conversations"]) ? joined([], raw["conversations"]) : [];
   const counted = (raw["recorded"] ?? {}) as { usd?: unknown; tokens?: unknown };
   const recorded = { usd: amount(counted.usd), tokens: amount(counted.tokens) };
+  const open = Array.isArray(raw["open"]) ? raw["open"].flatMap(stretchOf) : [];
   return {
     ranMs: Math.floor(ranMs),
     ...(usd !== undefined ? { usd } : {}),
@@ -372,6 +426,7 @@ function lineOf(value: unknown): RunTotals | undefined {
           },
         }
       : {}),
+    ...(open.length > 0 ? { open } : {}),
     asOf: typeof raw["asOf"] === "string" ? raw["asOf"] : "",
   };
 }

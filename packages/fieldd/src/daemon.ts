@@ -6594,7 +6594,7 @@ export async function bootstrap(
       if (!parsed.success)
         throw new RpcCallError(
           "PRECONDITION_FAILED",
-          `expected { runtimeRunId?, sinceMs, untilMs? (after sinceMs), stepMs? (at most ${AGENT_SPEND.MAX_STEPS} steps), device? }`,
+          `expected { runtimeRunId?, sinceMs, untilMs? (after sinceMs), stepMs? (≥ ${AGENT_SPEND.MIN_STEP_MS}; without runtimeRunId at most ${AGENT_SPEND.MAX_STEPS} steps), device? }`,
           false,
         );
       if (spend === null)

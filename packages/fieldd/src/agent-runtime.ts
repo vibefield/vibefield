@@ -3885,12 +3885,12 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
     }
     this.managed.set(info.runtimeRunId, entry);
     this.byTerminal.set(info.terminalSessionId, info.runtimeRunId);
-    // the pane's line from its first moment: what it carries in, and the conversations of the run it continues, with
-    // the index's last count of them
+    // the pane's line from its first moment: what it carries in, and all that the line of the run it continues keeps
     this.ledger.note(info.runtimeRunId, this.totalsOf(entry, this.now().getTime()));
-    const before = launch.continues && this.ledger.read(launch.continues.runtimeRunId);
-    if (before?.recorded) this.ledger.keepRecorded(info.runtimeRunId, before.recorded);
-    if (this.ledger.hold(info.runtimeRunId, before?.conversations ?? [])) this.ledger.flush();
+    if (launch.continues !== undefined) {
+      this.ledger.handOn(launch.continues.runtimeRunId, info.runtimeRunId);
+      this.ledger.flush();
+    }
     this.armLedger();
     this.settleEarlyExit(info.terminalSessionId);
     // TU-1 (D7) — a spark's session that enters having worked tells its spark again

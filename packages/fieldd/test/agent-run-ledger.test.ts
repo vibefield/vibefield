@@ -11,6 +11,7 @@ import {
   combineCoverage,
   ownUsage,
   RUN_LEDGER_MAX_RUNS,
+  RUN_LEDGER_MAX_STRETCHES,
   RunLedger,
   recordedRanMs,
   runTotals,
@@ -57,7 +58,13 @@ describe("PF-21 — a run's totals", () => {
         untilMs: at("2026-11-23T09:30:00.000Z"),
         own: { usd: 1.25, coverage: "complete", tokens: 500 },
       }),
-    ).toEqual({ ranMs: 30 * 60_000, usd: 1.25, coverage: "complete", tokens: 500 });
+    ).toEqual({
+      ranMs: 30 * 60_000,
+      usd: 1.25,
+      coverage: "complete",
+      tokens: 500,
+      open: [{ fromMs: at(BORN), toMs: at("2026-11-23T09:30:00.000Z") }],
+    });
   });
 
   it("goes on from what the run carried in: the clock, the cost and the tokens", () => {
@@ -73,6 +80,8 @@ describe("PF-21 — a run's totals", () => {
       usd: 10.5,
       coverage: "complete",
       tokens: 2_000_100,
+      // the run's own: when it was open before is the ledger's to know
+      open: [{ fromMs: at(BORN), toMs: at("2026-11-23T09:05:00.000Z") }],
     });
   });
 
@@ -84,7 +93,7 @@ describe("PF-21 — a run's totals", () => {
         untilMs: at(BORN),
         own: {},
       }),
-    ).toEqual({ ranMs: 60_000, usd: 4.5, coverage: "partial", tokens: 900 });
+    ).toMatchObject({ ranMs: 60_000, usd: 4.5, coverage: "partial", tokens: 900 });
   });
 
   it("says a floor when either half went unpriced, and no cost at all when neither names one", () => {
@@ -99,16 +108,16 @@ describe("PF-21 — a run's totals", () => {
         own: { usd: 1, coverage: "complete" },
       }).coverage,
     ).toBe("partial");
-    expect(runTotals({ ...base, carried: { ranMs: 5 }, own: { tokens: 7 } })).toEqual({
-      ranMs: 5,
-      tokens: 7,
-    });
+    const unpriced = runTotals({ ...base, carried: { ranMs: 5 }, own: { tokens: 7 } });
+    expect(unpriced).toMatchObject({ ranMs: 5, tokens: 7 });
+    expect(unpriced).not.toHaveProperty("usd");
+    expect(unpriced).not.toHaveProperty("coverage");
   });
 
   it("counts no time before a birth it cannot read or one the clock has not reached", () => {
     expect(
-      runTotals({ carried: { ranMs: 9 }, createdAt: "not a time", untilMs: 5_000, own: {} }).ranMs,
-    ).toBe(9);
+      runTotals({ carried: { ranMs: 9 }, createdAt: "not a time", untilMs: 5_000, own: {} }),
+    ).toEqual({ ranMs: 9 });
     expect(
       runTotals({ carried: undefined, createdAt: BORN, untilMs: at(BORN) - 5_000, own: {} }).ranMs,
     ).toBe(0);
@@ -120,7 +129,7 @@ describe("PF-21 — a run's totals", () => {
         untilMs: at(BORN),
         own: {},
       }),
-    ).toEqual({ ranMs: 0 });
+    ).toEqual({ ranMs: 0, open: [{ fromMs: at(BORN), toMs: at(BORN) }] });
   });
 
   it("reads a mirror's own count, and nothing a mirror does not say", () => {
@@ -300,6 +309,82 @@ describe("PF-21 — the run ledger's file", () => {
     expect(next.read("mixed")?.conversations).toEqual(["sess-a", "sess-b"]);
     expect(next.read("notAList")).toEqual({ ranMs: 1, asOf: "" });
     expect(next.read("empty")).toEqual({ ranMs: 1, asOf: "" });
+  });
+
+  it("keeps when a run was open, and hands it on with all else its line keeps to the run that continues it", () => {
+    const { ledger, path } = ledgerAt();
+    const ran = (fromMs: number, toMs: number, before = 0) => ({
+      ranMs: before + toMs - fromMs,
+      open: [{ fromMs, toMs }],
+    });
+    ledger.note("run-1", ran(1_000, 4_000));
+    ledger.note("run-1", ran(1_000, 9_000));
+    ledger.note("run-1", ran(1_000, 6_000)); // the machine's clock was set back
+    ledger.hold("run-1", ["sess-a"]);
+    ledger.keepRecorded("run-1", { usd: 2, tokens: 70 });
+    expect(ledger.read("run-1")).toMatchObject(ran(1_000, 9_000));
+
+    ledger.note("run-2", ran(50_000, 50_000, 8_000));
+    ledger.handOn("run-1", "run-2");
+    ledger.note("run-2", ran(50_000, 57_000, 8_000));
+    ledger.handOn("no-such-run", "run-2");
+    ledger.flush();
+    const next = new RunLedger({ path });
+    next.load();
+    expect(next.read("run-2")).toEqual({
+      ranMs: 15_000,
+      open: [
+        { fromMs: 1_000, toMs: 9_000 },
+        { fromMs: 50_000, toMs: 57_000 },
+      ],
+      conversations: ["sess-a"],
+      recorded: { usd: 2, tokens: 70 },
+      asOf: "2026-11-23T10:00:00.000Z",
+    });
+    // one line alone keeps them: a session resumed every day would write each of them once for every day
+    expect(next.read("run-1")).toEqual({
+      ranMs: 8_000,
+      conversations: ["sess-a"],
+      recorded: { usd: 2, tokens: 70 },
+      asOf: "2026-11-23T10:00:00.000Z",
+    });
+  });
+
+  it("keeps the latest stretches of a pane resumed without end, and reads no stretch that is none", () => {
+    const { ledger, path } = ledgerAt();
+    for (let n = 0; n <= RUN_LEDGER_MAX_STRETCHES; n += 1) {
+      ledger.note(`run-${n}`, { ranMs: n, open: [{ fromMs: n * 10, toMs: n * 10 + 1 }] });
+      ledger.handOn(`run-${n - 1}`, `run-${n}`);
+    }
+    const { open = [] } = ledger.read(`run-${RUN_LEDGER_MAX_STRETCHES}`) ?? {};
+    expect(open).toHaveLength(RUN_LEDGER_MAX_STRETCHES);
+    expect(open[0]).toEqual({ fromMs: 10, toMs: 11 });
+    ledger.flush();
+    writeFileSync(
+      path,
+      JSON.stringify({
+        v: 1,
+        runs: {
+          mixed: {
+            ranMs: 1,
+            open: [
+              { fromMs: 1.5, toMs: 4.5, later: 1 },
+              { fromMs: 9, toMs: 8 },
+              { fromMs: "9", toMs: 10 },
+              { toMs: 10 },
+              null,
+              7,
+            ],
+          },
+          notAList: { ranMs: 1, open: { fromMs: 1, toMs: 2 } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const next = new RunLedger({ path });
+    next.load();
+    expect(next.read("mixed")?.open).toEqual([{ fromMs: 1, toMs: 4 }]);
+    expect(next.read("notAList")).toEqual({ ranMs: 1, asOf: "" });
   });
 
   it("writes nothing while no line moved", () => {

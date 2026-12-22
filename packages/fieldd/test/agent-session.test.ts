@@ -5959,7 +5959,12 @@ describe("TU-1 — fieldd keeps whether a run has worked (the real floor)", () =
 // that continues it, carried on that run's signed record and on its row, and added to by the monitor backend
 // (puppeteer 0.4.12's `MonitorHostRun.carried`).
 describe("PF-21 — a session's clock and totals go on across a resume (the real floor)", () => {
-  type Line = { ranMs: number; usd?: number; tokens?: number };
+  type Line = {
+    ranMs: number;
+    usd?: number;
+    tokens?: number;
+    open?: { fromMs: number; toMs: number }[];
+  };
   const ledgerOf = (dataDir: string) =>
     JSON.parse(readFileSync(join(dataDir, ...LAYOUT.AGENT_RUN_LEDGER_FILE), "utf8")) as {
       v: number;
@@ -6028,6 +6033,11 @@ describe("PF-21 — a session's clock and totals go on across a resume (the real
     expect(line?.ranMs).toBe(Date.parse(String(ended.exited?.at)) - Date.parse(ended.createdAt));
     expect(line?.ranMs).toBeGreaterThanOrEqual(1_000);
     expect(line?.tokens).toBe(500);
+    const openOf = ({ createdAt, exited }: typeof ended) => ({
+      fromMs: Date.parse(createdAt),
+      toMs: Date.parse(String(exited?.at)),
+    });
+    expect(line?.open).toEqual([openOf(ended)]);
     expectPrivatePath(join(dataDir, ...LAYOUT.AGENT_RUN_LEDGER_FILE), 0o600);
 
     const resumed = (await born(win, "agent.resume", { runtimeRunId: runId })) as AgentSpawnResult;
@@ -6072,6 +6082,9 @@ describe("PF-21 — a session's clock and totals go on across a resume (the real
     const after = ledgerOf(dataDir).runs[nextId];
     expect(after?.tokens).toBe(540);
     expect(after?.ranMs).toBeGreaterThan(line?.ranMs ?? Number.NaN);
+    // and it alone keeps when each of the two was open
+    expect(after?.open).toEqual([openOf(ended), openOf(readRecord(dataDir, nextId))]);
+    expect(ledgerOf(dataDir).runs[runId]).not.toHaveProperty("open");
   }, 120_000);
 
   it("a conversation resumed by its native id (History, the launcher) goes on from the same clock and totals", async () => {

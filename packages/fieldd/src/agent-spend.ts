@@ -4,10 +4,12 @@ import {
   AGENT_SPEND,
   type AgentCatalogReaders,
   type AgentListResult,
+  type AgentRunningTime,
   type AgentSpendAmount,
   type AgentSpendFigure,
   type AgentSpendKinds,
   type AgentSpendMember,
+  type AgentSpendOpen,
   type AgentSpendParams,
   type AgentSpendResult,
   type AgentSpendSession,
@@ -20,10 +22,10 @@ import {
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { MonitorRecordedUsage, ProjectIdentityStore } from "@vibefield/puppeteer-monitor";
-import { boundText } from "./agent-field";
+import { boundText, runningTimeOf } from "./agent-field";
 import type { IndexService, SpendAsk } from "./agent-index";
 import type { AgentMonitorFold } from "./agent-monitor";
-import type { RunLedger } from "./agent-run-ledger";
+import type { OpenStretch, RunLedger } from "./agent-run-ledger";
 import type { IndexCatalog } from "./index-catalog";
 import { RpcCallError } from "./native-link";
 import type { SessionBound } from "./run-entry";
@@ -90,6 +92,8 @@ interface Pane {
   /** null: the agent's own data folder */
   readonly profileId: string | null;
   readonly bornAt: number;
+  /** its header's clock */
+  ran: AgentRunningTime;
   /** each conversation it has held, oldest first, with rosetta's id of it once rosetta has one */
   readonly roots: Map<string, string | null>;
   /** those it worked in while rosetta had none */
@@ -311,18 +315,20 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
   const readRows = (rows: AgentListResult): void => {
     const next = new Map<string, Pane>();
     for (const row of rows.sessions) {
-      const known = panes.get(row.runtimeRunId);
-      const pane: Pane = known ?? {
+      const ran = runningTimeOf(row);
+      const pane: Pane = panes.get(row.runtimeRunId) ?? {
         runtimeRunId: row.runtimeRunId,
         provider: row.kind,
         profileId: row.profileId ?? null,
         bornAt: Date.parse(row.createdAt),
+        ran,
         roots: new Map(
           (opts.ledger.read(row.runtimeRunId)?.conversations ?? []).map((id) => [id, null]),
         ),
         unread: new Set(),
         clockDue: false,
       };
+      pane.ran = ran;
       if (row.status === "working" && pane.roots.get(row.sessionId) === null)
         pane.unread.add(row.sessionId);
       next.set(row.runtimeRunId, pane);
@@ -373,16 +379,34 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
     });
   };
 
+  /** Over the pane's own life alone: a window that starts before its first moment starts there, so that its steps are
+   * the finest the record gives. */
   const readPane = async (
-    window: Omit<SpendAsk, "sessions">,
     pane: Pane,
-  ): Promise<AgentSpendSession[]> => {
+    asked: { sinceMs: number; untilMs: number; stepMs: number | undefined },
+  ): Promise<AgentSpendResult> => {
+    const { untilMs } = asked;
     const roots = rootsOf(pane);
-    if (roots.length === 0) return [];
+    const recordedMs = Math.min(
+      pane.bornAt,
+      ...roots.flatMap((root) => opts.catalog.sessions.get(root)?.activity?.firstAt ?? []),
+    );
+    const kept = opts.ledger.read(pane.runtimeRunId)?.open ?? [];
+    const open = openOf(pane, kept, recordedMs, untilMs);
+    const firstMs = Math.min(recordedMs, ...open.map(({ fromMs }) => fromMs));
+    const sinceMs = firstMs < untilMs ? Math.max(asked.sinceMs, firstMs) : asked.sinceMs;
+    const finest = Math.ceil((untilMs - sinceMs) / AGENT_SPEND.MAX_PANE_STEPS);
+    const window = {
+      sinceMs,
+      untilMs,
+      ...(asked.stepMs !== undefined ? { stepMs: Math.max(asked.stepMs, finest) } : {}),
+    };
     const { sessions } = await ask({ ...window, parts: true, worked: true }, roots);
-    if (sessions.length === 0) return [];
+    const answer = { ...window, truncated: false };
+    if (sessions.length === 0) return { ...answer, sessions: [] };
     const short = shortOf(pane, sessions);
-    return [sessionOf(named(sessions, pane), sessions, sessions, short, true)];
+    const session = sessionOf(named(sessions, pane), sessions, sessions, short, true);
+    return { ...answer, sessions: [{ ...session, open }] };
   };
 
   const readEvery = async (
@@ -433,12 +457,9 @@ export function createAgentSpend(opts: AgentSpendOptions): AgentSpend {
       // a pane or a conversation as new as this ask
       await match();
       if (marked.size > 0) arm();
+      if (pane !== undefined) return readPane(pane, { sinceMs, untilMs, stepMs });
       const window = { sinceMs, untilMs, ...(stepMs !== undefined ? { stepMs } : {}) };
-      const answer =
-        pane === undefined
-          ? await readEvery(window, everySession)
-          : { truncated: false, sessions: await readPane(window, pane) };
-      return { ...window, ...answer };
+      return { ...window, ...(await readEvery(window, everySession)) };
     },
     dispose() {
       disposed = true;
@@ -556,6 +577,31 @@ function stepsOf(lists: readonly Steps[], parts: boolean): AgentSpendStep[] {
           }
         : {}),
     }));
+}
+
+/** When a pane was open, as its header's clock counts it: this run, to `untilMs` or to its end, and each run before it
+ * that its line of the ledger keeps. Time in the clock with no moments of its own is one stretch that was open for that
+ * much of it, from the session's first recorded moment to the first run kept. Where it does not fit there, the session
+ * went on outside VibeField between those runs, and all the time before this one is that stretch. */
+function openOf(
+  { bornAt, ran: { beforeMs, totalMs } }: Pane,
+  kept: readonly OpenStretch[],
+  recordedMs: number,
+  untilMs: number,
+): AgentSpendOpen[] {
+  const long = ({ fromMs, toMs }: OpenStretch): number => toMs - fromMs;
+  const endMs = totalMs === undefined ? untilMs : (kept.at(-1)?.toMs ?? bornAt);
+  const own = { fromMs: bornAt, toMs: Math.max(bornAt, endMs) };
+  const before = totalMs === undefined ? beforeMs : totalMs - long(own);
+  const earlier = kept.filter(({ fromMs }) => fromMs < bornAt);
+  const open = [...earlier, own].map((run) => ({ ...run, openMs: long(run) }));
+  const rest = before - sum(earlier.map(long));
+  if (rest <= 0) return open;
+  const first = earlier[0]?.fromMs;
+  const fits = first !== undefined && first - rest >= recordedMs;
+  const [toMs, openMs] = fits ? [first, rest] : [bornAt, before];
+  const unplaced = { fromMs: Math.min(recordedMs, toMs - openMs), toMs, openMs };
+  return [unplaced, ...(fits ? open : open.slice(-1))];
 }
 
 /** Costliest first, then by tokens. */
