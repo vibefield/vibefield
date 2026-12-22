@@ -196,6 +196,7 @@
   --vf-foreground-inverse: var(--vf-profiles-solid);
   --vf-effort-ground: var(--vf-profiles-solid);
   --row-fill: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
+  --lift: -4px;
   position: absolute;
   width: 340px;
   max-width: calc(100% - 12px);
@@ -212,6 +213,12 @@
   animation: vf-header-card-in 200ms var(--vf-ease-island);
 }
 
+/* it comes from where its button is */
+.vf-header-card[data-side="over"] {
+  --lift: 4px;
+  transform-origin: 24px 100%;
+}
+
 /* the card's height follows its contents', which end where its room does: a longer list scrolls there */
 .vf-header-contents {
   display: flex;
@@ -223,7 +230,7 @@
 @keyframes vf-header-card-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(var(--lift)) scale(0.98);
   }
 }
 

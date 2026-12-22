@@ -226,8 +226,9 @@ describe("where it stands", () => {
   it("chooses its side as it opens, for what it will hold, and again only when the deck changes size", () => {
     // it opens before its answer is in, and would have room under it as it is
     const at = { height: 90, deck: 600 };
-    const { style, moved } = laidOut(380, at);
+    const { style, moved, card } = laidOut(380, at);
     expect(style()?.top).toBe("287px");
+    expect(card()?.dataset.side).toBe("over");
     at.height = 280;
     moved();
     expect(style()?.top).toBe("97px");
@@ -240,6 +241,7 @@ describe("where it stands", () => {
     moved();
     expect(style()?.height).toBe("487px");
     expect(style()?.top).toBe("407px");
+    expect(card()?.dataset.side).toBe("under");
   });
 });
 

@@ -15,7 +15,7 @@ import {
 } from "react";
 import type { ChromeRun } from "../monitor/chrome-facts";
 import { ContextCard } from "./ContextCard";
-import { boxIn, cardPlace, cardRoom } from "./card-place";
+import { boxIn, type CardSide, cardPlace, cardRoom } from "./card-place";
 import { HeaderBubble, RestProvider, useBubble } from "./HeaderBubble";
 import type { HeaderWays } from "./HeaderWay";
 import {
@@ -98,12 +98,7 @@ export function HeaderCards({
   const card = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLElement | null>(null);
-  const [place, setPlace] = useState<{
-    left: number;
-    top: number;
-    height: number;
-    "--most": string;
-  }>();
+  const [place, setPlace] = useState<{ side: CardSide; style: object }>();
   const { said, rest, hush } = useBubble();
 
   // it goes with its pane, and when the deck does
@@ -160,15 +155,8 @@ export function HeaderCards({
         { width: shown.offsetWidth, height },
         side,
       );
-      const next = { left, top, height, "--most": `${most}px` };
-      setPlace((now) =>
-        now?.left === left &&
-        now.top === top &&
-        now.height === height &&
-        now["--most"] === next["--most"]
-          ? now
-          : next,
-      );
+      const next = { side, style: { left, top, height, "--most": `${most}px` } };
+      setPlace((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
     };
     stand();
     const observer = new ResizeObserver(stand);
@@ -221,7 +209,8 @@ export function HeaderCards({
           role="dialog"
           aria-label={CARDS[open.card].name}
           tabIndex={-1}
-          style={{ ...place, "--pane-color": colors.get(open.paneId) } as CSSProperties}
+          data-side={place?.side}
+          style={{ ...place?.style, "--pane-color": colors.get(open.paneId) } as CSSProperties}
           onKeyDown={walk}
           onScrollCapture={hush}
         >
