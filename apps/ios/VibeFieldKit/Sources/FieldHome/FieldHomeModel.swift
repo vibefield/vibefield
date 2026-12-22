@@ -254,11 +254,9 @@ enum FieldHomeModel {
   /// A cooled terminal dims toward its ground, under a veil of it at this opacity.
   static let liveCardCooledVeil: Double = 0.45
 
-  /// What the band's readout says (T1): the agent's model · effort · context
-  /// share, lowercase, as a desktop pane's frame reads its agent. What the
-  /// agent has not said is left out, never a placeholder. Since PF-1
-  /// (2026-11-21) the band draws the model and the effort in one capsule and
-  /// the share as a ring beside it; `words` is the readout as speech reads it.
+  /// What the row says for the band's pill (T1, PF-25): the agent's model and
+  /// effort, lowercase, and its context share, as a desktop pane's frame reads
+  /// its agent. What the agent has not said is left out, never a placeholder.
   struct LiveCardReadout: Equatable {
     /// The model, else the agent's own name.
     let model: String
@@ -266,15 +264,8 @@ enum FieldHomeModel {
     /// The effort is the launch's intent, not the provider's evidence: drawn
     /// italic, as the desktop's frame and the swarm's bodies draw it.
     let effortIsIntent: Bool
-    /// The context share in whole percent: `46%`.
-    let context: String?
-    /// The same share as a number, 0…100, for the band's ring; nil with `context`.
+    /// The context share in whole percent, 0…100.
     let contextPercent: Int?
-
-    static let separator = " · "
-
-    /// The readout as one line.
-    var words: String { [model, effort, context].compactMap { $0 }.joined(separator: Self.separator) }
   }
 
   /// The band's readout for the card's subject; nil for a peer's bare terminal,
@@ -291,7 +282,7 @@ enum FieldHomeModel {
     return LiveCardReadout(
       model: named.lowercased(), effort: effort,
       effortIsIntent: effort != nil && agent.effort?.intent == .configured,
-      context: percent.map { "\($0)%" }, contextPercent: percent)
+      contextPercent: percent)
   }
 
   // MARK: - A live card another client is driving (item 42)

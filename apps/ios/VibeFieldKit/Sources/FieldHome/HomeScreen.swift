@@ -113,6 +113,8 @@ public struct HomeScreen: View {
   @State private var cardPull: CGFloat = 0
   /// PF-9 — the card's panel is travelling away: what the card held is let go when it has gone (`dismissCard`).
   @State private var cardLeaving = false
+  /// PF-25 — the band's three buttons: the one card of theirs that is open, and what was asked of each run.
+  @State private var paneHeader = PaneHeader()
   /// The card's SUBJECT, remembered rather than looked up fresh every frame.
   /// A card is about the session it opened on, and the field's listing is only
   /// the field's current view of it — one that a four-second discovery hiccup
@@ -3352,6 +3354,7 @@ public struct HomeScreen: View {
     // news, not the connection's, and `FieldHomeModel.cardFace` decides what
     // that means.
     .onChange(of: bubbles) { _, next in
+      paneHeader.follow(next)
       guard let selection, let match = next.first(where: { $0.id == selection.id }) else { return }
       cardBubble = match
       // --- IOS-5c: the row IS the feed, re-derived rather than accumulated.
@@ -3592,8 +3595,7 @@ public struct HomeScreen: View {
       // PF-1, PF-4: until the terminal's surface holds a picture the card stands on its
       // ground's colour whole; from then on the surface's own ground is the only one.
       terminalPainted: attachment?.holdsPicture ?? cardShowsRecordedPicture,
-      // PF-3: the band's capsule is the switch where the run's row offers one.
-      modelSwitch: cardModelSwitch,
+      paneHeader: paneHeader,
       onOtherDriverAppeared: { inputCard.dismissKeyboard() },
       // PF-9: the band is the panel's handle.
       onBandPull: { cardPulled($0, height: panelHeight) }
@@ -3631,6 +3633,8 @@ public struct HomeScreen: View {
       }
     }
     // --- end IOS-5a --------------------------------------------------------
+    // PF-25: the open card of the band's pill stands over the terminal and the input's row.
+    .overlayPreferenceValue(HeaderPartKey.self) { parts in headerCards(bubble, parts: parts) }
     // --- IOS-5c: a long paste, read before it goes through.
     //
     // Presented from the session card. (Until PF-9 the card was itself a
@@ -4490,28 +4494,15 @@ public struct HomeScreen: View {
     FieldHomeModel.cardTerminalFace(cardBubble, desktops: link?.desktops ?? [])
   }
 
-  /// PF-3 (DESIGN.md §8, "The capsule is the switch") — the open card's road to its run's model switch: the agent's
-  /// own list and one change, each asked of the HOME's door for the desktop that owns the run (`FieldLink`). nil where
-  /// the run's row offers no switch, or the card's subject is no run on a desktop (the mock, a bare terminal), and
-  /// then the capsule is a readout.
-  private var cardModelSwitch: ModelSwitchDoor? {
-    #if DEBUG
-      // `-vf-demo-model-switch`: the fixture door, on any agent's card, so the list can be photographed with no
-      // desktop. It answers as the card's own provider, as the real door asks for it
-      if let agent = cardBubble?.agent,
-        let demo = ModelSwitchDemo.door(LaunchArguments.current, provider: agent.provider.rawValue)
-      {
-        return demo
-      }
-    #endif
-    guard let bubble = cardBubble, let agent = bubble.agent, let offer = agent.modelSwitch, let join = agent.join,
-      let run = bubble.runKey, let link
-    else { return nil }
+  /// PF-25 (DESIGN.md §8, "The pane header's cards") — the card's road to its run's desktop: what the pill's cards ask,
+  /// each through the HOME's door for the desktop that owns the run (`FieldLink`). nil where the card's subject is no
+  /// run on a desktop (the mock, a bare terminal), and its cards then say what the row knows.
+  private func paneHeaderDoor(_ bubble: FieldBubble) -> PaneHeaderDoor? {
+    guard let agent = bubble.agent, let join = agent.join, let run = bubble.runKey, let link else { return nil }
     let device = join.deviceID
     let provider = agent.provider.rawValue
     let profileSet = bubble.profileSet
-    return ModelSwitchDoor(
-      offer: offer,
+    return PaneHeaderDoor(
       models: {
         try AgentModelsResult(
           json: try await link.runModels(on: device, provider: provider, profileSet: profileSet))
@@ -4520,7 +4511,47 @@ public struct HomeScreen: View {
         try AgentSwitchModelResult(
           json: try await link.switchModel(runtimeRunId: run, on: device, change: change.json))
       },
+      context: { try AgentContextResult(json: try await link.runContext(runtimeRunId: run, on: device)) },
+      spend: { stepMs in
+        try AgentSpendResult(json: try await link.runSpend(runtimeRunId: run, on: device, stepMs: stepMs))
+      },
       desktop: link.desktops.first { $0.deviceId == device }?.name ?? "the desktop")
+  }
+
+  @ViewBuilder
+  private func headerCards(_ bubble: FieldBubble?, parts: [PaneHeader.Card: Anchor<CGRect>]) -> some View {
+    if let bubble {
+      HeaderCards(
+        bubble: bubble, header: paneHeader, door: paneHeaderDoor(bubble), parts: parts,
+        onHistory: wayToHistory(bubble),
+        onSpend: {
+          dismissCard()
+          selectedTab = .field
+          pickView(.spend)
+        }
+      )
+      .environment(\.colorScheme, cardGround.inkScheme)
+    }
+  }
+
+  /// To the run's own conversation in History, as the desktop's cards go there. nil: its agent has named none.
+  private func wayToHistory(_ bubble: FieldBubble) -> (() -> Void)? {
+    guard let join = bubble.agent?.join, let native = join.nativeSessionID else { return nil }
+    return {
+      paneHeader.close()
+      Task {
+        let road = try? await historyDesktops.road(to: native, on: join.deviceID)
+        // the person has left the run's card meanwhile
+        guard selection != nil, cardBubble?.id == bubble.id else { return }
+        guard let road else {
+          attachRefusal = "History can't open this run right now."
+          return
+        }
+        dismissCard()
+        history.path = road
+        selectedTab = .history
+      }
+    }
   }
 
   /// The one act an ended run has: RESUME, over that desktop's door. The new
@@ -4647,6 +4678,7 @@ public struct HomeScreen: View {
   private func openCard(on bubble: FieldBubble) {
     // PF-9 — a card still travelling away is let go first: its end would otherwise close this one.
     if cardLeaving { closeCard() }
+    paneHeader.close()
     cardBubble = bubble
     // --- IOS-5c: the card's context, gathered at the moment it is raised.
     inputCard.chips = replyChips(for: bubble)
@@ -4851,6 +4883,7 @@ public struct HomeScreen: View {
     // PF-9 — the panel's own state ends with its card
     cardLeaving = false
     cardPull = 0
+    paneHeader.close()
     cardBubble = nil
     reportCard()
     attachedDeviceID = nil

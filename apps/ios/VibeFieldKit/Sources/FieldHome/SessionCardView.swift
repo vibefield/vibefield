@@ -39,7 +39,6 @@ struct CardGround {
 /// terminal without knowing how one works, which is what keeps the Ghosttea
 /// renderer on the far side of `FieldTerminal`.
 struct SessionCardView<Terminal: View>: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The card's SUBJECT — the bubble it opened on, kept fresh by the host
   /// while the field still carries it and deliberately NOT dropped when the
   /// field stops carrying it. See `listed`.
@@ -104,17 +103,9 @@ struct SessionCardView<Terminal: View>: View {
   /// and while an attach is refused: the surface paints nothing then, and the
   /// card stands on the ground's colour whole, never on the bare sheet.
   var terminalPainted: Bool = true
-  /// PF-3 — the card's road to its run's model switch (its row's offer and the two asks of the desktop that owns the
-  /// run). nil: the band's capsule is a readout, as it is for a run whose row offers no switch, and a press on it
-  /// says so in one line (PF-12).
-  var modelSwitch: ModelSwitchDoor? = nil
-  /// PF-3 — the switch list is open under the capsule.
-  @State private var switchOpen = false
-  /// PF-12 — the readout capsule's one line is up (a run whose row offers no switch).
-  @State private var readoutWhyOpen = false
-  /// PF-3 — a change that was sent and that the row has not confirmed: the capsule draws its word in italic until the
-  /// row says something new, or `ModelSwitch.askedFor` passes.
-  @State private var asked: ModelSwitch.Asked?
+  /// PF-25 — the band's three buttons: which card of theirs is open, and what was asked of the run. The host draws that
+  /// card over the whole of this one (`HeaderCards`).
+  let paneHeader: PaneHeader
   /// Fold the host's keyboard when the held overlay first appears. Observing
   /// its presence, rather than its geometry, lets a later explicit tap take
   /// control without a resize immediately folding the keyboard again.
@@ -337,179 +328,22 @@ struct SessionCardView<Terminal: View>: View {
   // MARK: - The band and the frame (item 41)
 
   /// The live card's header: 44pt across the sheet's top, reserved (PF-1): the
-  /// terminal begins at its foot. At the left the readout capsule and the
-  /// context ring; at the right the badge, inset clear of the sheet's 40pt
-  /// corner (the badge's own corner stands 12pt inside its arc). The row sits
-  /// under the drag indicator, its middle 26pt down. The band takes its own
-  /// touches, so one on the name never reaches the terminal and takes the seat
-  /// (DS-D5).
+  /// terminal begins at its foot. At the left the pill of three buttons (PF-25),
+  /// at the right the badge, inset clear of the sheet's 40pt corner (the
+  /// badge's own corner stands 12pt inside its arc). The row sits under the
+  /// drag indicator, its middle 26pt down. The band takes its own touches, so
+  /// one on the name never reaches the terminal and takes the seat (DS-D5).
   private func band(_ bubble: FieldBubble, ground: CardGround) -> some View {
-    HStack(spacing: 10) {
-      if let readout = FieldHomeModel.liveCardReadout(bubble) {
-        let said = [readout.model, readout.effort].compactMap { $0 }.joined(
-          separator: FieldHomeModel.LiveCardReadout.separator)
-        if let door = modelSwitch {
-          // PF-3 — the capsule is the switch: the row's word is the only confirmation, so a sent change is drawn as
-          // asked only until the readout moves.
-          let pending = asked.flatMap { $0.settled(by: readout) ? nil : $0 }
-          Button {
-            switchOpen = true
-          } label: {
-            bandCapsule(readout, asked: pending, switches: true)
-          }
-          .buttonStyle(.plain)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(said)
-          .accessibilityHint("Changes the model or the effort")
-          .popover(isPresented: $switchOpen) {
-            ModelSwitchList(
-              door: door, readout: readout, agentName: bubble.agent?.providerName ?? "",
-              onSent: { sent in
-                asked = sent
-                switchOpen = false
-              }
-            )
-            .presentationCompactAdaptation(.popover)
-          }
-          .task {
-            // DEBUG's fixture door alone opens the list by itself; no real door does.
-            guard door.opensByItself else { return }
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { switchOpen = true }
-          }
-          .task(id: asked) {
-            guard asked != nil else { return }
-            try? await Task.sleep(for: ModelSwitch.askedFor)
-            if !Task.isCancelled { asked = nil }
-          }
-        } else {
-          // PF-12 (2026-11-22) — a readout still takes a touch, and says in one line why it is no switch: a capsule
-          // that took none was read as a button that did nothing
-          let why = ModelSwitch.noSwitch(bubble.agent?.providerName ?? "")
-          Button {
-            readoutWhyOpen = true
-          } label: {
-            bandCapsule(readout)
-          }
-          .buttonStyle(.plain)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(said)
-          .accessibilityHint(why)
-          .popover(isPresented: $readoutWhyOpen) {
-            ModelSwitchWhy(words: why)
-              .presentationCompactAdaptation(.popover)
-          }
-        }
-        if let percent = readout.contextPercent, let figure = readout.context {
-          contextRing(percent: percent, figure: figure)
-        }
-      }
-      Spacer(minLength: 0)
-      badge(bubble, ink: ground.solid)
-        // The capsule gives way first, its model word cut short: the ring and
-        // the badge keep their width, and the badge is which session this is.
-        .layoutPriority(2)
-    }
-    .padding(.leading, 20)
-    .padding(.trailing, 24)
-    .padding(.top, 8)
-    .frame(maxWidth: .infinity)
-    .frame(height: FieldHomeModel.liveCardBand)
-    .contentShape(Rectangle())
-    // PF-9: beside the capsule's and the badge's own taps, never in their place.
-    .simultaneousGesture(PanelPull.gesture { onBandPull?($0) }, including: onBandPull == nil ? .subviews : .all)
-  }
-
-  /// The band's readout capsule (PF-1; DESIGN.md §8): model | effort,
-  /// lowercase, mono 11.5 semibold at 92% of the band's ink on a 10% tint of it
-  /// with a 16% hairline, 28pt tall, a 14pt hairline between the two words.
-  /// The effort is italic while it is only the launch's intent.
-  ///
-  /// PF-3: where the run's row offers a switch (`switches`) the capsule wears a 7pt up-down chevron after its last
-  /// word at 60%, and a change that was sent and is not confirmed (`asked`) is drawn in its word's place, italic at
-  /// 60%.
-  private func bandCapsule(
-    _ readout: FieldHomeModel.LiveCardReadout, asked: ModelSwitch.Asked? = nil, switches: Bool = false
-  ) -> some View {
-    let askedModel = asked?.part == .model ? asked?.word : nil
-    let askedEffort = asked?.part == .effort ? asked?.word : nil
-    let effort = askedEffort ?? readout.effort
-    let last: CGFloat = switches ? 6 : 12
-    return HStack(spacing: 0) {
-      Text(askedModel ?? readout.model)
-        .font(askedModel == nil ? FieldType.mono(11.5, .semibold) : FieldType.mono(11.5, .semibold).italic())
-        .opacity(askedModel == nil ? 1 : 0.6)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .padding(.leading, 12)
-        .padding(.trailing, effort == nil ? last : 9)
-      if let effort {
-        Rectangle()
-          .fill(FieldPalette.textMain.opacity(0.2))
-          .frame(width: 1, height: 14)
-        Text(effort)
-          .font(
-            readout.effortIsIntent || askedEffort != nil
-              ? FieldType.mono(11.5, .semibold).italic() : FieldType.mono(11.5, .semibold)
-          )
-          .opacity(askedEffort == nil ? 1 : 0.6)
-          .lineLimit(1)
-          .fixedSize()
-          .padding(.leading, 9)
-          .padding(.trailing, last)
-      }
-      if switches {
-        Image(systemName: "chevron.up.chevron.down")
-          .font(.system(size: 7, weight: .bold))
-          .opacity(0.6)
-          .padding(.trailing, 10)
-          .accessibilityHidden(true)
-      }
-    }
-    .foregroundStyle(FieldPalette.textMain.opacity(0.92))
-    .frame(height: 28)
-    .background(Capsule().fill(FieldPalette.textMain.opacity(0.1)))
-    .overlay(Capsule().strokeBorder(FieldPalette.textMain.opacity(0.16), lineWidth: 1))
-  }
-
-  /// The band's context ring (PF-1; DESIGN.md §8): the share the foot's bar
-  /// drew until then, as a 12pt ring and its figure. The track is the band's
-  /// ink at 18% and the arc at 72%; from 80% the arc and the figure take 90%,
-  /// as a desktop pane's meter grows heavier there. The arc keeps the meter's
-  /// own 420ms fill. No invented value: the caller draws none for a shell or
-  /// an agent that has not reported its context usage.
-  private func contextRing(percent: Int, figure: String) -> some View {
-    let hot = percent >= FieldHomeModel.liveCardContextHot
-    return HStack(spacing: 5) {
-      ZStack {
-        Circle().stroke(FieldPalette.textMain.opacity(0.18), lineWidth: 2.5)
-        Circle()
-          .trim(from: 0, to: CGFloat(percent) / 100)
-          .stroke(
-            FieldPalette.textMain.opacity(hot ? 0.9 : 0.72),
-            style: StrokeStyle(lineWidth: 2.5, lineCap: .butt)
-          )
-          .rotationEffect(.degrees(-90))
-      }
-      .frame(width: 12, height: 12)
-      .animation(
-        reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.42), value: percent)
-      Text(figure)
-        .font(FieldType.mono(11, hot ? .semibold : .medium))
-        .monospacedDigit()
-        .foregroundStyle(FieldPalette.textMain.opacity(hot ? 0.9 : 0.66))
-        .lineLimit(1)
-        .fixedSize()
-    }
-    .layoutPriority(1)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Context window")
-    .accessibilityValue("\(percent)% used")
+    HeaderBand(bubble: bubble, header: paneHeader) { widest in badge(bubble, ink: ground.solid, widest: widest) }
+      .contentShape(Rectangle())
+      // PF-9: beside the pill's own taps, never in their place.
+      .simultaneousGesture(PanelPull.gesture { onBandPull?($0) }, including: onBandPull == nil ? .subviews : .all)
   }
 
   /// The badge (T1): the session's OS mark · its agent's mark · its name, in
-  /// the ground's own ink on a fill of text main — Godview's pane badge.
-  private func badge(_ bubble: FieldBubble, ink: Color) -> some View {
+  /// the ground's own ink on a fill of text main — Godview's pane badge. Its
+  /// name is cut short at `widest`, where the band has no more room for it.
+  private func badge(_ bubble: FieldBubble, ink: Color, widest: CGFloat?) -> some View {
     HStack(spacing: 6) {
       DeviceMark(os: sessionOS, size: 11)
       BubbleGlyph(bubble: bubble, letterSize: 11)
@@ -517,6 +351,7 @@ struct SessionCardView<Terminal: View>: View {
       Text(bubble.project)
         .font(FieldType.mono(12, .semibold))
         .lineLimit(1)
+        .frame(width: widest, alignment: .leading)
     }
     .foregroundStyle(ink)
     .padding(.top, 4)
@@ -742,7 +577,7 @@ extension SessionCardView where Terminal == EmptyView {
     self.init(
       bubble: bubble, listed: listed, isAttached: false,
       statusNote: statusNote, statusDetail: nil,
-      statusActions: [], cooled: false
+      statusActions: [], cooled: false, paneHeader: PaneHeader()
     ) {
       EmptyView()
     }

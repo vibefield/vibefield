@@ -13532,16 +13532,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     serving model's effort values as a row of capsules, the serving one filled. Where the serving
     model is not in the list, no row is checked, and Effort is drawn only when every listed model
     offers the same values.
-  - **One touch asks for one change** and closes the list. Until the row says a new model or
-    effort, and for 30 seconds at most, the capsule draws the asked word in italic at 60%: asked,
+  - **One touch asks for one change** and closes the list *(PF-25, 2026-12-22: the card stays open)*. Until the row
+    says a new model or effort, and for 30 seconds at most, the capsule draws the asked word in italic at 60%: asked,
     not confirmed. The row's own word is the only confirmation.
   - **A refusal stays in the list**, as its foot line in the attention ink: "It's mid-turn. Ask
     again when it's idle." · "It's waiting on an answer. Ask again after." · "It couldn't take
     that: ‹the owner's word›." · "Couldn't reach ‹desktop›." While the list is read: "Reading
     its models…". A read that found none says the agent's own sentence, else "Couldn't read its
-    models."
+    models." *(PF-25, 2026-12-22: what the agent won't take in the middle of a turn is no refusal any more. It waits for
+    the turn's end, and the foot says "‹Agent› takes it when this turn ends.")*
   - Where the agent keeps a change as its own default, the list's last line says so, at 50%:
-    "‹Agent› keeps this for its new sessions too."
+    "‹Agent› keeps this for its new sessions too." *(PF-25, 2026-12-22: the head says it, "Also for new sessions".)*
   - A run whose row offers no switch keeps the capsule as a readout, with no chevron. *(Amended
     2026-11-22, PF-12: this said "no chevron, no touch". James read the capsule as a button that
     did nothing, twice: "the model effort pill button still not clickable".)* A press on it opens a
