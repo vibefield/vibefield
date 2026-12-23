@@ -271,16 +271,21 @@ const PIN_EXPECTATIONS = [
   // 0.1.16 since 2026-12-19 (v0.1.16 = ad8258ad, rosetta PR #81: whether an agent still holds a session, and the
   // roll call's conversation counts), its rosettad built from the same revision; the kit's row below moves in its
   // own EL8, the next commit.
+  // 0.1.17 since 2026-12-23 (v0.1.17 = 85b1f4a1, rosetta PR #88: every token an agent records is counted once, for the
+  // session that used it; `GET /api/spend` and `usage_moved`; the prices are a book that takes a newer file while the
+  // daemon runs; `GET /api/sessions/{id}/context`; a host opens a file in History's own viewer; protocol 30 stays and
+  // the projection schema goes from 31 to 32, so an index is rebuilt once from its ledger), its rosettad built from
+  // the same revision; the kit's row below moves in its own EL8, the next commit.
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/rosetta-protocol":\s*0\.1\.16\s*$/m,
-    label: '"@vibefield/rosetta-protocol": 0.1.16',
+    re: /"@vibefield\/rosetta-protocol":\s*0\.1\.17\s*$/m,
+    label: '"@vibefield/rosetta-protocol": 0.1.17',
     package: "@vibefield/rosetta-protocol",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/rosetta-room":\s*0\.1\.16\s*$/m,
-    label: '"@vibefield/rosetta-room": 0.1.16',
+    re: /"@vibefield\/rosetta-room":\s*0\.1\.17\s*$/m,
+    label: '"@vibefield/rosetta-room": 0.1.17',
     package: "@vibefield/rosetta-room",
   },
   // The kit pins release.swift independently (DECISIONS RD). The dev overlay renders it nil.

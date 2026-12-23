@@ -275,12 +275,12 @@ VibeField keys on none of them.
   and tools are its process's, and stay.
 - **A home whose config names `CLAUDE.md` among its `project_doc_fallback_filenames`** reads the brief twice, once from
   the spark's folder.
-- **History hears a turn up to 30 seconds late.** Codex holds its session's file open while it runs, macOS tells of a
-  write to a file at its close, and rosetta then finds the turn at its own look, every 30 seconds. Until it does,
-  `agent_read` says so in its `note`, and Chat's thread has the reply only from the live stream, which leaves two seconds
-  after the turn's end (DESIGN.md §8). So a finished reply goes from the thread and comes back with History's row, 18 to
-  26 seconds later (measured with the window's own stream, not looked at in a window). rosetta looking sooner at the
-  sessions that moved lately ends it, there and in `agent_read`, with nothing to change here.
+- **History hears a turn within a second.** Codex holds its session's file open while it runs, and macOS tells of a
+  write to a file only at its close. Since rosetta 0.1.17 its daemon looks twice a second at the sessions that moved
+  within the last day, so a reply stands in History before the live stream leaves the thread, two seconds after the
+  turn's end (DESIGN.md §8): 0.5 to 0.7 s after it, measured with the window's own stream. With an older rosetta it was
+  up to 30 seconds, and the finished reply was gone from the thread meanwhile. Where History has not read a session's
+  newest answer yet, `agent_read` says so in its `note`.
 - **"Used n tools" counts its cells of code** (DESIGN.md §8, "A stretch's line stays a count").
 
 ## Validation

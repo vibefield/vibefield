@@ -461,8 +461,13 @@ overrides:
   # a stale conversation and to count what a bring-in would add (track VS). Both are additive: protocol 30 and
   # schema 31 do not move, no index is rebuilt and no Swift source changes; the kit's `rosettaRelease` moves to
   # 0.1.16 in its own EL8, the next commit, so the three planes name one revision.
-  "@vibefield/rosetta-protocol": 0.1.16
-  "@vibefield/rosetta-room": 0.1.16
+  # EL8 2026-12-23: 0.1.17 (tags v0.1.17 and npm-v0.1.17 at 85b1f4a10, rosetta PR #88): every token an agent records is
+  # counted once, for the session that used it; `GET /api/spend` and `usage_moved`; the prices are a book that takes a
+  # newer file while the daemon runs; `GET /api/sessions/{id}/context`; a host opens a file in History's own viewer;
+  # protocol 30 stays and the projection schema goes from 31 to 32, so an index is rebuilt once from its ledger. The
+  # kit's `rosettaRelease` moves to 0.1.17 in its own EL8, the next commit, so the three planes name one revision.
+  "@vibefield/rosetta-protocol": 0.1.17
+  "@vibefield/rosetta-room": 0.1.17
   # puppeteer — EXACT registry pins since 2026-10-26 (RD-5's exit for its npm
   # plane; packages ask for "*"). 0.2.3 was published from the tag v0.2.3
   # (ee785ec1, the commit npm's SLSA provenance names for every package) under
@@ -696,6 +701,10 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
+  # EL8 2026-12-23: reviewed rosetta 0.1.17 (85b1f4a10, npm-v0.1.17), inside the release-age window for a day after its
+  # publish; a one-row commit drops these rows then.
+  - '@vibefield/rosetta-protocol@0.1.17'
+  - '@vibefield/rosetta-room@0.1.17'
   # mille 0.3.7 (2f1ab7b73) reviewed for the vault release.
   - '@vibecook/mille@0.3.7'
   - '@vibecook/mille-darwin-arm64@0.3.7'

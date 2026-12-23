@@ -666,8 +666,8 @@ laws — users-and-accounts §6** (W6's pane-2 signal amended 2026-09-22, v0.3: 
   *Amended 2026-12-22 (CP-5c):* Codex's claim does not wait for the first; the second it meets. Until rosetta names the
   server of the calls inside a Codex code cell, a Codex spark's "Used n tools" counts those cells too, the ones that
   called VibeField's own tools with them, and VibeField's own lines stand beside it as for Claude Code: nothing is hidden,
-  and no line is drawn twice. Also true of Codex, and not weighed here: History hears a turn of its session up to 30 s
-  late, at rosetta's own look (`docs/agent-plane/spark-briefings.md`, "What it is told, and what History hears of it").
+  and no line is drawn twice. History hears a turn of its session within a second since rosetta 0.1.17, and up to 30 s
+  late before (`docs/agent-plane/spark-briefings.md`, "What it is told, and what History hears of it").
   **HR-R4, HR-P1, HR-V3 are not walls:** the record numbers rosetta's items R1…R12, puppeteer's P1…P6 and VibeField's
   slices V1…V8; cite them with the prefix (the Collision warnings). What this reverses, amends and keeps is a dated
   line in each row it touches: AR-D7 honoured again (the AR-D1…D14 row; D33's retirement stands), AR-D17 stands and
