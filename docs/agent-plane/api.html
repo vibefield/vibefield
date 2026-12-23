@@ -1720,10 +1720,12 @@
                     <td><p><code>AgentSwitchModelParams</code> (a run and one change: a model, or one control's value) → <code>AgentSwitchModelResult</code> (a discriminated union on <code>status</code>)</p></td>
                     <td><p><code>agent.control</code></p></td><td><p>no</p></td>
                     <td><p>Added 2026-11-21 (PF-3). The run's <code>Agent.switchModel()</code>, the model switch its adapter names
-                      (puppeteer 0.4.8). fieldd types nothing and knows no agent's command (AR-L1). Puppeteer sends a change
-                      only to an agent it has seen idle; a working or blocked run, and a run whose adapter names no switch,
-                      are refused in puppeteer's own word. <code>sent</code> means the run's terminal took the request, never
-                      that the agent switched: what it serves next is its row's own model and effort. A run met again after a
+                      (puppeteer 0.4.8). fieldd types nothing and knows no agent's command (AR-L1). Since puppeteer 0.5.0
+                      nothing is typed at all: the adapter asks the running agent itself, in the middle of a turn where the
+                      agent takes it there, and otherwise only once it was seen idle. A working or blocked run that takes none
+                      then, and a run whose adapter names no switch, are refused in puppeteer's own word. <code>sent</code>
+                      means the agent itself took the request, never that it switched: what it serves next is its row's own
+                      model and effort. A run met again after a
                       restart of fieldd has the two that the run ledger kept of its row, until its agent names a model. What a run offers rides
                       the fold's row and the remote cut's (<code>modelSwitch</code>: the model, the control roles, and whether
                       the agent keeps a change as its own default; since 2026-12-22 also <code>now</code>, what stands: the

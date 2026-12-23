@@ -337,47 +337,50 @@ const PIN_EXPECTATIONS = [
   // connection), carrying 0.4.16, never pinned here (v0.4.16 = 6e80d32e: `session:forked`, an id said provisional
   // until its adapter names the session, a managed Codex TUI's threads followed, a Claude /clear replayed at the next
   // attach, a managed profile's run owning its root).
+  // 0.5.0 since 2026-12-23 (v0.5.0 = 8b4e8e23: a row's cost and tokens come from its session's record; a pane's header
+  // has slots for a host's own controls; a Codex run's turn can be stopped; Claude's and Grok's model, effort and
+  // window are changed and read in a running session).
   // Anchored to the line's end like rosetta's.
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-runtime":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-runtime": 0.4.17',
+    re: /"@vibefield\/puppeteer-runtime":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-runtime": 0.5.0',
     package: "@vibefield/puppeteer-runtime",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-builtin-providers":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-builtin-providers": 0.4.17',
+    re: /"@vibefield\/puppeteer-builtin-providers":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-builtin-providers": 0.5.0',
     package: "@vibefield/puppeteer-builtin-providers",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-core":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-core": 0.4.17',
+    re: /"@vibefield\/puppeteer-core":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-core": 0.5.0',
     package: "@vibefield/puppeteer-core",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-record":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-record": 0.4.17',
+    re: /"@vibefield\/puppeteer-record":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-record": 0.5.0',
     package: "@vibefield/puppeteer-record",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-monitor":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-monitor": 0.4.17',
+    re: /"@vibefield\/puppeteer-monitor":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-monitor": 0.5.0',
     package: "@vibefield/puppeteer-monitor",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-view-sdk":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-view-sdk": 0.4.17',
+    re: /"@vibefield\/puppeteer-view-sdk":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-view-sdk": 0.5.0',
     package: "@vibefield/puppeteer-view-sdk",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/puppeteer-views":\s*0\.4\.17\s*$/m,
-    label: '"@vibefield/puppeteer-views": 0.4.17',
+    re: /"@vibefield\/puppeteer-views":\s*0\.5\.0\s*$/m,
+    label: '"@vibefield/puppeteer-views": 0.5.0',
     package: "@vibefield/puppeteer-views",
   },
   // EY-1 (2026-11-24): agent-browser, the pages engine, is an exact `dependencies` row in apps/desktop's

@@ -50,19 +50,19 @@ overrides:
   '@vibecook/ghosttea-frame': 0.16.4
   '@vibefield/rosetta-protocol': 0.1.16
   '@vibefield/rosetta-room': 0.1.16
-  '@vibefield/puppeteer-runtime': 0.4.17
-  '@vibefield/puppeteer-builtin-providers': 0.4.17
-  '@vibefield/puppeteer-core': 0.4.17
-  '@vibefield/puppeteer-record': 0.4.17
-  '@vibefield/puppeteer-monitor': 0.4.17
-  '@vibefield/puppeteer-view-sdk': 0.4.17
-  '@vibefield/puppeteer-views': 0.4.17
+  '@vibefield/puppeteer-runtime': 0.5.0
+  '@vibefield/puppeteer-builtin-providers': 0.5.0
+  '@vibefield/puppeteer-core': 0.5.0
+  '@vibefield/puppeteer-record': 0.5.0
+  '@vibefield/puppeteer-monitor': 0.5.0
+  '@vibefield/puppeteer-view-sdk': 0.5.0
+  '@vibefield/puppeteer-views': 0.5.0
   '@vibecook/mille': 0.3.7
   '@vibecook/mille-ui': 0.3.7
 
 patchedDependencies:
-  '@vibefield/puppeteer-runtime@0.4.17': 4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532
-  '@vibefield/puppeteer-views@0.4.17': bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c
+  '@vibefield/puppeteer-runtime@0.5.0': 4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532
+  '@vibefield/puppeteer-views@0.5.0': bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c
 
 importers:
 
@@ -441,17 +441,17 @@ importers:
         specifier: workspace:*
         version: link:../plugin-sdk
       '@vibefield/puppeteer-core':
-        specifier: 0.4.17
-        version: 0.4.17
+        specifier: 0.5.0
+        version: 0.5.0
       '@vibefield/puppeteer-monitor':
-        specifier: 0.4.17
-        version: 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       '@vibefield/puppeteer-view-sdk':
-        specifier: 0.4.17
-        version: 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       '@vibefield/puppeteer-views':
-        specifier: 0.4.17
-        version: 0.4.17(patch_hash=bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+        specifier: 0.5.0
+        version: 0.5.0(patch_hash=bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       '@vibefield/rosetta-protocol':
         specifier: 0.1.16
         version: 0.1.16
@@ -553,23 +553,23 @@ importers:
         specifier: workspace:*
         version: link:../plugin-sdk
       '@vibefield/puppeteer-builtin-providers':
-        specifier: 0.4.17
-        version: 0.4.17(zod@4.6.7)
+        specifier: 0.5.0
+        version: 0.5.0(zod@4.6.7)
       '@vibefield/puppeteer-core':
-        specifier: 0.4.17
-        version: 0.4.17
+        specifier: 0.5.0
+        version: 0.5.0
       '@vibefield/puppeteer-monitor':
-        specifier: 0.4.17
-        version: 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       '@vibefield/puppeteer-record':
-        specifier: 0.4.17
-        version: 0.4.17
+        specifier: 0.5.0
+        version: 0.5.0
       '@vibefield/puppeteer-runtime':
-        specifier: 0.4.17
-        version: 0.4.17(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)
+        specifier: 0.5.0
+        version: 0.5.0(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)
       '@vibefield/puppeteer-view-sdk':
-        specifier: 0.4.17
-        version: 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       '@vibefield/rosetta-protocol':
         specifier: 0.1.16
         version: 0.1.16
@@ -1080,10 +1080,14 @@ importers:
 
 packages:
 
-  '@agentclientprotocol/sdk@1.2.1':
-    resolution: {integrity: sha512-jwYUdOQR7tc+Zfch53VL4JJyUNK/46q03uUTYb+PjECsmnNl94XFXOfYLJ8RBpMNidXd1rpOAVgb0vqD98xImA==}
+  '@agentclientprotocol/sdk@2.15.0':
+    resolution: {integrity: sha512-mB6TH8bRutv8sIO6/nfUzPbTGU+8wYgrK/YCl77CZppBw+LJngYIWVqho5W5ZdkUc7gApjw973HrRIAwfu6Cbg==}
     peerDependencies:
-      zod: ^3.25.0 || ^4.0.0
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@biomejs/biome@2.5.4':
     resolution: {integrity: sha512-xy5FNE5kQJKyK5MR1gJy6ztXYx4WBAbYGlK04lMEgmyPRWKybY9NFwiG9yo0XdzOU8Xvhj41u034J1ywfoWfMw==}
@@ -2532,78 +2536,78 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@vibefield/puppeteer-adapter-acp@0.4.17':
-    resolution: {integrity: sha512-r8ou9cs87KiJ98fhYuUNxRjdi8N/08gli86rzdkki0WAqDP9QNvErdndw2v/LVFpQW6xiZvKU2iSTXJofBJH0A==}
+  '@vibefield/puppeteer-adapter-acp@0.5.0':
+    resolution: {integrity: sha512-4NPF3s3Vy+xMRlqzMVuyWQE586v2R+n4nG45EVb5ZV+L+Y/FjiNNPkfxgoSDik1quiIbhdjww19Y7hg8xJL0QQ==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-antigravity@0.4.17':
-    resolution: {integrity: sha512-jKtt3rTDxYTXKm+VLhFwcQCipgvw1REQGtg3Kj8/0jiEFfYjiRGFj03WO5G3xNr6VtcK0q9gAx2WKnTnaIb7FQ==}
+  '@vibefield/puppeteer-adapter-antigravity@0.5.0':
+    resolution: {integrity: sha512-CFitJSYtuDSzXfgDxNmq5WzlRUfcp1C26SFNNVdsicPGt5PAbFkJaZyzpdlr1GP4/UXLxpNGTo8caJSVG1spvA==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-claude@0.4.17':
-    resolution: {integrity: sha512-JxnPEjy7UIq+mW9PZ8sL6XziitjQ2XZtyfKKe4sx5Ni/WzO6JgYp8Yr7kOnMMGDqf9z2nnF17HYv/UqrN/hc3Q==}
+  '@vibefield/puppeteer-adapter-claude@0.5.0':
+    resolution: {integrity: sha512-OP0qbFza27TxSsZB9vNgDbmjBZZ3Sk0EyA6ejLaPD8DeB4sJO3kDJRGkMEgPjuSAIA/TSqQNH7jXMcQba1SiXQ==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-codex@0.4.17':
-    resolution: {integrity: sha512-RtyBRJrUr3j5ZGG9CVL6gyp30c5jY+ewsgonm+AUsPhWkXTsP0BqXr5Fop7sD4F2rMEafFly408AxYfREixOKg==}
+  '@vibefield/puppeteer-adapter-codex@0.5.0':
+    resolution: {integrity: sha512-VxjTEF9f8GzITj+PHh3RH6+qRbojwvI9WrplYVMY8WAkvFLIJxn4pAXy6qgMW8GJ1/J5YauGxEy5rgOc580EKw==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-copilot@0.4.17':
-    resolution: {integrity: sha512-qLIY1datxu71/5ypJ6wxG7N6bTOswo4ZBSDISUr9s4bg01dX8xhVQoQ97wu9Sqqsk/3KSVRkdfAqYASz77AKHw==}
+  '@vibefield/puppeteer-adapter-copilot@0.5.0':
+    resolution: {integrity: sha512-LcpzwwU66/n9ADqkKR8yOAx+8vcyF50cdeHcof/JvArBCNvp/AHUbJ3wrsKNrfbyDEH57//GL1UUesl8nUdx7g==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-grok@0.4.17':
-    resolution: {integrity: sha512-on9+28dMh0amtj7G/zayF/iR5MApiv25KWHBB6OWPNOvReFUU6/F4YshE+Bypd/2pVhMS7E6vBIhzrQZvPRj+A==}
+  '@vibefield/puppeteer-adapter-grok@0.5.0':
+    resolution: {integrity: sha512-zO0jd78vPFEMNPq6SZ73awWrIsB9NL2b7q8qa0Tjtvon74K7gQPPy0Fh3A3FEGJc5wVZK7RrEgD/ZOeQIVz5hQ==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-hermes@0.4.17':
-    resolution: {integrity: sha512-YThi8m2hCGYwaXAIGbtO5tfYD/0YlngupZXoQsWUHItMsPohXntIJWfiyINOuzL15L6dHieBFlqGxt+t7p3WFA==}
+  '@vibefield/puppeteer-adapter-hermes@0.5.0':
+    resolution: {integrity: sha512-QHmzSJJwFxvqxlWsuxhSnz8zdG7yx1SaBKlBX9pWYjm4d1k3YWaXBog4vVwlSMTrWz/3xsaXO6bykDSExATKKw==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-kimi@0.4.17':
-    resolution: {integrity: sha512-WrkBnVZQE5xou1SFDUemWkVwfNmmkLc/bYIAlK4aceWmF/Yb3+yus9SIvXX3lunyM6kLrQgYBZDeksTgk2G5aQ==}
+  '@vibefield/puppeteer-adapter-kimi@0.5.0':
+    resolution: {integrity: sha512-j2SHdSdsfFPvO4ss63PzKg+bibGy500SZRZcWUh9izzQje2NKYSZlnZ7uf8duTVOxuT+EiBipD1ziaUICVwgLQ==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-opencode@0.4.17':
-    resolution: {integrity: sha512-lrvu8iN0b5kGxYqs3LZ/WuwUmfkaVIDXWWXttGZ9CXnqtN/up6qf15vAb/Ox0w+hRRnFovLpmuRAIl4md+AqSg==}
+  '@vibefield/puppeteer-adapter-opencode@0.5.0':
+    resolution: {integrity: sha512-QJQL5GdFIKmKHkmAY21w0jgQ5da66DydUhLD21Mhx87whPgc8w7rirpLfo7x4N0oajbYTEIr4drPD72WEj8FVg==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-adapter-pi@0.4.17':
-    resolution: {integrity: sha512-NuOWi5xIa20B1bnR1HLSdGisMVXmmQw99lzNSko9p+R6fKd8/wnSV1QoSLB/tjfnMoPU7wzRYD1y+aLzjnWwoQ==}
+  '@vibefield/puppeteer-adapter-pi@0.5.0':
+    resolution: {integrity: sha512-XyyffrPDeqozboraM59M+2f1ViNc+ZGokyHKJwj6mWWCTh10rw3RUXQStxJLqIIVUrricLyB/efcoswd330FGA==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-builtin-providers@0.4.17':
-    resolution: {integrity: sha512-mf8KxojD/h537386w+E3W4iIMXWC33tDPrRxL0AKyA61h7sDwbO7GT+XgBv5VPInIOlDSOh+9cn+WU3ZgKTV6g==}
+  '@vibefield/puppeteer-builtin-providers@0.5.0':
+    resolution: {integrity: sha512-etFqyX5YTAkLGUqKgNXrPthQlBtPoJHydNAkvmkhCOklyjBofcbcohTbXEehhsVA6lxL7nRiXjl5Csxk+jO4Rg==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-core@0.4.17':
-    resolution: {integrity: sha512-ZAJNN9dLym8+iwFwCrzIl+qjujRFQ4aq02CYiBoDGO3RqzCckZ1TPoX5NcLhaLClRAt6H0twqpGtMIJQAHrlGA==}
+  '@vibefield/puppeteer-core@0.5.0':
+    resolution: {integrity: sha512-S3OcPLfrXznJJOtTbV4jJCheP5NQc+FSaWTs0RPANrc2TMEG7g1oDGJHxA6KuP076dCK6SeK0NwFaORx2iBG/A==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-monitor@0.4.17':
-    resolution: {integrity: sha512-w7LjK3z4+hlrWAIMDCcWB2sV4OYYCwUnWigk0EiufcmEvSnFTrDe/HNuY82hpGPCUGz3KGpZV3+zV1QOazV9Pw==}
+  '@vibefield/puppeteer-monitor@0.5.0':
+    resolution: {integrity: sha512-GTrYcyOWtl06ERnzv6WFfM8Ui8D7tDn7pUSeCYa02iiXpVIbBkMqU3oLRNGH1trnoA1Zjlx7Xk4qO3Iw9zNqXw==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-native-observation@0.4.17':
-    resolution: {integrity: sha512-PiyZMKQoDojnTqTrWqNcvRNSU5J120DMcJlWQ09ZNa63Oj6AB9nXhZ3T7bvgu/Rs9unv+c5e+WJI2cD1gEhhag==}
+  '@vibefield/puppeteer-native-observation@0.5.0':
+    resolution: {integrity: sha512-VakgcTEUzgjYmmJ/3aBOj8uWamxBE5VBKbJavwnN3QmoNu/ZHN/+Y2csVA99A/x3lKTVsD+KKgyFAAqUBbBa/A==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-react@0.4.17':
-    resolution: {integrity: sha512-sSIjUKl9qKUj7veaxnBAjV5QGNw5tlg9R67Nw2+/2xCYM/vBjnO5icd693+Gy6vS+AaYTVyEEHhy/FaXMvSR+g==}
+  '@vibefield/puppeteer-react@0.5.0':
+    resolution: {integrity: sha512-0f0A5rYXU/OSPdO1JMJvzDLVTuiEDGjllHZTh6IpC2/oyPjt+CZTnC1hpSir2RMFVfv86MpbK5BqYb5jqq2xyQ==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       react: '>=18 <20'
 
-  '@vibefield/puppeteer-record@0.4.17':
-    resolution: {integrity: sha512-HLPP01Ng7qbtYgL4XpvBK0zAw9o6yPTgijfVzNhwUqF4/mRZSRuot10T1f/aDQPxvAbsZW/edpeM23HzpB9A0g==}
+  '@vibefield/puppeteer-record@0.5.0':
+    resolution: {integrity: sha512-BRZej9sswzGHI5Ci9KAmqcMLYcR29TSgFu8NoFvNLF1CedeRcHYmUkYik0d/2gZEW4AEF7OctQ7kvJztj3m3Ew==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-runtime@0.4.17':
-    resolution: {integrity: sha512-uqUqbh3M1zV2GBgDB1OOr2oLPsOc2gZSPfGrIFq5Sukf5mjmrpx451OU4pZQO4chY9w3QH1ncL5k728le0h+rg==}
+  '@vibefield/puppeteer-runtime@0.5.0':
+    resolution: {integrity: sha512-pCoj+k3YFtpmWsOxzymp6FTMn6LPGI2ztBSTO5CKb3EqL2FBmg2XawGrhbjUgjf96csAme5qI5Ic7YdOAt/MsQ==}
     engines: {node: '>=22.18.0'}
 
-  '@vibefield/puppeteer-view-sdk@0.4.17':
-    resolution: {integrity: sha512-ZRhO9uPhJUbGk5rQuYi2vXtgxEiMB4Ber8j9e8wD/ZqeoslZkPhSuDXEnAqDt+73t5vowgrsZV2vZBlPPJej7Q==}
+  '@vibefield/puppeteer-view-sdk@0.5.0':
+    resolution: {integrity: sha512-wUsVoq2HgiMfEyWpUBXgvETmawHviIoZ28XLr3rUS3mw4wGKl2y1NlpWFjc83g7X3nVr1hILrI9hxawqznoz9w==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       react: '>=18 <20'
@@ -2617,15 +2621,15 @@ packages:
       vitest:
         optional: true
 
-  '@vibefield/puppeteer-views@0.4.17':
-    resolution: {integrity: sha512-NMvfZA8oZfijrcYz/Ao2oJ43CaDyxlGoC/bWPEBOc59binu2tpo7h9E+tnWhfWZgeCZmNhnIYflMKzLOOmBuig==}
+  '@vibefield/puppeteer-views@0.5.0':
+    resolution: {integrity: sha512-VWrCcVbGdzIN0nOkCRHgsPdp9famD4MrZ5bBm1XtHxZmCacun3SyS5Yqqvn/fS4w3VPPP4eIxGlUYDK9jtjCyg==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       react: '>=18 <20'
       react-dom: '>=18 <20'
 
-  '@vibefield/puppeteer-workspaces@0.4.17':
-    resolution: {integrity: sha512-RgF79Jrei5QK8FWgT5VyG9Kl0KmjpeG6r71pdccOvtn9zjaq6cw0PIfccnziO7GObLem1uBzvd7eS080Vu7fTQ==}
+  '@vibefield/puppeteer-workspaces@0.5.0':
+    resolution: {integrity: sha512-9kdWWb0a7IKL0XqHPLIbfMHLl0NClhiP0lQvP0tGl9LygyPQIIkh9Aszd7hQ9DtK4O2//LjHBNa1V6XcYwwGpA==}
     engines: {node: '>=22.18.0'}
 
   '@vibefield/rosetta-protocol@0.1.16':
@@ -4360,7 +4364,7 @@ packages:
 
 snapshots:
 
-  '@agentclientprotocol/sdk@1.2.1(zod@4.6.7)':
+  '@agentclientprotocol/sdk@2.15.0(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 
@@ -5501,132 +5505,136 @@ snapshots:
   '@vibecook/truffle-sidecar-win32-x64@0.8.0':
     optional: true
 
-  '@vibefield/puppeteer-adapter-acp@0.4.17(zod@4.6.7)':
+  '@vibefield/puppeteer-adapter-acp@0.5.0(zod@4.6.7)':
     dependencies:
-      '@agentclientprotocol/sdk': 1.2.1(zod@4.6.7)
-      '@vibefield/puppeteer-core': 0.4.17
+      '@agentclientprotocol/sdk': 2.15.0(zod@4.6.7)
+      '@vibefield/puppeteer-core': 0.5.0
     transitivePeerDependencies:
+      - '@modelcontextprotocol/server'
       - zod
 
-  '@vibefield/puppeteer-adapter-antigravity@0.4.17':
+  '@vibefield/puppeteer-adapter-antigravity@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-claude@0.4.17':
+  '@vibefield/puppeteer-adapter-claude@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-codex@0.4.17':
+  '@vibefield/puppeteer-adapter-codex@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-copilot@0.4.17':
+  '@vibefield/puppeteer-adapter-copilot@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-grok@0.4.17':
+  '@vibefield/puppeteer-adapter-grok@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-adapter-acp': 0.4.17(zod@4.6.7)
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-adapter-acp': 0.5.0(zod@4.6.7)
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/server'
+
+  '@vibefield/puppeteer-adapter-hermes@0.5.0':
+    dependencies:
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-hermes@0.4.17':
+  '@vibefield/puppeteer-adapter-kimi@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-kimi@0.4.17':
+  '@vibefield/puppeteer-adapter-opencode@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
-      zod: 4.6.7
-
-  '@vibefield/puppeteer-adapter-opencode@0.4.17':
-    dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       jsonc-parser: 3.3.1
       zod: 4.6.7
 
-  '@vibefield/puppeteer-adapter-pi@0.4.17':
+  '@vibefield/puppeteer-adapter-pi@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-native-observation': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-native-observation': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-builtin-providers@0.4.17(zod@4.6.7)':
+  '@vibefield/puppeteer-builtin-providers@0.5.0(zod@4.6.7)':
     dependencies:
-      '@vibefield/puppeteer-adapter-acp': 0.4.17(zod@4.6.7)
-      '@vibefield/puppeteer-adapter-antigravity': 0.4.17
-      '@vibefield/puppeteer-adapter-claude': 0.4.17
-      '@vibefield/puppeteer-adapter-codex': 0.4.17
-      '@vibefield/puppeteer-adapter-copilot': 0.4.17
-      '@vibefield/puppeteer-adapter-grok': 0.4.17
-      '@vibefield/puppeteer-adapter-hermes': 0.4.17
-      '@vibefield/puppeteer-adapter-kimi': 0.4.17
-      '@vibefield/puppeteer-adapter-opencode': 0.4.17
-      '@vibefield/puppeteer-adapter-pi': 0.4.17
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-runtime': 0.4.17(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)
+      '@vibefield/puppeteer-adapter-acp': 0.5.0(zod@4.6.7)
+      '@vibefield/puppeteer-adapter-antigravity': 0.5.0
+      '@vibefield/puppeteer-adapter-claude': 0.5.0
+      '@vibefield/puppeteer-adapter-codex': 0.5.0
+      '@vibefield/puppeteer-adapter-copilot': 0.5.0
+      '@vibefield/puppeteer-adapter-grok': 0.5.0
+      '@vibefield/puppeteer-adapter-hermes': 0.5.0
+      '@vibefield/puppeteer-adapter-kimi': 0.5.0
+      '@vibefield/puppeteer-adapter-opencode': 0.5.0
+      '@vibefield/puppeteer-adapter-pi': 0.5.0
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-runtime': 0.5.0(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)
     transitivePeerDependencies:
+      - '@modelcontextprotocol/server'
       - zod
 
-  '@vibefield/puppeteer-core@0.4.17':
+  '@vibefield/puppeteer-core@0.5.0':
     dependencies:
       zod: 4.6.7
 
-  '@vibefield/puppeteer-monitor@0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
+  '@vibefield/puppeteer-monitor@0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-view-sdk': 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-view-sdk': 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
     transitivePeerDependencies:
       - react
       - react-dom
       - vitest
 
-  '@vibefield/puppeteer-native-observation@0.4.17': {}
+  '@vibefield/puppeteer-native-observation@0.5.0': {}
 
-  '@vibefield/puppeteer-react@0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
+  '@vibefield/puppeteer-react@0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-monitor': 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-monitor': 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       react: 19.2.7
     transitivePeerDependencies:
       - react-dom
       - vitest
 
-  '@vibefield/puppeteer-record@0.4.17':
+  '@vibefield/puppeteer-record@0.5.0':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
 
-  '@vibefield/puppeteer-runtime@0.4.17(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)':
+  '@vibefield/puppeteer-runtime@0.5.0(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-record': 0.4.17
-      '@vibefield/puppeteer-workspaces': 0.4.17
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-record': 0.5.0
+      '@vibefield/puppeteer-workspaces': 0.5.0
       zod: 4.6.7
 
-  '@vibefield/puppeteer-view-sdk@0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
+  '@vibefield/puppeteer-view-sdk@0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
     optionalDependencies:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       vitest: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@7.2.0)(tsx@4.23.1)(yaml@2.9.0)
 
-  '@vibefield/puppeteer-views@0.4.17(patch_hash=bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
+  '@vibefield/puppeteer-views@0.5.0(patch_hash=bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))':
     dependencies:
-      '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-react': 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
-      '@vibefield/puppeteer-view-sdk': 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+      '@vibefield/puppeteer-core': 0.5.0
+      '@vibefield/puppeteer-react': 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+      '@vibefield/puppeteer-view-sdk': 0.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
       '@webgpu/types': 0.1.72
       matter-js: 0.19.0
       react: 19.2.7
@@ -5634,7 +5642,7 @@ snapshots:
     transitivePeerDependencies:
       - vitest
 
-  '@vibefield/puppeteer-workspaces@0.4.17': {}
+  '@vibefield/puppeteer-workspaces@0.5.0': {}
 
   '@vibefield/rosetta-protocol@0.1.16': {}
 

@@ -12,7 +12,7 @@ packages:
 patchedDependencies:
   # Windows discovery needs native executable names. Absolute local skill
   # directories can be linked and restored with unprivileged NTFS junctions.
-  "@vibefield/puppeteer-runtime@0.4.17": patches/@vibefield__puppeteer-runtime@0.4.17.patch
+  "@vibefield/puppeteer-runtime@0.5.0": patches/@vibefield__puppeteer-runtime@0.5.0.patch
   # Resume each Swarm at its last drawn positions and avoid redundant physics and text work.
   # EL8 2026-11-24: carried to 0.4.13 by its key and file name alone. The sixteen published files it changes (all
   # under `dist/views/swarm`) are byte for byte the same in 0.4.11 and 0.4.13, and the one it adds
@@ -24,7 +24,10 @@ patchedDependencies:
   # their package.json's version lines alone, so the patch itself is unchanged.
   # EL8 2026-11-29 (0.4.17, carrying 0.4.16): carried the same way. puppeteer's views source is the same at v0.4.15,
   # v0.4.16 and v0.4.17 but its package.json's version line, so the patch itself is unchanged.
-  "@vibefield/puppeteer-views@0.4.17": patches/@vibefield__puppeteer-views@0.4.17.patch
+  # EL8 2026-12-23 (0.5.0): both patches are carried the same way. The published files they change, six of
+  # puppeteer-runtime and sixteen of puppeteer-views, are byte for byte the same in 0.4.17 and 0.5.0, and the one the
+  # views patch adds is in neither, so neither patch changes.
+  "@vibefield/puppeteer-views@0.5.0": patches/@vibefield__puppeteer-views@0.5.0.patch
 allowBuilds:
   esbuild: true
   electron: true
@@ -588,16 +591,25 @@ overrides:
   # accept a connection, not for its file (#138). views, view-sdk, monitor and record change their package.json's
   # version lines alone. The seven rows change by version alone; the re-bless moves the phone goldens by their stamp
   # alone.
-  "@vibefield/puppeteer-runtime": 0.4.17
-  "@vibefield/puppeteer-builtin-providers": 0.4.17
-  "@vibefield/puppeteer-core": 0.4.17
-  "@vibefield/puppeteer-record": 0.4.17
-  "@vibefield/puppeteer-monitor": 0.4.17
+  # EL8 2026-12-23: 0.5.0 (v0.5.0 = 8b4e8e23, the release #141, published 2026-12-23T05:40Z to 05:45Z): a run's row
+  # wears the figure of its session's record, and Spend can draw an hour, today or a week (#144); a `/branch` in Claude
+  # Code moves the pane to the branch (#145); a pane's header has slots for a host's own controls, and an offer says
+  # what stands now (#146); a Codex turn is stopped by the app-server's own word, and a message goes to the thread
+  # itself (#147); Claude's model and effort change, and a message goes out, without touching what a person has half
+  # written (#148); Grok's model, effort and context window (#149); Claude's window by part (#150) and Ultracode
+  # (#151); the live estimate's prices of 2026-12-22 (#152). It also carries #140, the current agent CLIs and ACP SDK
+  # 2.15.0, which moves `@agentclientprotocol/sdk` in the lock from 1.2.1 to 2.15.0. The seven rows change by version
+  # alone.
+  "@vibefield/puppeteer-runtime": 0.5.0
+  "@vibefield/puppeteer-builtin-providers": 0.5.0
+  "@vibefield/puppeteer-core": 0.5.0
+  "@vibefield/puppeteer-record": 0.5.0
+  "@vibefield/puppeteer-monitor": 0.5.0
   # MV-3a (2026-10-03): the monitor-view contract (`/model` is the model fieldd's
   # backend emits and the desk row mirrors; the renderer's adapter and replica
   # read it too). Types for fieldd; the replica's scheduler type for field-app.
-  "@vibefield/puppeteer-view-sdk": 0.4.17
-  "@vibefield/puppeteer-views": 0.4.17
+  "@vibefield/puppeteer-view-sdk": 0.5.0
+  "@vibefield/puppeteer-views": 0.5.0
   # FS-1a (2026-10-05, FS-D10 RULED (a) with its exit at once — 0.3.4 is on npm):
   # mille, the file explorer engine behind the files service, entered as an
   # EXACT registry pin (EL8; ice's shape — packages ask for "*"). FS-1b
@@ -741,6 +753,27 @@ minimumReleaseAgeExclude:
   # EL8 2026-11-29: reviewed 0.4.17 (published 2026-11-28T07:45Z to 07:48Z, carrying 0.4.16), past pnpm's default
   # window of 1,440 minutes on the day the pin moved, so it takes no row; the 0.4.15 rows went after the install that
   # rewrote the lock.
+  # EL8 2026-12-23: reviewed 0.5.0 (published 2026-12-23T05:40Z to 05:45Z); its rows go a day after the publish.
+  - '@vibefield/puppeteer-adapter-acp@0.5.0'
+  - '@vibefield/puppeteer-adapter-antigravity@0.5.0'
+  - '@vibefield/puppeteer-adapter-claude@0.5.0'
+  - '@vibefield/puppeteer-adapter-codex@0.5.0'
+  - '@vibefield/puppeteer-adapter-copilot@0.5.0'
+  - '@vibefield/puppeteer-adapter-grok@0.5.0'
+  - '@vibefield/puppeteer-adapter-hermes@0.5.0'
+  - '@vibefield/puppeteer-adapter-kimi@0.5.0'
+  - '@vibefield/puppeteer-adapter-opencode@0.5.0'
+  - '@vibefield/puppeteer-adapter-pi@0.5.0'
+  - '@vibefield/puppeteer-builtin-providers@0.5.0'
+  - '@vibefield/puppeteer-core@0.5.0'
+  - '@vibefield/puppeteer-monitor@0.5.0'
+  - '@vibefield/puppeteer-native-observation@0.5.0'
+  - '@vibefield/puppeteer-react@0.5.0'
+  - '@vibefield/puppeteer-record@0.5.0'
+  - '@vibefield/puppeteer-runtime@0.5.0'
+  - '@vibefield/puppeteer-view-sdk@0.5.0'
+  - '@vibefield/puppeteer-views@0.5.0'
+  - '@vibefield/puppeteer-workspaces@0.5.0'
   # The truffle pins are exact and move together as one EL8 commit across the three places.
   # 0.7.19 → 0.7.22 (2026-10-25, with ghosttea 0.13.4): published 2026-10-25
   # 10:58Z, inside the release-age window on the day the pin moves. Sidecar

@@ -2397,9 +2397,10 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
   /**
    * PF-3 — `agent.switchModel`: ONE change to a running run's model, or to one control of the model that serves it.
    * fieldd types nothing and knows no agent's command (AR-L1): the change is the run's adapter's, asked through
-   * puppeteer's `Agent.switchModel`, which sends it only to an agent it has seen idle and refuses a run whose adapter
-   * names no switch. The answer is puppeteer's, word for word: `sent` means the run's terminal took the request,
-   * never that the agent switched, and what it serves next reaches the row as its own model and effort.
+   * puppeteer's `Agent.switchModel`, which asks the agent itself, in the middle of a turn only where the agent takes
+   * it there, and refuses a run whose adapter names no switch. The answer is puppeteer's, word for word: `sent` means
+   * the agent took the request, never that it switched, and what it serves next reaches the row as its own model and
+   * effort.
    *
    * The run is always the RECORD'S OWN, as the stop's is: the params name a run, never a terminal. An unknown run is
    * NOT_FOUND; one that is gone or pending is PRECONDITION_FAILED `{state: "not-alive"}`.

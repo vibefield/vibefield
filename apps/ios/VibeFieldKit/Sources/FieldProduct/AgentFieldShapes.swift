@@ -446,8 +446,8 @@ public struct AgentInterruptResult: Sendable, Equatable, Decodable {
   }
 }
 
-/// PF-3 (2026-11-21) — `agent.switchModel`'s answer. `sent` means the run's terminal took the request, never that the
-/// agent switched: it may refuse, ask its person to confirm, or resolve the asked model to another, and what it
+/// PF-3 (2026-11-21) — `agent.switchModel`'s answer. `sent` means the agent itself took the request, never that it
+/// switched: it may resolve the asked model to another, or serve the old one until its next turn, and what it
 /// serves next is its row's own model and effort. A refusal carries the owner's word (`working`, `blocked`, the
 /// adapter's own reason); `retryable == false` says no later ask can land. A value and not a thrown error, as the
 /// stop's answer is: "it is mid-turn" is something a card shows.

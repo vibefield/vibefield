@@ -157,6 +157,13 @@ remain only for a row that claims `spark` on a pin lacking the facts, which R23 
 silent degrade. Claude Code is the one row that claims it. Its live witness, a spark by hand on Claude Code (hatch,
 Ready, the audit's `tools.agents_list` line naming its run, Stop), is owed by James before CP-5a's records.
 
+*Amended 2026-12-23 (CP-5c):* Claude Code is still the one row that claims it. All that a Codex spark needs is in the
+code and in the pin (puppeteer 0.5.0), and its sparks were witnessed on Codex 0.179.0 itself, in a sealed stage with a
+scripted model: no sign-in and no model's own judgement. So the claim on Codex's row waits for a spark by hand on a
+signed-in Codex. It needs puppeteer's Codex adapter at `84f4826` or later, which R23 cannot read from the pin: before it
+the adapter took the hidden thread Codex titles a conversation in for the run's own, and a spark stopped at its first
+words.
+
 ## Process identity is a separate prerequisite
 
 The current native door authenticates a process by its terminal ancestry. CP-1d therefore requires all three briefing fields and `mcpServerProcess === "terminal"`. There are no vendor-id branches in this policy. Claude's adapter declares this topology. Codex's app-server and Grok's shared leader start MCP children under helpers, and ACP delegates their ownership externally. They remain refused until the door has a trusted process-to-run association for those topologies.
@@ -209,18 +216,27 @@ follows.
   macOS its policy refuses a command every unix socket while its network access is off (measured with that policy). So
   the commands that can dial are those the person allowed outside the sandbox, and every one of a session with full
   access or network access. Claude Code's have no such sandbox unless its own is turned on.
-- **Weaker than a pane: the helper answers whoever connects to it.** Codex's app-server listens on a socket only the
-  user can open (on Windows a loopback port, which the machine's other users can reach too), named in its command line,
-  and asks for no credential. So a program of the same user can start a turn there, or ask it to call an MCP server of
-  the thread's (`mcpServer/tool/call`), and at the door that call is the run's. Measured on Codex 0.179.0: a program of
-  no run asked for `agents_list` that way and was served as the spark, and Codex asked no one. VibeField cannot tell the
-  two apart, since either call comes out of the helper. It has been so for a plain Codex run since OB-3d, which holds 56
-  of a spark's 66 rows. The remedy is the adapter's. Codex's loopback listener can ask a token of each connection and be
-  told its digest alone (`--ws-auth capability-token`, `--ws-token-sha256`). Tried on 0.179.0: it refused a program
-  without the token, and one that gave the digest off its command line, and worked as before for one that had it. The
-  token stays in fieldd's memory: Codex's screen can carry it in its environment, but any program of the user can read
-  it there (tried too). So the adapter's own listener, which the screen dials, adds it, and must take that screen and no
-  one else.
+- **Weaker than a pane: the helper is reached over a port, and what comes in there acts as the run.** A program let in
+  can start a turn, or ask the helper to call an MCP server of the thread's (`mcpServer/tool/call`), and at the door
+  that call is the run's: VibeField cannot tell the two apart, since either comes out of the helper. So the adapter
+  keeps others out, since puppeteer 0.5.0. Codex's app-server asks a token of each connection. It stays in fieldd's
+  memory, and the command line shows its digest alone, which opens nothing. Codex's screen could be handed a token only
+  in its environment, which any program of the user can read, so it dials a relay of the adapter's inside fieldd. The
+  relay adds the app-server's token, lets in one guest at a time, and asks that guest for a token of the screen's own,
+  which opens the relay alone. Nothing the agent runs has it: its commands and its MCP servers start from the helper's
+  environment. *Before 0.5.0* it asked no one who they were: on Codex 0.179.0 a program of no run asked for
+  `agents_list` that way and was served as the spark, and Codex asked no one (measured 2026-12-22). A plain Codex run
+  had been open so since OB-3d, with 56 of a spark's 66 rows. What is left:
+  - A program that reads the screen's environment has the screen's token, and can be in before it. What it asks of the
+    helper is then carried out as the run's until the screen, refused, ends, and the run with it: within 3 seconds
+    (measured on 0.179.0, before the relay asked for a token: `agents_list` was carried out as the spark, and the run
+    ended before the answer came back). One that came first and left again leaves the place free, and the screen comes
+    in after it.
+  - Codex before 0.167.0 opens a second connection for its list of conversations, so nobody is turned away there.
+  - A fieldd that is gone leaves the port free, and the old screen dials it for two more minutes: a program that takes
+    it can speak to that pane in Codex's name. It reaches no tool.
+  - The adapter leaves a note on the run for all but the last (`codex-door-refused`, `codex-door-again`,
+    `codex-door-open`). fieldd's log has its code (`fieldd.agents.adapter_note`), and nothing on screen says it yet.
 - **It is held for the run's life, and by the fieldd that started it.** A run's end asks its doors again, so what a
   command left running holds nothing after it. A fieldd that stops ends its helpers with it. One that crashes leaves
   them running, and the next fieldd holds such a run without attaching to it (the pin's Codex declares no `reattach`):
@@ -234,9 +250,10 @@ follows.
   before the record is written, leaves a helper that no record names. It holds no tools, and runs until it is ended by
   hand or the machine restarts.
 - **A spark's run ends with its helper.** Codex's pane outlives its app-server: it waits for it, then stands there, and
-  hears nothing. puppeteer does not say that a helper ended, so fieldd watches the pid of a spark's own, and when it
-  goes ends the run (`agent.session.end`, `reason: "helper-gone"`, the daemon's own). The spark is asleep, and the next
-  words wake it in the same conversation. A person's own run is left as it stands, with whatever is typed in its pane.
+  hears nothing. Since puppeteer 0.5.0 a turn at work then ends as failed, with the reason, and later words are refused
+  with it; the terminal is not the adapter's to end. So fieldd watches the pid of a spark's own helper, and when it goes
+  ends the run (`agent.session.end`, `reason: "helper-gone"`, the daemon's own). The spark is asleep, and the next words
+  wake it in the same conversation. A person's own run is left as it stands, with whatever is typed in its pane.
 - **After fieldd restarts alone, words bring a spark back.** Its run is held (AR-4): the pane lives, and nothing fieldd
   sends reaches it. A Wake, or words from Chat, continues the conversation in a new run at once
   (`tool-plane/sparks.ts`, `#wakeNow`), unless History saw it move in the last 30 seconds: then its agent may be at
@@ -249,11 +266,13 @@ follows.
 VibeField keys on none of them.
 
 - **Its brief is told once,** when its conversation starts, and again after a compaction. A change of model or effort and
-  a resume keep it. So a brief that changed while the spark slept is given at the next Wake and not read: the
-  conversation goes on under the old one until it is compacted. Claude Code is under the new one from that Wake.
-- **The brief and the tools belong to the conversation.** `/new` or `/clear` typed in its pane begins one with neither,
-  and `/resume` or `/fork` goes to one that may have neither. The door still knows the process as this spark. The next
-  Wake gives the tools back, and not the brief. Claude Code's are its process's, and stay.
+  a resume keep it. One that changed while the spark slept is told at the next Wake, once, as a message of its own
+  (since puppeteer 0.5.0; before, it was given and not read until a compaction).
+- **The brief and the tools belong to the conversation.** One that `/new`, `/clear`, `/fork` or `/resume`, typed in its
+  pane, goes to has both, for the adapter adds them to what the screen asks for (since puppeteer 0.5.0; before, it had
+  neither). Each such conversation has a server process of its own, and the door knows every one as this spark. Codex
+  ends one, with its servers and what its commands left running, a minute after the pane left it. Claude Code's brief
+  and tools are its process's, and stay.
 - **A home whose config names `CLAUDE.md` among its `project_doc_fallback_filenames`** reads the brief twice, once from
   the spark's folder.
 - **History hears a turn up to 30 seconds late.** Codex holds its session's file open while it runs, macOS tells of a

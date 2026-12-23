@@ -1278,8 +1278,8 @@ export const AgentSwitchModelParams = z
   .passthrough();
 export type AgentSwitchModelParams = z.infer<typeof AgentSwitchModelParams>;
 
-/** `sent` = the run's terminal took the request, never that the agent switched: it may refuse, ask its person to
- * confirm, or resolve the asked model to another, and what it serves next is its row's own model and effort. A
+/** `sent` = the agent itself took the request, never that it switched: it may resolve the asked model to another,
+ * or serve the old one until its next turn, and what it serves next is its row's own model and effort. A
  * refusal carries puppeteer's own word (`working`, `blocked`, the adapter's reason) or fieldd's (`no-such-run`,
  * `exited`), never a sentence composed here; `retryable: false` says no later attempt can land. */
 export const AgentSwitchModelResult = z.discriminatedUnion("status", [
