@@ -306,6 +306,9 @@ it.skipIf(process.platform === "win32")(
       define: { "import.meta.url": "undefined" },
       logLevel: "silent",
     });
+    // Nx sets FORCE_COLOR; beside a NO_COLOR of the caller's, Node says so on stderr before the child has run
+    const env = { ...process.env };
+    delete env["FORCE_COLOR"];
     const run = spawnSync(
       "/bin/sh",
       [
@@ -316,7 +319,7 @@ it.skipIf(process.platform === "win32")(
         inject("nativeStoragePath"),
         profile,
       ],
-      { encoding: "utf8", timeout: 30_000 },
+      { encoding: "utf8", timeout: 30_000, env },
     );
     expect(run.stderr).toBe("");
     expect(JSON.parse(run.stdout)).toEqual({ refused: "EMFILE" });

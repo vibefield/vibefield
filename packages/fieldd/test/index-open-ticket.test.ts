@@ -1392,6 +1392,22 @@ async function untilAsync(fn: () => Promise<boolean>, ms: number): Promise<void>
   throw new Error(`untilAsync: condition not met within ${ms}ms`);
 }
 
+/** The ground truth's session id, once this daemon has it indexed and not only listed. A first index is saved after its
+ * sessions are read, so a daemon ended before that reads them again, and a stream asked of it meanwhile is refused
+ * ("internal: snapshot read failed"). rosetta's client dials again by itself; `firstSnapshot` counts the refusal. */
+async function untilIndexed(win: WsRpc): Promise<string> {
+  let sid = "";
+  await untilAsync(async () => {
+    const found = (await win.call("index.sessions", {
+      nativeSessionIds: [FIXTURE_NATIVE_ID],
+    })) as IndexSessionsResult;
+    const row = found.rows[0];
+    sid = row?.streamState === "indexed" ? row.sessionId : "";
+    return sid !== "";
+  }, 90_000);
+  return sid;
+}
+
 /** A real daemon behind fieldd, the ground truth indexed, and its session id. */
 async function realWorld(
   mesh?: (mock: MockMgmtServer) => void,
@@ -1420,15 +1436,7 @@ async function realWorld(
   // the session indexed, not only listed, as index-timeline's world waits for it (HR-V2, vfs-3b, 2026-11-28): on a
   // record that holds the store from the first start, a snapshot asked as soon as the row was listed failed inside
   // rosetta once in a whole suite ("internal: snapshot read failed")
-  let sid = "";
-  await untilAsync(async () => {
-    const found = (await win.call("index.sessions", {
-      nativeSessionIds: [FIXTURE_NATIVE_ID],
-    })) as IndexSessionsResult;
-    const row = found.rows[0];
-    sid = row?.streamState === "indexed" ? row.sessionId : "";
-    return sid !== "";
-  }, 90_000);
+  const sid = await untilIndexed(win);
   return { daemon, win, sid, mock };
 }
 
@@ -1586,6 +1594,8 @@ describe.skipIf(
       60_000,
     );
     live.close();
+    // the restart may have come before the first index was saved: the same session, read again
+    expect(await untilIndexed(win)).toBe(sid);
     const after = await ticketFor(win, sid);
     const now = IndexEndpointSet.parse(after.endpoints);
     // the old grant at the generation answering now: another key
