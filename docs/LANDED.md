@@ -74493,3 +74493,142 @@ VS-D7 (a) without its Locate… and Import an export…, VS-D8 (a), VS-D12 (a) a
 - **Open for James:** whether Delete all data should run while the vault's drive is away (built: it refuses); whether rosetta
   should get a rebind in place, which a Locate… would need; and his word for moving the main checkout's `../rosetta-pin` to
   rosetta 0.1.16 (`ad8258adf`) with rosettad built there, which that checkout's preflight and M647's History words need.
+
+## CU — one count: what a session used, once, in every view (M650)
+
+**`land/header` on `ebff5d256` · 136 commits and this entry's, for M650, M651 and M652 together, 2026-12-23 (UTC).** James, 2026-12-21:
+"we need to design and implement it better this time … the reading is a proper aggregation of Rosetta and puppeteer", and of prices "we
+need to always keep those things up to date"; 2026-12-23, "yes" to the push. The design is `draft/cost-pipeline/DESIGN.md` (DECISIONS CU).
+With it come the EL8 to puppeteer 0.5.0 (`4bbea3a51`) and the EL8 to rosetta 0.1.17 on every plane (`c1f56c24f`, Swift `a0a0c06de`).
+
+- **What a person sees.** A running agent's tokens and cost are the same number in its pane's header, the swarm, the Spend view, History
+  and the phone. Codex, Grok and Antigravity cost something now, where the live count priced Claude alone. The figure and the clock go on
+  over a `/clear`, a `/branch`, a restart and a Resume, from History and the launcher too. `~` stands before every sum, and `+` after one
+  that is "at least this much". The Spend view draws an hour, a day and a week. Prices keep themselves current.
+- **What was wrong** (measured on 30 days of real sessions, `draft/cost-pipeline/DESIGN.md` §1): the record had no price for the models
+  that made more than half of the cost; the live count priced one agent of four; a fork's copied replies counted again; a resumed Codex
+  session's tokens were added again each time; a saved total froze a resumed session; a row and History disagreed.
+- **The rule.** Rosetta counts and prices. Puppeteer says who runs. fieldd puts rosetta's figure on the row (`agent-spend.ts`, handed over
+  as `MonitorHostRun.recorded`) and never adds the two. A run the record holds nothing of keeps its own count.
+- **The door.** `agent.spend` (scope `agent.observe`): what one session, one pane or every running agent used, by step, kind, model and
+  subagent, over any window. Another desktop's sessions are asked of that desktop.
+- **Prices.** `price-book.ts` fetches one public file every six hours (never twice within an hour), hands it to rosettad, and follows the
+  switch in Settings → Updates. A figure whose price moved is worked out again, the past too. It is the first request fieldd makes to
+  the internet by itself.
+- **The pins.** puppeteer 0.5.0 (v0.5.0 = `8b4e8e23`, #140, #144 to #152, the release #141, published 2026-12-23T05:40Z to 05:45Z) and rosetta 0.1.17
+  (v0.1.17 = npm-v0.1.17 = `85b1f4a1`, #83 to #88, published 2026-12-23T15:48Z and 15:52Z on npm, 16:21Z on GitHub). Protocol 30 stays, so a phone or another desktop of an
+  older version still reads this one's conversations. History's index is schema 32, so it is built again once, at the first start. The commits
+  that pin rosetta were made and tested on the two tarballs that tag's own workflow had packed, while it waited hours for a Mac; npm serves those
+  bytes, by the sha512 the lock names.
+- **Also in rosetta 0.1.17.** Chat's thread stays where the reader scrolls to. A scroll up in the very frame the list settled, 150 ms after it
+  last moved, went back to the foot when the rows above had not been drawn yet. Found by rosetta's own window check, which now meets that moment
+  every time.
+- **Ran before the releases** (2026-12-22, on the join with both packed). Rosetta: 3,114 tests passed, none failed, 8 ignored by design, 103 in the Swift
+  client, and each part of its series alone. Puppeteer: 6,789 passed, none failed, and each of its nine parts alone. Rosetta's figures
+  against a count made apart from it, from the files: 23,160 windows of 965 sessions, equal to the micro-dollar. A released store upgraded: 966
+  of 966 sessions; killed twice at each of 27 moments of the upgrade, every one ends as the one that was not; with every session file
+  gone, all 970 come back with the same tokens.
+- **Read on a real machine** (2026-12-23, James's word, sealed: no network, nothing written beside a test folder): the new rosettad read
+  every agent's sessions from nothing in about 14 minutes, and of 5,752 sessions counted before, 5,748 were the same in every hour. The other
+  four are explained: two Codex sessions whose reviewers' files the earlier copy lacked, and two copies of one Claude Code conversation that
+  trade a reply, their sum equal. A second start took 2 to 8 s. A first build is held in memory until it is saved, up to 18 GB there (the
+  version before does the same): for a later rosetta.
+- **Ran at the tip** (`a1c7359a8`, 2026-12-23, 16:31Z to 17:11Z): every stage of `pnpm verify`, one after
+  the other, green: 25,583 TypeScript tests in 29 packages and 737 Rust tests passed, none failed. The test stage ran twice there. The first time one
+  row was red: closing a world of 20,000 session files took the disk longer than its hook's 30 s, at a load of 88. Timed apart, that closing takes
+  2.7 s on this land and on main alike.
+- **The landing gates** (`pnpm gate:landing`, 2026-12-23, 16:13Z to 20:07Z): eighteen of its nineteen rows ran, and each is
+  green. `smoke:pages` did not run (no engine there). Five have no window and ran at `4dcfff813`, the tip but for its two test files: `still` (41 of 41),
+  `smoke`, `smoke:canvas:no-gpu`, `smoke:terminal-door` and `smoke:bundled`. Thirteen have one and ran at the tip on James's Mac, its screen unlocked;
+  twelve were green at once with nobody at the Mac, `smoke:first-run` among them, which was red on the test Macs since M638.
+  `smoke:canvas` was red twice before it was green, by one line each time and each time in another row: its LIVE and its USE row watch a still page
+  for 1.2 s, and each watch stood on the turn of a minute, when the board's clock moves its hand and draws one frame, by its own law. The REST
+  rows keep clear of that moment (DK-6) and these two do not (ROADMAP §6). Started clear of it, the third run is whole green, nobody at the Mac.
+- **The prices, once for real** (2026-12-23). rosetta's job ran by itself at 19:08Z and published its first file: 330 models where 0.1.17 holds 319, eleven
+  new, two changed, none gone. fieldd fetched it from its own address; the real rosettad took it, kept it byte for byte beside its store and came up on it
+  again. The job's own issue (rosetta #89) names 19 models on which the public lists disagree: 16 keep the price they had, three have none.
+- **Not tested.** The price job's later runs, and the fetch every six hours in an app that runs for days. No figure was compared with a
+  provider's bill, and none claims to be one.
+- **Left.** When rosettad goes away right after a pane's very first answer, its first reading once it is back can say less than the live count had,
+  marked "+", until it has read the rest: a second after one crash, longer while it goes on failing (12 s in a walk that kept killing it). Longer
+  windows of Spend are the desktop's alone. For a later rosetta: the kinds of token stand in no hour row, so a window's kinds are read from the records; the working
+  time asks sessions that ended before the window too; a first build's memory; and a daemon ended before its first index is saved reads its sessions
+  over, and refuses a stream of one it does not hold yet as an internal error, where "not ready" is meant (0.1.16 does the same; the client dials
+  again by itself after half a second). Two test rows leaned on that and on a caller's colours, and are mended (`a1c7359a8`).
+
+## PF-23…25 — the pane header's three buttons (M651)
+
+**In the same land.** James, 2026-12-21: "make the model and effort into one clickable button", "just one cliackable button where in the opened
+card it shows the context window percentage bar at top", "make it into the third clickable button and I want it also to hold the cost data",
+"maybe we should adapt our latest three buttons design to it" (the phone); 2026-12-22, "Yes, build it".
+
+- **What a person sees.** An agent's pane says its model and effort, its context window's ring and its time with its cost, each a button.
+  The first opens the agent's own models and one effort slider that wears that agent's signs; the second the window by part, with every
+  tool, skill and file by name; the third time and money over the session. Claude's Ultracode is a switch of its own beside the slider. On
+  the phone the same three are one pill, each card a sheet of the pane; a server is gone into there too, and says its tools by name and
+  figure, without what their authors say of them.
+- **The buttons say the same after a restart.** The run ledger keeps a run's own figures of its window with the conversation they are of,
+  so a resumed pane, or one met again after an update or a killed fieldd, shows them until its agent says a share itself or makes room.
+  It keeps the model and the effort too: a run met again shows them until its agent names a model. A resumed one has its own launch's.
+  The ledger is written every 30 seconds while an agent runs, and at every end. A crash of fieldd within 30 seconds of a change loses that
+  change until the agent's next answer; a Stop, a Quit and an update lose nothing. Right after the first update to this version a Claude
+  pane says neither until its next answer, since the version before kept neither.
+- **A file opens from the card.** A server and a source of skills are gone into like a part, so each tool and skill has a row that says what
+  it does, and a double-click on a skill or an instruction file opens it in History's own viewer (`FileViewerDialog`, rosetta 0.1.17).
+- **Law first.** `DESIGN.md` §2.7 (PF-23), §8 "The card" (PF-24) and the phone's §8 (PF-25), before any code.
+- **The contract.** `agent.context` (what a session loaded, by part: ids and counts, the words fieldd's own), `modelSwitch.now` on the row
+  (what stands now, by id), `open` stretches in `agent.spend`.
+- **Who reads what.** Claude Code's window comes from its session's own mod, Grok's from the connection VibeField already holds, Codex's and
+  Antigravity's from rosetta. Antigravity says no window itself, so fieldd puts the record's figure on its row, and its ring stands like the
+  others'. A part an agent does not name is counted and not named; a part nobody can read is left out, never drawn as nothing.
+- **What the window loads.** The package census learns three renderer chunks (`4dcfff813`). The file viewer that Godview opens from the card comes at
+  the double-click, not before. Beside a build of main: the window +5.8 KB, History +6.9 KB, Godview +59.5 KB, and no heavy import in any of them.
+- **What it does not do.** A pane of another desktop keeps the header it had. A plugin is refused `agent.context`. No file path reaches a phone
+  or another desktop: fieldd sends one to this desktop's windows alone, and only while a regular file stands there. What opens is what the
+  files door serves: a file in a system folder, or straight in the home folder, says it can't.
+- **Ran** (2026-12-22, on the rehearsal: the join with both releases installed from packed files). The header in real panes: the real Codex 0.179.0
+  and Claude Code 2.1.355 behind the real fieldd, field-native and rosettad, sealed, on scripted models, in a headless browser: 450 checks
+  hold and 11 do not. Two of the eleven are the test page's missing icon. The other nine are limits: the 30 seconds of the ledger (above; two
+  checks, Claude Code); with a model that nobody prices, Claude Code's own guess stands for 0.2 s before the tokens, and stays where
+  rosettad is not there at all (two); an answer that Codex thinks about for longer than half a minute is lost when fieldd is killed or
+  updated meanwhile (two); a Codex pane has no header after a killed fieldd until its session is resumed by itself (one); the cost's dip
+  after rosettad was away, until it has read the rest (one); and without rosettad one of four Codex answers has no live price, which the "+" says (one). On the installed
+  releases, built at the tip but for its two test files (2026-12-23, 16:20Z to 16:31Z): the header's 57 parts for both agents, 292 checks hold and 7 do
+  not, each a limit named here: the cost's dip (both agents), a model that nobody prices (three, Claude Code), no header after a killed fieldd and one
+  answer without a live price (Codex).
+- **The phone.** On rosetta 0.1.17's Swift package, from its public tag (2026-12-23, this Mac's simulator): 17 test bundles, 3,547 of 3,548 tests
+  green. The one red is `SparkStarStillTests`, the star's host-bound stills, red on this Mac on main too (ROADMAP §6, since M516). The
+  unsigned app builds.
+- **Not tested.** Nobody has pressed it in the packaged app. Grok's model and effort were changed against a stand-in, never a signed-in Grok.
+  Antigravity's window was read from one real session of two messages. The phone's cards were driven in the simulator, not on a phone.
+
+## CP-5c — all that a Codex spark needs, and its claim held (M652)
+
+**In the same land.** James, 2026-12-21: "you should also spawn agents to work on proper spark support for codex". New spark offers what it did: the
+catalog's claim for Codex (`offers.spark` on its row) is a commit of its own and is NOT in this land. It waits for a spark by hand on a signed-in
+Codex, James's own (ROADMAP §5), and for step 7's profile card (CP5-Q2 (d)).
+
+- **What changes for the sparks there are** (Claude Code's; each with a red test first): a door that refused left a spark with neither brief nor
+  tools that read Ready; a Create that failed left a spark and its name taken; words after a failed turn waited for ever, and words that died with
+  a run were never called undelivered; a Stop was not heard while an agent of the run's own worked, and `agent_interrupt` then ended the session it
+  says stays; a spark was never told that an agent it had started ended, or that an agent ended without taking its words; words still waiting were
+  handed to a session whose end was already asked for (End, a Quit, an update, a restart), into a turn that died with it; five levels of effort
+  or more ran out of the sheet's column.
+- **What a Codex spark needs, and has.** Codex runs its tool servers under a helper of its own, not under its pane. fieldd names that helper for the one
+  run, and the door asks the kernel whose child a caller is (`run-helper-door.test.ts`, `door.rs`). The gate for a spark and for a plain run is one,
+  keyed on what an agent's row declares, never on its name. A spark is born with its brief and its tools or not at all, and wakes in a new
+  conversation when its own is gone.
+- **An answer changed.** Pause on a run whose turn is over is `accepted` and sends nothing. It was refused, `not-working`.
+- **Who can be taken for a Codex run.** Up to puppeteer 0.4.17 Codex's helper answered any program of the same user, and the door served it as the
+  run. Since puppeteer 0.5.0 the helper asks for a word that stays in fieldd's memory, and one screen at a time is let in through a relay. What stays
+  open: a program that reaches the relay before the screen does, and any Codex before 0.167.0 (`docs/agent-plane/spark-briefings.md`).
+- **Ran.** The stage, with the claim laid on: the real Codex 0.179.0 behind the real fieldd and field-native, sealed, on a scripted model: 195 claims
+  hold and 9 do not, in 53 parts, none broke (2026-12-22, 13:04Z). The nine: three are a finished reply that leaves Chat until History has read it, two are
+  Codex's own slash words (by ruling), two are a conversation file that is empty or gone, one is a message of "@ " alone that Codex records late, and one
+  expected Pause's old answer.
+- **Not tested.** No signed-in Codex and no real model turn: that is James's try.
+- **Left.** A spark runs no flows, whichever its agent. A command or an agent that a turn started runs on after a Pause. After fieldd was killed, words
+  said within half a minute of the last turn wait 30 to 42 s. Godview's frame says "Pausing current turn…" for its own 8 s and then offers Pause again
+  (puppeteer-views). An adapter's note, such as another program turned away at a helper's door, is in fieldd's log by its code
+  (`fieldd.agents.adapter_note`), and no surface shows one yet. Twelve births in the same moment on a loaded machine: ten Codexes gave up once, and the
+  next words woke each.

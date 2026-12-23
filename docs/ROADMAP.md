@@ -12,7 +12,8 @@
 > M634…M638 the same day changed BD's and the storage vaults' blocks, the mind map's row and §6's lines, and no more;
 > M640, the plugin packs, the plugin market's block and row and §6's line on MORE; M643, History's bottom row, rosetta's row in §7 and
 > §6's three lines on it; M646, M647 and M648, track VS, the storage vaults' block, §5's line on their live proofs, §6's lines,
-> rosetta's row in §7, their row in §8 and two questions in §9.
+> rosetta's row in §7, their row in §8 and two questions in §9; M650, M651 and M652, tracks PF and CU's block in §2 and CO's
+> lines on CP-5c, §5's looks, §6's lines, puppeteer's and rosetta's rows in §7, a row in §8 and four questions in §9.
 > The rewrite before it: 2026-12-06,
 > by the commit that drops ICE 0.24.0's and rosetta 0.1.13's release-age rows: §6's lines
 > on those rows, on the landing gates and on smoke:canvas, and track AT's third line in §2 and §8 (landed and
@@ -1083,7 +1084,8 @@ its rulings (`draft/rv/james-asks.md`, `draft/rv/lead-rulings.md`); the review `
   - Claude only, until CP-5c: at puppeteer 0.4.2, as at 0.3.2 and 0.3.3, only the Claude adapter declares a
     terminal MCP process; Codex and Grok declare `run-helper` at the pin and hold the door as plain runs only,
     never as sparks (item 528, M408). Since CP-5a the catalog's `spark` claim is read first, and Claude Code's row
-    alone makes it.
+    alone makes it. Since M652 the gate takes a helper of the run's own as it takes a pane's own process, so Codex's
+    adapter passes it; the claim on its row is not made yet.
 - **MT-0, the tool plane's first slice**: LANDED 10-31 (`b3a0cc95a`, the mini's run 29; LANDED "MT-0").
   - `contracts/src/tools.ts` is the one catalog, with audience and scope columns, and `fieldd/src/tool-plane/` serves
     each caller its rows: a spark every served row, a plain run History and the projects list, by its own briefing.
@@ -1157,8 +1159,8 @@ its rulings (`draft/rv/james-asks.md`, `draft/rv/lead-rulings.md`); the review `
     hatch's verdict.
   - The New spark sheet lists the agents that can be sparks first, then the installed ones that cannot yet, disabled.
   - Owed:
-    - the claim's live witness, the proposed hand row, owed to James's hand (its desk-gates number is taken when CP-5c's
-      line lands);
+    - the claim's live witness, the proposed hand row, owed to James's hand, for Claude Code and, before its claim is
+      made, for Codex (§5);
     - the Studio plate, by eye;
     - the phone's New spark sheet reading `offers.spark` (IOS-12).
   - For James's eye (draft words; not a hold): the sheet's two kinds, and fieldd's new refusal "VibeField does not
@@ -1249,9 +1251,9 @@ its rulings (`draft/rv/james-asks.md`, `draft/rv/lead-rulings.md`); the review `
   - **CP-4a2b's last two mints**, in Q-A0 (a)'s order: M-r2, the flow's own engine; M-d, CP4-S18's refusal, the
     doors, the verbs and the kill matrix (the owed lists in LANDED "CP-4a2a", "CP-4a2b's M-h" and "CP-4a2b's
     M-r1"). Then CP-4b…4f: Chat, the desk applier, Godview's flow mark, the watchdog, the board's light edits.
-  - **CP-5b…5d**, which is MT-7: Codex and Grok, once their MCP processes can be named; Grok also once it takes a
-    spark's brief and allowance (PU-O). Only CP-5c's Codex claim commit waits for step 7's profile card (CP5-Q2 (d),
-    §12 Q11).
+  - **CP-5b…5d**, which is MT-7: Codex and Grok. CP-5c's code LANDED 2026-12-23 (M652): all that a Codex spark needs, on
+    puppeteer 0.5.0. Its claim, one commit, waits for James's own try of a Codex spark (§5) and for step 7's profile card
+    (CP5-Q2 (d), §12 Q11). Grok once it takes a spark's brief and allowance (PU-O).
 
 **EY — the pages room (AGENT'S EYES' browser half; the tool plane's MT-3)** · vibe-field-db (lane `lanes/ey/ey0`,
 branch `ey/0-record-d-on-train10b`) · law `draft/tool-plane/browser-use.md` (BU), `draft/thinking-agents-eyes.md`
@@ -2169,9 +2171,8 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   private copy are gone. Setup's Storage step stands right after You, its picture Poured in, with Choose the drive and
   Import an existing vault; Profiles and History after an import, History's two circles. A conversation whose agent no
   longer holds its session says "agent session missing" and is read only, on rosetta 0.1.16 (EL8, all three planes).
-  Settings → Storage's last rows: Move, the old copy, Export. Landed 12-20 13:06Z at `a6f6193ae`. Moving the main
-  checkout's `../rosetta-pin` to `ad8258adf`, with rosettad built there, waits on James's word; 0.1.16's release-age rows
-  leave after 2026-12-20T20:22Z.
+  Settings → Storage's last rows: Move, the old copy, Export. Landed 12-20 13:06Z at `a6f6193ae`. The main
+  checkout's `../rosetta-pin` stands at `ad8258adf` (read 2026-12-23), and 0.1.16's release-age rows are gone (`ebff5d256`).
 - Landed 12-20 (M648, the third and last land of track VS; the same picks; DECISIONS VS): a vault that can't be opened says
   which of six causes, and its pause screen names the drive, what is on it and its last size, with Reconnect, Stop sharing
   links… and Switch user, the way back said in words (VS-D7 (a)); after a restart the first start runs `recover-writer`'s
@@ -2261,6 +2262,19 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   (`packages/sidecar-slim/egress.go`'s `netmapNodes` lists Self first; RFC 026 §3.2, "This node itself counts"), so this
   Mac's own apps should reach their window through the page proxy. Owed: one of this Mac's own apps opened in its
   window on a linked Mac (§5).
+
+**PF + CU — the pane header's three buttons, and one count of what a session used** · lanes `lanes/ph` and `lanes/cu` · law
+DESIGN.md §2.7 (PF-23), §8 (PF-24, PF-25); `draft/cost-pipeline/DESIGN.md` §2; DECISIONS PF, CU; the design page *What Your
+Agents Load*
+- Landed 2026-12-23 (M650, M651), on puppeteer 0.5.0 and rosetta 0.1.17: an agent's pane says its model and effort, its context
+  window and its time with its cost, each a button with a card; the phone's pill holds the same three. What a session used is
+  rosetta's one count, on the row, in the Spend view (ten minutes, an hour, a day, a week), in History and on the phone.
+- Left: a pane of another desktop keeps the header it had; longer windows of Spend are the desktop's alone; what one crash of
+  fieldd or rosettad loses for a moment (§6).
+- Owed: bringing the main checkout to this land (its packages, and `../rosetta-pin` at `85b1f4a1` with rosettad built there)
+  waits on James's word; the release-age rows of puppeteer 0.5.0 and rosetta 0.1.17 leave a day after each was published.
+- Designed and not built, of the same page: the New spark sheet, and its look in History and Settings (CX-D5 and CX-D6 are
+  open, §9).
 
 ## 3 Next — queued, in order
 
@@ -2556,6 +2570,9 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   2026-10-31 (M44).*
 - AR-7: his daily dogfood · AR7-D2's 8 s kit wait, measured on a pair bounce.
 
+- **A Codex spark by hand** (CP-5c, M652): on a signed-in Codex, in a test app with its own data: hatched, asked, a tool of
+  VibeField's used, stopped. The claim on Codex's row waits for it.
+
 **Eyeballs (both themes)**
 - Settings → Updates (AU-3; the update card left General with B2) with the Me menu's update row, the dot and the
   question (AU-2), since B3 the status item's update image and the app menu's update item (AU-4), and since B4 the
@@ -2599,6 +2616,9 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   - the bar's "Use";
   - the lists naming profiles in words alone.
   None of it has been seen on a real desk; the badge has been drawn only in the playground's stills.
+
+- **The pane header's three buttons and their cards** (PF-23…25, M651) on a running desktop and on a phone, by day and by
+  night; the Spend view's week on his own data; the figures after a week of use.
 
 **Releases, edits and chores**
 - Releases: puppeteer 0.3.0 PUBLISHED 10-28 08:19Z and pinned (`1469639a6`, with QW1 stack B) · a later puppeteer
@@ -2689,7 +2709,19 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - MV's owed: the cd row's failure dump still lacks the active pane's last rows, which need a test door in the product or ghosttea (LANDED, M246); the after-MV list — LANDED §MV "Known, not fixed", §SWF.
 - RA-D6's own item; AGENT_PLANE.md gains entries for `thinking-ar-reattach.md` and `thinking-agent-onboarding.md` — `thinking-ar-reattach.md` §6.
 
+- A crash of fieldd within 30 s of a change loses the header's model and ring until the agent's next answer; after
+  rosettad went away right after a pane's first answer its cost can say less, with its "+", until the record has read the
+  rest: a second after one crash, longer while rosettad goes on failing — LANDED M650, M651.
+- A Codex pane held after an update or a killed fieldd is resumed in a new pane once its record has been still for 30 s, so an
+  answer the model thinks about for longer is lost (`idleVerdict`, `agent-runtime.ts`; seen twice on the real pair) — LANDED M651.
+- A Grok pane's header stays on the conversation before after a `/new` typed in it; Antigravity's skills, files and servers have
+  a figure and no names; Pi gives no share of its window — LANDED M651.
+- An adapter's note on a run is in fieldd's log and on no surface; after a Pause Godview's frame says "Pausing current turn…"
+  for its own 8 s (puppeteer-views); a command or an agent that a turn started runs on after a Pause — LANDED M652.
+
 **History (AR-8)**
+- `history-road`, `history-road-clear` and `one-count-road` close their worlds under the package's 30 s hook. Removing 20,000 session files
+  took a busy disk longer once (2026-12-23; 2.7 s apart, on main alike): that hook wants a limit of its own — LANDED M650.
 - R8/R9 are built upstream and not passed: `projectStatsBatch` and the repository address — build-hf §5.
 - P2's measurements, on the mini: the paired `perf:godview --source-a model` (M40), a paired capture against pre-P2, the blur-18 scrim's CDP trace — LANDED §AR-8 P2.
 - The live peek's ground uses the token default, not the viewer's terminal appearance (`LivePeekPane.tsx`) — LANDED §AR-8 P2.
@@ -2708,6 +2740,11 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   ("History is still reading this.") for as long as History holds a folder of that agent: its sources are not
   read, so a clear that would leave them behind is refused. Nothing in this landing removes an agent from the
   catalog; the release that first does decides what happens to its folders (track HR) — LANDED M595.
+
+- For a later rosetta: a first build of History is held in memory until it is saved, whatever the machine has (up to 18 GB on
+  a large one); the kinds of token stand in no hour row; the working time asks sessions that ended before the window; after
+  a reload a store's row says it is building for a moment though it is canonical; a stream asked of a session that a first
+  build does not hold yet is refused as an internal error, not as not ready — LANDED M650.
 
 **Terminal (TP · GT · TM)**
 - D6's cell half: wire.rs `InputOp::PastePart`, per-activation reassembly/discard, audit lines, `CELL_CAPABILITIES += "paste-parts"`, a cell-wide bound, a wire.rs fixtures row — LANDED §TM (D6).
@@ -2739,6 +2776,9 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - `smoke:studio` reds when its window is covered: give Studio's acceptance window DK-11's frames. *Note 2026-10-31 (PR #6): DK-11's frames (`backgroundThrottling: false`) keep a covered page visible, while `UI_SYSTEM.md` now keeps Studio's throttling on and row 26 waits for the page hidden; shape this with item 128.*
 - The SLEEP row's judge (M1, L1, L2, L3) · B5 the still sweep · R5 a refusal's load stamp · V7 a failed page re-asked · pressable shadow-hosted frames (V2–V5).
 - IDLE counts ICE's HoldPass and mat submits outside `perf().frames`: settle on ICE's idle, or ICE reports its hold pass (harness + ICE owners).
+- smoke:canvas's LIVE and USE rows watch a still page for 1.2 s and do not keep clear of the example clock's minute turn, as the REST rows do
+  (DK-6): a watch that stands on the minute counts the clock's one frame. Red once in each on 2026-12-23, both on the minute by the runs' own
+  logs, and green started clear of it. Give both watches REST's helper — LANDED M650.
 - NO-DOCUMENT's ↻ missed its new window once (smoke:canvas, 10-26) · a typed address may not draw while typed (PLAUSIBLE) · M18: host clicks miss by ≤4 CSS px (measure).
 - Two stated limits (James, 2026-10-12) move into §4 as law (§6 Records): a mouse press into a frame at a page scale past 1 rests on units alone; typing into a frame of another site is refused and counted.
 - PT-S1's host-bound files: the stills' golden (`plugins/simulator/test/still.golden.json`, blessed on this Mac: Metal on macOS 26.5.2, `webgpu` 0.4.0) and the committed face words (`plugins/simulator/src/face-words.gen.ts`, 339,375 bytes drawn in this Mac's fonts; accepted for v1 by PT-S1's brief, R5, revisited only if a plugin size budget appears). On another host a still whose bytes differ is refused, naming the host that blessed it, and a regen's diff of the words means another host, never a fault to commit over. The law's "is every iPhone device type installed on this Mac" row compares only on the catalog's Xcode build (17F113) and skips elsewhere, naming both builds (the mini's Xcode 27.1 knows 45: the 42, iPhone 18 Pro, 18 Pro Max and Duo) — LANDED "PT-S1"; `docs/desk-gates.md` row 15.
@@ -3000,8 +3040,8 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 | truffle | Desktop pins `truffle-core = "=0.8.0"` and the five npm sidecars at 0.8.0. Swift pins 0.8.0, the version Ghosttea 0.16.4 requires. | Release 0.8.0 (`eb7f4bd4`) adds vault leases and indexed serving. The PB desktop EL8 of 2026-11-30 (M586) carries five fixes to the serve engine: a WebSocket is joined to its backend only after the backend accepts, the identity headers reach the backend on every proxied request and are stripped in every spelling, a public listener bounds each visitor, and a node asks about Funnel only when something asks. Live route replacement (protocol 14) and public-only Funnel serving and grant events (protocol 15) came with 0.7.30 (2026-11-26). Existing serves use the private listener. PB-2 and PB-3 build on this pin. See DECISIONS TB for the earlier pins and the platform split. |
 | ghosttea | 0.16.4 on Cargo (`=0.16.4`), npm and Swift. The desktop renderer keeps its canvas across session switches and reuses recent routed attachments. Swift uses Truffle 0.8.0, with control protocol 1.20 and libghostty-vt 1.0 (Ghostty `0fa3d577`). | v0.16.4 at `f552ea4f` (0.16.3 on 11-23, 0.16.2 on 11-22, 0.16.1 on 11-21, 0.16.0's: 11-18; 0.15.0's: 11-12; 0.14.0's: 11-02, LANDED "EL8 — Ghostty 1.4"); no checkout needed; `../ghosttea-0.11.2` is only the overlay's coordinate |
 | ICE | `@vibecook/ice` 0.28.0 exact (overrides row; the lock's `73d65100`, the release commit, and tag v0.28.0 on the merge `a97d1ffa`) · strata 0.13.0 via ICE · `loro-crdt` ^1.13.8, one resolution | the EL8 of 12-17 (0.27.0's: 12-16, 0.26.0 folded in; 0.25.0's: 12-10; 0.24.0's: 12-04; 0.23.0's and 0.22.0's: 11-26; 0.21.0's: 11-25) |
-| puppeteer | `@vibefield/puppeteer-*` 0.4.17 exact (the lock's `2dd6bdd0`, v0.4.17, the release #139; the views patch carried, renamed to 0.4.17, its text unchanged) | the EL8 of 11-29 (`4a31633602`, landed 2026-11-30 with track HR, M587…M601): 0.4.16 (`6e80d32e`, the release #132), never pinned here, rides with it: `session:forked` and a forked Claude session's id at the host, a fresh Kimi or Antigravity run's id provisional until it binds, a Claude `/clear` made while no host listened replayed at the next attach, a thread inside a managed Codex TUI followed, a managed profile's run owning its root; and 0.4.17's own (#138): a Codex app-server is ready once its socket accepts. After the EL8 of 11-25 (LANDED "EL8: puppeteer 0.4.15": a long paste Claude Code wraps is confirmed, and a reply stopped with Esc ends its turn), after the EL8 of 11-25 (LANDED "EL8: puppeteer 0.4.14": a briefed Grok run's MCP servers stay on the session its native viewer joins), after the EL8 of 11-24 (LANDED "EL8: puppeteer 0.4.13": 0.4.12, never pinned here, rides with it: a pane's context ring and running time, a session's usage carried by its host, the Grok adapter's session title; and 0.4.13's own: the spend view names a row by its title, a resumed Codex thread keeps its name), after the EL8 of 11-23 (LANDED "EL8: puppeteer 0.4.11": a session's own title names its row), after the EL8 of the same day (LANDED "EL8: puppeteer 0.4.10": the runtime's identity monitor, a sign-in's plan read again as it ages), after the EL8 of 11-22 (LANDED "EL8: puppeteer 0.4.9": the Codex adapter names the model switch), after the EL8 of 11-21 (LANDED "EL8: puppeteer 0.4.8"), after the EL8 of 11-20 (LANDED "EL8: puppeteer 0.4.7": 0.4.5 and 0.4.6, never pinned here, ride with it), the EL8 of 2026-11-18 (M436, `9c9d0181b`; LANDED "EL8: puppeteer 0.4.4": 0.4.3, never pinned here, rides with it), the EL8 of 2026-11-17 (M356, `787552155`; LANDED "EL8: puppeteer 0.4.2": 0.4.1, never pinned here, rides with it) and the EL8 of 11-10 (LANDED "EL8 — puppeteer 0.4.0"; RD-5a-2 `a04850e29` took it exact at 0.2.3); `../puppeteer` is the overlay's coordinate · *Corrected 2026-11-18: this row still said 0.4.0 after M356 moved the pin to 0.4.2 on 2026-11-17.* |
-| rosetta | Rosetta 0.1.16 at `ad8258ad` for rosettad, npm and Swift (M647) · MIT | the EL8s of 11-29, landed 2026-11-30 with track HR (M587…M601): the npm plane and rosettad (`9ba2fb8d44`; v0.1.12 = npm-v0.1.12 = `594be3cb5`, rosetta PR #68): an enrollment record of format 2 names stores of sources with filters, one engine per store, with the store routes; the split at the first start on a format-2 record over a single-store data root is ONE WAY (no older rosettad or VibeField reads that data root after); a session read and followed by turns; the conversation view (`@vibefield/rosetta-room/conversation`); a member read by byte ranges; Claude Code's normalizer 39 → 40, Codex's 22 → 23. Then the Swift plane (`a54a7ed966`): turns, ranged members and a video fed to AVFoundation from those reads. The two 0.1.12 release-age rows went at 2026-12-01T02:48Z, after their day, in a commit of their own (`c7af21fc8d`, landed with the train). The Atlas check was waived for 0.1.12 by James (DECISIONS HR, HR-Q21) and is owed as the first follow-up on rosetta's main. After the EL8 of 11-24 (M556 `1359a8956`; LANDED "EL8: rosetta 0.1.11": the worktree ledger's two host doors, wrapped diff lines, an agent consented after the first import read as an import), after 0.1.10 at `83865a707` on 11-23 (`4968b7f26`: resumable ingestion and bounded shutdown) and the EL8 of 11-23 (M538; LANDED "EL8: rosetta 0.1.9, and IM-1": the room's `importSign`, `/api/status`'s `storage` and `memory`), after the EL8 of 11-21 (M495 `6383c825e`; LANDED "EL8 — rosetta 0.1.8": Antigravity 1.4.12's writer read) and EL8 11-14 (`ed67b0c5b`, M301; 0.1.6 at `31abf8792` → `ea26b0464`, M296, 11-13; 0.1.5 at `68b80fb95`, M230, 11-08); npm and the daemon archives released (v0.1.9), Swift at v0.1.6; adopting the archives remains RD-D7; the Swift row is PAID on vf-m2 by item 257 (M233 `b3a5930b2`); its exact-tree witness stays the old mini's · *Corrected 2026-11-23: this row still said 0.1.7 after M495 moved the pin to 0.1.8 on 2026-11-21.* · *Corrected 2026-11-24: this row still said 0.1.9 at `c5eaded1d` after `4968b7f26` moved the pin to 0.1.10 on 2026-11-23; "npm and the daemon archives released (v0.1.9)" in it is v0.1.11 now.* · *2026-11-30: its "Swift at v0.1.6" is v0.1.12 now (the Swift plane's EL8, `a54a7ed966`).* · **The EL8 of 2026-12-04 (track AT, M618):** rosetta 0.1.13 (v0.1.13 = npm-v0.1.13 = `a9f256ac8`, PR #71, squash-merged that day) carries RO-41, the publish's icon word (a library entry's `publication.icon`), with one Atlas `except` line James picked ((a), 2026-12-04: "ice published, for atlas question, go with your lean"). The npm rows and rosettad moved together; `let rosettaRelease` moves in the Swift plane's own EL8 (no Swift file differs). The projection schema goes 30 → 31 and Claude Code's normalizer 40 → 41 (the protocol stays 30), so the first start rebuilds each user root's index from its ledgers: under a record of stores rosettad rebuilds each store itself before it opens while the others serve, and fieldd stays `ready`; with no record or a format-1 one, fieldd's supervisor runs one `rosettad rebuild` on the mismatch and says `rebuilding`. Its time on a real root is not measured. Then fieldd reads the word onto a page's row and the deal takes it as the glyph's word (AP-D2 (a); DECISIONS' AP row says where that stands). *Corrected 2026-12-04:* this note said, before the release, that every user root takes one `rosettad rebuild`, run by fieldd's supervisor; under a record of stores, which every root through HR's split holds, rosettad rebuilds each store itself and fieldd runs none (`rosettad-supervisor.ts`, rosetta's `serve/daemon.rs`). |
+| puppeteer | `@vibefield/puppeteer-*` 0.5.0 exact (the lock's `8b4e8e23`, v0.5.0, the release #141; the runtime's and the views' patches carried, renamed to 0.5.0, their text unchanged) | the EL8 of 2026-12-23 (`4bbea3a51`, landed with M650 and M651): #140 (the current agent CLIs, ACP SDK 2.15.0), #144 and #145 (a view draws what its host's record lends, a `/branch` in Claude Code moves the pane), #146 to #151 (a pane's header takes a host's own controls, `modelSwitch.now`, each adapter's model, effort and window by part, a Codex turn stopped by the app-server's word, Claude's Ultracode) and #152 (the live estimate's prices of 2026-12-22). After the EL8 of 11-29 (`4a31633602`, landed 2026-11-30 with track HR, M587…M601): 0.4.16 (`6e80d32e`, the release #132), never pinned here, rides with it: `session:forked` and a forked Claude session's id at the host, a fresh Kimi or Antigravity run's id provisional until it binds, a Claude `/clear` made while no host listened replayed at the next attach, a thread inside a managed Codex TUI followed, a managed profile's run owning its root; and 0.4.17's own (#138): a Codex app-server is ready once its socket accepts. After the EL8 of 11-25 (LANDED "EL8: puppeteer 0.4.15": a long paste Claude Code wraps is confirmed, and a reply stopped with Esc ends its turn), after the EL8 of 11-25 (LANDED "EL8: puppeteer 0.4.14": a briefed Grok run's MCP servers stay on the session its native viewer joins), after the EL8 of 11-24 (LANDED "EL8: puppeteer 0.4.13": 0.4.12, never pinned here, rides with it: a pane's context ring and running time, a session's usage carried by its host, the Grok adapter's session title; and 0.4.13's own: the spend view names a row by its title, a resumed Codex thread keeps its name), after the EL8 of 11-23 (LANDED "EL8: puppeteer 0.4.11": a session's own title names its row), after the EL8 of the same day (LANDED "EL8: puppeteer 0.4.10": the runtime's identity monitor, a sign-in's plan read again as it ages), after the EL8 of 11-22 (LANDED "EL8: puppeteer 0.4.9": the Codex adapter names the model switch), after the EL8 of 11-21 (LANDED "EL8: puppeteer 0.4.8"), after the EL8 of 11-20 (LANDED "EL8: puppeteer 0.4.7": 0.4.5 and 0.4.6, never pinned here, ride with it), the EL8 of 2026-11-18 (M436, `9c9d0181b`; LANDED "EL8: puppeteer 0.4.4": 0.4.3, never pinned here, rides with it), the EL8 of 2026-11-17 (M356, `787552155`; LANDED "EL8: puppeteer 0.4.2": 0.4.1, never pinned here, rides with it) and the EL8 of 11-10 (LANDED "EL8 — puppeteer 0.4.0"; RD-5a-2 `a04850e29` took it exact at 0.2.3); `../puppeteer` is the overlay's coordinate · *Corrected 2026-11-18: this row still said 0.4.0 after M356 moved the pin to 0.4.2 on 2026-11-17.* |
+| rosetta | Rosetta 0.1.17 at `85b1f4a1` for rosettad, npm and Swift (M650) · MIT | the EL8s of 11-29, landed 2026-11-30 with track HR (M587…M601): the npm plane and rosettad (`9ba2fb8d44`; v0.1.12 = npm-v0.1.12 = `594be3cb5`, rosetta PR #68): an enrollment record of format 2 names stores of sources with filters, one engine per store, with the store routes; the split at the first start on a format-2 record over a single-store data root is ONE WAY (no older rosettad or VibeField reads that data root after); a session read and followed by turns; the conversation view (`@vibefield/rosetta-room/conversation`); a member read by byte ranges; Claude Code's normalizer 39 → 40, Codex's 22 → 23. Then the Swift plane (`a54a7ed966`): turns, ranged members and a video fed to AVFoundation from those reads. The two 0.1.12 release-age rows went at 2026-12-01T02:48Z, after their day, in a commit of their own (`c7af21fc8d`, landed with the train). The Atlas check was waived for 0.1.12 by James (DECISIONS HR, HR-Q21) and is owed as the first follow-up on rosetta's main. After the EL8 of 11-24 (M556 `1359a8956`; LANDED "EL8: rosetta 0.1.11": the worktree ledger's two host doors, wrapped diff lines, an agent consented after the first import read as an import), after 0.1.10 at `83865a707` on 11-23 (`4968b7f26`: resumable ingestion and bounded shutdown) and the EL8 of 11-23 (M538; LANDED "EL8: rosetta 0.1.9, and IM-1": the room's `importSign`, `/api/status`'s `storage` and `memory`), after the EL8 of 11-21 (M495 `6383c825e`; LANDED "EL8 — rosetta 0.1.8": Antigravity 1.4.12's writer read) and EL8 11-14 (`ed67b0c5b`, M301; 0.1.6 at `31abf8792` → `ea26b0464`, M296, 11-13; 0.1.5 at `68b80fb95`, M230, 11-08); npm and the daemon archives released (v0.1.9), Swift at v0.1.6; adopting the archives remains RD-D7; the Swift row is PAID on vf-m2 by item 257 (M233 `b3a5930b2`); its exact-tree witness stays the old mini's · *Corrected 2026-11-23: this row still said 0.1.7 after M495 moved the pin to 0.1.8 on 2026-11-21.* · *Corrected 2026-11-24: this row still said 0.1.9 at `c5eaded1d` after `4968b7f26` moved the pin to 0.1.10 on 2026-11-23; "npm and the daemon archives released (v0.1.9)" in it is v0.1.11 now.* · *2026-11-30: its "Swift at v0.1.6" is v0.1.12 now (the Swift plane's EL8, `a54a7ed966`).* · **The EL8 of 2026-12-04 (track AT, M618):** rosetta 0.1.13 (v0.1.13 = npm-v0.1.13 = `a9f256ac8`, PR #71, squash-merged that day) carries RO-41, the publish's icon word (a library entry's `publication.icon`), with one Atlas `except` line James picked ((a), 2026-12-04: "ice published, for atlas question, go with your lean"). The npm rows and rosettad moved together; `let rosettaRelease` moves in the Swift plane's own EL8 (no Swift file differs). The projection schema goes 30 → 31 and Claude Code's normalizer 40 → 41 (the protocol stays 30), so the first start rebuilds each user root's index from its ledgers: under a record of stores rosettad rebuilds each store itself before it opens while the others serve, and fieldd stays `ready`; with no record or a format-1 one, fieldd's supervisor runs one `rosettad rebuild` on the mismatch and says `rebuilding`. Its time on a real root is not measured. Then fieldd reads the word onto a page's row and the deal takes it as the glyph's word (AP-D2 (a); DECISIONS' AP row says where that stands). *Corrected 2026-12-04:* this note said, before the release, that every user root takes one `rosettad rebuild`, run by fieldd's supervisor; under a record of stores, which every root through HR's split holds, rosettad rebuilds each store itself and fieldd runs none (`rosettad-supervisor.ts`, rosetta's `serve/daemon.rs`). · **The EL8 of 2026-12-23 (tracks CU and PF, M650, M651):** rosetta 0.1.17 (v0.1.17 = npm-v0.1.17 = `85b1f4a1`, #83 to #88): every token an agent records is counted once, for the session that used it; `GET /api/spend` and `usage_moved`; the prices are a book that takes a newer file while the daemon runs, and a scheduled job of rosetta's keeps that file current; `GET /api/sessions/{id}/context`; a host opens a file in History's own viewer. Protocol 30 stays; the projection schema goes 31 → 32, so an index is built again once from its ledger. |
 | mille | `@vibecook/mille`, `mille-ui` and the native packages at 0.3.7 (`2f1ab7b7`) | the EL8 of 2026-11-17 (M359, `0d1e63b07`; LANDED "EL8 — mille 0.3.6"): RD-5's exit for mille's npm plane, and FS-1b's sibling window closed; `../mille-pin` is the overlay's coordinate · *Corrected 2026-11-18: this row still said `link:../mille-pin` at `c8160d5` and no release past v0.3.4 after M359 moved mille to npm 0.3.6 on 2026-11-17.* |
 | agent-browser | 0.41.0, tag `1453dd37` — RECORDED, not installed (contracts' `pages-record.ts`, EY-0); the install is EY-1's (ask 2 A) | upstream #2445 (`53384771`, merged 2026-11-15), the fix for the event gate behind K1's Path 1 red, was in no release at the 2026-11-17 read (latest 0.43.0); the move off 0.41.0 is a later EL8, to the first release that carries it · *Corrected 2026-11-25: this row said "RECORDED, not installed" after EY-1 1a's EL8 installed 0.41.0 (2026-11-24). 0.41.0 is installed and pinned (`apps/desktop/package.json` and the lock, preflight's pin tie through `scripts/pages-pin.mjs`, wall R33), and its release binary is never started: the engine main starts is the pin's build from source (`pages-record.ts` `sourceBuild`). A packaged app carries no engine yet (1b-ii), so a package has no pages.* |
 | rustc | 1.99.1 (`rust-toolchain.toml`) | EL8 |
@@ -3121,6 +3161,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | EL8 — pins | ACTIVE (watch) | DECISIONS TB; the manifests | ghosttea 0.16.0 (published 2026-11-18) LANDED 11-19 as M434, TL-4b (item 529) next on it; then puppeteer 0.4.3 and the release after it (the plan's tier), rosetta's next release (#42, #58), truffle 0.7.29 and ICE 0.18.0, each when it is published; none is published at this read but ghosttea's. · Swift rejoin |
 | AR — agent runtime | PARKED; AR-3…AR-5b, AR-7, AR-7j, AR-S1…S4e2, AR-S5 landed | `thinking-ar-agent-plane.md`, `thinking-ar-data-topology.md`, `thinking-ar7-typed-agents.md`, `thinking-ar-agents-settings.md` | AR-6 on AR6-D; AR-7j LANDED (M128 `45c3680a3`) |
 | MV — monitor views | PARKED; landed 10-08 | `draft/monitor-view-sdk/design-mv.md`; DESIGN.md §8 | puppeteer 0.3.0 pinned 10-28 (`1469639a6`); item 39 and the tuck wait on a later release; QL ratifications |
+| PF + CU — the pane header's three buttons; one count of what a session used | LANDED 2026-12-23 (M650, M651), on puppeteer 0.5.0 and rosetta 0.1.17 | DESIGN.md §2.7 (PF-23), §8 (PF-24, PF-25); `draft/cost-pipeline/DESIGN.md`; DECISIONS PF, CU | James's look (§5); the page's New spark sheet, History and Settings, on his picks (CX-D5, CX-D6) and his word |
 | HR — one road for agent history | LANDED 2026-11-30 (HR-D1…D31 ruled 11-26, none open: at the lean, in James's own words (HR-D8 neither option put to him, HR-D10 not the lean) and on the page (HR-D28 (b)); HR-Q1…Q34 at the leans): HR-V0…V5, V5b, V7, V8 and the three EL8s, M587…M601 (`94f2c25e3f` … `1d3766ea66`); HR-V6 designed and held (§2's HR block) | `thinking-history-refactor.md` and `history-refactor/seams.md` (filed under `draft/` at the land); DESIGN.md §8/§9; DECISIONS HR | HR-V6 at James's word that the phone runs HR-V7's build · the ceiling's follow-ups · rosetta's Atlas check · the corners in §9 |
 | SG — the session mark | LANDED 2026-12-01 (SG-D1 A, SG-D2 (a), SG-D3 (a), ruled on the page *The Session Mark*): SG-1…SG-5, M602 | DESIGN.md §13 "The session family", "The session act"; DECISIONS SG | the empty pane launcher's resume from the host (puppeteer-views, then its EL8) · the phone's video play disc (§6) |
 | DV — where agents live | LANDED 2026-12-01 (DV-D1…DV-D4 A, ruled on the page *Where Agents Live*): DV-1…DV-6, M603 | DESIGN.md §8 "The Devices map — the frame's third popup", "By machine", "The phone's corner"; DECISIONS DV | the two-desktop run · *The Device Mark*'s forms through the `machine` seam · the column's pills past the room · the phone's sheet map (§6) |
@@ -3307,3 +3348,12 @@ D-1 and D-10, he ruled A the same morning (DECISIONS' compact row). What stays o
    and the screen says the way back in words. A rebind that verifies everything but the binding and then rewrites it for
    the store's new path would lift it: the Locate… built in `c2fea37ad` and taken out in the next commit would need that
    one change. No lean.
+26. **CX-D5 and CX-D6 (the page *What Your Agents Load*).** Which profiles a spark may use, and where the New spark sheet's
+   numbers come from. Both wait on building that sheet, and the page's History and Settings. Leans, the page's: CX-D5 A,
+   every spark reaches every profile; CX-D6 C, each agent's own numbers from its last session in that profile.
+27. **The phone's Spend over longer windows (CU, M650).** The phone draws the ten minutes alone; the hour, the day and the week
+   are the desktop's. No lean: a phone can ask for them, and nothing on the page draws them.
+28. **A flow and a paused step.** A flow goes on when a person pauses one of its steps, as its run says the turn is over. Asked
+   on 2026-12-22, not answered. Lean: the flow waits until the step goes on or is ended.
+29. **A Grok pane after a typed `/new`.** Its header stays on the conversation before. The way to follow it is known and written
+   down; one sealed try of Grok would settle it. Lean: mend it with Grok's next slice.
