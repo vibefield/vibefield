@@ -1,5 +1,5 @@
 {
-  "originHash" : "dfe8d5b741afc9c7c702ab1cf4b6e030349e334f7d44ea66ae8ccb8ba3df9694",
+  "originHash" : "7a7e8a0e2e896d50262cb07083573386e63e88dc17461528460e3b7f60c5f79d",
   "pins" : [
     {
       "identity" : "ghosttea",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vibefield/rosetta.git",
       "state" : {
-        "revision" : "ad8258adf65c19549001c19ab5c482b5c765b599",
-        "version" : "0.1.16"
+        "revision" : "85b1f4a10ed613afb11b0ff42f2b7392204aaebb",
+        "version" : "0.1.17"
       }
     },
     {
