@@ -20,6 +20,7 @@ import { activityWords, type SparkEntry } from "./spark-status";
 import { SPARKS_UNREADABLE, type SparksReading } from "./sparks-feed";
 import { ThreadItemsView } from "./ThreadItemsView";
 import type { ThreadItem } from "./thread-items";
+import type { ChatAct } from "./thread-keep";
 import { lastingMarkOf, NO_LATCHES, type ThreadMark, threadMarksOf } from "./thread-marks";
 import "./chat.css";
 
@@ -40,11 +41,7 @@ import "./chat.css";
 // *Amended 2026-11-08 (track ES):* with no spark the panel is the night (`ChatEmptyView`, handed in), never "No sparks
 // yet"; there is no list column until the first spark.
 
-/** What the chosen spark's act is doing: at rest, under way, or refused in fieldd's words. */
-export type ChatAct =
-  | { readonly state: "idle" }
-  | { readonly state: "busy" }
-  | { readonly state: "refused"; readonly reason: string };
+export type { ChatAct };
 
 export interface ChatPanelViewProps {
   reading: SparksReading;
@@ -55,6 +52,7 @@ export interface ChatPanelViewProps {
   /** each thread's mark, by its spark (the window's feed keeps them: `useThreadMarks`); absent, the reading's alone,
    * a need standing now */
   marks?: ReadonlyMap<SparkId, ThreadMark>;
+  /** what the shown thread's Wake is doing */
   act?: ChatAct;
   onChoose?: (spark: SparkId) => void;
   /** its last session, resumed (`compose.sparks.open`) */

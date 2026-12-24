@@ -44,6 +44,7 @@ import {
   startSparksFeed,
 } from "../src/chat/sparks-feed";
 import { STARTERS, type Starter, sparkIsNew } from "../src/chat/thread-items";
+import { resetThreadKeepForTest } from "../src/chat/thread-keep";
 import { THREAD_MARK_WORDS, type ThreadMark } from "../src/chat/thread-marks";
 import type { ThreadPortsLike } from "../src/chat/thread-ports";
 import { ChatPreview } from "../src/design-system/ChatPreview";
@@ -260,6 +261,7 @@ afterEach(() => {
   stop?.();
   stop = null;
   resetPendingSaysForTest();
+  resetThreadKeepForTest();
   stopHearing?.();
   stopHearing = null;
   shown.opened = [];
@@ -1675,6 +1677,39 @@ describe("Chat, live (the feed and its acts)", () => {
     );
     expect(headActs()).toEqual([["Wake", "wake"]]);
   });
+
+  it.each([
+    ["answered", null],
+    ["refused", "the spark's agent has no sign-in"],
+  ])(
+    "says Waking… in the head while a Send wakes the spark too, and stands Wake there again once that wake is %s (TH-2)",
+    async (_end, refusal) => {
+      const { port, door } = scripted([KIWI]);
+      let answer: () => void = () => undefined;
+      port.held = new Promise((resolve) => {
+        answer = resolve;
+      });
+      port.refuse = refusal;
+      stop = startSparksFeed({
+        ...door,
+        say: async ({ spark, requestId }) => ({ spark, requestId, state: "waking", queued: true }),
+      });
+      mount(<Chat />);
+      await settle();
+      expect(headActs()).toEqual([["Wake", "wake"]]);
+      typeText("carry on with the migration");
+      await act(async () => $(".vf-chat-send")?.click());
+      expect(port.woke).toEqual(["sp-kiwi0001"]);
+      expect(headActs()).toEqual([["Waking…", "wake"]]);
+      // the wake is over and the list still says Kiwi sleeps: Wake can be pressed, never left waking. What a Send's
+      // wake was refused for is the Send's to say, on the line; the status's place says it for the head's Wake alone
+      await act(async () => answer());
+      await settle();
+      expect(headActs()).toEqual([["Wake", "wake"]]);
+      expect(headAct("wake")?.disabled).toBe(false);
+      expect(words($(".vf-chat-thread-status"))).toBe("Asleep");
+    },
+  );
 
   // Item 293 (OB-L1, §4.3): a Live card sent to a sleeping spark is handed to the run its wake started. The wake's own
   // answer (`compose.sparks.open`) carries that run; the list may still say the record's ended session, as it does

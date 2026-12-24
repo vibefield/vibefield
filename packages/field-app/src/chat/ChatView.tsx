@@ -1,30 +1,19 @@
-import type { NeedsItem, SparkId, SparkSummary } from "@vibefield/contracts";
-import {
-  type ReactElement,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import type { NeedsItem, SparkId } from "@vibefield/contracts";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "../field/desk/bar/bar-motion";
 import type { KeyedCallClient } from "../forwarded-call";
 import { dealSession } from "../frame/cards/cards-sources";
-import { handOver } from "../frame/cards/hand-over";
 import type { FrameSurface } from "../frame/frame-surface";
 import { jumpNote, sayOnLine } from "../frame/line-door";
 import { sayStatus } from "../frame/status-line";
 import { requestView } from "../frame/view-state";
 import type { ViewKeys } from "../frame/views";
 import { floorRunOf, RUNS_UNREAD, readRunRows } from "../history/jump";
-import { handFileKept, stillKept } from "../host";
 import { getRendererLogger } from "../logging";
 import { NO_HANDLES, sessionHandlesOf } from "./at-rows";
 import { ChatComposer, type ComposerPort } from "./ChatComposer";
 import { ChatEmptyView } from "./ChatEmptyView";
-import { type ChatAct, ChatPanelView, shownOf } from "./ChatPanelView";
-import type { DraftMessage, DraftPart, SendCarried } from "./composer-draft";
+import { ChatPanelView, shownOf } from "./ChatPanelView";
 import { CREW_WORDS, type CrewActRefusal, type CrewCard, crewCardsOf } from "./crew-card";
 import { CREWS_READING, type CrewsDoor, type CrewsReading, useSparkCrews } from "./crews-port";
 import {
@@ -37,20 +26,13 @@ import {
 } from "./head-act";
 import { useNeedsCard } from "./needs-card-stand";
 import { type NightAgentsDoor, nightProviders, useNightAgents } from "./night-agents";
-import {
-  letGoPendingSays,
-  settlePendingSay,
-  standPendingSay,
-  usePendingSays,
-} from "./pending-says";
+import { letGoPendingSays, usePendingSays } from "./pending-says";
 import { useProfileSets } from "./profile-sets";
 import { revealRun } from "./reveal-run";
 import { sparkCardOrigin, sparkCardSession } from "./spark-card";
 import type { SparkEntry } from "./spark-status";
 import {
   boardRowNow,
-  type SparkOpener,
-  type SparkSayer,
   type SparkStopper,
   showThread,
   sparkEntryNow,
@@ -64,22 +46,16 @@ import {
   useSparkStopper,
   useSparksReading,
   useThreadMarks,
-  whenSparkEntry,
 } from "./sparks-feed";
 import { startersOf } from "./starters";
+import { sendIntoThread, startThread, type ThreadDoors, wakeThread } from "./thread-acts";
 import { ThreadConversationMount, ThreadRecordLine } from "./thread-chunk";
 import { sparkWorking, threadFactsOf } from "./thread-facts";
 import type { ThreadHistory, ThreadHistoryFeedLike } from "./thread-history";
 import { footItemsOf, type Starter, sparkIsNew } from "./thread-items";
+import { askWhole, parkDraft, useThreadKept } from "./thread-keep";
 import { threadMediaDoor } from "./thread-media";
 import { type ThreadPortsLike, windowThreadPorts } from "./thread-ports";
-import {
-  handToSpark,
-  sayRequestId,
-  sendNote,
-  sendToThread,
-  type ThreadSendOutcome,
-} from "./thread-send";
 import { threadSpineOf } from "./thread-spine";
 import { saidRequestsOf } from "./transcript-items";
 import {
@@ -89,19 +65,15 @@ import {
   useSparkTranscript,
 } from "./transcript-port";
 
-/** How long a send waits for a spark just woken to show a session before it says it has none (OB-L1). */
-const HAND_RUN_WAIT_MS = 5_000;
-
 // CHAT, THE CONTROLLER (SP-1b, SP-1d, TH-1; DESIGN.md §8 "Chat's list", "Chat's thread", "Chat's composer"). It draws
 // the window's one feed (`sparks-feed.ts`, which the frame's host starts for the window's life, so Chat's cell hears a
 // spark that needs you from any view), holds the chosen spark (the newest when Chat first shows one, kept until
 // another is chosen), draws the shown spark's conversation (since HR-V5, the amendment below: read from History's
 // service by the shared view, with VibeField's own facts from the spark's record, read through the window's own ticket,
 // `useSparkTranscript`; the earlier conversations once asked for) with this window's sends the record does not show
-// yet (`usePendingSays`, let go as the record shows them), mounts its composer (`ChatComposer`),
-// keeps each thread's draft for the window's life, and runs the thread's two acts that wake a spark — Wake (in the
-// head since TH-2), and Send — through the feed's one wake (`SparkOpener`). Send queues your words through the feed's
-// say (`compose.sparks.say`), and its bubble stands at once (`pending-says.ts`). Since TH-2 it runs the head's other
+// yet (`usePendingSays`, let go as the record shows them), mounts its composer (`ChatComposer`), and presses the
+// thread's two acts that wake a spark: Wake (in the head since TH-2) and Send (`thread-acts.ts`, over what the thread
+// keeps, `thread-keep.ts`: each was this controller's own until SA-7, 2026-12-24). Since TH-2 it runs the head's other
 // acts: Jump to, the spark's own session in Godview by Jump to's path, its row read at the press (`reveal-run.ts`,
 // which the card's Show goes through too), and Pause current turn, `agent.pause` once through the feed
 // (`head-act.ts`), each Pause kept for the turn it was pressed in. A starter pressed in the flow's hello is sent as
@@ -111,7 +83,7 @@ const HAND_RUN_WAIT_MS = 5_000;
 // view — so opening a thread reads it, and draws each row's mark as the feed keeps it. It reads the Agent Profiles once
 // for every thread (`useProfileSets`: on its first show, and again as @ opens) and hands the reading to the composer's
 // @; with the board's rows it numbers the shown thread's sessions as @ does (`sessionHandlesOf`), and its card names
-// them so. What it chose, which threads an act holds, and what its cards answer, are this view's alone.
+// them so. What it chose, and what its cards answer, are this view's alone.
 // Since track ES, with no spark the panel is the night (`ChatEmptyView`): it reads which agents here can be a spark
 // while the night stands (`useNightAgents`), and its New spark and first jobs open the New spark sheet, the line's
 // create; Open Agents settings is the window's (`onOpenAgents`). ES-2: a first job is handed to the frame as the sheet
@@ -130,8 +102,6 @@ const HAND_RUN_WAIT_MS = 5_000;
 
 /** How often the rows' times are said again while Chat shows ("now" becomes "9:41"). */
 const CLOCK_MS = 30_000;
-
-const NO_DRAFT: readonly DraftPart[] = Object.freeze([]);
 
 export function ChatView({
   active,
@@ -187,7 +157,6 @@ export function ChatView({
   // the Agent Profiles, read once for every thread's @ (on Chat's first show, and again as @ opens)
   const profiles = useProfileSets(port, active);
   const [chosen, setChosen] = useState<SparkId | null>(null);
-  const [act, setAct] = useState<{ readonly spark: SparkId; readonly act: ChatAct } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // SP-1c — a spark just hatched from the sheet is the one Chat shows
   const request = useChooseRequest();
@@ -201,128 +170,10 @@ export function ChatView({
     return () => window.clearInterval(timer);
   }, [active]);
 
-  // each thread's draft, for the window's life and written nowhere (HN-D9's rule): state, so what reads it redraws.
-  // It is the one copy: the composer parks each change here, and a send's clearing is made here, to the draft as the
-  // thread holds it when the send is queued — whichever composer is drawn for the thread by then follows it.
-  const [drafts, setDrafts] = useState<ReadonlyMap<SparkId, readonly DraftPart[]>>(() => new Map());
-  const park = useCallback((spark: SparkId, next: SetStateAction<readonly DraftPart[]>) => {
-    setDrafts((held) => {
-      const now = held.get(spark) ?? NO_DRAFT;
-      const parts = typeof next === "function" ? next(now) : next;
-      return parts === now ? held : new Map(held).set(spark, parts);
-    });
-  }, []);
-
-  // One act at a time into a thread, Wake's, Send's or a starter's (DESIGN.md §8 "Chat's thread", "Chat's
-  // composer"): a Send into a thread Wake is waking would wake the spark a second time. While one runs, Wake, the
-  // starters and Send wait,
-  // and a press of any does nothing: the ref is the one guard, which Wake and every send read (so a press within the
-  // tick of another is turned away), and the state draws it.
-  const [heldThreads, setHeldThreads] = useState<ReadonlySet<SparkId>>(() => new Set());
-  const heldNow = useRef(new Set<SparkId>());
-  const holdThread = useCallback((spark: SparkId, held: boolean) => {
-    if (held) heldNow.current.add(spark);
-    else heldNow.current.delete(spark);
-    setHeldThreads(new Set(heldNow.current));
-  }, []);
-
-  // Wake, in the head (TH-2; on the line before): it holds the thread while it runs, and its refusal is said once, in
-  // fieldd's words, on the line under the head while that line stands
+  // the feed's one wake and its say: what Wake, Send and a starter go through
   const open = useSparkOpener();
   const sayer = useSparkSayer();
-  const wake = useCallback(
-    async (opener: SparkOpener, entry: SparkEntry): Promise<void> => {
-      const spark = entry.spark.id;
-      if (heldNow.current.has(spark)) return;
-      holdThread(spark, true);
-      setAct({ spark, act: { state: "busy" } });
-      try {
-        await opener(spark);
-        setAct(null);
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        setAct({ spark, act: { state: "refused", reason } });
-      } finally {
-        holdThread(spark, false);
-      }
-    },
-    [holdThread],
-  );
-
-  // Send (`thread-send.ts`, TH-1): queued to the spark as yours through the feed's say, after the same wake for a
-  // spark asleep or not started. Its bubble stands once the window's own checks pass ("Waking Vela…" while it wakes),
-  // takes the say's receipt, and leaves if the send is not taken; a refusal is the send's note, said once. While
-  // another act holds the thread it does nothing and answers null, so nothing is said and nothing let go.
-  const sendTo = useCallback(
-    (entry: SparkEntry, opener: SparkOpener, sayer: SparkSayer) =>
-      async (
-        message: DraftMessage,
-        stills: readonly string[],
-        carried?: SendCarried,
-      ): Promise<ThreadSendOutcome | null> => {
-        const spark = entry.spark.id;
-        if (heldNow.current.has(spark)) return null;
-        holdThread(spark, true);
-        // asleep or not started: its session does not run, so the send wakes it first
-        const needsWake = !entry.awake;
-        const requestId = sayRequestId();
-        // the wake's own answer (item 293): its session is the run the wake started or resumed. The list may still say
-        // the record's ended session for a while, so a send that woke the spark hands to this run, or to none
-        let woken: SparkSummary | null = null;
-        let outcome: ThreadSendOutcome;
-        try {
-          outcome = await sendToThread(
-            {
-              needsWake,
-              wake: async () => {
-                setAct({ spark, act: { state: "busy" } });
-                try {
-                  woken = await opener(spark);
-                } finally {
-                  setAct((current) => (current?.spark === spark ? null : current));
-                }
-              },
-              say: ({ chips, ...ask }) =>
-                sayer({ spark, ...ask, ...(chips.length > 0 ? { chips: [...chips] } : {}) }),
-              stillKept,
-              handFileKept: (path) => handFileKept(path),
-              // a spark this send woke: the run its wake answered, or none (noRun's words), never the list's older
-              // entry; one already awake: its live session, read from the feed (§4.3, OB-L1)
-              hand: handToSpark(async () => {
-                if (needsWake) return woken?.session?.runtimeRunId;
-                const now = await whenSparkEntry(
-                  spark,
-                  (current) => current.ownRuns.length > 0,
-                  HAND_RUN_WAIT_MS,
-                );
-                return now?.spark.session?.runtimeRunId ?? now?.ownRuns[0];
-              }, handOver),
-              sending: () =>
-                standPendingSay(spark, {
-                  requestId,
-                  text: message.text,
-                  chips: message.chips,
-                  at: new Date().toISOString(),
-                  ...(needsWake ? { state: "waking" } : {}),
-                }),
-            },
-            message,
-            stills,
-            requestId,
-            carried,
-          );
-        } finally {
-          holdThread(spark, false);
-        }
-        settlePendingSay(
-          spark,
-          requestId,
-          outcome.state === "queued" ? outcome.receipt.state : null,
-        );
-        return outcome;
-      },
-    [holdThread],
-  );
+  const doors: ThreadDoors | null = open === null || sayer === null ? null : { open, say: sayer };
 
   // Jump to, in the head (TH-2): the spark's own session in Godview by Jump to's path, its row read at the press, never
   // from what was drawn; the note says what came of it ("Jumped to its pane", or Jump to's refusal). It holds no
@@ -385,32 +236,22 @@ export function ChatView({
       );
   }, [reading, pauses]);
 
-  // A starter, pressed: sent as Send sends (no chips, no stills), its outcome said in Send's own words — never while an
-  // act holds its thread (the send's own guard).
-  const start = useCallback(
-    async (entry: SparkEntry, opener: SparkOpener, sayer: SparkSayer, words: string) => {
-      const outcome = await sendTo(entry, opener, sayer)({ text: words, chips: [] }, []);
-      const note = outcome === null ? null : sendNote(outcome, entry.spark.name);
-      if (note !== null) sayOnLine(note);
-    },
-    [sendTo],
-  );
-
   // ES-2 — a hatch's first job (DESIGN.md §8 "The New spark sheet", Its first job): the sheet hands it with its choice,
   // only after the hatch; it is sent here as Send sends, once (`takeFirstJob`), as soon as the spark's row is read
   useEffect(() => {
     if (request === null || reading.state !== "ready" || open === null || sayer === null) return;
     for (const entry of reading.entries) {
       const job = takeFirstJob(entry.spark.id);
-      if (job !== null) void start(entry, open, sayer, job);
+      if (job !== null) void startThread(entry, { open, say: sayer }, job);
     }
-  }, [open, reading, request, sayer, start]);
+  }, [open, reading, request, sayer]);
 
   const shown = shownOf(reading.state === "ready" ? reading.entries : [], chosen);
   // Chat opens on the newest spark and keeps it until another is chosen (DESIGN.md §8 "Chat's list", the thread it
   // shows): a spark whose activity is newer moves up the list, and never takes the thread.
   // A hatch's choice asked in the same pass stands (the updater keeps what was chosen first).
   const shownId = shown?.spark.id;
+  const kept = useThreadKept(shownId ?? null);
   useEffect(() => {
     if (active && chosen === null && shownId !== undefined) {
       setChosen((current) => current ?? shownId);
@@ -476,12 +317,7 @@ export function ChatView({
   // HR-V5 (2026-11-27; DESIGN.md §8 "The spark's transcript", reversed 2026-11-26) — the record is VibeField's own
   // facts and the thread's spine; the conversation itself is read from History's service by the shared view, over the
   // chain the spine names, through the thread's own ports (`ThreadConversationMount`, the thread's chunk).
-  const [whole, setWhole] = useState<ReadonlySet<SparkId>>(() => new Set());
-  const record = useSparkTranscript(
-    onScreen,
-    transcripts,
-    onScreen !== null && whole.has(onScreen),
-  );
+  const record = useSparkTranscript(onScreen, transcripts, onScreen !== null && kept.whole);
   // in another view nothing is read, and the thread keeps what it last drew (so it neither flashes nor loses its
   // scroll when Chat shows again)
   const lastRecord = useRef<{ readonly spark: SparkId; readonly record: TranscriptReading } | null>(
@@ -497,8 +333,7 @@ export function ChatView({
     if (said.size > 0) letGoPendingSays(onScreen, said);
   }, [onScreen, record]);
   const live = shown?.run?.alive === true ? shown.run.runtimeRunId : null;
-  const wholeShown = shownId !== undefined && whole.has(shownId);
-  const spine = useMemo(() => threadSpineOf(drawn, wholeShown, live), [drawn, wholeShown, live]);
+  const spine = useMemo(() => threadSpineOf(drawn, kept.whole, live), [drawn, kept.whole, live]);
   const facts = useMemo(
     () =>
       shown === undefined ? [] : threadFactsOf({ entry: shown, reading: drawn, spine, pending }),
@@ -663,11 +498,11 @@ export function ChatView({
           face={shownFace}
           starters={starters.starters}
           startersHeld={starters.state === "reading"}
-          sending={heldThreads.has(shown.spark.id)}
-          {...(open === null || sayer === null
+          sending={kept.held}
+          {...(doors === null
             ? {}
-            : { onStarter: (words: string) => void start(shown, open, sayer, words) })}
-          onEarlier={() => setWhole((asked) => new Set(asked).add(shown.spark.id))}
+            : { onStarter: (words: string) => void startThread(shown, doors, words) })}
+          onEarlier={() => askWhole(shown.spark.id)}
           working={sparkWorking(shown)}
           crews={cards}
           onCrewRow={(runtimeRunId) => void revealMember(runtimeRunId)}
@@ -687,19 +522,19 @@ export function ChatView({
   // the composer stands under every thread, awake or not: Send wakes the spark (no feed, no wake and no say: none is
   // drawn)
   const composer =
-    shown === undefined || open === null || sayer === null ? undefined : (
+    shown === undefined || doors === null ? undefined : (
       <ChatComposer
         key={shown.spark.id}
         entry={shown}
         active={active}
-        parked={drafts.get(shown.spark.id) ?? NO_DRAFT}
-        onPark={(next) => park(shown.spark.id, next)}
+        parked={kept.draft}
+        onPark={(next) => parkDraft(shown.spark.id, next)}
         surface={surface}
         onSurfaceChange={onSurfaceChange}
         profiles={profiles}
         port={port}
-        send={sendTo(shown, open, sayer)}
-        threadSending={heldThreads.has(shown.spark.id)}
+        send={(message, stills, carried) => sendIntoThread(shown, doors, message, stills, carried)}
+        threadSending={kept.held}
         takeKeyboard={draftKeyboard}
       />
     );
@@ -729,9 +564,11 @@ export function ChatView({
       chosen={chosen}
       now={now}
       marks={marks}
-      act={act !== null && act.spark === shown?.spark.id ? act.act : { state: "idle" }}
+      act={kept.act}
       onChoose={setChosen}
-      {...(open === null ? {} : { onWake: (entry: SparkEntry) => void wake(open, entry) })}
+      {...(open === null
+        ? {}
+        : { onWake: (entry: SparkEntry) => void wakeThread(entry.spark.id, open) })}
       onJump={(entry) => void jump(entry)}
       jumping={shown !== undefined && jumping.has(shown.spark.id)}
       {...(pauser === null ? {} : { onPause: (entry: SparkEntry) => void pause(pauser, entry) })}
@@ -741,7 +578,7 @@ export function ChatView({
       }}
       {...(flow === undefined ? {} : { flow })}
       items={footItems}
-      sending={shown !== undefined && heldThreads.has(shown.spark.id)}
+      sending={kept.held}
       onAnswer={needs.answer}
       onShowAsk={showAsk}
       cardRef={needs.cardRef}

@@ -29,6 +29,7 @@ import { CANNOT_LIST_AGENTS } from "../src/chat/new-spark";
 import { useProfileSets } from "../src/chat/profile-sets";
 import { sparkEntriesOf } from "../src/chat/spark-status";
 import { type SparksPort, sparksPortOver, startSparksFeed } from "../src/chat/sparks-feed";
+import { resetThreadKeepForTest } from "../src/chat/thread-keep";
 import type { ThreadSendOutcome } from "../src/chat/thread-send";
 import { ChatPreview } from "../src/design-system/ChatPreview";
 import { CHAT_STATES, type ChatState } from "../src/design-system/chat-fixtures";
@@ -235,6 +236,7 @@ afterEach(() => {
   host = null;
   stopFeed?.();
   stopFeed = null;
+  resetThreadKeepForTest();
 });
 
 interface Mounted {

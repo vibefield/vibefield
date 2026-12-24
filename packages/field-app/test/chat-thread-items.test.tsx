@@ -37,6 +37,7 @@ import {
 } from "../src/chat/sparks-feed";
 import { ThreadItemsView } from "../src/chat/ThreadItemsView";
 import { helloWords, STARTERS, type ThreadItem } from "../src/chat/thread-items";
+import { resetThreadKeepForTest } from "../src/chat/thread-keep";
 import type { ThreadSendDeps, ThreadSendOutcome } from "../src/chat/thread-send";
 import type { TranscriptDoor } from "../src/chat/transcript-port";
 import { ChatPreview } from "../src/design-system/ChatPreview";
@@ -217,6 +218,7 @@ beforeEach(() => {
   road.requestId = null;
   says = [];
   resetPendingSaysForTest();
+  resetThreadKeepForTest();
   queued = [];
   road.outcome = () => Promise.resolve(road.queued);
   said = [];

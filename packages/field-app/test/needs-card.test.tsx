@@ -46,6 +46,7 @@ import {
 import { sparkEntriesOf } from "../src/chat/spark-status";
 import { type SparksPort, startSparksFeed } from "../src/chat/sparks-feed";
 import { footItemsOf, sparkIsNew } from "../src/chat/thread-items";
+import { resetThreadKeepForTest } from "../src/chat/thread-keep";
 import { ChatPreview } from "../src/design-system/ChatPreview";
 import {
   LIVE_BEAT_MS,
@@ -280,6 +281,7 @@ beforeEach(() => {
   noted = [];
   stopHearing = hearLineSays((text) => noted.push(text));
   resetStatusLineForTest();
+  resetThreadKeepForTest();
 });
 
 afterEach(() => {
