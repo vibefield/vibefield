@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { LAYOUT, type SparkId, type SparkRecord } from "@vibefield/contracts";
+import { LAYOUT, pinnedSparks, type SparkId, type SparkRecord } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { RpcCallError } from "../src/native-link";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
@@ -95,8 +95,8 @@ function attach(profile: string, vault?: Vault) {
   return { ...attachment, home, ...stores(profile, home) };
 }
 
-/** A vault with two sparks: Vela's crews and conversation, a deleted spark's conversation, and what a crash, a careless
- * hand and a killed write left beside them. */
+/** A vault with two sparks: Vela's crews and conversation, Lyra's pin, a deleted spark's conversation, and what a crash,
+ * a careless hand and a killed write left beside them. */
 async function world() {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-vault-sparks-")));
   made.push(base);
@@ -106,11 +106,8 @@ async function world() {
   await initializeStorage(profile, root);
   const w = attach(profile);
   const { records, kept, transcripts, home } = w;
-  for (const [id, name] of [
-    [VELA, "Vela"],
-    [LYRA, "Lyra"],
-  ] as const)
-    records.write(spark(profile, id, name));
+  records.write(spark(profile, VELA, "Vela"));
+  records.write({ ...spark(profile, LYRA, "Lyra"), pinnedAt: AT });
   kept.update(VELA, (record) => ({
     ...record,
     crews: [{ id: CREW, sparkRun: RUN, at: AT, members: [] }],
@@ -575,6 +572,9 @@ describe("a vault with sparks, moved and restored", () => {
     runs: at.transcripts.runs(VELA),
     lines: [at.transcripts.read(VELA, RUN), at.transcripts.read(GONE, "run-gone")],
   });
+  /** SA-4 (2026-12-24): a pin is a field of its spark's record, and goes where the record goes. */
+  const pinned = (at: Pick<World, "records">) =>
+    pinnedSparks(at.records.list()).map(({ name }) => name);
   /** A line's words without what signed them. */
   const unsigned = (held: ReturnType<typeof served>) =>
     JSON.parse(JSON.stringify(held, (key, value) => (key === "mac" ? undefined : value)));
@@ -588,6 +588,7 @@ describe("a vault with sparks, moved and restored", () => {
     const moved = attach(w.profile);
     expect(moved.vault.root).toBe(join(w.base, "larger"));
     expect(served(moved)).toEqual(before);
+    expect(pinned(moved)).toEqual(["Lyra"]);
     expect(
       (await verifyOwners(w.profile, moved.vault.root, moved.vault.catalog(), {})).digest,
     ).toBe(digest);
@@ -612,6 +613,7 @@ describe("a vault with sparks, moved and restored", () => {
     );
     // the same words, every line of them verified by the real stores under the keys made here
     expect(unsigned(served(held))).toEqual(unsigned(before));
+    expect(pinned(held)).toEqual(["Lyra"]);
     expect(before.lines[0]).toMatchObject({ dropped: 1 });
     for (const parts of KEYS)
       expect(readFileSync(join(profile, ...parts), "utf8")).not.toBe(

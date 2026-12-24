@@ -6,7 +6,9 @@ import {
   type AgentProfileSet,
   type AgentSessionSummary,
   type ComposeSparksHatchParams,
+  pinnedSparks,
   RECORD_STORES,
+  SPARK_PINS_MAX,
   SPARK_RECORD_FORMAT,
   SparkId,
   SparkRecord,
@@ -68,6 +70,7 @@ export class SparkStore {
   readonly #signer: RecordSigner;
   readonly #logger: Logger;
   readonly #guard: StoreGuard;
+  readonly #listeners = new Set<() => void>();
 
   constructor(private readonly opts: SparkStoreOptions) {
     this.#logger = opts.logger ?? createNoopLogger();
@@ -135,6 +138,7 @@ export class SparkStore {
     } catch (error) {
       this.#guard.refused(error);
     }
+    this.#changed();
   }
 
   /** HR-V4 (2026-11-26, S16 items 8 and 9) — spark history cleared, on this spark: its record re-read as it
@@ -154,6 +158,27 @@ export class SparkStore {
   forget(id: SparkId): void {
     this.#guard.here();
     rmSync(this.path(id), { force: true });
+    this.#changed();
+  }
+
+  /** SA-4 (2026-12-24) — be told each time a record was kept or taken away: every change of a spark's record is made
+   * here, whoever asks for it. One that was refused tells nobody. Answers its unsubscribe. */
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** The change is made by now, so a listener's own fault is logged: thrown, it would read as a refused write. */
+  #changed(): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (error) {
+        this.#logger.warn("fieldd.compose.sparks_listener_failed", "A sparks listener threw", {
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   #read(id: SparkId): SparkRecord | undefined {
@@ -265,7 +290,7 @@ export interface SparkServiceOptions {
 const refused = (message: string, reason: string, details: Record<string, string> = {}) =>
   new RpcCallError("PRECONDITION_FAILED", message, false, { reason, ...details });
 
-/** The `compose.sparks.*` doors' work: hatch (NS-D1, NS-D5), list, and open (CR-D11, CP-D14). */
+/** The `compose.sparks.*` doors' work: hatch (NS-D1, NS-D5), list, open (CR-D11, CP-D14), and pin (SA-4). */
 export class SparkService {
   readonly #logger: Logger;
   /** The wake under way for each spark, until it answers or refuses (`open`). */
@@ -366,8 +391,8 @@ export class SparkService {
   /** Wake a spark: a live session is answered as it is; a sleeping one is resumed in its last session, or started
    * again in its folder when that cannot be resumed.
    *
-   * One wake per spark (SP-1d): an open asked while one is under way — two windows, or a window and the shell, since
-   * `compose.sparks.open` is local and its door admits only this desktop's shell and windows (`requireDesktopCaller`)
+   * One wake per spark (SP-1d): an open asked while one is under way — from any of the person's screens, a window, the
+   * shell or a phone, on this desktop or carried here by another (the doors admit each: `admitSparkActor`)
    * — is answered by that wake, its run or its refusal. Asked again, the resume would be refused (the runtime claims
    * the conversation it continues), the daemon's resume reads that refusal as cannot-be-resumed, and the spark would
    * be started again beside the run it is waking into. The wake is joined per spark, not per caller: the door decides
@@ -375,8 +400,12 @@ export class SparkService {
    * nothing — it binds only the terminal ticket a birth mints, which this service never hands on.
    *
    * *Added 2026-11-01 (CP-3):* a second door wakes a spark through this open: `needs.answer`, whose answer to a
-   * sleeping spark's item resumes it to tell it (`NeedsQueue`'s `open`, CP3-D7 A). That door is this desktop's too, and
-   * audits the answer before the queue asks, so an answer and a window's open at once are one wake and one run.
+   * sleeping spark's item resumes it to tell it (`NeedsQueue`'s `open`, CP3-D7 A). That door admits the same screens, and
+   * audits the answer before the queue asks, so an answer and an open at once are one wake and one run.
+   *
+   * *Corrected 2026-12-24 (SA-4):* this said that both doors were local and admitted this desktop's shell and windows
+   * alone (`requireDesktopCaller`). Since IOS-12a (2026-11-04) both are federated: a phone's open, or one from another
+   * desktop, joins the same wake.
    *
    * *Corrected 2026-12-22 (CP-5c):* this said a resume of the spark's session through another door (`agent.resume`, as
    * Godview's Resume asks it) was not joined, so a wake beside one started the spark again, in a new conversation. The
@@ -538,6 +567,40 @@ export class SparkService {
         { spark: id, reason: error instanceof Error ? error.message : String(error) },
       );
     }
+  }
+
+  /** SA-4 (2026-12-24) — what pinning a spark, or taking its pin off, would write: `next`, absent where it stands so
+   * already. A new pin is made now, or a millisecond after the last one where the clock says sooner, so it always goes
+   * last. Refused: a spark that is not here, and a pin past SPARK_PINS_MAX. The door asks this before its audit, so a
+   * refusal that changed nothing leaves no line there; `pin` asks it again, since the audit waits on the disk between. */
+  pinnable(id: SparkId, pinned: boolean): { spark: SparkRecord; next?: SparkRecord } {
+    const spark = this.opts.store.get(id);
+    if (spark === undefined) throw new RpcCallError("NOT_FOUND", "no such spark", false);
+    const { pinnedAt, ...rest } = spark;
+    if (pinned === (typeof pinnedAt === "string")) return { spark };
+    // taking a pin off reads this record alone; a new one counts the others
+    if (!pinned) return { spark, next: rest };
+    const pins = pinnedSparks(this.opts.store.list());
+    if (pins.length >= SPARK_PINS_MAX)
+      throw new RpcCallError(
+        "RESOURCE_EXHAUSTED",
+        `at most ${SPARK_PINS_MAX} sparks can be pinned`,
+        false,
+        { resource: "spark-pins", limit: SPARK_PINS_MAX },
+      );
+    const now = this.opts.now().getTime();
+    const last = Date.parse(pins.at(-1)?.pinnedAt ?? "");
+    const at = new Date(Number.isNaN(last) ? now : Math.max(now, last + 1));
+    return { spark, next: { ...rest, pinnedAt: at.toISOString() } };
+  }
+
+  /** SA-4 (2026-12-24) — pin a spark, or take its pin off. From the look at the others to the write nothing awaits, so of
+   * two asked at once for the last place the second is refused. `updatedAt` stays as it stands: Chat's list moves on
+   * the session's activity, not on this. */
+  pin(id: SparkId, pinned: boolean): SparkSummary {
+    const { spark, next } = this.pinnable(id, pinned);
+    if (next !== undefined) this.opts.store.write(next);
+    return this.#summary(next ?? spark, this.opts.runs());
   }
 
   #liveRun(spark: SparkRecord, runs: readonly AgentSessionSummary[]) {

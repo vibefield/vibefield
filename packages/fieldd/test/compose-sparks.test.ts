@@ -251,6 +251,26 @@ function service(
     },
   };
 }
+
+/** A list as the contracts' golden shows it on the wire. */
+const goldenList = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "..",
+        "..",
+        "contracts",
+        "fixtures",
+        `compose-sparks-list.${name}.json`,
+      ),
+      "utf8",
+    ),
+  ) as { sparks: Array<Record<string, unknown>> };
+/** What a summary says of one of its members: nothing, `null`, or a value of that type. */
+const stateOf = (summary: Record<string, unknown>, member: string) =>
+  !(member in summary) ? "absent" : summary[member] === null ? "null" : typeof summary[member];
+
 const HATCH = {
   name: "Vela",
   face: { seed: 7 },
@@ -535,22 +555,9 @@ describe("TU-1 (Q1) — a spark says whether it has worked", () => {
   });
 
   it("produces what the sparks golden shows: every key a summary carries is the golden's, and each of the golden's three states (EL9)", async () => {
-    const golden = JSON.parse(
-      readFileSync(
-        join(
-          dirname(fileURLToPath(import.meta.url)),
-          "..",
-          "..",
-          "contracts",
-          "fixtures",
-          "compose-sparks-list.turned.json",
-        ),
-        "utf8",
-      ),
-    ) as { sparks: Array<Record<string, unknown>> };
+    const golden = goldenList("turned");
     const goldenKeys = new Set(golden.sparks.flatMap((s) => Object.keys(s)));
-    const stateOf = (s: Record<string, unknown>) =>
-      !("turnedAt" in s) ? "absent" : s["turnedAt"] === null ? "null" : typeof s["turnedAt"];
+    const turned = (s: Record<string, unknown>) => stateOf(s, "turnedAt");
     const h = service();
     await h.svc.hatch(HATCH, h.principal);
     const lyra = await h.svc.hatch({ ...HATCH, name: "Lyra" }, h.principal);
@@ -561,7 +568,30 @@ describe("TU-1 (Q1) — a spark says whether it has worked", () => {
     const produced = h.svc.list() as unknown as Array<Record<string, unknown>>;
     for (const summary of produced)
       expect(Object.keys(summary).filter((key) => !goldenKeys.has(key))).toEqual([]);
-    expect(new Set(produced.map(stateOf))).toEqual(new Set(golden.sparks.map(stateOf)));
-    expect(new Set(produced.map(stateOf))).toEqual(new Set(["absent", "null", "string"]));
+    expect(new Set(produced.map(turned))).toEqual(new Set(golden.sparks.map(turned)));
+    expect(new Set(produced.map(turned))).toEqual(new Set(["absent", "null", "string"]));
+  });
+});
+
+describe("SA-4 (2026-12-24) — a spark says when it was pinned", () => {
+  it("produces what the pinned golden shows: every key a summary carries is the golden's, and a pin is its time or no key, never null (EL9)", async () => {
+    const golden = goldenList("pinned");
+    const goldenKeys = new Set(golden.sparks.flatMap((s) => Object.keys(s)));
+    const pin = (s: Record<string, unknown>) => stateOf(s, "pinnedAt");
+    const h = service();
+    const vela = await h.svc.hatch(HATCH, h.principal);
+    await h.svc.hatch({ ...HATCH, name: "Lyra" }, h.principal);
+    const juno = await h.svc.hatch({ ...HATCH, name: "Juno" }, h.principal);
+    for (const { id } of [vela, juno]) h.svc.pin(id, true);
+    h.svc.pin(juno.id, false);
+    const produced = h.svc.list() as unknown as Array<Record<string, unknown>>;
+    for (const summary of produced)
+      expect(Object.keys(summary).filter((key) => !goldenKeys.has(key))).toEqual([]);
+    expect(Object.fromEntries(produced.map((s) => [s["name"], pin(s)]))).toEqual({
+      Vela: "string",
+      Lyra: "absent",
+      Juno: "absent",
+    });
+    expect(new Set(produced.map(pin))).toEqual(new Set(golden.sparks.map(pin)));
   });
 });
