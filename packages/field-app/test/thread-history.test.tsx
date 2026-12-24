@@ -162,7 +162,8 @@ describe("the window's History status, read where the thread is mounted (ThreadH
     const chrome = source("field/ChromeLayer.tsx");
     expect(chrome).not.toContain("useIndexStatus");
     expect(chrome).toContain("historyFeed={ThreadHistoryFeed}");
-    // and Chat reads none either: the reader is the thread's mount's
-    expect(source("chat/ChatView.tsx")).not.toContain("useIndexStatus");
+    // and Chat reads none either, nor its thread's controller (SA-7): the reader is the thread's mount's
+    for (const file of ["chat/ChatView.tsx", "chat/spark-thread.tsx"])
+      expect(source(file), file).not.toContain("useIndexStatus");
   });
 });

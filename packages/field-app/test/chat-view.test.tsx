@@ -7,6 +7,8 @@
  * `compose.sparks.open` while it sleeps). The flow's own rows are `thread-flow.test.tsx`'s and `transcript-items.test.ts`'s.
  * The live witness of the list is James's first sight in `pnpm dev`; the board's own rows are fieldd's
  * (agent-field.test.ts there), the queue's needs-queue.test.ts.
+ * SA-7 (2026-12-24) — the thread under its head has a controller of its own (`useSparkThread`), which Chat stands and a
+ * chat over another view does too: its rows here stand it with another head than Chat's, over the same scripted feed.
  * *TH-1, the pane leaves Chat:* the controller mounted the shown spark's own pane while it was awake
  * (`spark-pane.test.tsx`'s, retired with it), and a window with no terminal pool said so in its place.
  */
@@ -37,12 +39,16 @@ import { STILL_RUNNING } from "../src/chat/head-act";
 import type { NewSparkPort } from "../src/chat/new-spark";
 import { pendingSaysNow, resetPendingSaysForTest, standPendingSay } from "../src/chat/pending-says";
 import { sparkEntriesOf } from "../src/chat/spark-status";
+import { useSparkThread } from "../src/chat/spark-thread";
 import {
   FieldBoard,
   type SparksPort,
   sparksPortOver,
   startSparksFeed,
+  threadOnScreen,
+  useSparksReading,
 } from "../src/chat/sparks-feed";
+import { ThreadBodyView } from "../src/chat/ThreadBodyView";
 import { STARTERS, type Starter, sparkIsNew } from "../src/chat/thread-items";
 import { resetThreadKeepForTest } from "../src/chat/thread-keep";
 import { THREAD_MARK_WORDS, type ThreadMark } from "../src/chat/thread-marks";
@@ -1935,6 +1941,181 @@ describe("Chat, live (the feed and its acts)", () => {
     await act(async () => move([{ ...works, revision: 5 }]));
     expect(words(headAct("pause"))).toBe("Pause current turn");
     expect(port.paused).toEqual(["run-Vela", "run-Vela"]);
+  });
+});
+
+/** A place a spark's thread is drawn in with another head than Chat's (SA-7): it hands the thread's controller its
+ * spark and the window's doors, and draws what it answers. */
+function Place({
+  spark: id,
+  active = true,
+  taken = 0,
+  thread,
+  transcripts = NO_TRANSCRIPTS,
+}: {
+  /** the spark whose thread stands here; none, nothing does */
+  spark: string | null;
+  active?: boolean;
+  /** how often the place asked for the caret */
+  taken?: number;
+  /** the thread's ports to History's service (a fixture's); absent, the window's own */
+  thread?: ThreadPortsLike;
+  transcripts?: ScriptedTranscripts["door"];
+}): ReactElement | null {
+  const reading = useSparksReading();
+  const entry =
+    reading.state === "ready" ? reading.entries.find((each) => each.spark.id === id) : undefined;
+  const [surface, setSurface] = useState<FrameSurface | null>(null);
+  const { sending: _sending, ...body } = useSparkThread({
+    entry,
+    active,
+    now: NOW,
+    starters: { state: "read", starters: STARTERS },
+    surface,
+    onSurfaceChange: setSurface,
+    port: PORT,
+    thread,
+    transcripts,
+    runs: BOARD_RUNS,
+    takeKeyboard: taken,
+  });
+  return entry === undefined ? null : <ThreadBodyView spark={entry.spark.id} {...body} />;
+}
+
+describe("a spark's thread, in whichever place draws it (SA-7; `useSparkThread`)", () => {
+  /** Two places in one window, each with its own spark or none. */
+  const two = (first: ReactElement, second: ReactElement): ReactElement => (
+    <>
+      <div data-place="first">{first}</div>
+      <div data-place="second">{second}</div>
+    </>
+  );
+
+  it("goes on in the place that draws it next: the draft as it stood, and a send under way that waits there and clears it there", async () => {
+    const { port, door } = scripted([KIWI]);
+    let wake: () => void = () => undefined;
+    port.held = new Promise((resolve) => {
+      wake = resolve;
+    });
+    stop = startSparksFeed({
+      ...door,
+      say: async ({ spark, requestId }) => ({ spark, requestId, state: "waking", queued: true }),
+    });
+    mount(two(<Place spark="sp-kiwi0001" />, <Place spark={null} />));
+    await settle();
+    typeText("carry on");
+    await act(async () => $(".vf-chat-send")?.click());
+    typeText("carry on, and say when it is done");
+
+    act(() => root?.render(two(<Place spark={null} />, <Place spark="sp-kiwi0001" />)));
+    await settle();
+    // one thread in the window, on screen all the while
+    expect(host?.querySelectorAll(".vf-chat-input")).toHaveLength(1);
+    expect(threadOnScreen()).toBe("sp-kiwi0001");
+    const input = () => $('[data-place="second"] .vf-chat-input');
+    const send = () => $('[data-place="second"] .vf-chat-send');
+    expect(input()?.textContent).toBe("carry on, and say when it is done");
+    // the send pressed in the first place still holds the thread: another here would wake Kiwi a second time
+    expect(send()?.getAttribute("aria-busy")).toBe("true");
+    await act(async () => send()?.click());
+    expect(port.woke).toEqual(["sp-kiwi0001"]);
+
+    await act(async () => wake());
+    await settle();
+    expect(send()?.hasAttribute("aria-busy")).toBe(false);
+    expect(input()?.textContent).toBe(", and say when it is done");
+  });
+
+  it("opens the earlier conversations once they are asked for, and they stand open in the place that draws it next", async () => {
+    const unlay = standConversationLayout();
+    try {
+      const { door } = scripted([VELA]);
+      const transcripts = scriptedTranscripts();
+      // two conversations of one turn each, each a run of its own in a session of its own
+      const history = createConversationDemo({ sessions: 2, turns: 2, seed: 5 });
+      const BEFORE = "2026-10-30T05:00:00.000Z";
+      const lines = (runtimeRunId: string, at: string, session: string) => [
+        transcriptLine(1, "run", at, { runtimeRunId, fresh: true }),
+        transcriptLine(2, "session", at, { session }),
+      ];
+      transcripts.keep(
+        "sp-vela0001",
+        [
+          { runtimeRunId: "run-Vela0", startedAt: BEFORE, fresh: true },
+          { runtimeRunId: "run-Vela", startedAt: AT, fresh: true },
+        ],
+        new Map([
+          ["run-Vela0", lines("run-Vela0", BEFORE, "c1")],
+          ["run-Vela", lines("run-Vela", AT, "c2")],
+        ]),
+      );
+      stop = startSparksFeed(door);
+      const vela = (
+        <Place
+          spark="sp-vela0001"
+          transcripts={transcripts.door}
+          thread={{ sessionPort: history.sessionPort, assets: history.assets }}
+        />
+      );
+      const earlier = () => $('[data-row="earlier"]');
+      const turns = () => host?.querySelectorAll('[data-conv-row="turn"]');
+      const read = async () => {
+        for (let turn = 0; turn < 4; turn += 1) await settle();
+      };
+      mount(two(vela, <Place spark={null} />));
+      await read();
+      expect(turns()).toHaveLength(1);
+      await act(async () => earlier()?.click());
+      await read();
+      expect(turns()).toHaveLength(2);
+      expect(earlier()).toBeNull();
+      // asked of the thread, not of the place it was pressed in
+      act(() => root?.render(two(<Place spark={null} />, vela)));
+      await read();
+      expect(turns()).toHaveLength(2);
+      expect(earlier()).toBeNull();
+    } finally {
+      unlay();
+    }
+  });
+
+  it("says the thread on screen, and takes back only what was said there", async () => {
+    const { door } = scripted([VELA, spark("sp-lyra0001", "Lyra")]);
+    const transcripts = scriptedTranscripts();
+    stop = startSparksFeed(door);
+    const places = (first: Partial<Parameters<typeof Place>[0]>, second: typeof first) => (
+      <>
+        <Place spark="sp-vela0001" transcripts={transcripts.door} {...first} />
+        <Place spark="sp-lyra0001" transcripts={transcripts.door} {...second} />
+      </>
+    );
+    mount(places({ spark: null }, { spark: null }));
+    await settle();
+    // no spark: nothing is on screen, asked for or ready to take a card
+    expect(threadOnScreen()).toBeNull();
+    expect(transcripts.asked).toEqual([]);
+    expect(cardTargets.list()).toEqual([]);
+    act(() => root?.render(places({}, { spark: null })));
+    expect(threadOnScreen()).toBe("sp-vela0001");
+    act(() => root?.render(places({}, {})));
+    expect(threadOnScreen()).toBe("sp-lyra0001");
+    // the first leaves the screen after the second came: Lyra's thread is still the one read
+    act(() => root?.render(places({ active: false }, {})));
+    expect(threadOnScreen()).toBe("sp-lyra0001");
+    act(() => root?.render(places({ active: false }, { spark: null })));
+    expect(threadOnScreen()).toBeNull();
+    await settle();
+  });
+
+  it("gives the draft the caret each time its place asks for it, never as it draws", async () => {
+    const { door } = scripted([VELA]);
+    stop = startSparksFeed(door);
+    mount(<Place spark="sp-vela0001" taken={1} />);
+    await settle();
+    expect($(".vf-chat-input")).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    act(() => root?.render(<Place spark="sp-vela0001" taken={2} />));
+    expect(document.activeElement).toBe($(".vf-chat-input"));
   });
 });
 

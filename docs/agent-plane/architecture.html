@@ -2229,9 +2229,9 @@
               over <code>history/session-port.ts</code>, HR-V5): one lease per session per port, so History and Chat
               reading one session hold two grants. The thread's chain and facts are read from the record by
               <code>chat/thread-spine.ts</code> and <code>chat/thread-facts.ts</code> (HR-V5). Chat's switch
-              (HR-V5): <code>chat/ChatView.tsx</code> reads the record for VibeField's facts and the spine alone, and
-              mounts the shared conversation view over the port in a lazy chunk of its own
-              (<code>chat/thread-chunk.tsx</code>, whose one dynamic import reaches
+              (HR-V5): <code>chat/spark-thread.tsx</code>, the thread's controller, reads the record for VibeField's
+              facts and the spine alone, and mounts the shared conversation view over the port in a lazy chunk of
+              its own (<code>chat/thread-chunk.tsx</code>, whose one dynamic import reaches
               <code>chat/ThreadConversation.tsx</code>, the one module that imports the view), with VibeField's facts
               in the view's slots (<code>chat/thread-slots.tsx</code>). The record's replies and tools are no longer
               drawn. fieldd writes the spine (HR-V2): <code>packages/fieldd/src/spark-spine.ts</code> resolves each

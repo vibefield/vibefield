@@ -98,8 +98,8 @@ function threadOf(loader: ThreadLoader): ThreadComponent {
   );
 }
 
-/** A line said centred in the flow's place, as Chat's other honest lines are: the record first read or unreadable
- * (ChatView's, and the catalog's over the same reading), the chunk arriving, or the thread that could not draw. */
+/** A line said centred in the flow's place, as Chat's other honest lines are: the record first read or unreadable (the
+ * thread's own, and the catalog's over the same reading), the chunk arriving, or the thread that could not draw. */
 export function ThreadFlowLine({
   state,
   words,
@@ -116,8 +116,8 @@ export function ThreadFlowLine({
   );
 }
 
-/** The spark's record first read, or unreadable in fieldd's words, in the flow's place (2026-11-27: ChatView's and the
- * catalog's one drawing of it). */
+/** The spark's record first read, or unreadable in fieldd's words, in the flow's place (2026-11-27: the thread's and
+ * the catalog's one drawing of it). */
 export function ThreadRecordLine({
   name,
   reading,

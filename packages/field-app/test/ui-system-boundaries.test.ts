@@ -268,7 +268,7 @@ describe("UI system ownership boundaries", () => {
     expect(thread).toContain('from "@vibefield/rosetta-room/conversation";');
     expect(thread).toContain('import "@vibefield/rosetta-room/styles/conversation.css";');
     expect(source("chat/thread-chunk.tsx")).toContain('import("./ThreadConversation")');
-    expect(source("chat/ChatView.tsx")).toMatch(/<ThreadConversationMount\s/u);
+    expect(source("chat/spark-thread.tsx")).toMatch(/<ThreadConversationMount\s/u);
     expect(source("field/ChromeLayer.tsx")).toContain("prefetchThreadWhenIdle()");
   });
 
@@ -351,13 +351,13 @@ describe("UI system ownership boundaries", () => {
   });
 
   it("mounts in the catalog the thread the product mounts — never a flow Chat no longer draws (HR-V5, 2026-11-27)", () => {
-    // docs/UI_SYSTEM.md: the catalog mounts the SHIPPING view. Chat's controller mounts its thread through the
-    // thread's chunk (`ThreadConversationMount`); a catalog plate that still mounts the flow before it
-    // (`ThreadFlowView`) would show a thread no window draws. Every catalog file that draws a thread mounts what
-    // ChatView mounts.
-    const chat = source("chat/ChatView.tsx");
+    // docs/UI_SYSTEM.md: the catalog mounts the SHIPPING view. The thread's controller (`useSparkThread`, cut out of
+    // ChatView at SA-7) mounts the conversation through the thread's chunk (`ThreadConversationMount`); a catalog
+    // plate that still mounts the flow before it (`ThreadFlowView`) would show a thread no window draws. Every catalog
+    // file that draws a thread mounts what it mounts.
+    const controller = source("chat/spark-thread.tsx");
     const productMounts = [/<ThreadConversationMount\s/u, /<ThreadFlowView\s/u].filter((mount) =>
-      mount.test(chat),
+      mount.test(controller),
     );
     expect(productMounts.map(String)).toEqual([String(/<ThreadConversationMount\s/u)]);
     const offenders: string[] = [];
@@ -2108,6 +2108,9 @@ describe("UI system ownership boundaries", () => {
       // SP-1b — Chat
       "chat/ChatView.tsx",
       "chat/ChatPanelView.tsx",
+      // SA-7 — a spark's thread under its head
+      "chat/spark-thread.tsx",
+      "chat/ThreadBodyView.tsx",
       // SP-1d — the thread (its pane and the pane's view retired at TH-1)
       "chat/ThreadItemsView.tsx",
       // TH-1 — the thread's flow

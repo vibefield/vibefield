@@ -245,7 +245,7 @@ describe("the thread's mount (never a blank, never the window down)", () => {
   });
 });
 
-describe("the record's line in the flow's place (ChatView's and the catalog's one drawing)", () => {
+describe("the record's line in the flow's place (the thread's and the catalog's one drawing)", () => {
   it("wears its own sheet, which comes with the line and not with the thread's code", () => {
     // the line stands exactly while that code is not here: a sheet only the chunk brought left it, and the composer
     // under it, with no layout until then

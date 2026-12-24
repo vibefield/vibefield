@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
 // paragraph says which of the thread's road is built and which is designed. Chat's switch to the shared view landed
 // after the paragraph was written, and the page went on saying that nothing mounts the thread's port and that Chat
 // draws the record; nothing held the page to the code, and a read-back found it. This holds the switch's half both
-// ways: while ChatView mounts the thread's chunk the page says it is built, at its files, and no longer says it is
-// designed; while it does not, the page says it is designed. Every file the built half names exists.
+// ways: while the thread's controller (`chat/spark-thread.tsx`; ChatView until SA-7) mounts the thread's chunk the page
+// says it is built, at its files, and no longer says it is designed; while it does not, the page says it is designed.
+// Every file the built half names exists.
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "../../..");
@@ -45,10 +46,10 @@ function cited(file: string): boolean {
   return existsSync(file.startsWith("packages/") ? join(ROOT, file) : join(SRC, file));
 }
 
-const chatView = readFileSync(join(SRC, "chat/ChatView.tsx"), "utf8");
+const controller = readFileSync(join(SRC, "chat/spark-thread.tsx"), "utf8");
 const switched =
-  /from "\.\/thread-chunk"/.test(chatView) &&
-  chatView.includes("<ThreadConversationMount") &&
+  /from "\.\/thread-chunk"/.test(controller) &&
+  controller.includes("<ThreadConversationMount") &&
   existsSync(join(SRC, "chat/thread-chunk.tsx"));
 
 describe("architecture.html: the spark-transcript seam says what the code does", () => {
@@ -64,7 +65,7 @@ describe("architecture.html: the spark-transcript seam says what the code does",
     const { built, designed } = halves();
     if (switched) {
       for (const file of [
-        "chat/ChatView.tsx",
+        "chat/spark-thread.tsx",
         "chat/thread-chunk.tsx",
         "chat/ThreadConversation.tsx",
       ])

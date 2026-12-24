@@ -7,7 +7,6 @@ import {
   type SparkStatus,
   sparkStatusWord,
 } from "@vibefield/design-kit/spark-face";
-import { ChromeBoundary } from "@vibefield/puppeteer-views";
 import { type CSSProperties, type ReactElement, type ReactNode, type Ref, useRef } from "react";
 import type { DealFrom } from "../frame/cards/cards-store";
 import { MAKE_WORDS } from "../frame/cards/cards-words";
@@ -18,7 +17,7 @@ import { ChatEmptyView } from "./ChatEmptyView";
 import { headActOf, NO_PAUSE, type PauseAct } from "./head-act";
 import { activityWords, type SparkEntry } from "./spark-status";
 import { SPARKS_UNREADABLE, type SparksReading } from "./sparks-feed";
-import { ThreadItemsView } from "./ThreadItemsView";
+import { ThreadBodyView } from "./ThreadBodyView";
 import type { ThreadItem } from "./thread-items";
 import type { ChatAct } from "./thread-keep";
 import { lastingMarkOf, NO_LATCHES, type ThreadMark, threadMarksOf } from "./thread-marks";
@@ -29,8 +28,8 @@ import "./chat.css";
 // sparks fieldd keeps, newest activity first (CH-D1); a row is the face, the name and the status word (CH-D3); the
 // needs-you three take the attention ink (CH-D4), and a row wears its thread's mark: the orange dot, or unread's cyan
 // one, said in the row's name too where it outlasts the word (SP-1d). The thread's column is a fixed box (TH-1): the
-// chosen spark's head, its conversation (`ThreadFlowView`, handed in), then the foot: what waits on you (the needs-you
-// card, CP-3), above the composer, covering nothing. TH-2: the head carries the thread's act in its end slot
+// chosen spark's head, then what stands under it wherever its thread is drawn (`ThreadBodyView`, SA-7): its
+// conversation, handed in, and the foot, covering nothing. TH-2: the head carries the thread's act in its end slot
 // (`head-act.ts`): Jump to awake, Wake asleep, and Pause current turn before Jump to while the spark's own run works;
 // the status's place says a refused Wake or Pause, or a cancellation fieldd could not confirm. CF (2026-12-16): Make a card
 // stands after the act, the paper card in the spark's night and the word, before the spark has started too; it deals the
@@ -363,16 +362,15 @@ function ThreadColumn({
           </span>
         }
       </header>
-      {flow === undefined ? null : (
-        // the flow is a chrome piece of its own, tried again for the spark it draws
-        <ChromeBoundary name="Spark thread" retryKey={spark.id}>
-          {flow}
-        </ChromeBoundary>
-      )}
-      <div className="vf-chat-foot">
-        <ThreadItemsView items={items} onAnswer={onAnswer} onShow={onShowAsk} cardRef={cardRef} />
-        {composer}
-      </div>
+      <ThreadBodyView
+        spark={spark.id}
+        flow={flow}
+        items={items}
+        onAnswer={onAnswer}
+        onShowAsk={onShowAsk}
+        cardRef={cardRef}
+        composer={composer}
+      />
     </section>
   );
 }
