@@ -484,12 +484,12 @@ export function ChromeLayer({
           scale with the desk. Under the Peek they recede with the cover and the
           still, in field.tsx's `.field-recede` (DESIGN.md §6). */}
       {/* THE PACKAGE CIRCLE (PL-D2, HN-8; A3, 2026-12-03: in all four views;
-          DESIGN.md §8 "The head"): Apps' one door at the head's left, at 96 —
-          search's mirror, above the cover (62), folded into the terminals'
-          title bar with search while they are maximized. It grows the Apps
-          sheet, the frame's `artifacts`, and steps aside while the sheet
-          stands in its place (M1). Before the head in the document, so the
-          sheet, at the same 62, is the one on top as the two hand over. */}
+          DESIGN.md §8 "The head"): Apps' one door at the head's left, at 96,
+          above the cover (62), folded into the terminals' title bar with
+          search while they are maximized. It grows the Apps sheet, the frame's
+          `artifacts`, and steps aside while the sheet stands in its place
+          (M1). Before the head in the document, so the sheet, at the same 62,
+          is the one on top as the two hand over. */}
       <PackageCircle
         view={view}
         surface={surface}
@@ -497,13 +497,35 @@ export function ChromeLayer({
         onSurfaceChange={onSurfaceChange}
       />
 
+      {/* SEARCH — THE PEEK (GV-D8/D9/D10, 2026-10-08; DESIGN.md §8 "Search — the
+          Peek"): the frame's button beside Apps, above the cover in the views
+          that search (History, and Godview since P2), ⌘F printed under it; its
+          scrim and popup are drawn on the document's body, outside the field,
+          so the view and the frame recede under them. One of the frame's open
+          surfaces (`search`). History's Live now reads a feed of its own,
+          opened only while it shows (docket PK5). Before the head in the
+          document, as the circle is (SA-3, 2026-12-24): the Apps sheet opens
+          over where this button and History's circle stand, and its dim, at
+          the same 61, must lie on top of both. */}
+      <FramePeek
+        view={view}
+        keys={keys}
+        surface={surface}
+        onSurfaceChange={onSurfaceChange}
+        openLiveFeed={openHistoryLiveFeed}
+      />
+
+      {/* HISTORY'S IMPORT SIGN (track IM, IM-1; DESIGN.md §8 "History", the import's sign): the History circle,
+          one head gap after the search button while History is the view shown, and its panel under it. The
+          room hands it the import (R11) through `import-sign-door.ts`; the frame draws it. */}
+      <HistoryImportSign shown={view === "history"} onOpenSettings={openHistorySettings} />
+
       {/* THE HEAD (One Frame FR-3, DESIGN.md §8 "The head"): the field's name
           pill with the crumbs folded in and the chevron, which grows its sheet
-          on Fields (since A3 the pill holds no package), the zoom readout,
-          alone at the right since FR-4 took the theme into the Me menu, and
-          the Apps sheet the package circle grows in every view. The pill is
-          still the canvas's chrome, under the cover; the sheets stand with the
-          frame (62). */}
+          on Fields (since A3 the pill holds no package), the zoom readout
+          beside Apps, and the Apps sheet the package circle grows in every
+          view. The pill and the readout are still the canvas's chrome, under
+          the cover; the sheets stand with the frame (62). */}
       <Head
         manager={manager}
         canvas={head}
@@ -515,26 +537,6 @@ export function ChromeLayer({
         menuZoom={subscribeMenuZoom}
         syncQuestion={syncQuestion}
       />
-
-      {/* SEARCH — THE PEEK (GV-D8/D9/D10, 2026-10-08; DESIGN.md §8 "Search — the
-          Peek"): the frame's button at the head's right end, above the cover
-          in the views that search (History, and Godview since P2), ⌘F printed
-          under it; its scrim and popup are drawn on the document's body,
-          outside the field, so the view and the frame recede under them. One
-          of the frame's open surfaces (`search`). History's Live now reads a
-          feed of its own, opened only while it shows (docket PK5). */}
-      <FramePeek
-        view={view}
-        keys={keys}
-        surface={surface}
-        onSurfaceChange={onSurfaceChange}
-        openLiveFeed={openHistoryLiveFeed}
-      />
-
-      {/* HISTORY'S IMPORT SIGN (track IM, IM-1; DESIGN.md §8 "History", the import's sign): the History circle,
-          one head gap left of the search button while History is the view shown, and its panel under it. The
-          room hands it the import (R11) through `import-sign-door.ts`; the frame draws it. */}
-      <HistoryImportSign shown={view === "history"} onOpenSettings={openHistorySettings} />
 
       {/* PLUGINS — THE FRAME'S SECOND POPUP (MK-4a; DESIGN.md §8 "Plugins —
           the frame's second popup"): drawn on the document's body over the

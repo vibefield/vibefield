@@ -19,6 +19,7 @@ import type { SheetShelf } from "./frame-surface";
 import { ARTIFACTS } from "./head-artifacts";
 import type { HeadCrumb } from "./head-canvas";
 import { SyncQuestionView, type SyncQuestionViewProps } from "./SyncQuestionView";
+import { useSparksRowWidth } from "./sparks/row-width";
 import type { ViewKeys } from "./views";
 import { formatZoomPercent, ZOOM_ACTS, type ZoomAct, zoomKeyLabel } from "./zoom";
 import "./menu.css";
@@ -29,7 +30,7 @@ import "./apps/apps-shelf.css";
 // FC-D8, FC-D9) — controller-free, so the catalog mounts this exact markup on
 // fixtures. On Canvas: the name pill centred on the window — the field's name
 // and, inside a folder, the crumbs folded in, then the chevron — which grows
-// into its sheet on Fields; the zoom readout at the right, which grows its
+// into its sheet on Fields; the zoom readout beside Apps, which grows its
 // menu. Under a cover the pill is the desk's and hides with it. Apps (the
 // `artifacts` shelf: MA-D13 (a), the screen's word is Apps) grows from the
 // package circle in EVERY view (A3, 2026-12-03, §8 "The head" as amended that
@@ -120,7 +121,7 @@ export interface HeadPlaceViewProps {
    * cancelled. Null: the tiles. */
   question?: SyncQuestionViewProps | null;
   /** The slot the pill leaves free on EACH side, so it stays centred on the
-   * window: the wider of the two sides (HeadView measures it). */
+   * window: the wider of the two sides (HeadView works it out). */
   side?: number;
 }
 
@@ -274,7 +275,7 @@ export function HeadPlaceView({
   const names = open ? [name] : [name, ...path.map((crumb) => crumb.label)];
   const depths = open ? [0] : [0, ...path.map((crumb) => crumb.depth)];
   const [drop, fitAgain] = useFitDrop(
-    `${names.join("\u0000")}|${side ?? 96}`,
+    `${names.join("\u0000")}|${side ?? 226}`,
     names.length,
     pathRef,
   );
@@ -640,11 +641,12 @@ export interface HeadViewProps {
   bar?: boolean;
 }
 
-/** The whole head: the sheet's dim, the name pill at the centre, the right
- * slot — the readout alone since FR-4 (the theme went into the Me menu, and
- * Artifacts, behind the right notch until HN-8, into the pill's package, and
- * since A3 into the package circle) — and the sheet the package circle grows,
- * in every view. */
+/** The whole head: the sheet's dim, the zoom readout beside the package circle,
+ * the name pill at the centre, and the sheet the package circle grows, in every
+ * view. Its right end is the sparks' row's, which the frame draws over every
+ * view (SA-3, 2026-12-24): the readout stood there until then, alone since FR-4
+ * (the theme went into the Me menu, and Artifacts, behind the right notch until
+ * HN-8, into the pill's package, and since A3 into the package circle). */
 export function HeadView({
   place,
   zoom,
@@ -652,21 +654,25 @@ export function HeadView({
   bar = false,
 }: HeadViewProps): ReactElement {
   const toolsRef = useRef<HTMLDivElement>(null);
-  // The pill stays centred on the window, so it gives up the WIDER side's
-  // slot on both sides: the lights' 96 on the left, the right slot as wide as
-  // it stands (+ 12 clear) — measured, because the readout's digits decide it.
-  const [right, setRight] = useState(0);
+  // The pill stays centred on the window, so it gives up the WIDER side's slot
+  // on both sides, and stands one gap (12) clear of either (SA-3). At the left
+  // the readout, 148 in and as wide as it stands: measured, because its digits
+  // decide it, and its narrowest (66) until then, so the pill opens at the
+  // width it keeps and plays no 600ms to it. At the right the sparks' row, 16
+  // in and as wide as it says it is (0 while nothing stands there).
+  const [readout, setReadout] = useState(66);
+  const row = useSparksRowWidth();
   useLayoutEffect(() => {
     const tools = toolsRef.current;
     if (tools === null) return;
-    const measure = (): void => setRight(Math.ceil(tools.getBoundingClientRect().width));
+    const measure = (): void => setReadout(Math.ceil(tools.getBoundingClientRect().width));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(tools);
     return () => observer.disconnect();
   }, []);
-  const side = Math.max(96, right + 16 + 12);
+  const side = Math.max(148 + readout + 12, 16 + row + 12);
   const shelf = place.shelf ?? null;
   // The pill grows on Fields, on Canvas alone (under a cover it is the desk's and hides with it).
   // Apps is the circle's sheet in EVERY view (A3, 2026-12-03; §8 "The head" as amended that day).
@@ -689,14 +695,11 @@ export function HeadView({
       {/* `display: contents`: no box, so every piece keeps its place. It carries only the
           visibility the pieces inherit while a view covers the canvas. */}
       <div className="vf-head" {...(covered ? { "data-covered": "" } : {})}>
-        <HeadPlaceView {...place} shelf={pillOpen ? "fields" : null} side={side} />
-        <div
-          ref={toolsRef}
-          className="vf-head-tools no-drag hud-flight"
-          data-hud-flight="top-right"
-        >
+        {/* before the pill, as it stands before it: Tab goes left to right */}
+        <div ref={toolsRef} className="vf-head-tools no-drag hud-flight" data-hud-flight="top-left">
           <HeadZoomView {...zoom} />
         </div>
+        <HeadPlaceView {...place} shelf={pillOpen ? "fields" : null} side={side} />
       </div>
       <HeadCircleSheetView
         open={circleOpen}

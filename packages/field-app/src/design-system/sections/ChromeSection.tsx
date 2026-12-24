@@ -136,10 +136,10 @@ export function ChromeSection({
           <div className="vf-ds-stage-card card-a" />
           <div className="vf-ds-stage-card card-b" />
           {/* The head on its real controller (One Frame FR-3), in a folder —
-              the readout alone at its right since FR-4 (the theme went into
-              the Me menu), and Apps in the pill since HN-8: its package grows
-              the sheet on that shelf, whose Live waits here, with no plugin
-              host to bind the Hub. */}
+              Apps' circle at its left (A3) and the readout beside it (SA-3;
+              its right end is the sparks' row's). The circle grows the Apps
+              sheet, whose Live waits here, with no plugin host to bind the
+              Hub. */}
           <HeadLive surface={surface} onSurfaceChange={changeSurface} />
 
           {/* Objects: the board risen behind the line (DK-13) — the desk's own drawer in the
@@ -335,13 +335,14 @@ export function ChromeSection({
         </div>
         <p className="vf-ds-stage-caption">
           Apps' door stands at the head's left in every view, Canvas too since A3: the package
-          circle, 40 on the line's glass at x 96, search's mirror; under a cover the pill is the
-          desk's and hides with it. Over Godview the Stories row keeps one head gap from it, a side
-          of 148; over History its dot says an app's source is unavailable, and its tooltip which —
-          "Apps — vibe-field's source is unavailable"; while the terminals are maximized it stands
-          at the left end of their title bar, 30 × 24 in the deck's ink, as search stands at the
-          right, its tooltip saying how many — "Apps — 2 sources unavailable". It grows the Apps
-          sheet, which the head's plates draw: the islands, then Live on its own island.
+          circle, 40 on the line's glass at x 96. One head gap after it stands search, or on Canvas
+          the zoom readout; under a cover the pill is the desk's and hides with it. Over Godview the
+          Stories row keeps one head gap from search's place, a side of 200; over History the
+          circle's dot says an app's source is unavailable, and its tooltip which — "Apps —
+          vibe-field's source is unavailable"; while the terminals are maximized it stands at the
+          left end of their title bar, 30 × 24 in the deck's ink, search 4 after it, its tooltip
+          saying how many — "Apps — 2 sources unavailable". It grows the Apps sheet, which the
+          head's plates draw: the islands, then Live on its own island.
         </p>
       </Specimen>
 

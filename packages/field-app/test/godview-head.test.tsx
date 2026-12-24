@@ -473,16 +473,11 @@ describe("the head's stylesheet, held to DESIGN.md's entry", () => {
     expect(sheet.match(/var\(--vf-ease-[a-z]+\)/g)).toEqual(["var(--vf-ease-island)"]);
   });
 
-  it("puts the row on the frame's head row: 40 at top 8, centred, one gap from the package circle and from the search button", () => {
+  it("puts the row on the frame's head row: 40 at top 8, centred, the wider of the head's two ends given up on both sides", () => {
     const room = rule(".vf-stories");
     expect(room).toContain("top: 8px");
     expect(room).toContain("height: 40px");
     expect(room).toContain("justify-content: center");
-    // the wider end on both sides: the package circle's 96 + 40 + 12 (PL-D2, HN-8 — the lights'
-    // slot's 96 + 12 until then), or 16 + the Peek's own measure + 12
-    expect(room).toContain(
-      "--vf-stories-side: max(96px + 40px + 12px, 16px + var(--vf-peek-find-width, 40px) + 12px)",
-    );
     expect(room).toContain("right: var(--vf-stories-side)");
     expect(room).toContain("left: var(--vf-stories-side)");
     // the slot takes no height from the column, and stands over the sheet and the CRT layers
@@ -490,6 +485,43 @@ describe("the head's stylesheet, held to DESIGN.md's entry", () => {
     expect(slot).toContain("height: 0");
     expect(slot).toContain("z-index: 31");
     expect(slot).toContain("font-family: var(--vf-font-sans)");
+  });
+
+  /** What the circles give up on each side, worked out as a browser does: the wider of the sheet's two sums, with the
+   * widths the frame says on the document (search's glass and the sparks' row), or the sheet's own fallbacks. */
+  function side(said: { search?: number; row?: number } = {}): number {
+    const widths: Record<string, number | undefined> = {
+      "--vf-peek-find-width": said.search,
+      "--vf-sparks-row-width": said.row,
+    };
+    const sums = rule(".vf-stories").match(/--vf-stories-side: max\(([^;]+)\);/)?.[1] ?? "";
+    return Math.max(
+      ...sums
+        .replace(/var\((--[\w-]+), (\d+)px\)/g, (_, name: string, own: string) =>
+          String(widths[name] ?? own),
+        )
+        .replace(/calc\(|\)/g, "")
+        .split(",")
+        .map((sum) => sum.split("+").reduce((total, part) => total + Number.parseFloat(part), 0)),
+    );
+  }
+  /** Godview's own views, five of them: what the head must hold in the smallest window it is drawn for. */
+  const VIEWS = MONITOR_VIEWS.length;
+
+  it("keeps one gap from search, which stands beside Apps, and 8 from the sparks' row at the other end (SA-3)", () => {
+    // Apps at 96, one gap, search's circle, one gap
+    expect(side()).toBe(96 + 40 + 12 + 40 + 12);
+    // a filter's token widens search, and the circles give way to it on both sides
+    expect(side({ search: 176 })).toBe(336);
+    // a short row is the narrower end: one star is 40, and stands 16 in
+    expect(side({ row: 40 })).toBe(200);
+    // Five stars and a call's pill are 312 wide. In a window 920 wide every view's circle still stands: the last ends
+    // at 584 and the row starts at 592. With 12 between them there they would page.
+    const at = side({ row: 312 });
+    expect(at).toBe(336);
+    expect(storiesShown(VIEWS, 920 - 2 * at)).toBe(VIEWS);
+    expect(920 - at).toBe(584);
+    expect(920 - 16 - 312).toBe(592);
   });
 
   it("draws a circle as the line's glass, 40 and 12 apart, its ring and its edge inside its own 40", () => {

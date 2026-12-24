@@ -209,7 +209,7 @@ export function GodviewSection({ dark = false }: { dark?: boolean } = {}): React
         </div>
       </Specimen>
       <Specimen
-        title="Deck — maximized: the bar as the title bar (the frame's search stands before the hairline in the window)"
+        title="Deck — maximized: the bar as the title bar (in the window the frame's Apps and search stand at its left end)"
         source="godview/GodviewStage.tsx · godview/godview.css"
         bleed
       >

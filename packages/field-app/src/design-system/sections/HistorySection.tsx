@@ -64,7 +64,7 @@ export function HistorySection(): ReactElement {
         </div>
       </Specimen>
       <Specimen
-        title="Search — the frame's button at the head's right end, ⌘F printed under it (History before anything is read)"
+        title="Search — the frame's button beside Apps at the head's left, ⌘F printed under it (History before anything is read)"
         source="frame/Peek.tsx"
         bleed
       >

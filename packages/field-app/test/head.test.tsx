@@ -23,6 +23,8 @@
  * (2026-12-03; §8 "The head" and "Artifacts" as amended that day): the pill
  * holds the field alone, Apps grows from the package circle in every view,
  * Canvas too, and the shelf holds the islands, then Live on its own island.
+ * SA-3 (2026-12-24): the readout stands beside Apps and the right end is the
+ * sparks' row's; the pill gives up the wider end on both sides.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -53,6 +55,7 @@ import {
 } from "../src/frame/head-artifacts";
 import type { HeadCanvas, HeadCrumb } from "../src/frame/head-canvas";
 import { PackageCircle } from "../src/frame/PackageCircle";
+import { publishSparksRowWidth } from "../src/frame/sparks/row-width";
 import type { ViewKeys } from "../src/frame/views";
 
 // The plugin registry as the window's feed sets it: none until a test says
@@ -281,6 +284,7 @@ afterEach(() => {
   act(() => setHeadAppsClient(null));
   registry.snapshot = null;
   resetGodviewDeckDoorForTest();
+  act(() => publishSparksRowWidth(0));
   vi.useRealTimers();
 });
 
@@ -492,6 +496,26 @@ describe("the name pill (FR-3, FC-D9)", () => {
         $("[data-head-place]")?.dispatchEvent(end);
       });
       expect(pathNames()).toEqual(["…", "Sketches"]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("starts FitPath again as the sparks' row takes its room, and again as it gives it back (SA-3)", () => {
+    // a window 920 wide: the path has what the pill's two sides leave of it
+    const side = (): number =>
+      Number.parseFloat($("[data-head-place]")?.style.getPropertyValue("--vf-head-side") ?? "");
+    const restore = stubLayout(() => 920 - 2 * side());
+    try {
+      mount({ canvas: fakeCanvas({ path: [...LONG, { depth: 3, label: "Boards" }] }) });
+      const whole = ["Field", "Launch notes", "Sketches", "Boards"];
+      expect(pathNames()).toEqual(whole);
+      // Five stars and a call's pill, 312 wide: 16 from the window's end and one head gap (12)
+      // leave 240, and the path is 248. (Godview's circles keep 8 from the row; the pill keeps 12.)
+      act(() => publishSparksRowWidth(312));
+      expect(pathNames()).toEqual(["…", "Launch notes", "Sketches", "Boards"]);
+      act(() => publishSparksRowWidth(0));
+      expect(pathNames()).toEqual(whole);
     } finally {
       restore();
     }
@@ -927,6 +951,151 @@ describe("the zoom readout (FC-D8) and its solid menu (FC-D14)", () => {
   });
 });
 
+describe("the readout beside Apps, and the room the head's two ends leave the pill (SA-3)", () => {
+  /** What the pill gives up on each side, as the view says it. */
+  const side = (): string | undefined =>
+    $("[data-head-place]")?.style.getPropertyValue("--vf-head-side");
+  /** happy-dom lays nothing out: the readout, as wide as a window draws "100%", or `width`. `grow` draws it at another
+   * width, as its digits do, and tells whoever watches its box. */
+  function drawReadout(width = 66): { grow: (next: number) => void; restore: () => void } {
+    let drawn = width;
+    const box = HTMLElement.prototype.getBoundingClientRect;
+    const measured = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains("vf-head-tools")
+          ? new DOMRect(148, 8, drawn, 40)
+          : box.call(this);
+      });
+    const watchers = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        #tell: () => void;
+        constructor(callback: ResizeObserverCallback) {
+          this.#tell = () => callback([], this as unknown as ResizeObserver);
+        }
+        observe(target: Element): void {
+          if (target.classList.contains("vf-head-tools")) watchers.add(this.#tell);
+        }
+        unobserve(): void {}
+        disconnect(): void {
+          watchers.delete(this.#tell);
+        }
+      },
+    );
+    return {
+      grow: (next) => {
+        drawn = next;
+        act(() => {
+          for (const tell of watchers) tell();
+        });
+      },
+      restore: () => {
+        measured.mockRestore();
+        vi.unstubAllGlobals();
+      },
+    };
+  }
+
+  it("stands one head gap after the package circle, on its line, and leaves the head's right end free", () => {
+    const apps = ruleIn(CIRCLE_CSS, ".vf-package-circle");
+    const at = ruleIn(HEAD_CSS, ".vf-head-tools");
+    expect(px(at, "left")).toBe(px(apps, "left") + px(apps, "width") + 12);
+    expect(px(at, "top")).toBe(px(apps, "top"));
+    expect(declared(at, "right")).toBeUndefined();
+  });
+
+  it("is met left to right by Tab: Apps, the readout, then the pill", () => {
+    mount({ circle: true });
+    const stops = $$("button:not([disabled])").filter((stop) => stop.closest("[inert]") === null);
+    expect(
+      stops.slice(0, 3).map((stop) => stop.getAttribute("aria-label") ?? stop.textContent),
+    ).toEqual(["Apps", "Zoom, 100%", "Field"]);
+  });
+
+  it("grows its menu from its left edge, a layer above the pill, whose shadow would fall on it (FC-D14)", () => {
+    const menu = ruleIn(HEAD_CSS, ".vf-head-zoom-menu");
+    expect(declared(menu, "left")).toBe("0");
+    expect(declared(menu, "right")).toBeUndefined();
+    expect(declared(menu, "transform-origin")).toBe("0 0");
+    // the readout comes first in the document, so at the pill's own layer the pill would be drawn over the menu; the
+    // Apps sheet's dim still lies over both
+    const layer = (selector: string): number =>
+      Number(declared(ruleIn(HEAD_CSS, selector), "z-index"));
+    expect(layer(".vf-head-tools")).toBeGreaterThan(layer(".vf-head-place"));
+    expect(layer(".vf-head-tools")).toBeLessThan(layer(".vf-head-dim[data-covered]"));
+  });
+
+  it("leaves by its own corner as the field changes: up, and to the left", () => {
+    mount();
+    const corner = $(".vf-head-tools")?.getAttribute("data-hud-flight");
+    const flight = ruleIn(BASE_CSS, `[data-hud-flight="${corner}"]`);
+    expect(Number.parseFloat(declared(flight, "--hud-flight-x") ?? "")).toBeLessThan(0);
+    expect(Number.parseFloat(declared(flight, "--hud-flight-y") ?? "")).toBeLessThan(0);
+  });
+
+  it("gives the pill what the wider end leaves on both sides: the readout's, until the sparks' row is the wider", () => {
+    const readout = drawReadout();
+    try {
+      mount();
+      // 148 to the readout, its 66, one head gap
+      expect(side()).toBe("226px");
+      // one star's row, 40 wide and 16 in, is the narrower end
+      act(() => publishSparksRowWidth(40));
+      expect(side()).toBe("226px");
+      // five stars and a call's pill: 16 in, 312 wide, one head gap
+      act(() => publishSparksRowWidth(312));
+      expect(side()).toBe("340px");
+      act(() => publishSparksRowWidth(0));
+      expect(side()).toBe("226px");
+    } finally {
+      readout.restore();
+    }
+  });
+
+  it("gives way to the readout as wide as it really stands, so a long path never lies on its digits: 1,600% is 77.6 wide, 12,800% is 86", () => {
+    const readout = drawReadout(77.6);
+    try {
+      const { canvas } = mount({ canvas: fakeCanvas({ zoom: 16 }) });
+      // 148 to the readout, its 77.6 and the rest of that pixel, one head gap
+      expect(side()).toBe("238px");
+      // zoomed on, it grows where it stands, and the pill hears it from the readout's own box
+      act(() => canvas.zoomTo(128));
+      readout.grow(86);
+      expect(side()).toBe("246px");
+      act(() => canvas.zoomTo(1));
+      readout.grow(66);
+      expect(side()).toBe("226px");
+    } finally {
+      readout.restore();
+    }
+  });
+
+  it("opens at the side it keeps: measuring the readout as it mounts changes nothing the pill would play in 600ms", () => {
+    const readout = drawReadout();
+    const said = vi.spyOn(CSSStyleDeclaration.prototype, "setProperty");
+    try {
+      mount();
+      const sides = said.mock.calls
+        .filter(([property]) => property === "--vf-head-side")
+        .map(([, value]) => value);
+      expect(sides).toEqual(["226px"]);
+    } finally {
+      said.mockRestore();
+      readout.restore();
+    }
+  });
+
+  it("says the same side in the sheet until the view has measured it: the readout at its narrowest", () => {
+    const narrowest = px(ruleIn(HEAD_CSS, ".vf-head-zoom"), "min-width");
+    const unmeasured = px(ruleIn(HEAD_CSS, ".vf-head-tools"), "left") + narrowest + 12;
+    expect(declared(ruleIn(HEAD_CSS, ".vf-head-place"), "max-width")).toBe(
+      `calc(100% - 2 * var(--vf-head-side, ${unmeasured}px))`,
+    );
+  });
+});
+
 describe("the zoom's keys (DK-D24) — Canvas's, on the bubble phase", () => {
   it("zooms the canvas on ⌘+ ⌘− ⌘0 ⇧1, and claims each key it takes", () => {
     const { canvas } = mount();
@@ -1174,6 +1343,7 @@ const shelf = (which: "fields" | "artifacts"): HTMLElement | null =>
 const HEAD_CSS = readFileSync(join(process.cwd(), "src/frame/head.css"), "utf8");
 const SHELF_CSS = readFileSync(join(process.cwd(), "src/frame/apps/apps-shelf.css"), "utf8");
 const CIRCLE_CSS = readFileSync(join(process.cwd(), "src/frame/package-circle.css"), "utf8");
+const BASE_CSS = readFileSync(join(process.cwd(), "src/styles/base.css"), "utf8");
 /** The head's motion under reduced motion (M6): its stylesheet's last media block. */
 const REDUCED_CSS = HEAD_CSS.slice(HEAD_CSS.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
 
@@ -2087,6 +2257,28 @@ describe("the Apps sheet, grown from the package circle in every view (PL-D2; A3
     const head = layer.search(/<Head\s/u);
     expect(head).toBeGreaterThan(-1);
     expect(layer.search(/<StatusLine\s/u)).toBeGreaterThan(head);
+  });
+
+  it("lays its dim over search and History's circle too, which stand where the sheet opens: what a long filter shows past the sheet's edge lies behind it, as Godview's circles do (SA-3)", () => {
+    const sheet = (file: string): string =>
+      readFileSync(join(process.cwd(), "src/frame", file), "utf8");
+    const layer = (css: string, selector: string): number =>
+      Number(declared(ruleIn(css, selector), "z-index"));
+    const cover = layer(sheet("view-frame.css"), ".vf-cover");
+    const dim = layer(HEAD_CSS, ".vf-head-dim[data-covered]");
+    const chrome = readFileSync(join(process.cwd(), "src/field/ChromeLayer.tsx"), "utf8");
+    const head = chrome.search(/<Head\s/u);
+    for (const [element, file, selector] of [
+      ["FramePeek", "peek.css", ".vf-peek-find"],
+      ["HistoryImportSign", "history-import-sign.css", ".vf-history-sign"],
+    ] as const) {
+      // over the cover of the view it serves; no higher than the dim, and before it in the document
+      expect(layer(sheet(file), selector), selector).toBeGreaterThan(cover);
+      expect(layer(sheet(file), selector), selector).toBeLessThanOrEqual(dim);
+      const at = chrome.search(new RegExp(`<${element}\\s`, "u"));
+      expect(at, element).toBeGreaterThan(-1);
+      expect(at, element).toBeLessThan(head);
+    }
   });
 
   it("takes the keyboard to its own package when the keyboard opens it from the circle — a pointer's open leaves the keyboard be — and Esc gives it back to the circle (ruling 8)", () => {

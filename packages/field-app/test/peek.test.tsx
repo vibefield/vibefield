@@ -6,7 +6,7 @@
  * client, beside the frame (cover + line) with History's controller in the
  * cover, the palette and the hand (track HN) on FieldView's one owner of
  * the open surface, and ChromeLayer's ⌘K glue. The rows: the frame's button
- * at the head's right end in History with ⌘F printed, opening the popup on
+ * beside Apps in History (SA-3) with ⌘F printed, opening the popup on
  * Everything; ⌘F as a product chord while History is the view (and only
  * then); Esc and the scrim closing it, the keyboard going back; the words
  * asked of `index.search` unscoped and local, the rows grouped by root with
@@ -445,7 +445,7 @@ async function searchCatalog(input: HTMLInputElement): Promise<void> {
 }
 
 describe("Search — the Peek, in History (GV-D8/D9/D10)", () => {
-  it("the frame's button stands at the head's right end in History with ⌘F printed, opens the popup on Everything over your latest sessions, and Esc gives the keyboard back", async () => {
+  it("the frame's button stands in the head in History with ⌘F printed, opens the popup on Everything over your latest sessions, and Esc gives the keyboard back", async () => {
     mount(fieldd());
     // not on the canvas; in the views that search, History and Godview (P2)
     expect(button()).toBeNull();
@@ -1007,6 +1007,30 @@ describe("Search — the Peek, in History (GV-D8/D9/D10)", () => {
     expect(rule(".vf-peek-menu-group")).toContain("display: flex;");
     expect(rule(".vf-peek-menu-group")).toContain("flex-direction: column;");
     expect(css).not.toMatch(/\.vf-peek-menu-group[^{]*\{[^}]*display: contents/u);
+  });
+
+  it("the button stands beside Apps: one head gap after it in the head, and 4 after it in the terminals' title bar, as the bar's controls stand (SA-3; DESIGN.md §8)", () => {
+    const sheet = (file: string) => {
+      const css = readFileSync(join(HERE, "..", "src", "frame", file), "utf8");
+      return (selector: string, property: string): string | undefined =>
+        css
+          .match(new RegExp(`^${selector.replace(/[[\]".]/g, "\\$&")} \\{([^}]*)\\}`, "m"))?.[1]
+          ?.match(new RegExp(`\\s${property}: ([^;]+);`))?.[1];
+    };
+    const search = sheet("peek.css");
+    const apps = sheet("package-circle.css");
+    const px = (value: string | undefined): number => Number(value?.match(/^(\d+)px$/)?.[1]);
+    const from = px(apps(".vf-package-circle", "left"));
+    expect(px(search(".vf-peek-find", "left"))).toBe(
+      from + px(apps(".vf-package-circle", "width")) + 12,
+    );
+    expect(search(".vf-peek-find", "right")).toBeUndefined();
+    // folded into the bar, Apps keeps its start and takes the bar's own box; search follows that box
+    expect(apps(".vf-package-circle[data-bar]", "left")).toBeUndefined();
+    expect(search(".vf-peek-find[data-bar]", "left")).toBe(
+      `calc(${from}px + ${apps(".vf-package-circle[data-bar]", "width")} + 4px)`,
+    );
+    expect(search(".vf-peek-find[data-bar]", "right")).toBeUndefined();
   });
 
   it("the empty transcript names the key the button prints (K2), and nothing walks a stepper any more (K3)", async () => {

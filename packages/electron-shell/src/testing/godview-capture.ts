@@ -106,7 +106,8 @@ export interface GodviewHeadFacts {
   profiles: HeadRect | null;
   /** a circle's name, while the pointer or the focus is on one */
   label: HeadRect | null;
-  /** from the row's right end — its chevron's, while it pages — to the button's left edge */
+  /** from the button's right edge to the row's left end — its chevron's, while it pages (SA-3: the
+   * button stood at the row's right until 2026-12-24) */
   gap: number | null;
   /** the row's centre against the window's, and its axis against the button's */
   offCentre: number | null;
@@ -128,11 +129,11 @@ const HEAD_FACTS = `(() => {
   const claims = rect(document.querySelector(".vf-godview .vf-monitor-claims"));
   const profiles = rect(document.querySelector(".vf-godview .vf-monitor-chrome"));
   const label = rect(document.querySelector(".vf-godview .vf-stories-label"));
-  const right = Math.max(...[views, ...chevrons].filter((box) => box !== null).map((box) => box.x + box.width), -Infinity);
+  const left = Math.min(...[views, ...chevrons].filter((box) => box !== null).map((box) => box.x), Infinity);
   return {
     window: { width: window.innerWidth, height: window.innerHeight },
     search, views, circles, stage, claims, profiles, label,
-    gap: search && Number.isFinite(right) ? search.x - right : null,
+    gap: search && Number.isFinite(left) ? left - (search.x + search.width) : null,
     offCentre: views ? views.x + views.width / 2 - window.innerWidth / 2 : null,
     offAxis: search && views ? views.y + views.height / 2 - (search.y + search.height / 2) : null,
   };

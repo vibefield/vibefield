@@ -34,8 +34,9 @@
 /* ── THE NAME PILL ⇄ ITS SHEET — one element (M1) ──────────────────────────
    Closed, the pill is as wide as what it says, centred on the window, and
    never wider than the window less the wider side's slot on both sides
-   (`--vf-head-side`, measured by the view; the lights' 96 until it is) — past
-   that, FitPath drops names.
+   (`--vf-head-side`, worked out by the view; until it is, the left slot with
+   the readout at its narrowest: 148, 66 and one gap of 12) — past that,
+   FitPath drops names.
    Open, the same element grows into the sheet in 600ms on the island curve
    (the file pill's own 560ms curve retired, F14) — on Fields or Artifacts
    (HN-8). The pill is canvas chrome, 50, below the cover (60), and hides with
@@ -50,7 +51,7 @@
   left: 50%;
   display: flex;
   width: max-content;
-  max-width: calc(100% - 2 * var(--vf-head-side, 96px));
+  max-width: calc(100% - 2 * var(--vf-head-side, 226px));
   height: 40px;
   flex-direction: column;
   overflow: hidden;
@@ -634,11 +635,13 @@
    has, and over the cover and under the frame (61) only while the circle's
    sheet shows, behind it — so the dim of a pill's sheet that a change of view
    folds never rises over the cover coming up. On Canvas (A3, 2026-12-03) the
-   same 61 lays it over the desk's chrome, the pill and the readout at 50, so
-   the pill shows dimmed past the circle's sheet and takes no press. It keeps
-   the 61 through its own fade out, never dropping under the cover mid-fade.
-   The status line (61, later in the document) stands over it: an honest
-   state stays readable and clickable while a sheet is open. */
+   same 61 lays it over the desk's chrome, the pill at 50 and the readout at
+   51, so the pill shows dimmed past the circle's sheet and takes no press.
+   Over a cover it lies over search and History's circle the same way: they
+   stand at the same 61, before it in the document (SA-3, 2026-12-24). It
+   keeps the 61 through its own fade out, never dropping under the cover
+   mid-fade. The status line (61, later in the document) stands over it: an
+   honest state stays readable and clickable while a sheet is open. */
 .vf-head-dim {
   position: absolute;
   z-index: 40;
@@ -781,16 +784,18 @@
   white-space: nowrap;
 }
 
-/* ── THE HEAD'S RIGHT: the zoom readout (FC-D8) — and, until FR-4, the
-   theme button and the Artifacts toggle beside it, 8 apart. */
+/* ── BESIDE APPS ON THE DESK: the zoom readout (FC-D8) ─────────────────────
+   One head gap (12) after the package circle, at x 148, where search stands in
+   the views that cover the desk: the two never stand together. It stood at the
+   head's right end, 16 in, until SA-3 (2026-12-24) gave that end to the sparks'
+   row. It comes before the pill in the document, as it stands before it, so it
+   takes the layer above the pill's 50: at the same one the pill's shadow would
+   fall on its open menu. */
 .vf-head-tools {
   position: absolute;
-  z-index: 50;
+  z-index: 51;
   top: 8px;
-  right: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  left: 148px;
 }
 
 .vf-head-zoom-at {
@@ -830,14 +835,14 @@
   color: var(--vf-text-primary);
 }
 
-/* Its menu (FC-D14: solid): 196 wide, 4 under the head, its right edge on the
+/* Its menu (FC-D14: solid): 196 wide, 4 under the head, its left edge on the
    readout's, grown from the readout on the island curve. */
 .vf-head-zoom-menu {
   position: absolute;
   top: calc(100% + 4px);
-  right: 0;
+  left: 0;
   width: 196px;
-  transform-origin: 100% 0;
+  transform-origin: 0 0;
   animation: vf-head-grow 240ms var(--vf-ease-island) both;
 }
 

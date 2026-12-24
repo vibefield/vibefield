@@ -160,13 +160,13 @@ const HEAD_NOW = `(() => {
   const claims = rect(document.querySelector(".vf-godview .vf-monitor-claims"));
   const profiles = rect(document.querySelector(".vf-godview .vf-monitor-chrome"));
   const label = rect(document.querySelector(".vf-godview .vf-stories-label"));
-  const right = Math.max(...[views, ...chevrons].filter((box) => box !== null).map((box) => box.x + box.width), -Infinity);
+  const left = Math.min(...[views, ...chevrons].filter((box) => box !== null).map((box) => box.x), Infinity);
   return JSON.stringify({
     window: { width: window.innerWidth, height: window.innerHeight },
     search, views, circles, stage, claims, profiles, label,
     bar: document.querySelector(".vf-godview .vf-godview-header") !== null,
     canvasHead: ${CANVAS_HEAD_NOW_EXPR},
-    gap: search && Number.isFinite(right) ? search.x - right : null,
+    gap: search && Number.isFinite(left) ? left - (search.x + search.width) : null,
     offCentre: views ? views.x + views.width / 2 - window.innerWidth / 2 : null,
     offAxis: search && views ? views.y + views.height / 2 - (search.y + search.height / 2) : null,
   });
@@ -601,7 +601,7 @@ export async function peekPhotosRung(
     return !now.open && now.recedeTransform === "none";
   });
   // GV-D1: Godview's head — the Stories row on the frame's head row, the
-  // frame's search button at its right end, the stage under both —
+  // frame's search button beside Apps at its left (SA-3), the stage under both —
   // photographed and measured in both themes; the theme is put back before a
   // drawing that is wrong is said
   chord(win, "2");

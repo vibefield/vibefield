@@ -5,10 +5,12 @@
 
 /* ── THE CIRCLE — the frame's, at the head's left ─────────────────────────
    A 40 glass circle (the line's glass) at x 96, `top-2`, on the lights' axis
-   — the left slot's start, mirroring search's circle at the right end
-   (peek.css). Above the cover with the line and the corner (62); no-drag, as
-   it stands in the window's drag strip. The pill's sheet grows from it and
-   stands in its place while it shows (§8 "The head"; at the foot). */
+   — the first at the head's left. One gap (12) after it stands search, or on
+   the desk the zoom readout (peek.css, head.css); the sparks' row stands at
+   the other end (SA-3, 2026-12-24). Above the cover with the line and the
+   corner (62); no-drag, as it stands in the window's drag strip. The pill's
+   sheet grows from it and stands in its place while it shows (§8 "The head";
+   at the foot). */
 .vf-package-circle {
   position: absolute;
   z-index: 62;
@@ -81,9 +83,9 @@
    While Godview's terminals are maximized the head's circle is not drawn and
    the SAME button stands at the bar's left end, at 96, clear of the lights:
    the bar's own controls' box (30 × 24, corners 8), centred on the bar's axis
-   as search is at its other end, `package` 13 in the terminal's ink at 64%,
-   the full ink on a 10% fill of it under the pointer. No glass: it stands on
-   the bar. The ink is the deck's, lent on the document by Godview's stage. */
+   as search is, which stands 4 after it; `package` 13 in the terminal's ink at
+   64%, the full ink on a 10% fill of it under the pointer. No glass: it stands
+   on the bar. The ink is the deck's, lent on the document by Godview's stage. */
 .vf-package-circle[data-bar] {
   top: 3px;
   width: var(--vf-godview-deck-control-width);

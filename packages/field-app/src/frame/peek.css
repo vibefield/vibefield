@@ -7,18 +7,22 @@
    what moved before SE-D1: a token, + Filter, its menu and an offer draw at
    once (M6 needs no form of them). */
 
-/* ── THE BUTTON — the frame's, at the head's right end ─────────────────────
-   A 40 glass circle (the line's glass), 16 in at `top-2`, on the lights'
-   axis; the glyph lifted 8 so its key is printed under it (9/600, the ⌘ at
-   8.5/500 in tertiary ink). Above the cover with the line (62); no-drag, as it
-   stands in the window's drag strip. With a filter on (GV-D3, Godview's) the
-   glass grows a token after the circle, right-anchored, so the circle steps
-   left by the token's width and the glass is one pill. */
+/* ── THE BUTTON — the frame's, beside Apps at the head's left ──────────────
+   A 40 glass circle (the line's glass), one head gap (12) after the package
+   circle: x 148, `top-2`, on the lights' axis; the glyph lifted 8 so its key
+   is printed under it (9/600, the ⌘ at 8.5/500 in tertiary ink). Above the
+   cover, and under the dim of the Apps sheet, which opens over it (61, before
+   the head in the document): what a long filter shows past the sheet's edge
+   lies behind it. No-drag, as it stands in the window's drag strip.
+   With a filter on (GV-D3, Godview's) the glass grows a token after the
+   circle, to the right, so the circle holds still and the glass is one pill.
+   The head's right end is the sparks' row's (SA-3, 2026-12-24); the button
+   stood there, 16 in, until then. */
 .vf-peek-find {
   position: absolute;
-  z-index: 62;
+  z-index: 61;
   top: 8px;
-  right: 16px;
+  left: 148px;
   display: flex;
   min-width: 40px;
   height: 40px;
@@ -150,16 +154,17 @@
 
 /* ── IN THE TERMINALS' TITLE BAR (GV-D11; DESIGN.md §8 "Search — the Peek") ──
    While Godview's terminals are maximized the head's circle is not drawn and
-   the SAME button stands in their title bar, first at its right end, before
-   the deck's hairline (the deck's controls: 8 in, two 30s and the 1 hairline,
-   4 apart, 4 either side of it). Folded to the bar: 24 tall, corners 8, padded
+   the SAME button stands in their title bar, beside Apps there too: after the
+   package's control (its 96 and its 30), 4 apart as the deck's own controls
+   stand, so at x 130. The bar's right end is the sparks' row's, before the
+   deck's hairline (SA-3). Folded to the bar: 24 tall, corners 8, padded
    0 8 0 7, `search` 13 with ⌘F BESIDE it, 6 from it (10.5/600, the ⌘ at 500
    and 72%) — in the terminal's ink at 64%, the full ink on a 10% fill under
    the pointer, as the bar's other controls are. No glass: it stands on the
    bar. The ink is the deck's, lent on the document by Godview's stage. */
 .vf-peek-find[data-bar] {
   top: 3px;
-  right: calc(8px + 2 * var(--vf-godview-deck-control-width) + 3 * 4px + 9px);
+  left: calc(96px + var(--vf-godview-deck-control-width) + 4px);
   min-width: 0;
   height: var(--vf-godview-deck-control-height);
   border-radius: var(--vf-godview-deck-control-radius);

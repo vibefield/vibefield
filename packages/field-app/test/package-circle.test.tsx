@@ -317,7 +317,7 @@ describe("the package circle (PL-D2; DESIGN.md §8, the head)", () => {
     expect(circle()?.hasAttribute("data-open")).toBe(false);
   });
 
-  it("is the frame's: ChromeLayer mounts it on the window's view, the one owner and its one reading of the shelf, before the head, so the sheet grows over the circle it came from (M1)", () => {
+  it("is the frame's: ChromeLayer mounts it on the window's view, the one owner and its one reading of the shelf, before the head, so the sheet grows over the circle it came from (M1) — and over search and History's circle, which stand after it on the head's line (SA-3)", () => {
     const layer = readFileSync(join(SRC, "field", "ChromeLayer.tsx"), "utf8");
     /** An element's opening tag in the layer, its props one word each, however it is wrapped. */
     const tag = (name: string): { at: number; words: string[] } => {
@@ -335,6 +335,13 @@ describe("the package circle (PL-D2; DESIGN.md §8, the head)", () => {
     const headTag = tag("Head");
     expect(circleTag.at).toBeGreaterThan(-1);
     expect(circleTag.at).toBeLessThan(headTag.at);
+    // Search and History's circle stand where the open sheet comes to lie, at the layer of its dim (61), so they too
+    // come before the head: left to right in the document, as they stand, and under the sheet and its dim
+    const order = ["PackageCircle", "FramePeek", "HistoryImportSign", "Head"].map(
+      (name) => tag(name).at,
+    );
+    expect(Math.min(...order)).toBeGreaterThan(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
     // the head is handed the same reading, so the two never part (ruling 6)
     expect(headTag.words).toContain("shelf={shelf}");
     expect(headTag.words).toContain("surface={surface}");

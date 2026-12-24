@@ -24,7 +24,7 @@ import { onHistoryRoomRefresh } from "../src/history/room-refresh";
 import type { HistoryAgentRow } from "../src/setup/history-consent";
 
 // History's import sign (track IM, IM-1; DESIGN.md §8 "History", the import's sign; §6 the arc). The room hands the
-// import out (R11, rosetta-room 0.1.9) and the frame draws it: the History circle one head gap left of search, the
+// import out (R11, rosetta-room 0.1.9) and the frame draws it: the History circle one head gap after search (SA-3), the
 // `history` glyph under the arc while the import works, a rim of four quarters (one per step, never summed), a dot
 // for what needs you, and at rest after the import. Its panel opens on the pointer's intent, a press holds it, and
 // Escape or a press outside closes it. The sign here is the room's own shape, written out.
@@ -281,14 +281,15 @@ describe("IM-1 — the History circle", () => {
     expect(quarterFill({ ...current!, fraction: null })).toBe(0);
   });
 
-  it("stands one head gap left of the search button, on its glass, above the cover", () => {
+  it("stands one head gap after the search button, on its glass and at its layer, above the cover", () => {
     const rule = CSS.slice(
       CSS.indexOf("\n.vf-history-sign {"),
       CSS.indexOf("}", CSS.indexOf("\n.vf-history-sign {")),
     );
-    expect(rule).toContain("right: calc(16px + var(--vf-peek-find-width, 40px) + 12px);");
+    // search starts at 148 and is as wide as the Peek says its glass is
+    expect(rule).toContain("left: calc(148px + var(--vf-peek-find-width, 40px) + 12px);");
     expect(rule).toContain("top: 8px;");
-    expect(rule).toContain("z-index: 62;");
+    expect(rule).toContain("z-index: 61;");
     expect(rule).toContain(
       "background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);",
     );
@@ -301,6 +302,16 @@ describe("IM-1 — the History circle", () => {
 });
 
 describe("IM-1 — its panel", () => {
+  it("hangs from the search button's start, and grows from there (SA-3)", () => {
+    const search = readFileSync(join(HERE, "../src/frame/peek.css"), "utf8");
+    const start = search.match(/^\.vf-peek-find \{[^}]*\sleft: (\d+px);/m)?.[1];
+    const rule = CSS.match(/^\.vf-history-sign-panel \{([^}]*)\}/m)?.[1] ?? "";
+    expect(start).toBe("148px");
+    expect(rule.match(/\sleft: ([^;]+);/)?.[1]).toBe(start);
+    expect(rule).not.toMatch(/\sright:/);
+    expect(rule).toContain("transform-origin: top left;");
+  });
+
   it("opens on the pointer resting 120ms and closes 220ms after it leaves", () => {
     vi.useFakeTimers();
     render(createElement(HistoryImportSignView, { sign: READING }));

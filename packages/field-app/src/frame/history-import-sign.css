@@ -2,13 +2,15 @@
    the solid menu; §8 "The head"). Tokens only; the ready fill is the foreground at 8%, as the line mixes it.
 
    ── THE CIRCLE ─────────────────────────────────────────────────────────────────────────────────────────────────────
-   A 40 glass circle at `top-2`, one head gap (12) left of the frame's search button, whose width the Peek publishes
-   (`--vf-peek-find-width`); the button's own glass (`peek.css`), above the cover with the line (62), no-drag. */
+   A 40 glass circle at `top-2`, one head gap (12) after the frame's search button, which starts at 148 and is as wide as
+   the Peek says (`--vf-peek-find-width`); the button's own glass and its layer (`peek.css`): above the cover, under the
+   Apps sheet's dim (61), no-drag. Both stood at the head's right end until SA-3 (2026-12-24), this one left of
+   search. */
 .vf-history-sign {
   position: absolute;
-  z-index: 62;
+  z-index: 61;
   top: 8px;
-  right: calc(16px + var(--vf-peek-find-width, 40px) + 12px);
+  left: calc(148px + var(--vf-peek-find-width, 40px) + 12px);
   width: 40px;
   height: 40px;
   border-radius: 20px;
@@ -132,13 +134,13 @@
 }
 
 /* ── THE PANEL ─────────────────────────────────────────────────────────────────────────────────────────────────────
-   The solid menu (§5, `menu.css`'s anatomy): 392 wide, right-aligned to the search button's end, 10 under the band,
+   The solid menu (§5, `menu.css`'s anatomy): 392 wide, left-aligned to the search button's start, 10 under the band,
    never past the reserve (the component sets its top and bottom), scrolling inside. It rises .985 → 1 with its opacity
    over 180ms on the island curve. */
 .vf-history-sign-panel {
   position: absolute;
   z-index: 62;
-  right: 16px;
+  left: 148px;
   display: flex;
   width: 392px;
   flex-direction: column;
@@ -154,7 +156,7 @@
     var(--vf-shadow-island);
   font-size: 13px;
   line-height: 1.35;
-  transform-origin: top right;
+  transform-origin: top left;
   animation: vf-history-sign-rise 180ms var(--vf-ease-island);
 }
 
