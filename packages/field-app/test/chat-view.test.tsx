@@ -1952,6 +1952,7 @@ function Place({
   taken = 0,
   thread,
   transcripts = NO_TRANSCRIPTS,
+  crews,
 }: {
   /** the spark whose thread stands here; none, nothing does */
   spark: string | null;
@@ -1961,6 +1962,7 @@ function Place({
   /** the thread's ports to History's service (a fixture's); absent, the window's own */
   thread?: ThreadPortsLike;
   transcripts?: ScriptedTranscripts["door"];
+  crews?: CrewsDoor;
 }): ReactElement | null {
   const reading = useSparksReading();
   const entry =
@@ -1976,6 +1978,7 @@ function Place({
     port: PORT,
     thread,
     transcripts,
+    crews,
     runs: BOARD_RUNS,
     takeKeyboard: taken,
   });
@@ -2105,6 +2108,38 @@ describe("a spark's thread, in whichever place draws it (SA-7; `useSparkThread`)
     act(() => root?.render(places({ active: false }, { spark: null })));
     expect(threadOnScreen()).toBeNull();
     await settle();
+  });
+
+  it("reads its spark's record and crews only while it is on screen, and lets the crews go as it leaves", async () => {
+    const { door } = scripted([VELA]);
+    const transcripts = scriptedTranscripts();
+    stop = startSparksFeed(door);
+    const watched: string[] = [];
+    let held = 0;
+    const crews: CrewsDoor = {
+      watch: async (spark) => {
+        watched.push(spark);
+        held += 1;
+        return () => {
+          held -= 1;
+        };
+      },
+      onReconnected: () => () => undefined,
+    };
+    const place = (active: boolean): ReactElement => (
+      <Place spark="sp-vela0001" active={active} transcripts={transcripts.door} crews={crews} />
+    );
+    mount(place(false));
+    await settle();
+    expect(transcripts.asked).toEqual([]);
+    expect(watched).toEqual([]);
+    act(() => root?.render(place(true)));
+    await settle();
+    expect(transcripts.asked).toEqual(["sp-vela0001"]);
+    expect(watched).toEqual(["sp-vela0001"]);
+    expect(held).toBe(1);
+    act(() => root?.render(place(false)));
+    expect(held).toBe(0);
   });
 
   it("gives the draft the caret each time its place asks for it, never as it draws", async () => {
