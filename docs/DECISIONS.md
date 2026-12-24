@@ -482,7 +482,7 @@ laws — users-and-accounts §6** (W6's pane-2 signal amended 2026-09-22, v0.3: 
   on screen over other apps. Track SA builds the first two (its slices SA-0 to SA-14); the last two are the voice's and come
   with it. Defined in `DESIGN.md` §8 "The sparks' row" and "A spark's chat, over any view", and §10. *The build's own calls,
   not his rulings, ‹for James›:* a pin is a time on the spark's own record, and that time is its place, five at most on one
-  desktop and never reordered; the main window is never under 920 wide; a star at rest in the row is a still; a pin stands
+  desktop and never reordered; the main window is never under 920 wide or 520 tall; a star at rest in the row is a still; a pin stands
   first on the phone, which pins nothing yet; and the profile under a spark's name (CP5-Q2 (d)) says the agent it thinks
   with and its model, the face and the name standing over it in the head.
 - **WI-5** — track WI, from James's look at the build (2026-11-22, a phone signed in to an account with no desktop:
