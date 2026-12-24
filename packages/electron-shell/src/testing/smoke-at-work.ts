@@ -26,6 +26,10 @@
 //   STAGE — a spark's own reading row, its status lent: its live star is drawn on the desk's stage while it reads; then
 //           open, and nobody touches it: from the desk's 8 s ambient and a slack on, no stage frame over 1 s, and the
 //           stage let go;
+//   PRESS — that star, a still now, is a button on the desk (SA-8, 2026-12-24): with its object chosen first, the page
+//           finds the button at the star's middle, one real click reaches it, and the desk's own facts are what they
+//           were: where the object lies, that it is chosen, the bar's counters. No chat opens, since a smoke's window
+//           holds no spark: the click is heard on the button itself;
 //   DOM   — the page loaded again with `?atWorkPass=0` (no desk asked for the pass): one `.vf-atwork-frame` a marked
 //           object, each stroke a computed width above 0 in a colour that is not transparent, the pass never asked
 //           and nothing drawn by it; then the page loaded back with its own doors.
@@ -74,6 +78,8 @@ export const AT_WORK_SMOKE = {
   ambientMs: 8_000,
   slackMs: 1_500,
   quietMs: 1_000,
+  /** PRESS: how long the desk has to answer the pointer before it is read */
+  pressMs: 300,
   /** DRAW's light: how far past the object's edge the pixel stands, in ink px (the stroke's 17 gap, its 4.5 half-width
    * and its 8 of wobble, then 6), and how much brighter it is (the three channels summed, of 255 each) */
   glowOutInk: 17 + 4.5 + 8 + 6,
@@ -280,6 +286,38 @@ export function judgeStage(
   return problems;
 }
 
+/** PRESS: the star's button as the page has it, and the desk's own facts beside it. */
+export interface PressSeen {
+  /** the button's middle in the window, CSS px, or null with no button on the star */
+  readonly at: { readonly x: number; readonly y: number } | null;
+  /** what the page finds there: "star" for the button, else the start of the element's own HTML */
+  readonly found: string;
+  /** the clicks the button heard since the row began to count */
+  readonly presses: number;
+  /** the marked object's box on the board, world units */
+  readonly rect: Readonly<Record<string, number>> | null;
+  /** how many objects are chosen */
+  readonly chosen: number;
+  /** the selection bar's counters (`__vfDesk.bar()`) */
+  readonly bar: Readonly<Record<string, number>>;
+}
+
+/** PRESS: the button is what lies at the star's middle, one click is its own, and the desk took none of it: the object
+ * lies where it lay and is still the one chosen, and the bar over it never moved. */
+export function judgePress(before: PressSeen, after: PressSeen): string[] {
+  if (before.at === null) return ["no button stands on the spark's star"];
+  const problems: string[] = [];
+  if (before.chosen !== 1) problems.push(`${before.chosen} objects chosen before the press, not 1`);
+  if (before.found !== "star")
+    problems.push(`at the star's middle the page finds ${before.found}, not its button`);
+  if (after.presses !== 1) problems.push(`one click reached the star ${after.presses} time(s)`);
+  for (const fact of ["rect", "chosen", "bar"] as const) {
+    const [was, is] = [JSON.stringify(before[fact]), JSON.stringify(after[fact])];
+    if (is !== was) problems.push(`the press moved the desk's ${fact}: ${was} became ${is}`);
+  }
+  return problems;
+}
+
 /** The DOM form as the page shows it: its frames, and each stroke's computed width and colour. */
 export interface DomSeen {
   readonly frames: number;
@@ -420,6 +458,35 @@ const READ_DOM = `(() => {
   return { frames, strokes };
 })()`;
 
+/** The star's button (field-app's `AtWorkView`, `SparkStarButton`). */
+const STAR = ".vf-atwork-star .vf-spark-star";
+
+/** The clicks on the star counted from here on, on the star itself. */
+const COUNT_PRESSES = `(() => {
+  const star = document.querySelector("${STAR}");
+  star?.addEventListener("click", () => {
+    star.dataset.presses = String(Number(star.dataset.presses ?? 0) + 1);
+  });
+})()`;
+
+/** The star and the desk under it, `key` of `type` the object it stands by. */
+const READ_PRESS = (type: string, key: string): string => `(() => {
+  const d = globalThis.__vfDesk;
+  const star = document.querySelector("${STAR}");
+  const object = d.objects(${JSON.stringify(type)}).find((o) => o.key === ${JSON.stringify(key)});
+  const box = star?.getBoundingClientRect();
+  const at = box === undefined ? null : { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const found = at === null ? null : document.elementFromPoint(at.x, at.y);
+  return {
+    at,
+    found: found === null ? "nothing" : found === star ? "star" : found.outerHTML.slice(0, 80),
+    presses: Number(star?.dataset.presses ?? 0),
+    rect: object?.rect ?? null,
+    chosen: d.anchor()?.count ?? 0,
+    bar: d.bar(),
+  };
+})()`;
+
 const VISIBLE_LAYERS = `[...document.querySelectorAll(".vf-atwork")].filter((el) => {
   const s = getComputedStyle(el);
   const r = el.getBoundingClientRect();
@@ -545,6 +612,18 @@ export async function atWorkRows(d: AtWorkRowsDriver): Promise<string[]> {
     for (let i = 0; i < count; i += 1)
       sum += (pixels[i * 4] ?? 0) + (pixels[i * 4 + 1] ?? 0) + (pixels[i * 4 + 2] ?? 0);
     return sum / count;
+  };
+  /** the real pointer moved to a point of the page, and one click there; each gives the desk its moment to answer */
+  const pointAt = async (x: number, y: number): Promise<void> => {
+    win.webContents.sendInputEvent({ type: "mouseMove", x: Math.round(x), y: Math.round(y) });
+    await sleep(AT_WORK_SMOKE.pressMs);
+  };
+  const clickAt = async (x: number, y: number): Promise<void> => {
+    const at = { x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 } as const;
+    win.webContents.sendInputEvent({ type: "mouseDown", ...at });
+    await sleep(AT_WORK_SMOKE.lookMs);
+    win.webContents.sendInputEvent({ type: "mouseUp", ...at });
+    await sleep(AT_WORK_SMOKE.pressMs);
   };
   const shoot = async (name: string): Promise<void> => {
     if (d.shotDir === undefined) return;
@@ -689,6 +768,23 @@ export async function atWorkRows(d: AtWorkRowsDriver): Promise<string[]> {
     const q1 = await read();
     row("STAGE", judgeStage({ a: s0, b: s1 }, { a: q0, b: q1 }));
     say(`SMOKE_CANVAS_AT_WORK_STAGE ${JSON.stringify({ reading: [s0, s1], quiet: [q0, q1] })}`);
+
+    // ── PRESS: the star, a still now, is a button, and a click on it is none of the desk's ───────────────────────────
+    // (the object is chosen first: a press the desk took for its own would let go of it, or move it)
+    const middle = [box.left + box.width / 2, box.top + box.height / 2] as const;
+    await pointAt(...middle);
+    await clickAt(...middle);
+    await js(COUNT_PRESSES);
+    const pressSeen = (): Promise<PressSeen> => js<PressSeen>(READ_PRESS(target.type, target.key));
+    const star = (await pressSeen()).at;
+    // read again with the pointer on the star and the desk at rest, so nothing but the click lies between the two
+    if (star !== null) await pointAt(star.x, star.y);
+    await asleep(AT_WORK_SMOKE.readyMs);
+    const p0 = await pressSeen();
+    if (star !== null) await clickAt(star.x, star.y);
+    const p1 = await pressSeen();
+    row("PRESS", judgePress(p0, p1));
+    say(`SMOKE_CANVAS_AT_WORK_PRESS ${JSON.stringify({ before: p0, after: p1 })}`);
     // the applier's writes the fixture held back over these rows: said, never judged
     say(`SMOKE_CANVAS_AT_WORK_HELD ${JSON.stringify({ held: (await read()).held - before.held })}`);
     await fixture(null);
