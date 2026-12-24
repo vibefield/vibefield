@@ -4805,6 +4805,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     **Open in Chat** (`message` under the hop badge) and **Minimize** (`minimize`). With five pinned, a press on Pin pins
     nothing and says so in the status's place, in the attention ink (§9).
   - **In Chat's own view** the thread's head gains the same act, **Pin** or **Unpin**, a capsule of 28 before Jump to or Wake.
+    That head has no room for a sentence more, so with five pinned Pin answers on the status line there, and its name keeps to one
+    line, cut with an ellipsis.
   - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
     agent's menu), then the chat, and the focus goes back where it was before the chat, or to the spark's star when that is gone.
     Its keys are never the desk's: ⌘C copies its words, not the object you chose behind it. A terminal that comes up behind
