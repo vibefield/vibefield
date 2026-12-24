@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { SparkStarButton } from "../../../frame/SparkStarButton";
 import { AT_WORK_ATLAS, AT_WORK_STICKER } from "./at-work-atlas";
 import { AT_WORK_STAR_PROPS } from "./at-work-model";
 import {
@@ -37,10 +38,16 @@ import "./at-work.css";
 // still and never a blank; in both forms each spark's star (a still, wearing its status as Chat's list holds it,
 // §2.10) and each chip on the line's glass — the peers' label chip, composed, never a copy: the agent's mark and name (a
 // spark's face, in the status its star wears), the project's folder mark in its colour at the theme's lightness (§2.9)
-// and its name, then the word. Beside the layer, outside its `aria-hidden`, the names: a visually hidden list per
-// board, and a polite live region that says each newly urgent name once. No colour is written here: an ink is the
-// model's (the toolkit's colour for a project, a token's `var()` for the rest), a folder mark's the toolkit's. In the
-// product the layer writes each element's place imperatively (`at-work-layer.ts`); a fixture passes `placed`.
+// and its name, then the word. Beside the layer the names: a visually hidden list per board, and a polite live region
+// that says each newly urgent name once. No colour is written here: an ink is the model's (the toolkit's colour for a
+// project, a token's `var()` for the rest), a folder mark's the toolkit's. In the product the layer writes each
+// element's place imperatively (`at-work-layer.ts`); a fixture passes `placed`.
+//
+// SA-8 (2026-12-24): a spark's own star, and its chip, are buttons that open its chat (`SparkStarButton`). Every other
+// mark is a picture and says so for itself (`aria-hidden`), where the layer said it of them all. The desk leaves a
+// button's press alone, so nothing under the star is chosen, moved or let go of, and there is no hit test of ours. An
+// object behind the one in your hand has its star and its chip `inert`: nothing in them is hit or reached, whatever
+// their own sheets say of the pointer, and no face is made anew as a hold begins and ends.
 
 /** What the view is told beside the shape: the words, the faces and, in the product, the binder. */
 export interface AtWorkViewProps {
@@ -50,6 +57,10 @@ export interface AtWorkViewProps {
   readonly chipOf: (key: string, run: string, state: AtWorkChipState) => AtWorkChipParts | null;
   /** a spark's face seed (its own star, a crew sticker's printed star, a spark's chip), or null while it is not read */
   readonly seedOf: (spark: SparkId) => number | null;
+  /** a spark's name, for what a press on its star opens, or null while it is not read ("A spark") */
+  readonly nameOf?: ((spark: SparkId) => string | null) | undefined;
+  /** what a press on a spark's own star or its chip does; none: both are pictures */
+  readonly onOpenSpark?: ((spark: SparkId, from: Element) => void) | undefined;
   /** the window's theme: a chip's folder mark takes its lightness (DESIGN.md §2.9) */
   readonly theme: "light" | "dark";
   /** the product's binder: each placed element handed to the layer, which writes its place from then on */
@@ -111,6 +122,7 @@ export function AtWorkFrameView({
     <div
       ref={ref}
       className="vf-atwork-frame"
+      aria-hidden="true"
       data-atwork-frame=""
       data-lod={object.lod}
       style={styleOf(place)}
@@ -133,38 +145,58 @@ export function AtWorkFrameView({
   );
 }
 
+/** What a spark's star and its chip are told of the spark: `AtWorkViewProps`' own, and whether their object lies behind
+ * the one in hand. */
+type AtWorkSparkProps = Pick<AtWorkViewProps, "seedOf" | "nameOf" | "onOpenSpark"> & {
+  readonly under?: boolean | undefined;
+};
+
 /** One seat: in the DOM form a sticker (the agent's mark on its ink, a printed star on a crew run's) or the paper
- * "+N"; in both forms a spark's own star, free, a still. */
+ * "+N"; in both forms a spark's own star, free, a still, which opens its chat. */
 export function AtWorkSeatView({
   seat,
   seedOf,
+  nameOf,
+  onOpenSpark,
+  under,
   ref,
   place,
-}: {
+}: AtWorkSparkProps & {
   readonly seat: AtWorkShapeObject["seats"][number];
-  readonly seedOf: (spark: SparkId) => number | null;
   readonly ref?: Ref<HTMLDivElement> | undefined;
   readonly place?: AtWorkPlacement | undefined;
 }): ReactElement | null {
   const style = styleOf(place);
   if (seat.form === "star") {
-    const seed = seat.spark === null ? null : seedOf(seat.spark);
-    if (seed === null) return null;
+    const { spark, face } = seat;
+    const seed = spark === null ? null : seedOf(spark);
+    if (spark === null || seed === null) return null;
+    const star = { seed, size: 34, framed: false, props: AT_WORK_STAR_PROPS } as const;
     return (
-      <div ref={ref} className="vf-atwork-star" data-atwork-seat="star" style={style}>
-        <SparkFace
-          seed={seed}
-          status={seat.face ?? STILL_FACE}
-          size={34}
-          framed={false}
-          props={AT_WORK_STAR_PROPS}
-        />
+      <div ref={ref} className="vf-atwork-star" data-atwork-seat="star" inert={under} style={style}>
+        {onOpenSpark === undefined ? (
+          <SparkFace {...star} status={face ?? STILL_FACE} />
+        ) : (
+          <SparkStarButton
+            {...star}
+            spark={spark}
+            name={nameOf?.(spark) ?? AT_WORK_WORDS.spark}
+            status={face}
+            onOpen={onOpenSpark}
+          />
+        )}
       </div>
     );
   }
   if (seat.form === "count") {
     return (
-      <div ref={ref} className="vf-atwork-sticker" data-atwork-seat="count" style={style}>
+      <div
+        ref={ref}
+        className="vf-atwork-sticker"
+        aria-hidden="true"
+        data-atwork-seat="count"
+        style={style}
+      >
         <span className="vf-atwork-sticker__count">{AT_WORK_WORDS.count(seat.count)}</span>
       </div>
     );
@@ -174,6 +206,7 @@ export function AtWorkSeatView({
     <div
       ref={ref}
       className="vf-atwork-sticker"
+      aria-hidden="true"
       data-atwork-seat="sticker"
       style={{ ...style, "--vf-atwork-ink": seat.ink } as CSSProperties}
     >
@@ -196,70 +229,85 @@ export function AtWorkSeatView({
 }
 
 /** A chip on the line's glass beside a seat that needs you, or just failed: the peers' label chip (DESIGN.md §8), its
- * marks before the words they name; a spark's face in the status its star wears. */
+ * marks before the words they name; a spark's face in the status its star wears. A spark's is one button, its words the
+ * button's name: at the far band, where no star stands, it is the way to that spark. */
 export function AtWorkChipView({
   chip,
   seedOf,
+  onOpenSpark,
+  under,
   theme,
   ref,
   place,
-}: {
+}: AtWorkSparkProps & {
   readonly chip: AtWorkChipParts;
-  readonly seedOf: (spark: SparkId) => number | null;
   readonly theme: "light" | "dark";
   readonly ref?: Ref<HTMLDivElement> | undefined;
   readonly place?: AtWorkPlacement | undefined;
 }): ReactElement {
   const between = AT_WORK_WORDS.between;
-  const seed = "spark" in chip.mark ? seedOf(chip.mark.spark) : null;
-  const mark =
-    "agent" in chip.mark ? (
-      <AgentIcon providerId={chip.mark.agent} />
-    ) : seed === null ? null : (
-      <SparkFace
-        seed={seed}
-        status={chip.face ?? STILL_FACE}
-        size={CHIP_FACE}
-        framed={false}
-        props={AT_WORK_STAR_PROPS}
-      />
-    );
+  const spark = "spark" in chip.mark ? chip.mark.spark : null;
+  const seed = spark === null ? null : seedOf(spark);
   const seq = chip.project?.seq ?? null;
   const folder =
     seq === null
       ? undefined
       : ({ "--vf-atwork-folder": atWorkFolderInk(seq, theme) } as CSSProperties);
-  return (
-    <div
-      ref={ref}
-      className="vf-peer__chip vf-atwork-chip"
-      data-atwork-chip={chip.state}
-      style={styleOf(place)}
-    >
-      {mark === null ? null : <span className="vf-atwork-chip__mark">{mark}</span>}
-      <span className="vf-atwork-chip__text">
-        {chip.name}
-        {chip.project === null ? null : (
-          <>
-            {between}
-            <FieldGlyph
-              name="folder"
-              size={FOLDER_GLYPH}
-              className="vf-atwork-chip__folder"
-              {...(folder === undefined ? {} : { style: folder })}
-            />
-            {chip.project.name}
-          </>
-        )}
-        {chip.role === null ? null : `${between}${chip.role}`}
-        {between}
-        <span
-          className="vf-atwork-chip__word"
-          data-ink={AT_WORK_CHIP_INKS ? chip.state : undefined}
-        >
-          {chip.word}
-        </span>
+  const words = (
+    <span className="vf-atwork-chip__text">
+      {chip.name}
+      {chip.project === null ? null : (
+        <>
+          {between}
+          <FieldGlyph
+            name="folder"
+            size={FOLDER_GLYPH}
+            className="vf-atwork-chip__folder"
+            {...(folder === undefined ? {} : { style: folder })}
+          />
+          {chip.project.name}
+        </>
+      )}
+      {chip.role === null ? null : `${between}${chip.role}`}
+      {between}
+      <span className="vf-atwork-chip__word" data-ink={AT_WORK_CHIP_INKS ? chip.state : undefined}>
+        {chip.word}
       </span>
+    </span>
+  );
+  const box = {
+    ref,
+    className: "vf-peer__chip vf-atwork-chip",
+    "data-atwork-chip": chip.state,
+    style: styleOf(place),
+  };
+  const star = { size: CHIP_FACE, framed: false, props: AT_WORK_STAR_PROPS } as const;
+  if (spark !== null && seed !== null && onOpenSpark !== undefined) {
+    return (
+      <div {...box} inert={under}>
+        <SparkStarButton
+          {...star}
+          spark={spark}
+          name={chip.name}
+          seed={seed}
+          status={chip.face}
+          onOpen={onOpenSpark}
+        >
+          {words}
+        </SparkStarButton>
+      </div>
+    );
+  }
+  const mark =
+    "agent" in chip.mark ? (
+      <AgentIcon providerId={chip.mark.agent} />
+    ) : seed === null ? null : (
+      <SparkFace {...star} seed={seed} status={chip.face ?? STILL_FACE} />
+    );
+  return (
+    <div {...box} aria-hidden="true">
+      {mark === null ? null : <span className="vf-atwork-chip__mark">{mark}</span>}
+      {words}
     </div>
   );
 }
@@ -313,24 +361,26 @@ export function AtWorkView({
   names,
   chipOf,
   seedOf,
+  nameOf,
+  onOpenSpark,
   theme,
   refOf,
   placed,
   stageRef,
 }: AtWorkViewProps): ReactElement {
   const dom = shape.form === "dom";
+  const sparks = { seedOf, nameOf, onOpenSpark };
   const placeOf = (id: string): AtWorkPlacement | undefined => placed?.get(id);
   return (
     <>
       <div
         className="vf-atwork"
-        aria-hidden="true"
         data-atwork=""
         data-form={shape.form}
         style={STICKER_VARS}
         {...(shape.hidden === null ? {} : { "data-hidden": shape.hidden })}
       >
-        <div ref={stageRef} className="vf-atwork__stage" />
+        <div ref={stageRef} className="vf-atwork__stage" aria-hidden="true" />
         {dom
           ? shape.objects.map((object) => {
               const id = atWorkIds.object(object.key);
@@ -348,7 +398,8 @@ export function AtWorkView({
                 <AtWorkSeatView
                   key={id}
                   seat={seat}
-                  seedOf={seedOf}
+                  {...sparks}
+                  under={object.under}
                   ref={refOf?.(id)}
                   place={placeOf(id)}
                 />
@@ -364,7 +415,8 @@ export function AtWorkView({
               <AtWorkChipView
                 key={id}
                 chip={chip}
-                seedOf={seedOf}
+                {...sparks}
+                under={object.under}
                 theme={theme}
                 ref={refOf?.(id)}
                 place={placeOf(id)}

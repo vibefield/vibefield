@@ -320,6 +320,9 @@ const lastStatusesOf = (fixture: AtWorkFixture): Statuses =>
   );
 
 const seedOf = (spark: SparkId): number | null => SPARKS.get(spark)?.seed ?? null;
+const nameOf = (spark: SparkId): string | null => SPARKS.get(spark)?.name ?? null;
+/** The catalog has no chat to open: a press on a spark's star, or its chip, leads nowhere (SA-8, 2026-12-24). */
+const NO_CHAT = (): void => undefined;
 
 /** A spark's status in `statuses`, or null where Chat's list holds none, as the product's `sparkStatus` reads it. */
 const statusIn =
@@ -329,7 +332,7 @@ const statusIn =
 
 /** The words' sources over the fixture: its sparks' names and statuses, each object's name. */
 const sourcesOf = (statuses: Statuses, fixture?: AtWorkFixture): AtWorkWordSources => ({
-  sparkName: (spark) => SPARKS.get(spark)?.name ?? null,
+  sparkName: nameOf,
   thingOf: (key) =>
     key === BEHIND_KEY && fixture?.behind !== undefined
       ? fixture.behind.thing
@@ -442,6 +445,8 @@ export function AtWorkPlate({
         names={atWorkNamesOf(board, sources)}
         chipOf={chipsOver(board, sources)}
         seedOf={seedOf}
+        nameOf={nameOf}
+        onOpenSpark={NO_CHAT}
         theme={dark ? "dark" : "light"}
         placed={placed}
       />
@@ -677,6 +682,8 @@ function AtWorkLiveDesk({
         names={atWorkNamesOf(board, sources)}
         chipOf={chipsOver(board, sources)}
         seedOf={seedOf}
+        nameOf={nameOf}
+        onOpenSpark={NO_CHAT}
         theme={dark ? "dark" : "light"}
         refOf={layer.ref}
         stageRef={layer.host}

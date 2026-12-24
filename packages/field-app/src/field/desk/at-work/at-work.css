@@ -3,14 +3,17 @@
    element as `--vf-atwork-ink` (the toolkit's colour for a project, or a token's `var()`), a folder mark's as `--vf-atwork-folder`,
    the sticker's numbers on the layer as `--vf-atwork-mark`, `--vf-atwork-foil`, `--vf-atwork-edge` and `--vf-atwork-cut`, and the layer writes
    each element's place. The layer lies in the desk's own box (`<Desk>`'s children), above the mat and the desk's own
-   DOM, below the peers (the same stacking level, and before them), the bar (30), the frame and the line (62). It never
-   takes a pointer: it is a mark, never a control (MC-1). */
+   DOM, below the peers (the same stacking level, and before them), the bar (30), the frame and the line (62). It takes
+   no pointer: it is a mark, never a control (MC-1), but for a spark's own star and its chip, which open that spark's
+   chat (SA-8, 2026-12-24) and say so for themselves (`frame/spark-star.css`). */
 
 .vf-atwork {
   position: absolute;
   z-index: 1;
   inset: 0;
-  overflow: hidden;
+  /* never `hidden`, a box that still scrolls: the keyboard may reach a star off the view (SA-8), and every mark would
+     be drawn as far off its object as the layer had moved to show it */
+  overflow: clip;
   pointer-events: none;
 }
 
@@ -141,6 +144,22 @@
   will-change: transform;
 }
 
+/* It does not grow under the pointer (SA-8, 2026-12-24): its size is its desk's. */
+.vf-atwork .vf-spark-star {
+  --vf-spark-star-lift: 1;
+}
+
+/* While it works, what one sees is the live star on the stage: this element stands aside at no opacity, and the
+   keyboard's ring would with it. So the ring brings the element back, and its still stays away: never two stars. */
+.vf-atwork-star:has(:focus-visible) {
+  /* biome-ignore lint/complexity/noImportantStyles: the opacity the layer writes on the element is what this outranks. */
+  opacity: 1 !important;
+}
+
+.vf-atwork-star .vf-spark-star-face {
+  opacity: var(--vf-atwork-still, 1);
+}
+
 /* THE CHIP on the line's glass: the peers' label chip (§8 "Peers on the mat"), composed — `vf-peer__chip` carries the
    whole recipe, its night light included, and this only places it in the layer and lays out its parts: the mark, then
    the words, the project's folder mark before its name */
@@ -148,6 +167,15 @@
   top: 0;
   left: 0;
   will-change: transform;
+}
+
+/* a spark's own chip is one button (SA-8): it reaches over the peers' padding, which it has inside it, so the whole chip
+   takes the press and wears the ring, and is as wide as it was; its star as far from its words as any chip's mark */
+.vf-atwork-chip > .vf-spark-star {
+  align-self: stretch;
+  gap: 5px;
+  margin: 0 -9px 0 -7px;
+  padding: 0 9px 0 7px;
 }
 
 .vf-atwork-chip__mark {

@@ -51,6 +51,10 @@ export type AtWorkForm = "pass" | "dom";
 export interface AtWorkShapeObject {
   readonly key: string;
   readonly lod: AtWorkMarks["lod"];
+  /** SA-8 (2026-12-24): it lies behind the object in hand (`AtWorkDrawnObject.under`), so nothing of it takes a press:
+   * a star the hand covers is drawn at no opacity and its element still lies there, over the page in the hand. Said
+   * only while it does, so the shape moves at the pickup and at the landing, never between. */
+  readonly under?: true;
   /** the DOM form's strokes: settled widths and gaps, ink px, and their CSS ink */
   readonly strokes: readonly {
     readonly run: string;
@@ -102,13 +106,14 @@ export function atWorkShapeOf(
   form: AtWorkForm,
   hidden: PeersHidden,
 ): AtWorkShape {
-  const objects = drawn.map(({ key, marks }): AtWorkShapeObject => {
+  const objects = drawn.map(({ key, marks, under }): AtWorkShapeObject => {
     // the DOM form is still: each stroke at the settled band of the strokes it shows, nested about its gap
     const band = atWorkBand(marks.strokes.length);
     const middle = (marks.strokes.length - 1) / 2;
     return {
       key,
       lod: marks.lod,
+      ...(under === true ? { under } : {}),
       strokes: marks.strokes.map((s, k) => ({
         run: s.run,
         form: s.form,
@@ -137,7 +142,8 @@ export interface AtWorkPlacement {
   readonly id: string;
   readonly transform: string;
   readonly opacity: string | null;
-  /** the DOM form's object box: its half extents, its corner and the marks' scale (CSS custom properties) */
+  /** CSS custom properties: the DOM form's object box, its half extents, its corner and the marks' scale; and for a
+   * spark's star, whether its still is drawn at all (SA-8, 2026-12-24) */
   readonly vars: Readonly<Record<string, string>> | null;
 }
 
@@ -191,7 +197,8 @@ export function atWorkPlacementsOf(
         id,
         transform: `${at(star?.x ?? seat.x, star?.y ?? seat.y)} scale(${scale.toFixed(4)})`,
         opacity: opacity.toFixed(3),
-        vars: null,
+        // the keyboard's ring shows its element all the same (`at-work.css`), and the still stays away then too
+        vars: star === null ? null : { "--vf-atwork-still": staged.has(id) ? "0" : "1" },
       });
     }
     for (const chip of marks.chips) {

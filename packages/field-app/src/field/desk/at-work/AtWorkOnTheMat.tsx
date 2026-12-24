@@ -12,6 +12,7 @@ import {
 } from "react";
 import { sparkEntryNow, useSparksReading } from "../../../chat/sparks-feed";
 import { rootToken } from "../../../frame/cards/press/press-colours";
+import { openSparkChat } from "../../../frame/spark-chat-door";
 import { useCovered } from "../../../frame/view-state";
 import { useAppTheme } from "../../../theme";
 import { useReducedMotion } from "../bar/bar-motion";
@@ -50,7 +51,8 @@ import {
 // its row) — and an object's name the bar's words for its type (§9: ‹object› as the bar says it). The marks ask for no
 // frame at rest (§6 "At rest", M5), so a publish of Chat's list that moves a spark at work on this board — read at
 // last, a spark's own new status — touches the layer once (the desk woken for one frame), and a publish that moves none
-// of them asks nothing.
+// of them asks nothing. A press on a spark's own star, or its chip, asks the frame for that spark's chat (SA-8,
+// 2026-12-24; `spark-chat-door.ts`), which opens nothing while no frame lends its way in.
 
 /** A spark as Chat's list holds it: its name for the words, its seed for its star, its status for both. */
 export interface AtWorkSparkKnown {
@@ -219,6 +221,8 @@ export function AtWorkOnTheMat({
       names={names}
       chipOf={chipOf}
       seedOf={seedOf}
+      nameOf={sources.sparkName}
+      onOpenSpark={openSparkChat}
       theme={theme}
       refOf={layer.ref}
       stageRef={layer.host}

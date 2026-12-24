@@ -7,24 +7,36 @@
  * "+N". In the pass's form the desk's own frame draws the strokes and the stickers, and the DOM keeps only the chips and
  * a spark's star (GP-6e, 2026-12-04). A chip is the peers' label chip, composed: the agent's mark and name, the
  * project's folder mark in Godview's colour at the theme's tint and its name, then the word — in the chrome's ink,
- * behind one switch. Beside the visual layer (which is `aria-hidden`), the NAMES: a visually hidden list of every one,
- * and one polite live region that says each newly urgent one once. A spark's star, its line and its chip wear its
+ * behind one switch. Beside the visual layer, the NAMES: a visually hidden list of every one, and one polite live
+ * region that says each newly urgent one once. A spark's star, its line and its chip wear its
  * status as Chat's list holds it (DESIGN.md §2.10): when that status moves and nothing else does, the star's word and
  * its chip follow, and the mount touches the sleeping desk once (§6 "At rest", M5); the mount counts its renders on the
- * layer's counter and lets its layer go with it. Red first: each row says what the view must do.
+ * layer's counter and lets its layer go with it. SA-8 (2026-12-24): a spark's own star, and its chip, open that spark's
+ * chat; every other mark is a picture, hidden from a reader, and behind an object in your hand so are they. Red first:
+ * each row says what the view must do.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENT_CATALOG, type AtWorkState } from "@vibefield/contracts";
+import type { Entity } from "@vibecook/ice";
+import { attachPointerAdapter } from "@vibecook/ice/dom";
+import {
+  AGENT_CATALOG,
+  type AgentFieldRow,
+  type AtWorkState,
+  type ObjectsPresenceSnapshot,
+  type SparkSummary,
+} from "@vibefield/contracts";
 import type { SparkStatus } from "@vibefield/design-kit/spark-face";
 import { DEFAULT_PROJECT_TINT, projectColour } from "@vibefield/puppeteer-view-sdk/toolkit";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AtWorkView } from "../src/field/desk/at-work/AtWorkView";
+import { type SparksPort, startSparksFeed } from "../src/chat/sparks-feed";
+import { AtWorkView, type AtWorkViewProps } from "../src/field/desk/at-work/AtWorkView";
 import { AT_WORK_ATLAS, AT_WORK_STICKER } from "../src/field/desk/at-work/at-work-atlas";
 import { projectInkOf } from "../src/field/desk/at-work/at-work-ink";
+import { atWorkRenders } from "../src/field/desk/at-work/at-work-layer";
 import {
   type AtWorkInput,
   type AtWorkObjectState,
@@ -36,10 +48,11 @@ import {
   AT_WORK_DOM_INKS,
   type AtWorkDrawnObject,
   type AtWorkForm,
+  atWorkIds,
   atWorkPlacementsOf,
   atWorkShapeOf,
 } from "../src/field/desk/at-work/at-work-shape";
-import type { AtWorkBoard } from "../src/field/desk/at-work/at-work-store";
+import { type AtWorkBoard, atWorkStore } from "../src/field/desk/at-work/at-work-store";
 import {
   AT_WORK_CHIP_INKS,
   type AtWorkName,
@@ -47,6 +60,14 @@ import {
   atWorkChipOf,
   atWorkNamesOf,
 } from "../src/field/desk/at-work/at-work-words";
+import { type MountedDesk, publishDesk } from "../src/field/desk/desk-door";
+import {
+  publishSparkChatDoor,
+  resetSparkChatDoorForTest,
+  type SparkChatOpener,
+} from "../src/frame/spark-chat-door";
+import { type FieldHost, setHost } from "../src/host";
+import { DOC, desktop, iceMakes, keysOf, PANE } from "./desk-homes-fixture";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -150,13 +171,15 @@ function mountRoot(element: ReactElement): { host: HTMLElement; root: Root } {
 
 const mount = (element: ReactElement): HTMLElement => mountRoot(element).host;
 
-/** The shipping view over the model's marks, placed by the shipping placements, its words Chat's `statuses`. */
+/** The shipping view over the model's marks, placed by the shipping placements, its words Chat's `statuses`; `opens`,
+ * what a press on a spark's star does and the name it is known by (none: its stars are pictures). */
 function viewOf(
   rows: readonly AtWorkRow[],
   form: AtWorkForm,
   drawn = drawnOf(rows),
   theme: "light" | "dark" = "dark",
   statuses: Statuses = NO_STATUSES,
+  opens: Pick<AtWorkViewProps, "nameOf" | "onOpenSpark"> = {},
 ): ReactElement {
   const placed = new Map(
     atWorkPlacementsOf([drawn], form, () => 120, 800).map((p) => [p.id, p] as const),
@@ -174,6 +197,7 @@ function viewOf(
       seedOf={(spark) => (spark === SPARK ? 212 : null)}
       theme={theme}
       placed={placed}
+      {...opens}
     />
   );
 }
@@ -366,7 +390,7 @@ describe("the chip on the line's glass is the peers' label chip, with its marks 
 });
 
 describe("the names (DESIGN.md §9)", () => {
-  it("says every agent at work in words, outside the visual layer's aria-hidden", () => {
+  it("says every agent at work in words, in a list no reader is kept from", () => {
     const rows = [
       row("r1", "reading", IN_VIBE_FIELD),
       row("r2", "acting", { agent: SECOND.id, startedBy: SPARK, ...IN_VIBE_FIELD }),
@@ -376,8 +400,6 @@ describe("the names (DESIGN.md §9)", () => {
     // the spark's word is Chat's status, whatever its row's state
     const reading = holding("reviewing");
     const host = view(rows, "dom", drawnOf(rows, null, FRAME, reading), "dark", reading);
-    const layer = host.querySelector(".vf-atwork");
-    expect(layer?.getAttribute("aria-hidden")).toBe("true");
     const names = host.querySelector("[data-atwork-names]");
     expect(names?.closest("[aria-hidden]")).toBeNull();
     expect(names?.className).toBe("sr-only");
@@ -587,5 +609,291 @@ describe("a spark's status is Chat's: it moves alone, and its star's word and it
     expect(mat).not.toMatch(/\batWorkKeptFaces\b/u);
     // its seed is Chat's, else a smoke's lent one, so a lent spark's still stands once its stage is let go
     expect(mat).toContain("knownRef.current.get(spark)?.seed ?? lentAtWorkSeed(spark)");
+  });
+});
+
+/** `on` pressed as a browser hands a person's press out: nothing in an inert subtree is hit. */
+const press = (on: Element | null | undefined): void => {
+  if (on === null || on === undefined) throw new Error("nothing to press");
+  if (on.closest("[inert]") !== null) return;
+  act(() => {
+    on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  });
+};
+const starButton = (host: HTMLElement) =>
+  host.querySelector<HTMLButtonElement>(".vf-atwork-star button");
+const chipButton = (host: HTMLElement) =>
+  host.querySelector<HTMLButtonElement>(".vf-atwork-chip button");
+/** What a reader calls a button. */
+const nameOf = (button: HTMLButtonElement | null) =>
+  button?.getAttribute("aria-label") ?? button?.textContent;
+
+/** The sheet's rules, without its comments. */
+const sheet = (): string => sourceOf("at-work.css").replace(/\/\*[\s\S]*?\*\//gu, "");
+
+describe("a spark's own star, and its chip, open its chat (SA-8, 2026-12-24; DESIGN.md §8)", () => {
+  /** Vela at work on the object, asking: its star and its chip both stand. */
+  const own = [row("s1", "acting", { spark: SPARK })];
+  const asking = holding("asking");
+  const called: AtWorkViewProps["nameOf"] = (spark) => (spark === SPARK ? "Vela" : null);
+  const asked = () => vi.fn<NonNullable<AtWorkViewProps["onOpenSpark"]>>();
+  const at = (
+    opens: Pick<AtWorkViewProps, "nameOf" | "onOpenSpark">,
+    under = false,
+    rows = own,
+    form: AtWorkForm = "pass",
+  ): ReactElement =>
+    viewOf(rows, form, { ...drawnOf(rows, null, FRAME, asking), under }, "dark", asking, opens);
+
+  it("hands the spark and what was pressed, from its star and from its chip, in both forms", () => {
+    for (const form of ["pass", "dom"] as const) {
+      const onOpenSpark = asked();
+      const host = mount(at({ nameOf: called, onOpenSpark }, false, own, form));
+      press(starButton(host));
+      press(host.querySelector(".vf-atwork-chip .vf-atwork-chip__word"));
+      expect(onOpenSpark.mock.calls).toEqual([
+        [SPARK, starButton(host)],
+        [SPARK, chipButton(host)],
+      ]);
+    }
+  });
+
+  it("is named by whose chat it opens and its status; the chip, by the words on it", () => {
+    const host = mount(at({ nameOf: called, onOpenSpark: asked() }));
+    expect(nameOf(starButton(host))).toBe("Vela's chat, Asking you");
+    expect(starButton(host)?.title).toBe("Vela's chat");
+    expect(nameOf(chipButton(host))).toBe("Vela · spark · Asking you");
+    expect(chipButton(host)?.title).toBe("Vela's chat");
+  });
+
+  it("is a button all the same while no name is read, as its line says it", () => {
+    const onOpenSpark = asked();
+    const host = mount(at({ nameOf: () => null, onOpenSpark }));
+    expect(nameOf(starButton(host))).toBe("A spark's chat, Asking you");
+    press(starButton(host));
+    expect(onOpenSpark).toHaveBeenCalledTimes(1);
+  });
+
+  it("is the picture it was where nothing opens a chat", () => {
+    const host = mount(at({ nameOf: called }));
+    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector(".vf-atwork-star .vf-spark-face")).not.toBeNull();
+    expect(chipText(host)).toBe("Vela · spark · Asking you");
+  });
+
+  it("leaves every other mark a picture, hidden from a reader: the strokes, a sticker and its printed star, the count, an agent's chip", () => {
+    const rows = [
+      ...own,
+      row("r1", "needs-you", { agent: SECOND.id, startedBy: SPARK, ...IN_VIBE_FIELD }),
+      row("r2", "reading"),
+      row("r3", "reading"),
+      row("r4", "reading"),
+    ];
+    const host = mount(at({ nameOf: called, onOpenSpark: asked() }, false, rows, "dom"));
+    // the two a person can press, and no reader is kept from either
+    expect([...host.querySelectorAll("button")]).toEqual([starButton(host), chipButton(host)]);
+    for (const button of host.querySelectorAll("button"))
+      expect(button.closest('[aria-hidden="true"]')).toBeNull();
+    for (const mark of [
+      ".vf-atwork__stage",
+      ".vf-atwork-stroke",
+      ".vf-atwork-sticker__mark",
+      ".vf-atwork-sticker__crew",
+      ".vf-atwork-sticker__count",
+      ".vf-atwork-chip__mark",
+    ]) {
+      const found = [...host.querySelectorAll(mark)];
+      expect(found.length, mark).toBeGreaterThan(0);
+      for (const el of found) expect(el.closest('[aria-hidden="true"]'), mark).not.toBeNull();
+    }
+  });
+
+  it("takes no press behind the object in your hand, where a star lies unseen over the page you browse; and takes one again once it is put down", () => {
+    const onOpenSpark = asked();
+    const { host, root } = mountRoot(at({ nameOf: called, onOpenSpark }, true));
+    const star = starButton(host);
+    press(star);
+    press(chipButton(host));
+    expect(onOpenSpark).not.toHaveBeenCalled();
+    act(() => root.render(at({ nameOf: called, onOpenSpark }, false)));
+    press(starButton(host));
+    press(chipButton(host));
+    expect(onOpenSpark).toHaveBeenCalledTimes(2);
+    // the same star throughout: no face is drawn anew at a pickup and at a landing
+    expect(starButton(host)).toBe(star);
+  });
+
+  it("is a button's press to the desk, which picks nothing under it and moves nothing; any other mark's is the desk's own", () => {
+    const rows = [...own, row("r1", "reading")];
+    const host = mount(at({ nameOf: called, onOpenSpark: asked() }, false, rows, "dom"));
+    // ICE's own ears, on the box the marks lie in
+    const heard: { readonly kind: string; readonly surfaceHandled?: boolean }[] = [];
+    const queue = { enqueue: (event: (typeof heard)[number]) => heard.push(event) };
+    cleanups.push(attachPointerAdapter({ container: host } as never, queue as never));
+    const handled = (on: string): boolean | undefined => {
+      const pressed = { bubbles: true, pointerType: "mouse", pointerId: 1, buttons: 1 };
+      host.querySelector(on)?.dispatchEvent(new PointerEvent("pointerdown", pressed));
+      return heard.splice(0).find((event) => event.kind === "down")?.surfaceHandled ?? false;
+    };
+    expect(handled(".vf-atwork-star button")).toBe(true);
+    expect(handled(".vf-atwork-chip__word")).toBe(true);
+    expect(handled(".vf-atwork-sticker")).toBe(false);
+  });
+
+  it("does not grow under the pointer, and shows the keyboard's ring where the live star stands in for its still, never two stars", () => {
+    const css = sheet();
+    expect(css).toMatch(/\.vf-atwork \.vf-spark-star \{\s*--vf-spark-star-lift: 1;\s*\}/u);
+    expect(css).toMatch(/\.vf-atwork-star:has\(:focus-visible\) \{\s*opacity: 1 !important;\s*\}/u);
+    expect(css).toMatch(
+      /\.vf-atwork-star \.vf-spark-star-face \{\s*opacity: var\(--vf-atwork-still, 1\);\s*\}/u,
+    );
+    const drawn = drawnOf(own, null, FRAME, asking);
+    const star = atWorkIds.seat("k1", "s1", "star");
+    const still = (staged: ReadonlySet<string>): string | undefined =>
+      atWorkPlacementsOf([drawn], "pass", () => 120, 800, staged).find(({ id }) => id === star)
+        ?.vars?.["--vf-atwork-still"];
+    expect(still(new Set([star]))).toBe("0");
+    expect(still(new Set())).toBe("1");
+  });
+
+  it("keeps the desk's marks where they are when the keyboard reaches a star off the view, and the chip as wide as it was", () => {
+    const css = sheet();
+    // a box that is `hidden` still scrolls to what takes the focus in it, and every mark would go with it
+    expect(/\.vf-atwork \{([^}]*)\}/u.exec(css)?.[1]).toContain("overflow: clip;");
+    // the chip's button reaches over the peers' own padding and has the same inside
+    const peers = readFileSync(join(PACKAGE_ROOT, "src/field/desk/peers/peers.css"), "utf8");
+    const padding = /\.vf-peer__chip \{[^}]*?padding: 0 (\d+)px 0 (\d+)px;/u.exec(peers);
+    const button = /\.vf-atwork-chip > \.vf-spark-star \{([^}]*)\}/u.exec(css)?.[1];
+    expect(button).toContain(`padding: 0 ${padding?.[1]}px 0 ${padding?.[2]}px;`);
+    expect(button).toContain(`margin: 0 -${padding?.[1]}px 0 -${padding?.[2]}px;`);
+  });
+});
+
+describe("on the desk, through the frame's one door (AtWorkOnTheMat, SA-8, 2026-12-24)", () => {
+  const AT = "2026-12-24T05:00:00.000Z";
+  const vela: SparkSummary = {
+    id: SPARK,
+    name: "Vela",
+    face: { seed: 212 },
+    agent: FIRST.id,
+    profiles: ["this-mac"],
+    thinksUnder: "this-mac",
+    folder: "/f/vela",
+    createdAt: AT,
+    updatedAt: AT,
+    session: { runtimeRunId: "s1", live: true },
+  };
+  /** Her own run, at work. */
+  const hersNow: AgentFieldRow = {
+    runtimeRunId: "s1",
+    revision: 1,
+    kind: FIRST.id,
+    label: "Vela",
+    tier: "managed",
+    device: "dev-1",
+    status: "working",
+    statusSince: AT,
+    stateChangedAt: AT,
+    createdAt: AT,
+    alive: true,
+    blockers: [],
+    spark: SPARK,
+  };
+  const never = (): Promise<never> => Promise.reject(new Error("a star asks fieldd nothing"));
+  /** Chat's list, holding Vela alone. */
+  const port: SparksPort = {
+    list: async () => [vela],
+    watch: async (onFrame) => {
+      onFrame({ revision: 1, rows: [hersNow] }, "snapshot");
+      return () => undefined;
+    },
+    watchNeeds: async (onItems) => {
+      onItems([]);
+      return () => undefined;
+    },
+    onReconnected: () => () => undefined,
+    answer: never,
+    say: never,
+    pause: never,
+    terminate: never,
+    open: never,
+    pin: never,
+    watchSparks: async () => () => undefined,
+  };
+
+  /** A real board of two panes side by side, Vela at work on the left one. Its desk has no GPU here, so the marks' pass
+   * is never made and the still form stands. */
+  async function onTheDesk() {
+    const { AtWorkOnTheMat } = await import("../src/field/desk/at-work/AtWorkOnTheMat");
+    setHost({ platform: "darwin" } as FieldHost);
+    cleanups.push(startSparksFeed(port));
+    const desk = desktop("a");
+    cleanups.push(() => desk.dispose());
+    iceMakes(desk, PANE, {}, { x: 40, y: 40 });
+    const [key] = keysOf(desk, PANE);
+    iceMakes(desk, PANE, {}, { x: 2_400, y: 40 });
+    const other = keysOf(desk, PANE).find((each) => each !== key);
+    if (key === undefined || other === undefined) throw new Error("the board is not laid");
+    const door = {
+      status: () => "pending",
+      onStatus: () => () => undefined,
+      wake: () => undefined,
+      remove: () => undefined,
+    };
+    const mounted = { engine: desk.ce, handle: { hostPass: () => door }, docId: DOC };
+    cleanups.push(publishDesk(mounted as unknown as MountedDesk));
+    const agents = [row("s1", "acting", { spark: SPARK })];
+    atWorkStore.publish(DOC, {
+      objects: [{ ref: "vf:obj/k1000000", docId: DOC, key, agents }],
+    } as unknown as ObjectsPresenceSnapshot);
+    cleanups.push(() => atWorkStore.clear(), resetSparkChatDoorForTest);
+    const host = mount(<AtWorkOnTheMat drawing docId={DOC} />);
+    const step = (): void => act(() => desk.ce.step(16));
+    // Chat's list read, then a step of the desk's own: the star stands
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      step();
+      expect(starButton(host)).not.toBeNull();
+    });
+    const entityOf = (at: string): Entity => desk.entity(at) as Entity;
+    return { host, desk, step, hers: entityOf(key), another: entityOf(other) };
+  }
+
+  it("opens nothing until a frame lends its way in, then that spark's chat, from the star's own box", async () => {
+    const { host } = await onTheDesk();
+    const star = starButton(host);
+    expect(nameOf(star)).toBe("Vela's chat, Thinking");
+    const face = star?.querySelector(".vf-spark-face") as Element;
+    vi.spyOn(face, "getBoundingClientRect").mockReturnValue(new DOMRect(203, 90, 34, 34));
+    // no frame has published its door: a press does nothing, and nothing is kept of it
+    press(star);
+    const asked = vi.fn<SparkChatOpener>();
+    publishSparkChatDoor(asked);
+    expect(asked).not.toHaveBeenCalled();
+    press(star);
+    expect(asked.mock.calls).toEqual([[SPARK, { x: 203, y: 90, width: 34, height: 34 }]]);
+  });
+
+  it("opens none from behind a page in your hand, and one again once the page is put down; the held object's own star still does", async () => {
+    const { host, desk, step, hers, another } = await onTheDesk();
+    const asked = vi.fn<SparkChatOpener>();
+    publishSparkChatDoor(asked);
+    const drawn = atWorkRenders();
+    desk.ce.ops.open(another);
+    step();
+    press(starButton(host));
+    expect(asked).not.toHaveBeenCalled();
+    // the view is drawn anew at the pickup and at the landing, and never for a frame between
+    for (let frame = 0; frame < 5; frame += 1) step();
+    expect(atWorkRenders() - drawn).toBe(1);
+    desk.ce.ops.putDown();
+    step();
+    expect(atWorkRenders() - drawn).toBe(2);
+    press(starButton(host));
+    expect(asked).toHaveBeenCalledTimes(1);
+    desk.ce.ops.open(hers);
+    step();
+    press(starButton(host));
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 });
