@@ -1078,8 +1078,8 @@ export function GodviewMonitor({
   // gone or moved — the counters (FC-D18) and the ☼◐ switch (FC-D7), the
   // spacer for the window's lights (the frame's head row clears them), the
   // bridge notice's empty slot, and System control, now an act in the palette
-  // (`frame/system-control-door.ts`). The frame's search button stands at the
-  // row's right end (DESIGN.md §8 "Search — the Peek").
+  // (`frame/system-control-door.ts`). The frame's search button stands beside
+  // Apps, at the row's left (DESIGN.md §8 "Search — the Peek").
   const selectView = useCallback((viewId: string) => onSelectView?.(viewId), [onSelectView]);
   const deckMaximized = useGodviewDeckMaximized();
   // UM-R1 — the cards layer, the stage's sibling, handed to the column as an element

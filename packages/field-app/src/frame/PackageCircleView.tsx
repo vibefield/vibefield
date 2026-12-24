@@ -8,8 +8,8 @@ import "./package-circle.css";
 // ruled by James 2026-10-29, Cards in Hand: "Agents start their servers in
 // Godview. Publishing one shouldn't need a trip to the desk."; HN-8) —
 // controller-free, so the catalog mounts this exact markup on fixtures. Apps'
-// door stands alone at the head's left, the mirror of search's circle at its
-// right: the frame's, above the cover — in all four views since A3
+// door is the first at the head's left, search or the zoom readout one head
+// gap after it: the frame's, above the cover — in all four views since A3
 // (2026-12-03), Canvas too, where the pill gave up its package. Its tooltip,
 // its name and its dot are the package's, in Apps' words (MA-D13 (a); DESIGN.md
 // §9 "Apps"). What it DOES lives in `PackageCircle.tsx`; what it shows is all
@@ -26,7 +26,7 @@ export interface PackageCircleViewProps {
   readonly onPress?: (keyboard: boolean) => void;
   readonly buttonRef?: Ref<HTMLButtonElement>;
   /** Godview's terminals are maximized: the same button stands at their title
-   * bar's left end, folded to it, as search stands at its right (GV-D11). */
+   * bar's left end, folded to it, search 4 after it (GV-D11). */
   readonly bar?: boolean;
   /** Leaving the bar with search: `out` while the bar's control fades where
    * it stands, `in` while the head's circle fades back. */

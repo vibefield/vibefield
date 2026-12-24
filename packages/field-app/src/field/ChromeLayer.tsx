@@ -506,19 +506,22 @@ export function ChromeLayer({
           opened only while it shows (docket PK5). Before the head in the
           document, as the circle is (SA-3, 2026-12-24): the Apps sheet opens
           over where this button and History's circle stand, and its dim, at
-          the same 61, must lie on top of both. */}
-      <FramePeek
-        view={view}
-        keys={keys}
-        surface={surface}
-        onSurfaceChange={onSurfaceChange}
-        openLiveFeed={openHistoryLiveFeed}
-      />
+          the same 61, must lie on top of both; the keyboard passes over them
+          while it does, as over the readout and the pill (Head.tsx). */}
+      <div className="contents" inert={surface === "artifacts"}>
+        <FramePeek
+          view={view}
+          keys={keys}
+          surface={surface}
+          onSurfaceChange={onSurfaceChange}
+          openLiveFeed={openHistoryLiveFeed}
+        />
 
-      {/* HISTORY'S IMPORT SIGN (track IM, IM-1; DESIGN.md §8 "History", the import's sign): the History circle,
-          one head gap after the search button while History is the view shown, and its panel under it. The
-          room hands it the import (R11) through `import-sign-door.ts`; the frame draws it. */}
-      <HistoryImportSign shown={view === "history"} onOpenSettings={openHistorySettings} />
+        {/* HISTORY'S IMPORT SIGN (track IM, IM-1; DESIGN.md §8 "History", the import's sign): the History circle,
+            one head gap after the search button while History is the view shown, and its panel under it. The
+            room hands it the import (R11) through `import-sign-door.ts`; the frame draws it. */}
+        <HistoryImportSign shown={view === "history"} onOpenSettings={openHistorySettings} />
+      </div>
 
       {/* THE HEAD (One Frame FR-3, DESIGN.md §8 "The head"): the field's name
           pill with the crumbs folded in and the chevron, which grows its sheet

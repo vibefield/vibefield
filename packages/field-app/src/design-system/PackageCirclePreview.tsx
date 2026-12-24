@@ -7,7 +7,7 @@ import { HistoryPreview } from "./HistoryPreview";
 // The package circle's fixture ADAPTER (PL-D2, HN-8; docs/UI_SYSTEM.md): the
 // shipping circle — `PackageCircleView` — at its own place over each covered
 // view's own ground, one plate per state: over Godview's stage, its Stories
-// row keeping one head gap from the circle; over History's band with an
+// row keeping one head gap from search's place after the circle; over History's band with an
 // artifact's source unavailable, its dot on; and in the terminals' title bar
 // while they are maximized, folded there as search is. What it replaces is
 // only what a host supplies: the window's view, the deck's state and the

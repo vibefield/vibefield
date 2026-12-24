@@ -142,7 +142,7 @@
    plate it is the plate's (HN-8). */
 .vf-ds-head-plates {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(740px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -159,7 +159,7 @@
 }
 
 .vf-ds-head-plate[data-state="narrow"] {
-  width: 480px;
+  width: 740px;
 }
 
 .vf-ds-head-plate[data-state="zoom"] {

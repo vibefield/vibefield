@@ -1299,7 +1299,7 @@
 }
 
 /* Maximized, 8 in: a hairline, minimize, restore. The frame's search button
-   stands before the hairline — the frame's one button in another place
+   stands beside Apps at the bar's left end — the frame's one button in another place
    (peek.css), never a second one here. */
 .vf-godview[data-godview-deck="maximized"] .vf-godview-deck-controls {
   right: 8px;

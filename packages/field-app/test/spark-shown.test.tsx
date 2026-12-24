@@ -88,6 +88,11 @@ const port: SparksPort = {
   pause: never,
   terminate: never,
   open: never,
+  pin: never,
+  watchSparks: async () => {
+    asks += 1;
+    return () => undefined;
+  },
 };
 
 /** The window's feed, holding Vela and Kiwi, both idle, and a session of the person's. */

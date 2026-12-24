@@ -3035,7 +3035,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the thread's column beside it. It is the faces' stage (§2.10).
   - **The list holds** the sparks fieldd keeps (`compose.sparks.list`), one row each, newest activity first, and nothing
     else. Agents live in Godview (CH-D1). Its head is 60 tall (padding 4 22 0): **Sparks** at 15 semibold, then their
-    count in data small, tertiary.
+    count in data small, tertiary. *Added 2026-12-24 (SA-5):* the window also hears its sparks as they change
+    (`compose.sparks.subscribe`): one hatched on the phone or in another window, or pinned there, shows here as it
+    happens. A new spark's row can stand a moment before it is awake, saying Hello, and leaves again if its first
+    session does not start. A pin moves no row.
   - **The row:** 64 tall, corners 16, padding 0 12 0 10; the rows sit 2 apart inside the column's 10.
     - The face at 40, framed, live while it works (§2.10's table), and the words 12 after it.
     - The name, 14 semibold in primary ink. At the row's right, the time of its last activity in data small, tertiary:

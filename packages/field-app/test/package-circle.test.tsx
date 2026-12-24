@@ -346,6 +346,18 @@ describe("the package circle (PL-D2; DESIGN.md §8, the head)", () => {
     expect(headTag.words).toContain("shelf={shelf}");
     expect(headTag.words).toContain("surface={surface}");
   });
+
+  it("lets the keyboard pass over search and History's circle while the Apps sheet lies on them, as the pointer does (SA-3)", () => {
+    const layer = readFileSync(join(SRC, "field", "ChromeLayer.tsx"), "utf8");
+    // one group holds the two and nothing else, a box to nobody: neither their places nor their layers move with it
+    const open = `<div className="contents" inert={surface === "artifacts"}>`;
+    expect(layer.split(open).length).toBe(2);
+    const group = layer.slice(layer.indexOf(open), layer.indexOf("</div>", layer.indexOf(open)));
+    expect([...group.matchAll(/<([A-Z]\w+)\s/gu)].map((tag) => tag[1])).toEqual([
+      "FramePeek",
+      "HistoryImportSign",
+    ]);
+  });
 });
 
 describe("the circle's stylesheet, held to DESIGN.md's entry", () => {

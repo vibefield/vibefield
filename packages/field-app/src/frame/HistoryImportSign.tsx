@@ -30,7 +30,7 @@ import "./menu.css";
 import "./history-import-sign.css";
 
 // THE HISTORY CIRCLE (track IM, IM-1; DESIGN.md §8 "History", the import's sign; §6 the arc; §8 "The head").
-// Under History the head holds the import's sign one head gap left of the frame's search button: a 40 glass circle,
+// Under History the head holds the import's sign one head gap after the frame's search button: a 40 glass circle,
 // the `history` glyph under the arc while the import works, a rim of four quarters (one per step, never summed), and a
 // dot for what needs you. Its panel, the solid menu, says what each step opens, each agent, and what is read and kept
 // on this Mac. The words are rosetta's room's (R11, handed out through `import-sign-door.ts`); VibeField draws them.

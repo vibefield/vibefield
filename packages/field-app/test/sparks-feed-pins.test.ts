@@ -17,6 +17,7 @@ import {
   ComposeSparksListResult,
   ComposeSparksPinParams,
   ComposeSparksPinResult,
+  SPARK_PINS_RESOURCE,
   type SparkId,
   type SparkSummary,
 } from "@vibefield/contracts";
@@ -425,7 +426,7 @@ describe("a pin asked for in this window", () => {
     await start(s.door);
     const pinner = drawn(useSparkPinner).now();
     const full = new FielddRpcError("RESOURCE_EXHAUSTED", "at most 5 sparks can be pinned", false, {
-      resource: "spark-pins",
+      resource: SPARK_PINS_RESOURCE,
       limit: 5,
     });
     s.port.pin = full;

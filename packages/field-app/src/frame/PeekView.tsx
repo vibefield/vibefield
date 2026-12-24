@@ -74,7 +74,7 @@ export interface PeekToken {
  * (`Peek.tsx` times them; `peek.css` draws them). */
 export type PeekStep = "out" | "in";
 
-/** The frame's search button at the head's right end, ⌘F printed under its
+/** The frame's search button beside Apps at the head's left, ⌘F printed under its
  * glyph (Ctrl F off the Mac). With a filter on, the glass grows a token
  * naming it — "studio · Work" — and an × that clears it (GV-D3): a filtered
  * view never looks unfiltered. It is one state with the field's tokens (SE-D2):
@@ -200,7 +200,7 @@ export function PeekButtonView({
         </kbd>
       </button>
       {token !== null && !bar && (
-        <span className="vf-peek-token">
+        <span className="vf-peek-token" title={words ?? undefined}>
           {parts.map(([filter, part], index) => (
             // a hairline before each part but the first
             <Fragment key={filter}>

@@ -28,8 +28,8 @@ import {
 // through `open-at.ts`. At rest it is the frame's button over History before
 // anything is read (the consent face: a real state, and a light one — every
 // plate on this page is mounted for every catalog test, and a full room each
-// would cost the page's own budget). The plate is the window: the button at
-// its head's right end, the scrim and the popup drawn in it, the view
+// would cost the page's own budget). The plate is the window: the button in
+// its place beside Apps at the head's left, the scrim and the popup drawn in it, the view
 // receding under them by the product's own rule (`data-peek-recede`). No
 // plate binds a key on the page and none takes its focus. The states a plate
 // does not draw — before a word, nothing matching, a narrow window (K6) —

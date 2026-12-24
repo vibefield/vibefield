@@ -75,8 +75,8 @@ export function GodviewHeadView({
   onSelectView,
 }: GodviewHeadViewProps): ReactElement {
   const roomRef = useRef<HTMLDivElement>(null);
-  // The room the row may take: between the lights' slot and the search button,
-  // one head gap from each. The stylesheet lays it out, so a filter's token
+  // The room the row may take: between the search button, one head gap from
+  // it, and the sparks' row, 8 from it. The stylesheet lays it out, so a filter's token
   // widening the button's glass narrows it with no word from the Peek.
   // Only a different number of circles needs a render. Most windows already
   // fit the entire row on its first paint.

@@ -46,6 +46,8 @@ const port: SparksPort = {
   pause: never,
   terminate: never,
   open: never,
+  pin: never,
+  watchSparks: async () => () => undefined,
 };
 
 let stop: (() => void) | null = null;

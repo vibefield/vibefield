@@ -8,7 +8,7 @@ import { type ImportSignMoment, importSignPorts } from "./history-fixtures";
 
 // History's import sign, in the catalog (IM-1; DESIGN.md §8 "History", the import's sign; docs/UI_SYSTEM.md): the
 // SHIPPING room over the room package's own simulated cold import, stood at one moment, hands its sign out as it does
-// in the product (R11), and the SHIPPING circle draws it in the head, one head gap left of the shipping search button,
+// in the product (R11), and the SHIPPING circle draws it in the head, one head gap after the shipping search button,
 // its panel open. What this adds is only what a host supplies: the figures fieldd measures beside rosetta's status
 // (`history-fixtures.ts`). The markup and the CSS are the product's; the words are the room's.
 

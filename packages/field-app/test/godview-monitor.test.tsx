@@ -1736,7 +1736,7 @@ describe("the monitor stage", () => {
     expect(host.querySelector('button[aria-controls="vf-godview-tweak-panel"]')).toBeNull();
     expect(host.querySelector('select[aria-label="Agent provider"]')).toBeNull();
     expect(host.querySelector(".vf-godview-spawn")).toBeNull();
-    // P2 (PK2 (a)): search is the frame's button at the head's right end
+    // P2 (PK2 (a)): search is the frame's button beside Apps at the head's left
     expect(host.querySelector('button[aria-label="Find an agent by what was said"]')).toBeNull();
     expect(host.querySelector('button[aria-controls="vf-find-sheet"]')).toBeNull();
     // The head holds the view circles and nothing else: the registry's five,

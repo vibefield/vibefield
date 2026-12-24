@@ -282,8 +282,8 @@ function DeckReadout({ says }: { says: DeckReadoutKind | null }): ReactElement {
  * THE LIP'S BUTTONS (GV-D7, GV-D11; DESIGN.md §8 "The Lip's two buttons", §9,
  * §13): at the lip's right end, minimize then maximize — the order windows keep
  * them. Maximized, the lip is the title bar and its end is a hairline, minimize
- * and restore (the frame's search button stands before the hairline — the
- * frame's one button, never a second one here). Beside the separator, never in
+ * and restore (the frame's Apps and search stand at the bar's left end — the
+ * frame's one button each, never a second one here). Beside the separator, never in
  * it: the whole lip drags the edge but never its buttons, and a separator's
  * children are presentational to assistive technology.
  */
