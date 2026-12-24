@@ -1106,6 +1106,10 @@ started before its last restart wears no printed star. *Amended 2026-12-24 (SA-9
 star in a pane's header (§2.7) opens a chat and grants nothing, so it reads the run's own row, as Chat's crew does, and
 it stands after a restart.
 
+**A star that takes a press** (SA-2, 2026-12-24) is one button wherever it stands, as large as the star and round, so the
+corners of its box take no press. A click, Return or Space opens its spark's chat once; a double click, or a key held down,
+is one press. No key pressed on it is the desk's. Every other star is a picture.
+
 **Where it appears, at what size** (round 2's plates; the rows marked *proposed* wait on their marks):
 
 | Surface | Size | Form |
@@ -1995,7 +1999,7 @@ Three easings, by name — new curves require a reason recorded here:
 | Name | Curve | Duration | Use |
 |---|---|---|---|
 | `--vf-ease-island` | `cubic-bezier(0.25, 1, 0.3, 1)` | 600ms morph · 240ms glide · 560ms flow-in | morphs (the name pill, or under a cover the package circle, into the pill's sheet; the Me menu; the create's plus into ✕), the hand's deal across (560ms, "The hand" below), the segmented thumb (300ms), anything that *travels* |
-| `--vf-ease-lift` | `cubic-bezier(0.2, 0.9, 0.3, 1.2)` | 180ms | a lift (slight overshoot = "held"): the face lifting, the views track's 1px dip (240ms) |
+| `--vf-ease-lift` | `cubic-bezier(0.2, 0.9, 0.3, 1.2)` | 180ms | a lift (slight overshoot = "held"): the face lifting, the views track's 1px dip (240ms), a spark's star that takes a press, under the pointer (SA-2, 2026-12-24) |
 | `--vf-ease-pop` | `cubic-bezier(0.34, 1.45, 0.64, 1)` | 280ms | spring pops: the arrival's OS marks, the line's create growing under the pointer, the update's dot beside the face (once, from 0.4×; AU-D1), the at-work sticker landing and its printed star budding (380ms; "At work on the mat" below) |
 | plain `ease` / `ease-out` | — | 120–240ms | opacity, color, shadow (shadow 220ms, ring 120ms) |
 
@@ -2511,7 +2515,7 @@ and the eased approaches. Lengths are in ink px.
 
 | State | Treatment |
 |---|---|
-| **Hover / active** (tiles, buttons) | `scale(1.03)` hover · `scale(0.95)` active · fills step `black/5 → black/10` (dark `white/10 → white/20`) · `cursor-grab/-grabbing` where the thing can be dragged. |
+| **Hover / active** (tiles, buttons) | `scale(1.03)` hover · `scale(0.95)` active · fills step `black/5 → black/10` (dark `white/10 → white/20`) · `cursor-grab/-grabbing` where the thing can be dragged. *Added 2026-12-24 (SA-2):* a spark's star that takes a press grows to `scale(1.14)` under the pointer, in 180ms on `--vf-ease-lift`: the star alone, while its button keeps its place and its size. In the sparks' row it is 1.09 (§8); on the desk, in the note over Chat's cell and under reduced motion there is none. |
 | **Selection, sole** | `1.5px` inside ring, `--vf-select`, drawn *inside* the element so any transform carries it; 120ms fade — the fields explorer's current tile, the file tree's focused row (§8). |
 | **Selection, multi** | never N rings: a set is one union, or, in a list with no union, N fills and one ring (§8 "The file tree"). |
 | **Drag** (a chrome drag source) | opacity `0.75` for the whole hold and drag — a file row carried toward a chip (§8 "The file tree"). |
@@ -17000,7 +17004,9 @@ field gives them, and “q” what was typed.
 **The sparks' row's words** (track SA, 2026-12-24; where each stands is §8 "The sparks' row" and "A spark's chat, over any
 view").
 - A star's name for a screen reader is its spark's chat and its status's word, since a face is never alone (S-3): "Vela's
-  chat, Running", "Vela's chat, Asking you". Its tooltip is "Vela's chat" where it has no label.
+  chat, Running", "Vela's chat, Asking you". What Chat's list keeps of the spark comes last: "Vela's chat, Ready, unread".
+  Where words stand beside the star, as in the note over Chat's cell, the words are its name. Its tooltip is "Vela's chat"
+  where it has no label.
 - Its label says the name, the status's word and the key: "Vela" · "Running" · "⌘5".
 - A chat's acts: **Pin** · **Unpin** · **Open in Chat** · **Minimize**. The name's is "Its profile".
 - With five pinned, Pin answers "Five sparks are pinned. Unpin one to pin Vela." A pin fieldd refuses says so in its words:
@@ -18240,8 +18246,10 @@ where the vault is: never a path, and never a part of VibeField.
   became the field's tokens and + Filter at SE-D1, 2026-11-06, which take no ⌥ key either), so ⌥ and
   every digit reach the pane — a fresh pane's launcher keeps its own ⌥n there (QL-D2); nothing
   prints them. **⏎ on a button is the button's** (*2026-12-16, PK-9*): wherever the keyboard's ring stands on one, in any
-  view, ⏎ presses it as Space does, and only elsewhere is ⏎ the desk's, which picks the selected object up. The desk's
-  keymap hears the whole window, and until then took ⏎ from every button reached by Tab. **The head's keys** (DK-D24; One
+  view, ⏎ presses it, and only elsewhere is ⏎ the desk's, which picks the selected object up. The desk's
+  keymap hears the whole window, and until then took ⏎ from every button reached by Tab. *Corrected 2026-12-24 (SA-2):* this
+  said that ⏎ presses a button "as Space does". Space presses only a button that answers it itself, as the views' cells and a
+  spark's star do; from any other, the desk takes it for the hand that pans. **The head's keys** (DK-D24; One
   Frame §6) are
   the zoom's, SAID in its menu and the palette, never printed: **⌘+** (⌘= or ⌘+, the keypad's too)
   zooms in, **⌘−** out, **⌘0** to actual size and **⇧1** to fit — Ctrl+Plus, Ctrl+Minus, Ctrl+0
