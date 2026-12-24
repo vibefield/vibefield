@@ -170,6 +170,7 @@ export const DEALT_ICON_GLYPHS = [
   "layers",
   "sparkle",
   "star",
+  "pin",
 ] as const;
 
 const GLYPH_BY_NAME: ReadonlySet<string> = new Set(DEALT_ICON_GLYPHS);

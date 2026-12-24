@@ -51,8 +51,9 @@ describe("the glyph set", () => {
     // words bar's marks — made 71; round two's `highlighter`, the Highlight act's, 72; SG-D1 A's `session` came and
     // `panes` retired (2026-12-01), 72 still; IN-2's `star`, Favorites (Keep renamed, 2026-12-03), 73; the object menus' thirteen
     // (2026-12-16: the tape drawn as tape, so the padlock is `lock`; Open, Download, Wipe, front, behind, tidy, muted, the four
-    // screens and a size typed), 86
-    expect(GLYPH_NAMES.length).toBe(86);
+    // screens and a size typed), 86; SA-7's `pin`, a spark kept at the head's right end (2026-12-24), 87
+    expect(GLYPH_NAMES.length).toBe(87);
+    expect(GLYPHS.pin.kind).toBe("instrument");
     expect(GLYPH_META.lock.label).toBe("Lock");
     expect(GLYPHS.star.kind).toBe("instrument");
     expect(GLYPH_NAMES).toContain("session");
@@ -160,6 +161,26 @@ describe("the glyph set", () => {
     expect(body?.querySelector("g[stroke]")?.getAttribute("stroke-width")).toBe("2.564");
     expect(drawn.querySelector('path[fill-rule="evenodd"]')?.getAttribute("d")).toBe(HOP_BADGE.d);
     expect(drawn.querySelector("mask, filter, clipPath")).toBeNull();
+  });
+
+  // SA-7 (2026-12-24; §13, the hop badge): a spark's chat over a view wears it on Chat's `message`, for Open in Chat. The
+  // bubble has two ends beside the disc, and each keeps the air `session`'s window keeps from its dot.
+  it("opens `message` beside the hop badge's disc, at its top and at its right side", () => {
+    const opened = HOP_BADGE.bodies.message.strokes[0][1].d;
+    expect(opened).toBe("M20 13v1a2 2 0 0 1-2 2H9l-4.5 3.5V6a2 2 0 0 1 2-2h5.8");
+    const svg = glyphSvg("message", { badge: "hop" });
+    expect(svg).toContain(`d="${opened}"`);
+    expect(svg).toContain(`<path fill="currentColor" fill-rule="evenodd" d="${HOP_BADGE.d}"/>`);
+    const whole = GLYPHS.message;
+    if (whole.kind !== "instrument") throw new Error("message is Instrument");
+    expect(svg).not.toContain(`d="${whole.strokes[0]?.[1].d}"`);
+    // the disc is drawn at the set's own scale, so a stroke's end is placed in the box first; 2.33 is the window's air
+    const airToDisc = (x: number, y: number) =>
+      Math.hypot(x * 0.78 - 18.3, y * 0.78 + 4.2 - 6) - 5.5 - 1;
+    expect(Math.abs(airToDisc(12.3, 4) - 2.33)).toBeLessThan(0.1);
+    expect(Math.abs(airToDisc(20, 13) - 2.33)).toBeLessThan(0.1);
+    // with no badge, the bubble whole
+    expect(glyphSvg("message")).toContain(`d="${whole.strokes[0]?.[1].d}"`);
   });
 
   it("draws Instrument at one 2-unit stroke and Hardware as one evenodd path", () => {

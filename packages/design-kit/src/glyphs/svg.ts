@@ -35,6 +35,12 @@ const HOP_BODIES = {
     strokes: [["path", { d: "M11.5 19H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h6.5M7 9.5l3 2.5-3 2.5" }]],
     fills: [["circle", { cx: "18", cy: "18", r: "3.25" }]],
   },
+  /** `message`'s bubble ends its top at 12.3 and its right side at 13: the same air to the disc (2.3), on both sides */
+  message: {
+    kind: "instrument",
+    strokes: [["path", { d: "M20 13v1a2 2 0 0 1-2 2H9l-4.5 3.5V6a2 2 0 0 1 2-2h5.8" }]],
+    fills: [],
+  },
 } as const satisfies Partial<Record<GlyphName, InstrumentGlyph>>;
 
 /** A glyph as it is drawn under the hop badge: opened where the disc sits, or whole when it has no opened drawing. */

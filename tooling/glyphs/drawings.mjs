@@ -1022,6 +1022,19 @@ export const DRAWINGS = {
       d: "M12 3.6 14.35 9.66 20.85 10.03 15.8 14.14 17.47 20.42 12 16.9 6.53 20.42 8.2 14.14 3.15 10.03 9.65 9.66Z",
     },
   },
+  // SA-7 (2026-12-24) — the pin: a spark kept at the head's right end. Off it is this outline; on, the host fills it in its
+  // own ink, as the star's does (the glyph carries no state).
+  pin: {
+    label: "Pin",
+    group: "actions",
+    role: "a spark's chat, its head: Pin and Unpin, at 16",
+    instrument: {
+      s: P("M8.5 3.5h7M9.5 3.5v6.2L6.2 14h11.6l-3.3-4.3V3.5M12 14v6.5"),
+    },
+    hardware: {
+      d: "M8.5 2.5h7a1 1 0 0 1 0 2v4.9l3.1 4a1 1 0 0 1-.8 1.6H13v5.5a1 1 0 0 1-2 0V15H6.2a1 1 0 0 1-.8-1.6l3.1-4V4.5a1 1 0 0 1 0-2Z",
+    },
+  },
 };
 
 export const GLYPH_NAMES = Object.keys(DRAWINGS);

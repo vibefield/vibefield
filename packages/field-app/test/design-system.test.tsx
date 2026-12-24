@@ -144,12 +144,12 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
   it("renders the complete single-page inventory — Glyphs: the shipping set, every name of it, and Apps' package", async () => {
     await act(async () => root?.render(<GlyphsSection />));
     expect(container?.querySelector("#glyphs")).not.toBeNull();
-    // DESIGN.md §13: the glyph section mounts the shipping set from the kit leaf, all 86 (SD-2's
+    // DESIGN.md §13: the glyph section mounts the shipping set from the kit leaf, all 87 (SD-2's
     // `sound` made it 65, OB-UI's three type glyphs — type-text, type-image, type-ref — 68, and IK's
     // words bar three — strike, underline, clear-marks — 71, and round two's `highlighter` 72; SG-D1 A's `session` came
-    // and `panes` retired, 72 still; IN-2's `star` 73; the object menus' thirteen 86): the wrapper's three (round 3) among them, drawn by the shipping
-    // component.
-    expect(container?.querySelectorAll("#glyphs .vf-ds-glyph")).toHaveLength(86);
+    // and `panes` retired, 72 still; IN-2's `star` 73; the object menus' thirteen 86; SA-7's `pin` 87): the wrapper's three
+    // (round 3) among them, drawn by the shipping component.
+    expect(container?.querySelectorAll("#glyphs .vf-ds-glyph")).toHaveLength(87);
     for (const name of ["minimize", "maximize", "restore"]) {
       const tile = [...(container?.querySelectorAll("#glyphs .vf-ds-glyph") ?? [])].find(
         (figure) => figure.querySelector("code")?.textContent === name,

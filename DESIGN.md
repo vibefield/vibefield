@@ -18256,6 +18256,11 @@ so the glyph carries no state. It is not among the phone's picks: the iPhone dra
 an exception outside the set until the set took a star, is now this glyph, filled by its host (`FavoriteStar`); the
 exception's paragraph is retired.)*
 
+*(2026-12-24, SA-7: **`pin`** joins the set, the 87th: a spark kept in the sparks' row (§8), its chat's Pin and Unpin at
+16. An Instrument glyph, a drawing pin seen from the side. Off it is the outline; on, its HOST fills it, as Favorites' star
+is filled, and in an opaque ink, since a translucent one prints twice where the fill lies under the stroke. The glyph
+carries no state. It is not among the phone's picks: the phone shows what is pinned and pins nothing.)*
+
 **Chosen 2026-09-24 (James, from the Field Glyphs page; `tooling/glyphs/picks.json` is the record).**
 Every functional icon the chrome draws — the line's create and the views track, the head's name
 pill and its chevron and package, the package circle, the 40px round buttons, the Settings rail, the
@@ -18292,7 +18297,8 @@ weight, scaled, never nine. **One drawing per meaning:** a chevron is drawn poin
 *turned* (90 down, 180 left, 270 up); the four cursor keys are one arrow turned; redo is undo
 *flipped*. The set, by group — actions: plus · close · check · search · pencil · undo · reset ·
 outward · link · return · backspace · ellipsis · start · resume · jump · duplicate · tape · lift · trash ·
-pen · eraser · today · strike · underline · clear-marks · highlighter · minimize · maximize · restore · sparkle · star; navigation: chevron · arrow; places and objects:
+pen · eraser · today · strike · underline · clear-marks · highlighter · minimize · maximize · restore · sparkle · star ·
+pin; navigation: chevron · arrow; places and objects:
 gear · person · sliders · canvas · agents · profiles · plugin · mesh · terminal · pulse · code · sun ·
 moon · clipboard · package · capture · session · history · sidepanel · bug · globe · folder · keyboard ·
 mic · scantext · snippets · prompt · sound · document · type-text · type-image · type-ref; signals: message · key · question · exclaim · flame · missing · importing;
@@ -18376,7 +18382,8 @@ it: the outline of a 1.7 stroke `M15.4 6h5.8M18.7 3.5 21.2 6l-2.5 2.5` with roun
 arrow are ONE evenodd path, so no mask draws it. The glyph opens where the disc sits, as `session`'s window opens
 where its dot sits, and its air to the disc is the window's air to its dot (2.3). Drawn whole, the disc lay over the
 window's corner, and a host's translucent ink printed double there. `session`'s window ends its top at 12.5. It is
-drawn today on History's conversation's foot (Godview).
+drawn today on History's conversation's foot (Godview), and, since 2026-12-24 (SA-7), on a spark's chat over a view, as
+**Open in Chat** (§8): `message` there ends its bubble's top at 12.3 and its right side at 13, the same air on both sides.
 **The session family** (track SG; SG-D1 A and SG-D2 (a), ruled by James 2026-12-01 on the page *The Session Mark*;
 SG-D3 (a), the two names kept). The terminal and the agents at work in it are one of the product's pillars, and one
 window now says them on both apps. **`session`** is the pillar's own mark: `terminal`'s window and its prompt, the
