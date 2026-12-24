@@ -1778,6 +1778,40 @@
   max-width: 100%;
 }
 
+/* A spark's profile on fixtures (SA-14, 2026-12-24): the live name in a box that stands in for a head's words, which
+   places the card, with room under it for the open card; then the card still, one a plate, on the canvas's ground. The
+   name's rules and the card's are the product's. */
+.vf-ds-spark-profile-plates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 24px 28px;
+  padding: 24px;
+  background: var(--vf-canvas-bg);
+}
+
+.vf-ds-spark-profile-plate {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 0;
+}
+
+.vf-ds-spark-profile-plate[data-live] {
+  width: 260px;
+}
+
+.vf-ds-spark-profile-words {
+  position: relative;
+  margin-bottom: 72px;
+}
+
+.vf-ds-spark-profile-label {
+  color: var(--vf-ds-muted);
+  font-size: 10px;
+  font-weight: 550;
+}
+
 /* The New spark sheet on fixtures (SP-1c): Chat's plate with the sheet over it, drawn into
    the plate as the product draws it into the window; Chat recedes behind it by the product's
    rule (`data-peek-recede`). The sheet's own rules are the product's. */

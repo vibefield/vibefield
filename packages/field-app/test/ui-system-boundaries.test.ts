@@ -301,6 +301,8 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-new-spark(?:\b|-)/m);
     // CP-3: the needs-you card's plates are boxes on the canvas's ground; the card's rules are the product's
     expect(catalogCss).not.toMatch(/^\.vf-needs(?:\b|-)/m);
+    // SA-14: a spark's name and its profile are boxed the same way: their rules are spark-profile.css's
+    expect(catalogCss).not.toMatch(/^\.vf-spark-(?:name|profile)(?:\b|-)/m);
     // FG-6: the first run's frames box the shipping field and glass; their rules are boot.css's and
     // wizard-ui.css's, and the field's still is the field's own rule, never a copy of its picture
     expect(catalogCss).not.toMatch(/^\.vf-(?:field|splash|wizard)(?:\b|-)/m);
@@ -481,6 +483,25 @@ describe("UI system ownership boundaries", () => {
     const chrome = source("design-system/sections/ChromeSection.tsx");
     expect(chrome).toMatch(/<CrewCardLivePlate\s*\/>/u);
     expect(chrome).toMatch(/<CrewCardPlates\s*\/>/u);
+  });
+
+  it("keeps the spark's profile an ADAPTER — the shipping name and the shipping card over the product's reading (SA-14)", () => {
+    // The catalog stands in for a head's words with one box, and mounts the name live and the card still over fixture
+    // records and rows the PRODUCT reads (`sparkEntriesOf`). Never their classes, never the head's, never a stylesheet,
+    // never the window's host or its view.
+    const preview = source("design-system/SparkProfilePreview.tsx");
+    expect(preview).toMatch(/<SparkName\s/u);
+    expect(preview).toMatch(/<SparkProfileCard\s/u);
+    expect(preview).toContain("sparkEntriesOf(");
+    expect(preview).not.toMatch(/className="vf-(?:spark|chat)/);
+    expect(preview).not.toContain("<style");
+    expect(preview).not.toContain("setHost");
+    expect(preview).not.toContain("getHost");
+    expect(preview).not.toContain("useFielddClient");
+    expect(preview).not.toContain("requestView");
+    expect(source("design-system/sections/ChromeSection.tsx")).toMatch(
+      /<SparkProfilePlates\s*\/>/u,
+    );
   });
 
   it("never reaches a terminal from Chat's catalog — the thread is the shipping flow, never a pane (SP-1d; TH-1)", () => {

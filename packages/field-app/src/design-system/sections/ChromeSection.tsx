@@ -64,6 +64,7 @@ import {
   WORDS_STATES,
   WordsPlate,
 } from "../SelectionBarPreview";
+import { SparkProfilePlates } from "../SparkProfilePreview";
 import { SwitchPreview } from "../SwitchPreview";
 import { UpdateFacePlate, UpdateMenuPlate } from "../UpdateCornerPreview";
 import {
@@ -302,6 +303,23 @@ export function ChromeSection({
           readable and a narrow thread, by this page's light and by the Moon's. Fixture crews, board
           rows and Agent Profiles read by the product's own card; its rows and its foot open nothing
           here.
+        </p>
+      </Specimen>
+
+      <Specimen
+        title="A spark's profile — the agent it thinks with, under its name"
+        source="chat/SparkName.tsx · chat/SparkProfileCard.tsx · DESIGN.md §8 “Chat's thread”, “Its profile”"
+        bleed
+      >
+        <SparkProfilePlates />
+        <p className="vf-ds-stage-caption">
+          SA-14: the name in a thread's head is a button, and a press hangs the spark's profile
+          under it. Live, the product's own name, by the mouse or the keyboard: Tab to it, then
+          Space or Return, and the card takes the keyboard; Esc, a press outside it, the next press
+          or Tab away folds it, and the focus goes back to the name. Still, what it says: the agent
+          Vela thinks with and the model its session runs on, the agent alone while it sleeps, and
+          an agent this build's catalog doesn't know by its id, by this page's light and by the
+          Moon's. Reduced motion fades it. Fixture rows read by the product's own reading.
         </p>
       </Specimen>
 
