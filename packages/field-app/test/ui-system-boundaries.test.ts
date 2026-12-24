@@ -2126,6 +2126,9 @@ describe("UI system ownership boundaries", () => {
       "chat/ChatStarter.tsx",
       // SP-1e2 — the crew card
       "chat/CrewCardView.tsx",
+      // SA-14 — a spark's name in a head, and its profile
+      "chat/SparkName.tsx",
+      "chat/SparkProfileCard.tsx",
       // SP-1d — Chat's composer
       "chat/ChatComposer.tsx",
       "chat/ChatComposerView.tsx",
@@ -2220,6 +2223,8 @@ describe("UI system ownership boundaries", () => {
       "chat/new-spark-sheet.css",
       "chat/needs-card.css",
       "chat/crew-card.css",
+      // SA-14: a spark's name in a head, and the profile under it
+      "chat/spark-profile.css",
       "godview/profiles-column/profiles-column.css",
       "components/effort-control/effort-control.css",
       "godview/pane-header/context-card.css",

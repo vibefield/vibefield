@@ -15,6 +15,7 @@ import { PaperCard } from "../frame/cards/PaperCard";
 import { COVER_RESERVE_PX, HEAD_BAND_PX } from "../frame/frame-geometry";
 import { ChatEmptyView } from "./ChatEmptyView";
 import { headActOf, NO_PAUSE, type PauseAct } from "./head-act";
+import { SparkName } from "./SparkName";
 import { activityWords, type SparkEntry } from "./spark-status";
 import { SPARKS_UNREADABLE, type SparksReading } from "./sparks-feed";
 import { ThreadBodyView } from "./ThreadBodyView";
@@ -33,7 +34,8 @@ import "./chat.css";
 // (`head-act.ts`): Jump to awake, Wake asleep, and Pause current turn before Jump to while the spark's own run works;
 // the status's place says a refused Wake or Pause, or a cancellation fieldd could not confirm. CF (2026-12-16): Make a card
 // stands after the act, the paper card in the spark's night and the word, before the spark has started too; it deals the
-// spark's card from the head's star.
+// spark's card from the head's star. SA-14 (2026-12-24): the head's name is a button (`SparkName`), and a press hangs the
+// spark's profile under it.
 // *Amended 2026-11-05 (TH-1, the pane leaves Chat):* the column was the head, the spark's own pane (`SparkPane`,
 // handed in) or, asleep or not started, one honest line under the head, then the foot, whose items stood over the
 // pane's bottom rows. The pane, its place's words and the line left Chat with TH-1; they are in git.
@@ -296,7 +298,7 @@ function ThreadColumn({
           className="vf-chat-thread-star"
         />
         <span className="vf-chat-thread-words">
-          <span className="vf-chat-thread-name">{spark.name}</span>
+          <SparkName entry={entry} />
           <span
             className="vf-chat-thread-status"
             {...(needsYou || head.says !== null ? { "data-tone": "attention" } : {})}

@@ -481,8 +481,8 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect($("[data-the-flow]")?.closest(".vf-chat-thread")).not.toBeNull();
     // SP-1d's Show returns as the head's Jump to (TH-2): the thread's one button, a run blocked offering no Pause
     expect(headActs()).toEqual([["Jump to", "jump"]]);
-    // …and Make a card after it (CF, 2026-12-16)
-    expect(host?.querySelectorAll(".vf-chat-thread button")).toHaveLength(2);
+    // …and Make a card after it (CF, 2026-12-16); the name before them opens its profile (SA-14, 2026-12-24)
+    expect(host?.querySelectorAll(".vf-chat-thread button")).toHaveLength(3);
     // with no flow handed in, the column is the head and the foot alone: nothing stands for a pane
     draw();
     expect([...($(".vf-chat-thread")?.children ?? [])].map((child) => child.className)).toEqual([
@@ -532,11 +532,12 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect($(".vf-chat-thread-status")?.getAttribute("data-tone")).toBe("attention");
     expect(headActs()).toEqual([["Wake", "wake"]]);
     draw("sp-nova0001");
-    // no act of its own: Send starts it; Make a card alone stands in the end slot (CF, 2026-12-16)
+    // no act of its own: Send starts it; Make a card alone stands in the end slot (CF, 2026-12-16), and the name is a
+    // button too, its profile's (SA-14, 2026-12-24)
     expect(headActs()).toEqual([]);
     expect(
       [...(host?.querySelectorAll<HTMLElement>(".vf-chat-thread button") ?? [])].map(words),
-    ).toEqual(["Make a card"]);
+    ).toEqual(["Nova", "Make a card"]);
     // a refusal Wake never asked for is never said for a spark with no Wake (Send says its own, in its note)
     draw("sp-nova0001", { state: "refused", reason: "the spark's agent has no sign-in" });
     expect(words($(".vf-chat-thread-status"))).not.toContain("Couldn't wake");
@@ -1181,13 +1182,14 @@ describe("Chat, live (the feed and its acts)", () => {
       await act(async () => history.append("Push it."));
       await settle();
       expect(words($(".vf-chat-flow"))).toContain("Push it.");
-      // no pane, and no line: the head's one act, Jump to (TH-2), then Make a card (CF), and the composer's buttons
+      // no pane, and no line: the name, which opens its profile (SA-14, 2026-12-24), the head's one act, Jump to
+      // (TH-2), then Make a card (CF), and the composer's buttons
       expect($(".vf-chat-pane")).toBeNull();
       expect($(".vf-chat-thread-line")).toBeNull();
       const buttons = [
         ...(host?.querySelectorAll<HTMLElement>(".vf-chat-thread-head button") ?? []),
       ];
-      expect(buttons.map(words)).toEqual(["Jump to", "Make a card"]);
+      expect(buttons.map(words)).toEqual(["Vela", "Jump to", "Make a card"]);
       expect($(".vf-chat-foot .vf-chat-composer")).not.toBeNull();
     } finally {
       unlay();

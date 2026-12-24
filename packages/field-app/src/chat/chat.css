@@ -205,7 +205,9 @@
   border-bottom: 1px solid var(--vf-hairline);
 }
 
+/* the name over the status word; the name is a button (`SparkName`), and its card hangs from these words */
 .vf-chat-thread-words {
+  position: relative;
   min-width: 0;
   display: grid;
   gap: 4px;

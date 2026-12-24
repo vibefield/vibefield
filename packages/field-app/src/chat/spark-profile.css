@@ -1,0 +1,146 @@
+/* ── A SPARK'S PROFILE, UNDER ITS NAME (SA-14, 2026-12-24; DESIGN.md §8 "Chat's thread", "Its profile") ──
+   The name in a head is a button drawn as the name alone: its size, its weight and its ink are its head's, and the
+   ground it takes under the pointer, or while its card is open, reaches past its words, 4 above and below, 8 before and
+   10 after, moving nothing around it. A name too long for its head ends in an ellipsis. The card hangs 6 under the
+   head's words, from where that ground begins. Tokens only. */
+
+/* the name's own box, as wide as the name in any head's words (a grid, so the button's reach stays out of it) */
+.vf-spark-name {
+  display: grid;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* One line, cut along it alone and 8 past each end, inside its ground. A mark that stands above or below the line (a Thai
+   tone, a cedilla) is part of the name, and so is what a letter draws past its own width (a j's tail): `clip`, never
+   `hidden`, which would cut above and below too. */
+.vf-spark-name .vf-chat-thread-name {
+  display: block;
+  margin-inline: -8px;
+  padding-inline: 8px;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-spark-name-door {
+  min-width: 0;
+  margin: -4px -10px -4px -8px;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: 14px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.vf-spark-name-door:hover,
+.vf-spark-name-door[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
+}
+
+/* inside the ground, as a row of the list draws it: clear of the star before it and of the status word under it */
+.vf-spark-name-door:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: -2px;
+}
+
+/* the card: solid chrome, corners 22, padded 10, at least 232 wide, the strong hairline and the island shadow */
+.vf-spark-profile {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 232px;
+  max-width: 320px;
+  padding: 10px;
+  border-radius: var(--vf-radius-card);
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island);
+}
+
+/* the keyboard on the card itself, as it opens: the kit's ring, by keyboard */
+.vf-spark-profile:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+/* hung from the head's words: the head's CSS places them (`position: relative`), and never the name's own box */
+.vf-spark-name > .vf-spark-profile {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: -8px;
+  transform-origin: 24px 0;
+  animation:
+    vf-spark-profile-in 160ms ease both,
+    vf-spark-profile-drop 160ms var(--vf-ease-island) both;
+}
+
+@keyframes vf-spark-profile-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vf-spark-profile-drop {
+  from {
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-spark-name-door {
+    transition: none;
+  }
+
+  .vf-spark-name > .vf-spark-profile {
+    animation: vf-spark-profile-in 80ms ease both;
+  }
+}
+
+/* what it thinks with: its mark at 20, at the box's own text size (1em), then 13, then its words */
+.vf-spark-profile-row {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 13px;
+  padding: 0 12px;
+}
+
+.vf-spark-profile-mark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  color: var(--vf-text-secondary);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.vf-spark-profile-words {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.vf-spark-profile-agent {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.vf-spark-profile-model {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--vf-text-tertiary);
+}
