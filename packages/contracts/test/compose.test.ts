@@ -45,6 +45,7 @@ import {
   needsNoticesOf,
   needsOutcomeOf,
   needsStateOf,
+  pinnedSparks,
   SPARK_KEPT_FILE,
   SPARK_KEPT_FORMAT,
   SparkKeptRecord,
@@ -66,6 +67,7 @@ import {
   PRODUCT_API_LIMITS,
   SPARK_CREW_MEMBERS_MAX,
   SPARK_CREWS_KEPT,
+  SPARK_PINS_MAX,
   TAILNET_SCOPES,
 } from "../src/registries";
 import { sessionName } from "../src/session-name";
@@ -297,6 +299,76 @@ describe("TU-1 (Q1) — a spark says whether it has worked", () => {
 
   it("is fieldd's alone: the sheet's answers name no turn", () => {
     expect(Object.keys(ComposeSparksHatchParams.innerType().shape)).not.toContain("turnedAt");
+  });
+});
+
+describe("SA-1 (2026-12-24) — a spark's pin", () => {
+  const listed = ComposeSparksListResult.parse(fixture("compose-sparks-list.pinned"));
+  const names = (sparks: readonly SparkSummary[]) => sparks.map((spark) => spark.name);
+
+  it("stands where it was made: first pinned first, never by age, name, id or activity, and a spark with no pin is left out", () => {
+    // the golden's rows come oldest first; by every other order they could be read in, Juno would stand before Vela
+    expect(names(listed.sparks)).toEqual(["Juno", "Lyra", "Vela"]);
+    expect(names(pinnedSparks(listed.sparks))).toEqual(["Vela", "Juno"]);
+    expect(names(pinnedSparks([...listed.sparks].reverse()))).toEqual(["Vela", "Juno"]);
+    // the list it reads stays as it was
+    expect(names(listed.sparks)).toEqual(["Juno", "Lyra", "Vela"]);
+  });
+
+  it("goes to the older spark on a tie, then by id, each compared as plain strings", () => {
+    const pinnedAt = "2026-12-24T09:12:40.318Z";
+    const older = { id: "sp-zz0001", createdAt: "2026-11-01T08:00:00.000Z", pinnedAt };
+    const first = { id: "sp-aa0001", createdAt: "2026-11-02T08:00:00.000Z", pinnedAt };
+    const second = { id: "sp-bb0001", createdAt: "2026-11-02T08:00:00.000Z", pinnedAt };
+    expect(pinnedSparks([second, first, older])).toEqual([older, first, second]);
+    // two guards for the kit's copy of the rule, on what fieldd never writes: read as a clock, the time with no
+    // milliseconds would come first, and in a locale's order b stands before Z (SparkId takes no capital)
+    const noMillis = { ...second, pinnedAt: "2026-12-24T09:12:40Z" };
+    expect(pinnedSparks([noMillis, second])).toEqual([second, noMillis]);
+    const capital = { ...second, id: "sp-ZB0001" };
+    expect(pinnedSparks([second, capital])).toEqual([capital, second]);
+  });
+
+  it("cuts none from the home's merged list: two desktops with five pins each give ten, in one order", () => {
+    const [home, other] = ["dev-01HQ9S7UD1", "dev-01HQ9S7XZ2"];
+    // pinned on the two in turn, a second apart
+    const pins = Array.from({ length: 2 * SPARK_PINS_MAX }, (_, turn) => ({
+      id: `sp-pinned${turn}`,
+      createdAt: "2026-11-01T08:00:00.000Z",
+      pinnedAt: new Date(Date.UTC(2026, 11, 24, 9, 12, turn)).toISOString(),
+      device: turn % 2 === 0 ? home : other,
+    }));
+    // the merge has the home's own sparks first, then the other desktop's
+    const merged = [home, other].flatMap((device) => pins.filter((pin) => pin.device === device));
+    expect(pinnedSparks(merged)).toEqual(pins);
+  });
+
+  it("is on the signed record and the list alike: a time, or null and no key for a spark that is not pinned", () => {
+    const record = SparkRecord.parse(fixture("compose-spark-record.pinned"));
+    expect(record.pinnedAt).toBe("2026-12-24T09:12:40.318Z");
+    // a record that does not parse is set aside, the spark with it: a null must read, there and on the list
+    expect(SparkRecord.parse({ ...record, pinnedAt: null }).pinnedAt).toBeNull();
+    expect(SparkSummary.parse({ ...listed.sparks[0], pinnedAt: null }).pinnedAt).toBeNull();
+    const { pinnedAt: _pinnedAt, ...before } = record;
+    expect("pinnedAt" in SparkRecord.parse(before)).toBe(false);
+    expect(pinnedSparks([{ ...record, pinnedAt: null }, before])).toEqual([]);
+    // fieldd takes the key off with the pin: the golden's spark that is not pinned, Lyra, carries none
+    expect(listed.sparks.map((spark) => "pinnedAt" in spark)).toEqual([true, false, true]);
+  });
+
+  it("refuses a pinnedAt that is no string, or an empty one, where a passthrough would let any value by", () => {
+    const record = SparkRecord.parse(fixture("compose-spark-record.pinned"));
+    const [spark] = listed.sparks;
+    for (const wrong of [true, { at: "2026-12-24T09:12:40.318Z" }, 1798103560318, ""]) {
+      const said = JSON.stringify(wrong);
+      expect(SparkRecord.safeParse({ ...record, pinnedAt: wrong }).success, said).toBe(false);
+      expect(SparkSummary.safeParse({ ...spark, pinnedAt: wrong }).success, said).toBe(false);
+    }
+  });
+
+  it("is one of five at most on one desktop, so each has a key", () => {
+    // ⌘1 to ⌘4 are the views', which leaves the digits ⌘5 to ⌘9: a sixth pin would have none
+    expect(SPARK_PINS_MAX).toBe(5);
   });
 });
 

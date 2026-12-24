@@ -70,6 +70,10 @@ const sparkFields = {
    * says so, until a later conversation holds its first reply. `null` or absent: never cleared, or a fieldd before
    * HR-V4, which keeps it through its passthrough. */
   historyClearedAt: z.string().min(1).nullable().optional(),
+  /** SA-1 (2026-12-24) — when the person pinned it (ISO), which is also its place: pins stand in the order they were
+   * made (`pinnedSparks`), at most SPARK_PINS_MAX on one desktop. `null` or absent: not pinned, or a fieldd before
+   * SA-1, which keeps it through its passthrough. fieldd takes the key off with the pin and never writes `null`. */
+  pinnedAt: z.string().min(1).nullable().optional(),
 };
 
 const thinksUnderItsProfiles = (
@@ -296,6 +300,25 @@ export type ComposeSparksOpenParams = z.infer<typeof ComposeSparksOpenParams>;
 
 export const ComposeSparksOpenResult = z.object({ spark: SparkSummary }).passthrough();
 export type ComposeSparksOpenResult = z.infer<typeof ComposeSparksOpenResult>;
+
+/** SA-1 (2026-12-24) — the pinned sparks in the row's order: first pinned first, a tie by the older spark, then by id.
+ * Compared as plain strings, never by a locale, so the kit's copy of this rule cannot differ
+ * (`compose-sparks-list.pinned`). It cuts none: the home's merged list may hold several desktops' pins. */
+export function pinnedSparks<
+  S extends {
+    readonly id: string;
+    readonly createdAt: string;
+    readonly pinnedAt?: string | null | undefined;
+  },
+>(sparks: readonly S[]): S[] {
+  const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return sparks
+    .filter((s): s is S & { readonly pinnedAt: string } => typeof s.pinnedAt === "string")
+    .sort(
+      (a, b) =>
+        order(a.pinnedAt, b.pinnedAt) || order(a.createdAt, b.createdAt) || order(a.id, b.id),
+    );
+}
 
 /** SP-1e2 (SPE-Q27 (a), SPE-Q40; VF-PM's X2-crews 2026-11-05 01:22Z) — compose.sparks.crews.subscribe: one spark's
  * crews, a snapshot then the whole list at each change, never edges, as needs.subscribe is. From another screen it

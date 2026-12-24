@@ -2889,6 +2889,9 @@ export const SPARK_CREWS_KEPT = 256;
 /** SP-1e2 — the members one crew holds in the record: far past a spark's eight live agents (CP-D7), a bound on the
  * signed file, never a limit a spark meets in one stretch of its work. TS-only. */
 export const SPARK_CREW_MEMBERS_MAX = 64;
+/** SA-1 (2026-12-24) — the sparks a person can pin on one desktop: the row's five places, ⌘5 to ⌘9. fieldd refuses a
+ * sixth. TS-only: no native reader. */
+export const SPARK_PINS_MAX = 5;
 
 /** UA-D10 — the on-disk layout under a data root, as REGISTRY DATA: relative
  * path segments, one authority, consumers join and never respell (the seven
