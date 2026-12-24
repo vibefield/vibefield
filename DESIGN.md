@@ -734,6 +734,10 @@ and each pane's clock, and draws one chip of its own.
     price at all the tokens stand there, `1h 05m · 214k`, never $0; so they do when the part that
     has one comes to less than a cent, which says nothing of the rest. Under a cent with nothing
     left out it reads `<$0.01`.
+  - **The spark that started the agent** (SA-9, 2026-12-24) stands before the pane's badge: its star, 20 on its disc, 4
+    from it. A press opens that spark's chat over Godview (§8 "The sparks' row") and leaves the pane as it was. The pane a
+    spark itself thinks in wears that spark's star. An agent you started, a flow's, and another desktop's wear none. The star
+    takes 24 from the pane's name, and leaves with the time at 300.
   - **Short of room** (a narrow pane, or its verbs out under the pointer), the pane's own name gives
     way first, by its end, down to **52** wide. Then a narrow pane drops each button's second word:
     the cost at 400 wide and under, the effort at 340, then the time whole at 300 and the model at
@@ -1098,7 +1102,9 @@ the spark's own star says that, wherever the spark is (S-3). Its numbers, in ink
 clear of the mark's silhouette, on its shoulder 40° above its right, 1.1 of bare paper between it and the agent's foil,
 a 2.6 fillet where the two join, leaning 6° toward the mark. It buds as the sticker lands (§6). **Who started a run is
 fieldd's own memory of starting it**, kept beside custody's and never read from the run's record, so a run fieldd
-started before its last restart wears no printed star.
+started before its last restart wears no printed star. *Amended 2026-12-24 (SA-9):* that is the printed star's rule. The
+star in a pane's header (§2.7) opens a chat and grants nothing, so it reads the run's own row, as Chat's crew does, and
+it stands after a restart.
 
 **Where it appears, at what size** (round 2's plates; the rows marked *proposed* wait on their marks):
 
@@ -1109,9 +1115,11 @@ started before its last restart wears no printed star.
 | A message's lead, in its thread (since SP-1d, the hello's; since TH-1, Vela's rows, once per run of them: §8 "Chat's thread") | 28 px | framed, a still |
 | @'s menu row · a chip in the line (no wearer since SP-1d: Chat's @ lists no sparks, S-5) | 24 px · 18 px | framed |
 | The New spark sheet's hatch | 104 px | free |
-| Its profile card | 64 px | free |
-| Godview: its own bubble · its agents' rims · their panes' chips (EW-D1, *proposed*) | 20 px · 20 px · 16 px | free · framed · free |
-| History's rows · "Lyra started this" (EW-D1, *proposed*) | 20 px · 18 px | framed · framed |
+| Its profile card (the 64 is RU-19's; the card under a head's name, SA-14, wears no face: the head's stands over it) | 64 px | free |
+| Godview: its own bubble · its agents' rims (EW-D1, *proposed*; the panes' chips, 16 px and free, became the next row, SA-9) | 20 px · 20 px | free · framed |
+| Godview: a pane's header, before its agent's badge: the spark that started the agent (SA-9, §2.7) | 20 px | framed, a still |
+| The sparks' row, in the head · in the terminals' title bar (SA-6, §8 "The sparks' row") | 30 px · 22 px | framed, live while it works, while the pointer is on it and while its chat is open, else a still |
+| History's rows · "Lyra started this" (EW-D1, *proposed*) | 20 px · 20 px *(18 until SA, 2026-12-24)* | framed · framed |
 | A flow's board head · its byline (FL-D2, *proposed*) | 26 px · 18 px | framed on paper |
 | An object at work on the desk: the spark's own star (item 550; `spark-form` free) | 34 px (ink px: the desk's scale from 70% to 220%) | free, live while its work moves, else a still (below) |
 | An agent it started, at work on the desk: its star printed on that agent's sticker (item 550) | about 13 px (radius 6.6 ink px) | printed, a still (above) |
@@ -1124,6 +1132,7 @@ held to the engine's own stills; one stage per screen, as the Mac's kit draws.
 | Surface (phone) | Size | Form |
 |---|---|---|
 | Chat's list row | 48 pt | framed, its cut ring the paper; live while it works |
+| Chat's pinned sparks (SA-12, §8 "The phone's Chat") | 84 pt | framed, its cut ring the paper; live while it works |
 | A thread's head · a pane's head | 30 pt | framed, on the glass; live |
 | A message's lead | 28 pt | framed, a still |
 | A Needs-you card · the note | 22 pt | framed, a still |
@@ -1485,7 +1494,7 @@ exception again.
 | Tier | Recipe | Use |
 |---|---|---|
 | Island | surface `/80` + `backdrop-blur-xl` (hover `/90`) | the file tree's context menu (§8 "The file tree"); the closed pill and its toolbars retired with the island (FR-2, DK-13) |
-| Line (MC-D2, ruled 2026-10-01) | `--vf-chrome-solid` at 88% (94% by night) + a 24px blur, ringed by the hairline (`--vf-hairline-strong` by night), the island shadow, and by night a 6% top light (`inset 0 1px 0` white/6) | the line (§8), and Chat's composer without the blur, on the panel's solid ground (§8 "Chat's composer") *(corrected 2026-10-31, SP-1d: this said "the composer line", which stopped being a composer at HN-2)*; the views track at its left end on the same pane of glass — the track's own pill folded into it 2026-10-03 (FR-2); the head's name pill and zoom readout, the frame's floating controls at the top (FR-3, 2026-10-03); on the desk, the selection bar and the tools in hand (§8; MC-D2, R20); Godview's profiles column, WITH its 24 blur, over the stage and in Godview's own mode (§2.7 "The app's chrome in Godview's mode"; §8 "Godview's profiles column"; *added 2026-11-06, UM-D21*) |
+| Line (MC-D2, ruled 2026-10-01) | `--vf-chrome-solid` at 88% (94% by night) + a 24px blur, ringed by the hairline (`--vf-hairline-strong` by night), the island shadow, and by night a 6% top light (`inset 0 1px 0` white/6) | the line (§8), and Chat's composer without the blur, on the panel's solid ground (§8 "Chat's composer") *(corrected 2026-10-31, SP-1d: this said "the composer line", which stopped being a composer at HN-2)*; the views track at its left end on the same pane of glass — the track's own pill folded into it 2026-10-03 (FR-2); the head's name pill and zoom readout, the frame's floating controls at the top (FR-3, 2026-10-03), the sparks' row among them (SA-6, 2026-12-24); on the desk, the selection bar and the tools in hand (§8; MC-D2, R20); Godview's profiles column, WITH its 24 blur, over the stage and in Godview's own mode (§2.7 "The app's chrome in Godview's mode"; §8 "Godview's profiles column"; *added 2026-11-06, UM-D21*) |
 | Sheet | surface `/90` + `backdrop-blur-3xl` | the pill's sheet — its Fields shelf (the fields explorer) and its Artifacts shelf — grown from the head's pill (FR-3) or, under a cover, the package circle (HN-8, §8 "The head"); the open tray left at DK-13 |
 | Overlay chip | surface `/90–95` + `backdrop-blur-xl` | no wearer today: the put-back affordance and the HUD's toasts retired (DK-13, DK-17); the peers' chips wear the line's glass and the status line solid chrome (§8) |
 | Backdrop dim | `black/10` light · `black/40` dark | behind open sheets; the canvas keeps its size under it (M5 as amended 2026-12-16: until then it receded to `scale(0.98)`) |
@@ -2110,7 +2119,7 @@ fade out under a maximized deck, and back, in 260ms (the drawing's number, 20 pa
 range); the sheet's top corners and shadow go and return in 160ms; the two readouts (§8, §9) come
 in 120ms and leave in 160ms, their veil 160ms both ways; the title bar's own search and package step
 out in 120ms, and only then the head's return in 200ms (§8 "Search — the Peek"; the package since
-HN-8, §8 "The head"). Under reduced motion the deck is at its end at once.
+HN-8, §8 "The head"; the sparks' row since SA-6, 2026-12-24). Under reduced motion the deck is at its end at once.
 
 Loops are for an indicator waiting on a fact it cannot predict, never for decoration (QL-2's
 launch, §8): a **breath** — `ease-in-out`, alternate, 1.1s, scale 1 → 1.06 — and a repeating
@@ -2905,7 +2914,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the lift curve); ⌘4 says "Assistant · not built yet" over its cell for 1.4s — solid chrome, 12px
   medium in secondary ink, the strong hairline ring and the island shadow, rising 4px as it fades
   in — and nothing moves. *(Amended 2026-10-31, SP-1b: ⌘4 opens Chat as the other keys open their views. The note over
-  the fourth cell, in this recipe, now says that a spark needs you, for 2.4 s: §8 "Chat's list".)* On Windows the keys read Ctrl 1…Ctrl 4. A cell carries its key in its
+  the fourth cell, in this recipe, now says that a spark needs you, for 2.4 s: §8 "Chat's list". Since SA-10, 2026-12-24, a
+  press on that note opens the spark's chat over the view you are in: §8 "The sparks' row".)*
+  On Windows the keys read Ctrl 1…Ctrl 4. A cell carries its key in its
   tooltip and its accessible name (`aria-keyshortcuts`); how the keys reach the frame is §10's.
   *As built (FR-1):* until the line exists the track sits alone in the line's material (§5) — a
   208 × 52 pill, padding 5 × 6, at the line's left end (§10) — so the line can grow around it
@@ -3042,6 +3053,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       needs you; the card in the thread says how many things wait ("1 of 3").
     - When a spark starts to need you in another view, the views track's note (above) says so over Chat's cell for
       2.4 s: its face at 18, framed, then "Vela needs you" in the attention ink.
+      *Amended 2026-12-24 (SA-10):* the note is a button. A press opens that spark's chat over the view you are in
+      (§8 "The sparks' row"). It is not said for the spark whose chat is open: you are looking at it.
       *Amended 2026-10-31 (CP-3; written into the sentence above that day, and moved into this note 2026-11-01):* the
       note is said when something starts to need you there: a spark's own run blocking, or a new item for it in the
       queue. A need the window finds on its first reading of the board, or on its first reading of the queue, is no
@@ -3288,6 +3301,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     640, or the thread's width less 56 where that is narrower.
     - The head stays SP-1b's (72): the face at 40, framed and live, the name and the status word. It is the thread's
       one live face; every lead in the flow is a still (§2.10).
+    - **Its profile** (SA-14, 2026-12-24; CP5-Q2 (d), James's): the name in the head is a button. A press hangs a small card
+      under it: solid chrome (§5), corners 22, padded 10, at least 232 wide, ringed by the strong hairline, with the island
+      shadow, in 160ms. It says the agent the spark thinks with, its mark at 20 and its name 14 semibold, and under the name
+      the model its session runs on, 12.5 tertiary, while it is awake. The face and the name already stand over it. Esc, a press
+      outside it, another spark and another view fold it. It changes nothing. The head of a spark's chat over a view (§8) opens
+      the same card.
     - **The head's act** (TH-2; TH-Q5 B, TH-Q6, TH-Q7 (b) and TH-Q28 (b), James's, at their leans 2026-11-04; TH-Q3
       (b), his click 2026-11-04 04:20:58Z; TH0-Q12 (a), VF-PM). At the head's end, in its end slot, one place holds
       the thread's act, and while Vela works, Pause stands before it. ⋯ will stand at the slot's end when RU-19 builds
@@ -4567,6 +4586,13 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   62), so the pill shows dimmed past the sheet's edge and takes no press while the sheet is out; the field keeps its
   size under it, as under the pill's sheet (§6 M5, as amended 2026-12-16). Where the entries below say the package sits in the pill, that the circle
   stands only under a cover, or that the pill's sheet turns to Artifacts, this stands in their place.
+  *Amended 2026-12-24 (track SA, SA-3; ruled by James 2026-12-22 on the page Sparks in Every View):* **the view's own tool stands
+  beside Apps, at the left**, at x **148** (96 + 40 + 12): the zoom readout on Canvas, the frame's search button in Godview and
+  History. In History the History circle stands one head gap (12) right of search. What grows from one of them hangs from its left
+  edge: the zoom's menu from the readout's, the History circle's panel from the search button's. While the Apps sheet is out it
+  covers them, as it covers the pill. **The right end is the sparks' row, the same in every view** (below), and Apps is its mirror.
+  Where the entries here say that the readout, search or the History circle stands at the right end, that a menu or a panel keeps
+  its right edge on one of them, or that the package circle mirrors search's, this stands in their place.
   - **The name pill** — the line's glass (§5), corners 20, padded 0 6 0 16: the field's name at
     13/500 in primary ink, then **the chevron** — a 28 round button, `chevron` 12 turned down in
     tertiary ink (the ready fill and primary under the pointer) — which grows the pill's sheet on its
@@ -4701,7 +4727,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     construction; Settings folds them and is folded by them. Since FR-4 the Me menu is in the same
     value (§10), and since HN-8 the pill's sheet is one surface on two shelves — the value is
     `fields` or `artifacts`, naming the shelf that shows (`artifacts` was the right edge's drawer
-    from FR-4 until then). A change of view folds whichever is open. A sheet folds over its 600ms
+    from FR-4 until then). A change of view folds whichever is open. *(A spark's chat is not one of them, SA-7, 2026-12-24: it
+    stays as you change views. Below, "A spark's chat, over any view".)* A sheet folds over its 600ms
     with its shelf still in it — the pill's as a cover rises, the Hub still on its Artifacts shelf,
     and the covered sheet back into the circle's place, also as the cover lowers — and the Hub
     stays in the sheet that showed it, never moving to the other. The Plugins popup is in the same
@@ -4709,7 +4736,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     to be built in track MK*; *built 2026-11-11, MK-4a, noted at MK-4b*): opening it folds the Peek,
     the palette, the Me menu and the rest,
     and each of them folds it.
-  - **The right slot is the zoom readout alone**, 16 in, and the pill gives up only the wider of
+  - *Amended 2026-12-24 (SA-3):* **the right slot is the sparks' row** (below), 16 in. The pill gives up the wider of the left
+    slot and that row on both sides, so it stays centred: 148, the readout and 12 at the left, 16, the row and 8 at the right.
+    *Until then:* **the right slot was the zoom readout alone**, 16 in, and the pill gave up only the wider of
     the lights' 96 and that slot (FR-4, 2026-10-03: the theme went into the Me menu, FC-D5, F3, and
     Artifacts behind the right notch, FC-D10, F10 — into the pill itself since HN-8, PL-D1).
     *History (folded 2026-10-28, the housekeeping
@@ -4718,6 +4747,62 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     shelf's contents". As built at FR-3, the head was the canvas's own chrome, lying under the
     cover with the field, with Godview's and History's heads their own bands (FC-D6); full screen's
     left slot (16 rather than 96) waits for a host signal, and none exists.
+- **The sparks' row** (track SA, SA-6, 2026-12-24; SA-D1 A, ruled by James 2026-12-22 on the page *Sparks in Every View*,
+  `XuPCc4fJn5eU7YPR7EzJQU`, whose drawings this and the next entry follow): the head's right end, the same in all four views.
+  The sparks a person keeps at hand are pinned there as stars, and a press opens a spark's chat over whatever is on screen
+  (the next entry). Its words are §9 "The sparks' row's words".
+  - **The row** is one capsule of the line's glass (§5), Apps' mirror: 40 tall at `top-2`, 16 from the window's right, corners
+    20, padded 0 5, its stars 30 on their discs (§2.10) and 8 apart. It is laid from its right end, so it stands in one place in
+    every view. With no star in it nothing stands there. It carries no count, no dot, no plus and no menu.
+  - **The pins** stand left to right in the order they were made, **five at most** on one desktop, and the first to the fifth
+    open on **⌘5 to ⌘9** (Ctrl off the Mac; §10). fieldd keeps a pin on the spark's own record, so every window and the phone show
+    the same ones, and a pin moves nothing in Chat's list. Nothing reorders them: unpin and pin again puts one last.
+  - **A spark that isn't pinned joins the row at its left end** while its chat is open, and leaves as the chat folds. It comes
+    in from where its star was pressed, in 520ms on the island curve, and goes in 260ms, smaller and fading.
+  - **Under the pointer** a star grows to 1.09 in 180ms on the lift curve, and after 160ms **its label** stands under it, 6 below
+    the capsule: solid chrome (§5), 40 tall, corners 20, padded 0 14, ringed by the strong hairline, with the island shadow. It
+    says the name at 13/600, the status's word at 12.5 in secondary ink (the attention ink where S-4 gives it), and the pin's key
+    at 11 in tertiary. It comes in 140ms, 4 down into place, moves to the next star at once, and leaves 180ms after the pointer.
+    A press makes a star .94 for as long as it is held. The keyboard's focus shows the same label.
+  - **The star whose chat is open** wears a ring of 2 in primary ink, 2 clear of its disc (1.5 and 1.5 in the terminals' bar),
+    and no label.
+  - **A star moves only while it has something to say** (§2.10's table): while its spark works, while the pointer is on it, and
+    while its chat is open. Five stars at rest cost the window nothing.
+  - **The keyboard:** the row is one stop of Tab; ← → Home and End move along it, Return and Space press. A star's accessible
+    name is its spark's name, its status's word and, while it needs you, that it does ("Vela's chat, Asking you"). A key pressed
+    in the row or in a chat is never the desk's.
+  - **In the terminals' title bar** (§8, the deck; §10's one exception) the stars stand alone, 22 and 6 apart, with no glass,
+    on the bar's axis where search stood: before the hairline. They step out and back with the package and search (§6), so the
+    row is never in two places. The stars take a press; the gaps between them move the window, as the rest of the bar does.
+  - **What the centre gives up.** The row's width is a sum, never a measurement: 30 for a star and 8 between two, with 10 for
+    the ends. The name pill and Godview's circles keep **8** clear of it (§8 "Godview's head — Stories").
+- **A spark's chat, over any view** (SA-7, 2026-12-24; SA-D2 A, ruled with the row): a press on a spark's star, wherever one
+  stands that takes a press (§2.10), opens that spark's chat over the view you are in. It is Chat's own thread and composer
+  (§8 "Chat's thread", "Chat's composer"), narrower: the same conversation, the same half-written message, the same needs-you
+  card. Nothing in it is a second way of doing what Chat does.
+  - **Where it stands:** under the row, its right side 16 from the window's right and its top 8 under the row's capsule (y 56; 36
+    in the terminals' bar). **440 wide**, and as tall as the window less 144, never over **640**. Its ground is solid chrome
+    (§5), corners 22 at its top and 40 at its foot, ringed by the strong hairline, with a sheet's shadow
+    (`--vf-shadow-top-sheet`). It dims nothing, and the view behind it stays in use.
+  - **One at a time.** A press on another star turns it to that spark in the same place. A press on the star whose chat is open
+    folds it.
+  - **It stays as you change views**, with what you had typed. Every other surface of the frame opens and folds beside it (§10), so
+    it is not one of the frame's open surfaces, and a press outside it leaves it open. **In Chat's own view it isn't drawn:** going
+    there with a spark's chat open shows that spark in Chat, and a star of the row chooses its thread there.
+  - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve. Reduced motion:
+    it fades, 120ms.
+  - **Its head** is 52 tall and wears no star: its star stands in the row above it, ringed. At the left the name, 15 semibold,
+    over its status's word at 12 (§8 "Chat's list"); a press on the name opens its profile (§8 "Chat's thread"). At the right
+    three round buttons of 28, 4 apart, each with its glyph at 16: **Pin** or **Unpin** (`pin`, filled while it is pinned),
+    **Open in Chat** (`message` under the hop badge) and **Minimize** (`minimize`). With five pinned, a press on Pin pins
+    nothing and says so in the status's place, in the attention ink (§9).
+  - **In Chat's own view** the thread's head gains the same act, **Pin** or **Unpin**, a capsule of 28 before Jump to or Wake.
+  - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
+    agent's menu), then the chat, and the focus goes back where it was before the chat, or to the spark's star when that is gone.
+    Its keys are never the desk's: ⌘C copies its words, not the object you chose behind it. A terminal that comes up behind
+    it does not take the caret from it.
+  - **What it leaves the view:** the status line centres on the rest of the window (below), and the line at the foot keeps its
+    place under it, since the chat ends 88 above the window's foot.
 - **Godview's head — Stories** (One Frame §23, round 3; GV-D1 ruled 2026-10-02; MV-D16 marks only,
   ruled 2026-10-03; N12 (a) and N13 (a) ruled 2026-10-11; built 2026-10-11): the monitor's views
   switch in a row of glass circles on the frame's head row (the head, above) — every circle 40 at
@@ -4746,7 +4831,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **The row never crowds the head's ends.** It keeps one head gap (12) from the package circle
     at the left slot (§8 "The head": 96 + 40 + 12, a side of **148**) and from the search button
     (§8 "Search — the Peek": 16 + its glass + 12), also while a filter's token widens that glass —
-    both sides the wider of the two, so the row stays centred. *(Amended 2026-10-30, PL-D2; built
+    both sides the wider of the two, so the row stays centred. *(Amended 2026-12-24, SA-3: search stands beside the package
+    circle, so the left side is 148 + its glass + 12, and the right one 16 + the sparks' row + **8**. The window is never
+    under 920 wide (SA-13), where five circles and a row of six stars still stand clear of each other. The token is never
+    wider than half the window less 284; past that its last words end in an ellipsis, and its × stays.)* *(Amended 2026-10-30, PL-D2; built
     at HN-8: it kept the gap from the lights' slot itself, a side of 108, until the package circle
     came to stand there.)* It shows as many WHOLE circles as fit, nine at most. Past that it **pages by
     whole circles**, three at a time, in 320ms on the island curve, with a 28 glass chevron on the
@@ -6887,7 +6975,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   a type it cannot draw (the missing face, below), a type to remount, a capture that failed (the
   covers), a degraded desk. It is the line's note (§8, the line) moved under the head: solid chrome
   ringed by the strong hairline with the island shadow, corners 10, padded 7 10, 12/500 in
-  secondary ink, centred on the window with its top 8 under the head (y 56) — 8 under the tools in
+  secondary ink, centred on the window (*since SA-7, 2026-12-24, on what an open spark's chat leaves of it*) with its top 8 under the head (y 56) — 8 under the tools in
   hand (y 112) while an object is held — rising 4px as it fades in and gone after 2.4s. One notice
   at a time, each said once, never per frame. A notice that carries an act — the degraded desk's
   Reload (R18) — holds until the act is taken or the state clears, the act at its end as a text
@@ -7893,6 +7981,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   and 31.2 for one, two and three agents), so the count of agents never moves it.
   **A mark, never a control** (MC-1): nothing on it takes a press, a hover or a focus. Every act on an agent at work is
   OB-D15's, on the line's glass, never on the mat.
+  *Amended 2026-12-24 (SA-8):* **but a spark's own star, and its chip, open that spark's chat** over the desk (§8 "The sparks'
+  row"). The star stands off the object's edge, so its press never chooses, moves or lets go of the object, and it does not grow
+  under the pointer: its size is its desk's. While something is in hand, a star behind it takes no press. Everything else here
+  is a mark still, an agent's printed star included.
   **Its witnesses:** `atWorkDraws()` and `atWorkStageFrames()`. A smoke row draws a fixture snapshot on a change, draws
   nothing at rest and under a cover, and counts no stage frame 8 s after the last touch. The catalog mounts the shipping
   `AtWorkView` over fixture rows on a stand-in mat through a fixture camera, as the peers are (`docs/UI_SYSTEM.md`).
@@ -10074,7 +10166,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   area declares `no-drag`, so the panes' first rows under the bar — y 30 to 52, inside the
   strip — take their clicks and never move the window. The 8 gutters beside the well stay
   window-drag: that is frame, not pane.
-  At its right end, 8 in: **search · a hairline · minimize · restore.** Search is the frame's
+  At its right end, 8 in: **the sparks' row · a hairline · minimize · restore** (*amended 2026-12-24, SA-3 and SA-6: search
+  stood where the row does; it stands beside the package now, 4 after it*). Search is the frame's
   button at the bar's height (§8 "Search — the Peek"); the hairline is 1 × 14, the terminal's
   ink at 16%; **restore** — the square behind a square — stands where maximize stood, and the
   terminals fall back to where their edge was left. **At its left end, at 96, clear of the
@@ -10916,7 +11009,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     panel's now.
   - **The import's sign stands beside search** (track IM; IM-D1…IM-D6 ruled by James 2026-11-23, "i do like your lean
     design, now start implemetation", on the page The Import Beside Search, `MYUtK1TEYMLktu16hroDUU`, every mark at its
-    lean): under History the head holds **the History circle**, one head gap (12) left of the frame's search button, a
+    lean): under History the head holds **the History circle**, one head gap (12) right of the frame's search button
+    (*left of it until SA-3, 2026-12-24*), a
     40 glass circle at `top-2` on the button's own glass (§5, the line's), so the two read as one pair; it follows the
     button's width (`--vf-peek-find-width`). In it stands the `history` glyph at 18. While the import works the glyph
     rests at a third of its ink under **the arc** (§6), and **a rim of four quarters**, one per step, says where it is:
@@ -10929,7 +11023,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     and what the card said are one reading. Its accessible name is the room's label ("Importing history · step 2 of 4:
     Importing your newest conversations first"). *Corrected 2026-11-23 (IM-1, as built):* it has no tooltip; this said
     the label was its tooltip too, and a tooltip would stand over the panel the same rest opens.
-    - **Its panel** opens under the circle, right-aligned to the search button's end, 10 under the band: the solid
+    - **Its panel** opens under the circle, left-aligned to the search button's start (*right-aligned to its end until SA-3,
+      2026-12-24*), 10 under the band: the solid
       menu (§5, corners 18), 392 wide, never past the reserve, scrolling inside. The pointer resting 120ms on the circle
       opens it, as do a press and Return or Space; leaving the circle and the panel closes it after 220ms, and Escape or
       a press outside closes it at once (a press opens it held, until a second press). It rises `.985 → 1` with its
@@ -11328,8 +11423,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   switch, a typed name's offer, a live row's profile and the live peek's head; the scope row and its dropdowns are
   gone from the code too.* *(Corrected the same day, the M-desk stack: this said "Nothing is drawn yet: SE-1 draws
   it, and until then the scope row stands.")*
-  - **The button** is the frame's: a 40 glass circle (the line's glass, §5) at the head's right end —
-    16 in, `top-2`, on the lights' axis — holding `search` 15 in secondary ink (primary under the
+  - **The button** is the frame's: a 40 glass circle (the line's glass, §5) beside the package circle at the head's left —
+    x 148, `top-2`, on the lights' axis (*at the head's right end, 16 in, until SA-3, 2026-12-24*) — holding `search` 15 in secondary ink (primary under the
     pointer), lifted 8 so **its key is printed under it**, as the views track prints its keys: ⌘F at
     9/600 in secondary ink, the ⌘ at 8.5/500 in tertiary (Ctrl F off the Mac). It stands above the
     cover with the line, the corner and the package circle, its mirror at the head's left (62; §8
@@ -11354,8 +11449,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **The button in the terminals' title bar** (GV-D11, ruled 2026-10-02; One Frame §23.1;
     built 2026-10-11, its step-out below 2026-10-12): while
     Godview's terminals are maximized (§8, the deck) the head's circle is not drawn — nothing of
-    the head stands over the terminals — and the same button stands in their title bar, first of
-    the controls at its right end, before the hairline. It is folded to the bar: **24 tall**,
+    the head stands over the terminals — and the same button stands in their title bar, beside the
+    package at its left end, 4 after it (*first of the controls at its right end, before the hairline, until SA-3, 2026-12-24*). It is folded to the bar: **24 tall**,
     corners 8, padded 0 8 0 7, `search` 13 with **⌘F printed BESIDE the glyph**, 6 from it, since
     a 24 bar has no room under one (10.5/600, the ⌘ at 500 and 72%; Ctrl F off the Mac) — in the
     terminal's ink at 64%, the full ink on a 10% fill of it under the pointer, as the bar's other
@@ -14259,6 +14354,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Asking you, Needs your OK, Stuck and Rate limited (S-4). Its dot is 10: orange until you open the thread, even
     after the need ends, else cyan while unread (PC-L5). Held, it opens a context menu: **Open its pane** · **Wake**
     or **Put to sleep** · **Its profile**.
+  - **The pinned sparks** (SA-12, 2026-12-24; SA-D1 A) stand first, under the title and under Needs you while anything waits, as a
+    grid three across with no heading. They are the sparks you pinned on your desktops (§8 "The sparks' row"), in the order you
+    pinned them. Each is its face at 84, framed, live while it works; then, 12 under it, its name, 15 semibold, and its
+    status's word, 13 tertiary, in the attention ink where a row's is. A row's dot stands before the name. A press opens its
+    thread, and held it opens a row's menu. The rows below hold the others, newest activity first. The phone pins nothing yet.
   - **Empty: the night** (track ES; ES-D1…D7 A, ruled by James 2026-11-08; one Chat, two sizes). With no spark the
     page is the hatch's night, full bleed under its head (*corrected 2026-11-12, item 350: this said "under the large
     title"; §8 "The roots' heads"*): the status bar, "Chat" and its ✦ wear the night's ink
@@ -14332,6 +14432,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **⋯** ends the head, a menu: **Open its pane** while the spark's own run is on the board (its session card,
       which is the attach, FW-D2), and **Wake** while it sleeps. **Put to sleep** and **Its profile**, the row
       menu's, join it when the phone has their doors. There is no Pause: a turn is paused in its pane.
+      *Amended 2026-12-24 (SA-12):* **⋯ opens its profile**, a card that hangs from it: the agent the spark thinks with, its
+      mark at 20, its name 17 semibold and, while it is awake, the model under it, 13.5 tertiary; then the acts the menu held,
+      as rows. Solid chrome, corners 28, 16 from the side. One thing opens there, and it says what the spark is.
     - Your words sit right, on the fill, corners 20, at most 82% wide, 15 at 21 (History's), their line breaks kept.
       A chip you sent is a chip in them (padded 1 6, corners 6, 14/500 mono, on solid chrome ringed by the strong
       hairline: the Mac's, TH-Q25 (a), §8 "Chat's thread"), read from the record's spans, never from words that
@@ -16884,6 +16987,16 @@ field gives them, and “q” what was typed.
   screen, in the pane, as part of what you send". Chat puts it on screen nowhere now: your bubble draws the chip by its
   words, and the id stays in the record.
 
+**The sparks' row's words** (track SA, 2026-12-24; where each stands is §8 "The sparks' row" and "A spark's chat, over any
+view").
+- A star's name for a screen reader is its spark's chat and its status's word, since a face is never alone (S-3): "Vela's
+  chat, Running", "Vela's chat, Asking you". Its tooltip is "Vela's chat" where it has no label.
+- Its label says the name, the status's word and the key: "Vela" · "Running" · "⌘5".
+- A chat's acts: **Pin** · **Unpin** · **Open in Chat** · **Minimize**. The name's is "Its profile".
+- With five pinned, Pin answers "Five sparks are pinned. Unpin one to pin Vela." A pin fieldd refuses says so in its words:
+  "Couldn't pin Vela: …" · "Couldn't unpin Vela: …".
+- The keys' list says ⌘5–⌘9 as "Open a pinned spark's chat".
+
 **The tutorials' words** (track SH; SH-D21; *added 2026-11-19*; where each stands is §8 "Tutorials").
 - **The act** is an imperative of one to three words, sentence case, with its key or its gesture beside it: "Copy
   it", "Click the note", "Hold empty ground".
@@ -18082,6 +18195,9 @@ where the vault is: never a path, and never a part of VibeField.
   above the line (63; §8 "The hand") — and the loading veil (and, until
   FR-4 opens it above the line, the open Me menu, which grows over the track's left end — *since
   FR-4 it stands with the frame, above the line, and nothing of the frame's is under it*).
+  **The sparks' row and a spark's chat stand with the frame** (61, before the status line in the document; SA-6 and SA-7,
+  2026-12-24; §8 "The sparks' row"): above every view and an open sheet's dim, under the open sheets, the line, the hand and
+  every popup.
   **The lesson layer** (75; *added 2026-11-19*, track SH; §5 and §8 "Tutorials") stands above all of these but the
   loading veil. It owns no place and lights one: its dim covers the frame, every popup and Settings, and only its hole
   shows what lies under it, live.
@@ -18089,7 +18205,8 @@ where the vault is: never a path, and never a part of VibeField.
   persisted for the window's life and Canvas at launch; the views track, the keys and the View
   menu all ask that owner and draw what it answers. **The keys:** ⌘1–⌘4 (Ctrl 1–4 on Windows) go
   to Canvas, Godview, History and the Assistant (which waits: ⌘4 says so and nothing moves), and
-  nothing else switches views (FC-D4) — they are the product's own chords, taken on the window's
+  nothing else switches views (FC-D4; *since SA-6, 2026-12-24,* **⌘5–⌘9** open the chat of the first to the fifth pinned spark
+  over the view you are in, and are nobody's where no spark is pinned) — they are the product's own chords, taken on the window's
   capture phase before a focused pane can see them, printed on the views track's cells (§8) and
   said in the View menu. **The line's own keys** (One Frame §11) belong to its create and are SAID,
   never printed (FR-5): **B** raises Objects on Canvas — never while typing (a note, any field) and never
