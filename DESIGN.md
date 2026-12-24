@@ -4599,8 +4599,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *Amended 2026-12-24 (track SA, SA-3; ruled by James 2026-12-22 on the page Sparks in Every View):* **the view's own tool stands
   beside Apps, at the left**, at x **148** (96 + 40 + 12): the zoom readout on Canvas, the frame's search button in Godview and
   History. In History the History circle stands one head gap (12) right of search. What grows from one of them hangs from its left
-  edge: the zoom's menu from the readout's, the History circle's panel from the search button's. While the Apps sheet is out it
-  covers them, as it covers the pill. **The right end is the sparks' row, the same in every view** (below), and Apps is its mirror.
+  edge: the zoom's menu from the readout's, the History circle's panel from the search button's. The readout stands one layer
+  over the pill, so the pill's shadow never falls on its open menu. While the Apps sheet is out it
+  covers them, as it covers the pill, and the keyboard passes over all of them. **The right end is the sparks' row, the same in
+  every view** (below), and Apps is its mirror.
   Where the entries here say that the readout, search or the History circle stands at the right end, that a menu or a panel keeps
   its right edge on one of them, or that the package circle mirrors search's, this stands in their place.
   - **The name pill** — the line's glass (§5), corners 20, padded 0 6 0 16: the field's name at
@@ -4747,7 +4749,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the palette, the Me menu and the rest,
     and each of them folds it.
   - *Amended 2026-12-24 (SA-3):* **the right slot is the sparks' row** (below), 16 in. The pill gives up the wider of the left
-    slot and that row on both sides, so it stays centred: 148, the readout and 12 at the left, 16, the row and 8 at the right.
+    slot and that row on both sides, so it stays centred: 148, the readout and 12 at the left (226 at 100%), 16, the row and 12
+    at the right.
     *Until then:* **the right slot was the zoom readout alone**, 16 in, and the pill gave up only the wider of
     the lights' 96 and that slot (FR-4, 2026-10-03: the theme went into the Me menu, FC-D5, F3, and
     Artifacts behind the right notch, FC-D10, F10 — into the pill itself since HN-8, PL-D1).
@@ -4847,8 +4850,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     (§8 "Search — the Peek": 16 + its glass + 12), also while a filter's token widens that glass —
     both sides the wider of the two, so the row stays centred. *(Amended 2026-12-24, SA-3: search stands beside the package
     circle, so the left side is 148 + its glass + 12, and the right one 16 + the sparks' row + **8**. The window is never
-    under 920 wide or 520 tall (SA-13), where five circles and a row of six stars still stand clear of each other. The token is never
-    wider than half the window less 284; past that its last words end in an ellipsis, and its × stays.)* *(Amended 2026-10-30, PL-D2; built
+    under 920 wide or 520 tall (SA-13), where five circles and a row of six stars still stand clear of each other. It is 8 there
+    and not 12 because in that window five stars and a call's pill (312) then leave the five circles their 248 exactly. The token
+    is never wider than half the window less 284 (176 at 920, 356 at 1280) and never under 80; past that it is one line of words
+    cut once, at its end, with an ellipsis, and its × stays.)* *(Amended 2026-10-30, PL-D2; built
     at HN-8: it kept the gap from the lights' slot itself, a side of 108, until the package circle
     came to stand there.)* It shows as many WHOLE circles as fit, nine at most. Past that it **pages by
     whole circles**, three at a time, in 320ms on the island curve, with a 28 glass chevron on the
