@@ -524,6 +524,27 @@ describe("the head's stylesheet, held to DESIGN.md's entry", () => {
     expect(920 - 16 - 312).toBe(592);
   });
 
+  it("search's token never takes a circle away: at its widest every view's still stands from 920 up, in a window of an odd width too (SA-3)", () => {
+    const peek = readFileSync(join(PACKAGE_ROOT, "src/frame/peek.css"), "utf8");
+    const [, down, share, less] =
+      peek.match(
+        /^\.vf-peek-find \{[^}]*max-width: max\(\d+px, calc\((round\(down, )?(\d+)%(?:, 1px\))? - (\d+)px\)\);/m,
+      ) ?? [];
+    /** The glass at its widest in a window `width` wide, as the Peek says it on the document: a whole number (its
+     * `offsetWidth`), so half a pixel of glass is said as one more. */
+    const widest = (width: number): number => {
+      const part = (width * Number(share)) / 100;
+      return Math.round((down === undefined ? part : Math.floor(part)) - Number(less));
+    };
+    expect([widest(920), widest(1280)]).toEqual([176, 356]);
+    const circles = (width: number, search: number): number =>
+      storiesShown(VIEWS, width - 2 * side({ search }));
+    const windows = [920, 921, 1104, 1181, 1280, 1281, 1728, 1919];
+    expect(windows.filter((width) => circles(width, widest(width)) < VIEWS)).toEqual([]);
+    // and it is the widest that does: one more pixel of token, and the circles page
+    expect(windows.filter((width) => circles(width, widest(width) + 1) === VIEWS)).toEqual([]);
+  });
+
   it("draws a circle as the line's glass, 40 and 12 apart, its ring and its edge inside its own 40", () => {
     const circleRule = rule(".vf-story");
     expect(circleRule).toContain("width: 40px");

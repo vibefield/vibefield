@@ -1033,6 +1033,31 @@ describe("Search — the Peek, in History (GV-D8/D9/D10)", () => {
     expect(search(".vf-peek-find[data-bar]", "right")).toBeUndefined();
   });
 
+  it("the filter the button wears is one line, cut once where the room ends, and its × always stands (SA-3; GV-D3)", () => {
+    const css = readFileSync(join(HERE, "..", "src", "frame", "peek.css"), "utf8");
+    const rule = (selector: string): string =>
+      css.match(new RegExp(`^${selector.replace(/[[\]".]/g, "\\$&")} \\{([^}]*)\\}`, "m"))?.[1] ??
+      "";
+    const token = rule(".vf-peek-token");
+    expect(token).toContain("overflow: hidden;");
+    expect(token).toContain("text-overflow: ellipsis;");
+    expect(token).toContain("white-space: nowrap;");
+    // an ellipsis ends a line of text, never a row of boxes: the token lays out no row, and a part is only its words
+    expect(token).not.toMatch(/\sdisplay:/);
+    expect(rule(".vf-peek-token-part")).not.toMatch(/\sdisplay:/);
+    // the × is out of the line, and the line ends before it
+    const number = (body: string, property: string): number =>
+      Number(body.match(new RegExp(`\\s${property}: (\\d+)px;`))?.[1]);
+    const clear = rule(".vf-peek-token-clear");
+    expect(clear).toContain("position: absolute;");
+    const forClear = 2 * number(clear, "right") + number(clear, "width");
+    expect(number(token, "padding-right")).toBe(forClear);
+    // and in any window the glass has room for the magnifier and the ×
+    expect(Number(rule(".vf-peek-find").match(/max-width: max\((\d+)px, /)?.[1])).toBe(
+      number(rule(".vf-peek-button"), "width") + forClear,
+    );
+  });
+
   it("the empty transcript names the key the button prints (K2), and nothing walks a stepper any more (K3)", async () => {
     mount(fieldd());
     await openHistory();

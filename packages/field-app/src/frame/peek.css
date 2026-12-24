@@ -17,7 +17,13 @@
    With a filter on (GV-D3, Godview's) the glass grows a token after the
    circle, to the right, so the circle holds still and the glass is one pill.
    The head's right end is the sparks' row's (SA-3, 2026-12-24); the button
-   stood there, 16 in, until then. */
+   stood there, 16 in, until then.
+   The token has a widest size: what is centred in the head gives way to it on
+   BOTH sides, so past half the window less 284 it would take room from
+   Godview's five circles (their 248 and one gap at either end). Half of an
+   odd width is rounded down: the Peek says the glass in whole pixels, and
+   half a pixel said as one more would leave the row room for three. In a
+   window too small for that it keeps the magnifier and the × (80). */
 .vf-peek-find {
   position: absolute;
   z-index: 61;
@@ -25,6 +31,7 @@
   left: 148px;
   display: flex;
   min-width: 40px;
+  max-width: max(80px, calc(round(down, 50%, 1px) - 284px));
   height: 40px;
   align-items: center;
   border-radius: 20px;
@@ -64,38 +71,48 @@
   color: var(--vf-text-primary);
 }
 
-/* the filter the button wears: "studio · Work ×", 13/500 in primary ink */
+/* the filter the button wears: "studio · Work ×", 13/500 in primary ink. It is
+   ONE LINE OF WORDS, never a row of boxes, so at the button's widest it is cut
+   once, where the room ends, with an ellipsis (SA-3). Each part's mark and the
+   hairlines between the parts stand in that line, `middle` and lifted by the 3
+   under them to the capitals' middle, which is the glass's. The × stands out
+   of the line, 7 in, and the line ends before it (7 · 26 · 7), so no cut ever
+   takes it. */
 .vf-peek-token {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding-right: 7px;
+  position: relative;
+  padding-right: 40px;
+  overflow: hidden;
   color: var(--vf-text-primary);
   font-size: 13px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 40px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.vf-peek-token-part {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.vf-peek-token-part > * {
+  margin: 0 5px 3px 0;
+  vertical-align: middle;
 }
 
 .vf-peek-token-part > svg {
-  flex: none;
+  display: inline-block;
   color: var(--vf-text-secondary);
 }
 
 .vf-peek-token-sep {
+  display: inline-block;
   width: 1px;
   height: 14px;
-  margin: 0 2px;
+  margin: 0 9px 3px;
   background: var(--vf-hairline-strong);
+  vertical-align: middle;
 }
 
 .vf-peek-token-clear {
+  position: absolute;
+  top: 7px;
+  right: 7px;
   display: grid;
   width: 26px;
   height: 26px;
