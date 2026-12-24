@@ -225,7 +225,8 @@ export type SparkSummary = z.infer<typeof SparkSummary>;
 // which the home forwards to (design-04 §6's `device?`; DS-2). Hatch stays local: a spark is made on the desktop the
 // call reaches, which for the phone is its home (PC-D8 A).* (HR-V4, 2026-11-26: except `compose.sparks.history` and
 // `compose.sparks.history.clear`, which are `index.manage` and local, a desktop window's alone:
-// `history-bulks.ts`.) ──
+// `history-bulks.ts`.) (SA-1, 2026-12-24: a pin carries the spark's `device` as open does, and
+// `compose.sparks.subscribe` is one desktop's sparks, never the home's merge.) ──
 
 /** IOS-12a (PC-L2, PC-L4) — how each self desktop answered the home's merge: OPEN words, so a newer home's word still
  * reads. `answered`; `asleep` (the roster says it is not up, so it was not asked); `timeout` (asked, no answer in
@@ -300,6 +301,26 @@ export type ComposeSparksOpenParams = z.infer<typeof ComposeSparksOpenParams>;
 
 export const ComposeSparksOpenResult = z.object({ spark: SparkSummary }).passthrough();
 export type ComposeSparksOpenResult = z.infer<typeof ComposeSparksOpenResult>;
+
+/** SA-1 (2026-12-24) — pin a spark, or take its pin off. A pin that stands keeps its place; a new one goes last. At
+ * SPARK_PINS_MAX another is refused RESOURCE_EXHAUSTED `{resource: SPARK_PINS_RESOURCE, limit}` and nothing is written.
+ * From another screen it carries the spark's `device`, and the home forwards it there (PC-L2). */
+export const ComposeSparksPinParams = z
+  .object({ spark: SparkId, pinned: z.boolean(), device: ComposeDevice.optional() })
+  .passthrough();
+export type ComposeSparksPinParams = z.infer<typeof ComposeSparksPinParams>;
+
+export const ComposeSparksPinResult = z.object({ spark: SparkSummary }).passthrough();
+export type ComposeSparksPinResult = z.infer<typeof ComposeSparksPinResult>;
+
+/** SA-1 — compose.sparks.subscribe: one desktop's sparks, whole, at open and at each change of a record (a pin, a
+ * hatch, a wake, a first turn, history cleared), as needs.subscribe is for the queue. Its snapshot and every frame are
+ * a `ComposeSparksListResult` with no `desktops`. A session that ends changes no record, so `session.live` is as of
+ * the frame, and the board says it after. */
+export const ComposeSparksSubscribeParams = z
+  .object({ device: ComposeDevice.optional() })
+  .passthrough();
+export type ComposeSparksSubscribeParams = z.infer<typeof ComposeSparksSubscribeParams>;
 
 /** SA-1 (2026-12-24) — the pinned sparks in the row's order: first pinned first, a tie by the older spark, then by id.
  * Compared as plain strings, never by a locale, so the kit's copy of this rule cannot differ

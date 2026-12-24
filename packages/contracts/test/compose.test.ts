@@ -21,8 +21,11 @@ import {
   ComposeSparksListParams,
   ComposeSparksListResult,
   ComposeSparksOpenParams,
+  ComposeSparksPinParams,
+  ComposeSparksPinResult,
   ComposeSparksSayParams,
   ComposeSparksSayResult,
+  ComposeSparksSubscribeParams,
   composeChipsFit,
   composeDesktopStateOf,
   composeSayStateOf,
@@ -88,22 +91,33 @@ describe("the spark doors (CP-0; IOS-12a, PC-D7 A: the person's, from any screen
       "compose.sparks.list",
       "compose.sparks.hatch",
       "compose.sparks.open",
+      "compose.sparks.pin",
       "compose.sparks.say",
+      "compose.sparks.subscribe",
     ])
       expect(row(m)?.scope, m).toBe("sparks.use");
     expect(TAILNET_SCOPES).toContain("sparks.use");
     expect(PEER_FIELDD_SCOPES).toContain("sparks.use");
   });
 
-  it("federate the list, open and say through the home, and hatch where the call lands (PC-L2, PC-D8 A)", () => {
+  it("federate the list, its stream, open, a pin and say through the home, and hatch where the call lands (PC-L2, PC-D8 A)", () => {
     expect(row("compose.sparks.list")?.locality).toBe("federate");
+    expect(row("compose.sparks.subscribe")?.locality).toBe("federate");
     expect(row("compose.sparks.open")?.locality).toBe("federate");
+    expect(row("compose.sparks.pin")?.locality).toBe("federate");
     expect(row("compose.sparks.say")?.locality).toBe("federate");
     expect(row("compose.sparks.hatch")?.locality).toBe("local");
-    // a say is a mutation, so a forward of it is keyed; open is declarative
+    // a say is a mutation, so a forward of it is keyed; open and a pin are declarative
     expect(row("compose.sparks.say")?.idempotent).toBe(false);
     expect(row("compose.sparks.open")?.idempotent).toBe(true);
-    for (const m of ["compose.sparks.list", "compose.sparks.open", "compose.sparks.say"])
+    expect(row("compose.sparks.pin")?.idempotent).toBe(true);
+    for (const m of [
+      "compose.sparks.list",
+      "compose.sparks.subscribe",
+      "compose.sparks.open",
+      "compose.sparks.pin",
+      "compose.sparks.say",
+    ])
       expect(reachableFromTailnet(row(m)!), m).toBe(true);
   });
 
@@ -302,7 +316,7 @@ describe("TU-1 (Q1) — a spark says whether it has worked", () => {
   });
 });
 
-describe("SA-1 (2026-12-24) — a spark's pin", () => {
+describe("SA-1 (2026-12-24) — a spark's pin, and a desktop's sparks as they change", () => {
   const listed = ComposeSparksListResult.parse(fixture("compose-sparks-list.pinned"));
   const names = (sparks: readonly SparkSummary[]) => sparks.map((spark) => spark.name);
 
@@ -366,9 +380,47 @@ describe("SA-1 (2026-12-24) — a spark's pin", () => {
     }
   });
 
+  it("is asked for by the spark, on or off said outright, and answered with the spark as it stands", () => {
+    const ask = ComposeSparksPinParams.parse(fixture("compose-sparks-pin-params.valid"));
+    const { spark } = ComposeSparksPinResult.parse(fixture("compose-sparks-pin.valid"));
+    expect([spark.id, spark.device]).toEqual([ask.spark, ask.device]);
+    expect(names(pinnedSparks([spark]))).toEqual(["Kiwi"]);
+    // this desktop's own spark names no desktop
+    expect(ComposeSparksPinParams.parse({ spark: ask.spark, pinned: false })).toEqual({
+      spark: ask.spark,
+      pinned: false,
+    });
+    for (const bad of [
+      { spark: ask.spark },
+      { ...ask, pinned: null },
+      { ...ask, pinned: "false" },
+      { ...ask, spark: "Kiwi" },
+      { ...ask, device: "" },
+    ])
+      expect(ComposeSparksPinParams.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    // an answer names its spark; a field this build does not know is kept, in the ask as in the answer
+    expect(ComposeSparksPinResult.safeParse({}).success).toBe(false);
+    expect(ComposeSparksPinParams.parse({ ...ask, later: 1 })).toEqual({ ...ask, later: 1 });
+    expect(ComposeSparksPinResult.parse({ spark, later: 1 })).toEqual({ spark, later: 1 });
+  });
+
   it("is one of five at most on one desktop, so each has a key", () => {
     // ⌘1 to ⌘4 are the views', which leaves the digits ⌘5 to ⌘9: a sixth pin would have none
     expect(SPARK_PINS_MAX).toBe(5);
+  });
+
+  it("is heard on one desktop's stream, whose frame is the list's own shape, each row naming that desktop", () => {
+    expect(ComposeSparksSubscribeParams.parse({})).toEqual({});
+    expect(ComposeSparksSubscribeParams.parse({ device: "dev-01HQ9S7XZ2" }).device).toBe(
+      "dev-01HQ9S7XZ2",
+    );
+    expect(ComposeSparksSubscribeParams.safeParse({ device: "" }).success).toBe(false);
+    expect(ComposeSparksSubscribeParams.parse({ later: 1 })).toEqual({ later: 1 });
+    expect(new Set(listed.sparks.map((spark) => spark.device))).toEqual(
+      new Set(["dev-01HQ9S7UD1"]),
+    );
+    // how each desktop answered is the merged list's to say, never one desktop's
+    expect(listed.desktops).toBeUndefined();
   });
 });
 

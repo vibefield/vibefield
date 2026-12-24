@@ -1,0 +1,21 @@
+{
+  "spark": {
+    "id": "sp-9q2wloft1",
+    "name": "Kiwi",
+    "face": {
+      "seed": 1048573
+    },
+    "agent": "claude",
+    "profiles": ["native"],
+    "thinksUnder": "native",
+    "folder": "/Users/you/Library/Application Support/VibeField/users/u-1f3a/sparks/kiwi",
+    "createdAt": "2026-10-29T11:20:00.000Z",
+    "updatedAt": "2026-10-29T11:20:00.000Z",
+    "pinnedAt": "2026-12-24T09:15:27.006Z",
+    "session": {
+      "runtimeRunId": "run-9",
+      "live": false
+    },
+    "device": "dev-01HQ9S7XZ2"
+  }
+}

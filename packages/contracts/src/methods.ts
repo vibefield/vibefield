@@ -3676,6 +3676,26 @@ export const METHODS: MethodDef[] = [
     idempotent: true,
     locality: "federate",
   }),
+  // SA-1 (2026-12-24) — a spark's pin, kept on its record by the desktop that keeps the spark, so from another screen
+  // it goes there as open does. Declarative: a pin that stands keeps its place, and a second ask changes nothing.
+  defineMethod({
+    surface: "product",
+    method: "compose.sparks.pin",
+    scope: "sparks.use",
+    idempotent: true,
+    locality: "federate",
+  }),
+  // SA-1 (2026-12-24) — one desktop's sparks as their records change, for every screen that shows a pin or a spark's
+  // name: until this a window or a phone heard of a change made elsewhere at its next list. Whole lists, a stream at the
+  // product API's stream floor, as needs.subscribe is; the home's merge stays compose.sparks.list's.
+  defineMethod({
+    surface: "product",
+    method: "compose.sparks.subscribe",
+    scope: "sparks.use",
+    idempotent: true,
+    locality: "federate",
+    subscription: { shape: "stream", cadenceFloorMs: PRODUCT_API_LIMITS.STREAM_MIN_INTERVAL_MS },
+  }),
   // IOS-12a (PC-D3 A) — your words into the spark's input queue, as yours and unmarked, with a receipt.
   defineMethod({
     surface: "product",

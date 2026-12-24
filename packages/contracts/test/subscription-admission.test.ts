@@ -27,10 +27,10 @@ import { WorkspaceSubscribeParams } from "../src/workspace";
 // Item 476 (2026-11-16) — the product door admits a subscription by its KEY, and every product
 // subscription row declares its key, class and holders in `subscription-admission.ts`
 // (docs/DECISIONS.md, item 476). These rows hold the table to METHODS both ways, each class to its shape,
-// the key to one canonical form, and re-derive the plan's figures from the table: 37 closed
-// keys, 324 holders at most on one connection, 20 boards at the 16 ms tick (35 and 308 until
+// the key to one canonical form, and re-derive the plan's figures from the table: 38 closed
+// keys, 332 holders at most on one connection, 20 boards at the 16 ms tick (35 and 308 until
 // VT-1 added `vitals.subscribe`, 2026-11-24; 36 and 316 until PB-2 added `artifact.share.subscribe`,
-// 2026-12-03). The value set of
+// 2026-12-03; 37 and 324 until SA-1 added `compose.sparks.subscribe`, 2026-12-24). The value set of
 // every `variants` field is READ from its params schema (the enums' options, the workspace
 // literal), never restated here or in the table. Two facts the contracts cannot see are written
 // by hand below, each with its source.
@@ -73,9 +73,9 @@ const REFUSED_ASKS: readonly RefusedAsk[] = [
 ];
 
 /** HAND-MADE FACT 2: `flows.subscribe` has a catalog row and no handler in fieldd (item 479;
- * the door answers NOT_FOUND, so 20 `one` keys can be held). Its row is declared and
+ * the door answers NOT_FOUND, so 23 `one` keys can be held). Its row is declared and
  * counted in the census; its key is no key a connection can hold, so the figures leave it out.
- * When item 479 lands a handler, this set loses it and the closed keys become 36. */
+ * When item 479 lands a handler, this set loses it and the closed keys become 39. */
 const HANDLERLESS: ReadonlySet<string> = new Set(["flows.subscribe"]);
 
 const resolve = resolveSubscriptionAdmission;
@@ -195,8 +195,9 @@ const defaultHolders = (): number => resolve("no.such.subscribe", {}, {}).limit;
 describe("item 476 — every product subscription row declares its admission (the census)", () => {
   it("declares exactly the product subscription rows of METHODS, both ways", () => {
     // WO-3 (2026-11-27): 36 with `objects.home.subscribe`, a things row naming its board (no closed key: the figures
-    // below stand). PB-2 (2026-12-03): 37 with `artifact.share.subscribe`, a one row (a closed key: the figures move)
-    expect(PRODUCT_SUBSCRIPTIONS).toHaveLength(37);
+    // below stand). PB-2 (2026-12-03): 37 with `artifact.share.subscribe`, a one row (a closed key: the figures move).
+    // SA-1 (2026-12-24): 38 with `compose.sparks.subscribe`, a one row too
+    expect(PRODUCT_SUBSCRIPTIONS).toHaveLength(38);
     // a product `.subscribe` row is a subscription row, and the other way round
     const named = METHODS.filter(
       (m) => m.surface === "product" && m.method.endsWith(".subscribe"),
@@ -205,7 +206,7 @@ describe("item 476 — every product subscription row declares its admission (th
     expect(Object.keys(SUBSCRIPTION_ADMISSION).sort()).toEqual([...PRODUCT_SUBSCRIPTIONS].sort());
   });
 
-  it("classes the 37 rows: 23 one, 5 variants, 7 things, 2 bounded", () => {
+  it("classes the 38 rows: 24 one, 5 variants, 7 things, 2 bounded", () => {
     const byClass = (cls: SubscriptionAdmission["class"]): string[] =>
       PRODUCT_SUBSCRIPTIONS.filter((method) => rowOf(method).class === cls).sort();
     // item 521 (2026-11-18): a board's intents are keyed by the board, which fieldd's handler must hold
@@ -230,7 +231,7 @@ describe("item 476 — every product subscription row declares its admission (th
         "workspace.subscribe",
       ].sort(),
     );
-    expect(byClass("one")).toHaveLength(23);
+    expect(byClass("one")).toHaveLength(24);
     // the schemas this file reads are the variants' and the things' rows, no more, no fewer
     expect(Object.keys(PARAMS).sort()).toEqual(
       [...byClass("variants"), ...byClass("things")].sort(),
@@ -486,28 +487,28 @@ describe("item 476 — what each ask is counted against", () => {
 });
 
 describe("item 476 — the figures, re-derived from the table (docs/DECISIONS.md)", () => {
-  it("37 closed keys: 22 one, 14 variants, 1 things (plugins.runtime naming no plugin)", () => {
+  it("38 closed keys: 23 one, 14 variants, 1 things (plugins.runtime naming no plugin)", () => {
     const keys = closedKeys();
     const count = (cls: string): number => keys.filter((k) => k.class === cls).length;
-    expect(count("one")).toBe(22);
+    expect(count("one")).toBe(23);
     expect(count("variants")).toBe(14);
     expect(count("things")).toBe(1);
     expect(count("bounded")).toBe(0);
-    expect(keys).toHaveLength(37);
+    expect(keys).toHaveLength(38);
     // the board's 7: four projections by two scopes, less full with mesh (hand-made fact 1)
     expect(keys.filter((k) => k.method === "agent.subscribe")).toHaveLength(7);
   });
 
-  it("324 holders at most on one connection: 30 × 8 + (4 + 8 + 8) + 4 × 16", () => {
+  it("332 holders at most on one connection: 31 × 8 + (4 + 8 + 8) + 4 × 16", () => {
     const keys = closedKeys();
     const board = keys.filter((k) => k.method === "agent.subscribe").map((k) => k.limit);
     const rest = keys.filter((k) => k.method !== "agent.subscribe").map((k) => k.limit);
-    expect(rest).toHaveLength(30);
+    expect(rest).toHaveLength(31);
     expect(new Set(rest)).toEqual(new Set([8]));
     expect([...board].sort((a, b) => a - b)).toEqual([4, 8, 8, 16, 16, 16, 16]);
-    expect(sum(rest)).toBe(30 * 8);
+    expect(sum(rest)).toBe(31 * 8);
     expect(sum(board)).toBe(4 + 8 + 8 + 4 * 16);
-    expect(sum(keys.map((k) => k.limit))).toBe(324);
+    expect(sum(keys.map((k) => k.limit))).toBe(332);
   });
 
   it("20 boards at the 16 ms tick on one connection: full 4 + model 8 × 2 scopes", () => {

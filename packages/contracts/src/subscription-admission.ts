@@ -16,7 +16,7 @@ import { NAMESPACES, PRODUCT_API_LIMITS } from "./registries";
 // Its own table beside METHODS, never a member of a row: `registry.test.ts` pins every
 // tailnet-reachable row's `subscription` member whole. Nothing generated reads it. Contracts'
 // `subscription-admission.test.ts` holds it to METHODS both ways, reads every variant's values
-// from its params schema, and re-derives the figures (36 closed keys, 316 holders on one
+// from its params schema, and re-derives the figures (38 closed keys, 332 holders on one
 // connection, 20 boards at 16 ms). Every holder count is counted from source, not measured;
 // stage 3 (item 480) keeps the same ledger per principal across sockets.
 
@@ -169,6 +169,12 @@ export const SUBSCRIPTION_ADMISSION: Readonly<Record<string, SubscriptionAdmissi
     identity: {},
     reason:
       "The account usage is one whole value, held at most twice by a window (counted), under the default holders.",
+  },
+  "compose.sparks.subscribe": {
+    class: "one",
+    identity: {},
+    reason:
+      "A desktop's sparks are one whole list, and the routed `device` is the door's to key, so one key at the default holders.",
   },
   "needs.subscribe": {
     class: "one",

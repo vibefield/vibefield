@@ -174,6 +174,8 @@ import {
   ComposeSparksCrewsFrame,
   ComposeSparksHatchParams,
   ComposeSparksListResult,
+  ComposeSparksPinParams,
+  ComposeSparksPinResult,
   ComposeSparksSayParams,
   ComposeSparksSayResult,
   NeedsAnswerParams,
@@ -1456,6 +1458,10 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   "spark-kept-record": SparkKeptRecord,
   "compose-sparks-list": ComposeSparksListResult,
   "compose-sparks-hatch-params": ComposeSparksHatchParams,
+  // SA-1 (2026-12-24) — a spark's pin: the ask, and the spark it answers. The record and the list that carry one are
+  // `compose-spark-record.pinned` and `compose-sparks-list.pinned`, by the keys above
+  "compose-sparks-pin-params": ComposeSparksPinParams,
+  "compose-sparks-pin": ComposeSparksPinResult,
   // IOS-12a (PC-D3 A) — your words to a spark, and the send's receipt
   "compose-sparks-say-params": ComposeSparksSayParams,
   "compose-sparks-say": ComposeSparksSayResult,

@@ -2393,7 +2393,7 @@ export const SCOPES = [
   "project.read",
   // IOS-12a (PC-D7 A, the design page Chat in a Pocket, ruled 2026-11-04) —
   // the person's sparks and the needs-you queue, from any of their screens:
-  // `compose.sparks.*` (list, hatch, open, say) and `needs.list`,
+  // `compose.sparks.*` (list, hatch, open, say; SA-1: pin) and `needs.list`,
   // `.subscribe` and `.answer`. The window's token and the phone's preset
   // (TAILNET_SCOPES) hold it, and NOTHING else: a spark is an agent that
   // starts agents, so this is never plugin-eligible (`plugins.ts` names it
@@ -2476,7 +2476,9 @@ export const AGENT_PLACEABLE_LIVE: {
  * hatches, wakes and talks to the person's sparks and answers the needs-you
  * queue, every read and act through its home (PC-L2). It reaches the peer
  * preset by derivation; the doors admit a peer daemon only as the carrier of
- * a forwarded act, or for its own rows (DS-L4, DS-L7).
+ * a forwarded act, or for its own rows (DS-L4, DS-L7). SA-1 (2026-12-24): a
+ * spark's pin is one of those acts (`compose.sparks.pin`), and the sparks as
+ * they change one of those reads (`compose.sparks.subscribe`).
  * MA-1a (MA-D1…D13 RULED 2026-11-05; the build plan's L4) — `apps.use` joins:
  * the phone opens an app an agent made (`artifact.open`, through its home,
  * which forwards it to the app's desktop) and keeps or hides it
@@ -2892,6 +2894,9 @@ export const SPARK_CREW_MEMBERS_MAX = 64;
 /** SA-1 (2026-12-24) — the sparks a person can pin on one desktop: the row's five places, ⌘5 to ⌘9. fieldd refuses a
  * sixth. TS-only: no native reader. */
 export const SPARK_PINS_MAX = 5;
+/** SA-1 (2026-12-24) — what that refusal says ran out, its RESOURCE_EXHAUSTED `resource`: it tells the pins' limit from
+ * another full bound on the same call. TS-only. */
+export const SPARK_PINS_RESOURCE = "spark-pins";
 
 /** UA-D10 — the on-disk layout under a data root, as REGISTRY DATA: relative
  * path segments, one authority, consumers join and never respell (the seven

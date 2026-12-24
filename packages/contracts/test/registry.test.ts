@@ -381,6 +381,8 @@ describe("SP-1 — the subscription descriptor (SP-L4)", () => {
       "needs.subscribe": stream,
       // SP-1e2 (X2-crews) — one spark's crews, whole lists through the home, as the queue is
       "compose.sparks.crews.subscribe": stream,
+      // SA-1 (2026-12-24) — one desktop's sparks as their records change, whole lists through the home, as the queue is
+      "compose.sparks.subscribe": stream,
       "index.changes.subscribe": {
         shape: "rows",
         cadenceFloorMs: INDEX_MESH.CHANGES_MIN_INTERVAL_MS,
