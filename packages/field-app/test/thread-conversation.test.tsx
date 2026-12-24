@@ -758,13 +758,15 @@ describe('a reply as it arrives (HR-V5b; S18; DESIGN.md §8 "A reply as it arriv
   it("with no view drawn, the growing reply wears the view's own prose, as it does in the view: nothing changes look when it lands", async () => {
     // 2026-11-28 (S10.1, S18; DESIGN.md §8 "A reply as it arrives", amended 2026-11-27): the view's sheet scopes every
     // prose rule under its root's class, and with no session held no view is drawn, so the growing reply stands under
-    // that class of its own. Its look is read from the sheets the thread wears, in the order the chunk loads them
+    // that class of its own. Its look is read from the sheets the thread wears, in the order the window loads them: the
+    // flow's with the window's own (SA-7, 2026-12-24), then the chunk's
     const sheet = document.createElement("style");
+    const ownSheet = (name: string) => readFileSync(join(here, "../src/chat", name), "utf8");
     sheet.textContent = [
+      ownSheet("thread-flow.css"),
       viewSheet(),
-      ...["thread-flow.css", "thread-slots.css", "thread-conversation.css"].map((name) =>
-        readFileSync(join(here, "../src/chat", name), "utf8"),
-      ),
+      ownSheet("thread-slots.css"),
+      ownSheet("thread-conversation.css"),
     ].join("\n");
     document.head.appendChild(sheet);
     const words =

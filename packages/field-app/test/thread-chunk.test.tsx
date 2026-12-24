@@ -5,9 +5,15 @@
  * the reading line while it arrives. A chunk that will not load, or a thread that fails as it draws, is said in the
  * flow's place in the unreadable line's words: it never takes the window down. A fake module stands in for the
  * chunk, so this test holds the loader and the mount, not the view (`thread-conversation.test.tsx` holds that).
+ *
+ * SA-7 (2026-12-24): a thread whose code is here is drawn in the commit that opens it, and the line in its place is
+ * laid out before that code comes.
  */
 
-import { act, type ReactElement } from "react";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { act, type ReactElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadConversationProps } from "../src/chat/ThreadConversation";
@@ -19,6 +25,8 @@ import {
   threadLoader,
 } from "../src/chat/thread-chunk";
 import { FLOW_WORDS } from "../src/chat/thread-words";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 type ThreadModule = Awaited<ReturnType<ThreadLoader["load"]>>;
 
@@ -76,6 +84,23 @@ describe("the thread's loader (S19.3: one dynamic import)", () => {
     expect(await second).toBe(drawn);
     expect(importer).toHaveBeenCalledTimes(2);
     await loader.load();
+    expect(importer).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds the module once it is here, and nothing while it comes or after a refusal", async () => {
+    const importer = vi
+      .fn<() => Promise<ThreadModule>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(drawn);
+    const loader = threadLoader(importer);
+    expect(loader.loaded()).toBeNull();
+    await expect(loader.load()).rejects.toThrow("offline");
+    expect(loader.loaded()).toBeNull();
+    const coming = loader.load();
+    expect(loader.loaded()).toBeNull();
+    await coming;
+    expect(loader.loaded()).toBe(drawn);
+    // reading it asks for nothing
     expect(importer).toHaveBeenCalledTimes(2);
   });
 
@@ -143,6 +168,47 @@ describe("the thread's mount (never a blank, never the window down)", () => {
     expect($('[data-test="thread"]')?.textContent).toBe("Vela");
   });
 
+  it("draws a thread whose code is here in the commit that opens it: the reading line never stands", async () => {
+    const loader = threadLoader(async () => drawn);
+    await loader.load();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    // one commit, nothing waited for: a lazy thread stands behind its line here, and React holds it there 300ms more
+    act(() => root?.render(<ThreadConversationMount loader={loader} {...propsOf("Vela")} />));
+    expect($('[data-test="thread"]')?.textContent).toBe("Vela");
+    expect($('[data-flow-state="reading"]')).toBeNull();
+  });
+
+  it("keeps the thread its code came for: a later render finds the code here and does not mount it again", async () => {
+    let arrive: (module: ThreadModule) => void = () => undefined;
+    const loader = threadLoader(
+      () =>
+        new Promise<ThreadModule>((resolve) => {
+          arrive = resolve;
+        }),
+    );
+    const mounts = vi.fn();
+    const counted = moduleOf((props) => {
+      useEffect(() => {
+        mounts();
+      }, []);
+      return <div data-test="thread">{props.entry.spark.name}</div>;
+    });
+    await mount(<ThreadConversationMount loader={loader} {...propsOf("Vela")} />);
+    arrive(counted);
+    await settle();
+    expect(mounts).toHaveBeenCalledTimes(1);
+    const drawnFirst = $('[data-test="thread"]');
+    expect(loader.loaded()).toBe(counted);
+    await act(async () =>
+      root?.render(<ThreadConversationMount loader={loader} {...propsOf("Vela")} />),
+    );
+    // its scroll, its caret and what it has read are the thread's own: they go when it is mounted again
+    expect(mounts).toHaveBeenCalledTimes(1);
+    expect($('[data-test="thread"]')).toBe(drawnFirst);
+  });
+
   it("says a chunk that will not load in the unreadable line's words, and another spark's thread asks again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const importer = vi
@@ -180,6 +246,17 @@ describe("the thread's mount (never a blank, never the window down)", () => {
 });
 
 describe("the record's line in the flow's place (ChatView's and the catalog's one drawing)", () => {
+  it("wears its own sheet, which comes with the line and not with the thread's code", () => {
+    // the line stands exactly while that code is not here: a sheet only the chunk brought left it, and the composer
+    // under it, with no layout until then
+    const source = readFileSync(join(here, "../src/chat/thread-chunk.tsx"), "utf8");
+    expect(source).toMatch(/^import "\.\/thread-flow\.css";$/m);
+    // the view's own rules stay in its chunk (`pnpm bundle:assert`): this sheet names none of its classes
+    const sheet = readFileSync(join(here, "../src/chat/thread-flow.css"), "utf8");
+    expect(sheet).toMatch(/^\.vf-chat-flow \{$/m);
+    expect(sheet).not.toContain("tr-conv");
+  });
+
   it("says the record first read, and a record fieldd will not open in its words", async () => {
     await mount(<ThreadRecordLine name="Vela" reading={{ state: "reading" }} />);
     expect($('[data-flow-state="reading"]')?.textContent).toBe(FLOW_WORDS.reading("Vela"));

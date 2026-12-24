@@ -1,7 +1,6 @@
 import {
   Component,
   type ComponentType,
-  type LazyExoticComponent,
   lazy,
   type ReactElement,
   type ReactNode,
@@ -13,6 +12,7 @@ import { getRendererLogger } from "../logging";
 import type { ThreadConversationProps } from "./ThreadConversation";
 import { FLOW_WORDS } from "./thread-words";
 import type { TranscriptReading } from "./transcript-port";
+import "./thread-flow.css";
 
 // CHAT'S THREAD'S CHUNK (HR-V5, 2026-11-27; S19.3). The shared conversation view, its sheet and `ThreadConversation`
 // are one lazy chunk, `ThreadConversation`, reached by the ONE dynamic import below and by nothing static
@@ -21,9 +21,13 @@ import type { TranscriptReading } from "./transcript-port";
 // as History's room is), so the first thread finds it here; it mounts on the first thread shown. While it arrives the
 // flow says it reads the conversation, and a chunk that will not load, or a thread that fails as it draws, is said in
 // the flow's place in the unreadable line's words: it never takes the window down with it.
+// SA-7 (2026-12-24): a thread whose chunk is here is drawn in the commit that opens it. A lazy component shows its
+// fallback even then, and React keeps a fallback up for 300ms once it stands, so every spark pressed said it was being
+// read. The line's own sheet, `thread-flow.css`, comes with this module and not with the chunk: the line stands exactly
+// while the chunk is not here, and without its sheet neither it nor the composer under it stood in its place.
 
 type ThreadModule = typeof import("./ThreadConversation");
-type LazyThread = LazyExoticComponent<ComponentType<ThreadConversationProps>>;
+type ThreadComponent = ComponentType<ThreadConversationProps>;
 
 /** The idle prefetch's ceiling, as History's room's. */
 export const THREAD_PREFETCH_TIMEOUT_MS = 2_000;
@@ -31,6 +35,8 @@ export const THREAD_PREFETCH_TIMEOUT_MS = 2_000;
 export interface ThreadLoader {
   /** The thread's module: one import shared by every caller; a refusal is not kept, so the next call asks again. */
   load(): Promise<ThreadModule>;
+  /** The thread's module once it is here, for a thread to be drawn at once; null until then. It asks for nothing. */
+  loaded(): ThreadModule | null;
   /** Fetch the thread's chunk when the window is next idle; answers the cancel. */
   prefetchWhenIdle(timeoutMs?: number): () => void;
 }
@@ -43,15 +49,23 @@ interface IdleScope {
 /** A loader over `importThread`: the product's is the thread's one dynamic import; a test hands its own. */
 export function threadLoader(importThread: () => Promise<ThreadModule>): ThreadLoader {
   let pending: Promise<ThreadModule> | null = null;
+  let here: ThreadModule | null = null;
   const load = (): Promise<ThreadModule> => {
-    pending ??= importThread().catch((error: unknown) => {
-      pending = null;
-      throw error;
-    });
+    pending ??= importThread().then(
+      (module) => {
+        here = module;
+        return module;
+      },
+      (error: unknown) => {
+        pending = null;
+        throw error;
+      },
+    );
     return pending;
   };
   return {
     load,
+    loaded: () => here,
     prefetchWhenIdle(timeoutMs = THREAD_PREFETCH_TIMEOUT_MS) {
       const scope = globalThis as IdleScope;
       if (typeof scope.requestIdleCallback !== "function") return () => undefined;
@@ -75,9 +89,13 @@ export function prefetchThreadWhenIdle(timeoutMs?: number): () => void {
   return THREAD.prefetchWhenIdle(timeoutMs);
 }
 
-/** A fresh lazy thread over `loader`: one per attempt, since a lazy component keeps its refusal for life. */
-function lazyThread(loader: ThreadLoader): LazyThread {
-  return lazy(async () => ({ default: (await loader.load()).ThreadConversation }));
+/** The thread itself once its code is here, drawn at once; else a fresh lazy one, which says it is reading: one per
+ * attempt, since a lazy component keeps its refusal for life. */
+function threadOf(loader: ThreadLoader): ThreadComponent {
+  return (
+    loader.loaded()?.ThreadConversation ??
+    lazy(async () => ({ default: (await loader.load()).ThreadConversation }))
+  );
 }
 
 /** A line said centred in the flow's place, as Chat's other honest lines are: the record first read or unreadable
@@ -143,16 +161,18 @@ class ThreadBoundary extends Component<
   }
 }
 
-/** Chat's thread through its chunk: the reading line while it arrives, the thread once it is here, and what failed in
- * the unreadable line's words if it cannot draw. `loader` is the product's unless a test hands its own. */
+/** Chat's thread through its chunk: the thread at once when the chunk is here, else the reading line while it arrives,
+ * and what failed in the unreadable line's words if it cannot draw. `loader` is the product's unless a test hands its
+ * own. */
 export function ThreadConversationMount({
   loader = THREAD,
   ...thread
 }: ThreadConversationProps & { loader?: ThreadLoader }): ReactElement {
-  const [Thread, setThread] = useState<LazyThread>(() => lazyThread(loader));
+  // decided once, and again for another attempt: a thread that changed as its code came would be mounted anew
+  const [Thread, setThread] = useState<ThreadComponent>(() => threadOf(loader));
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
-    setThread(() => lazyThread(loader));
+    setThread(() => threadOf(loader));
     setAttempt((count) => count + 1);
   }, [loader]);
   const name = thread.entry.spark.name;
