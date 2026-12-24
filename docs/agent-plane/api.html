@@ -2361,6 +2361,11 @@
               <code>local</code>, not this family's <code>sparks.use</code>, which the phone's preset holds: a door that
               deletes is held by the window's own scope. History's clear refuses the Sparks bulk and names this door
               (<a href="#cat-index"><code>index.bulks.clear</code></a>).
+              <em>SA-1 (2026-12-24, contracts first):</em> two more doors, both <code>sparks.use</code> and
+              <code>federate</code>. <code>compose.sparks.pin</code> pins a spark or takes its pin off, and
+              <code>compose.sparks.subscribe</code> sends one desktop's sparks as their records change; a peer daemon is
+              answered this desktop's own rows on it, as on the list. A pin past <code>SPARK_PINS_MAX</code> is refused
+              <code>RESOURCE_EXHAUSTED {resource: "spark-pins", limit}</code>, as a full bound is elsewhere on this page.
             </p>
             <div class="table-wrap">
               <table class="reference-table">
@@ -2394,6 +2399,24 @@
                     <td><p>wakes a spark (CR-D11, CP-D14). Declarative: a live spark is answered as it is. A sleeping one is resumed in its last session (<code>runtime.resume()</code>, as <code>agent.resume</code> does), or started again in its folder when that session cannot be resumed. An unknown id is <code>NOT_FOUND</code>.</p><p><em>Added 2026-11-01 (SP-1d):</em> one wake per spark. A second open while a wake is under way (another window's, or the shell's) is answered with that same wake, its run or its refusal, so two opens never wake one spark into two runs; each caller is still authorized and audited at the door. <em>Corrected 2026-12-22 (CP-5c):</em> this said a resume of the spark's session under way through <code>agent.resume</code> was not joined, so a wake beside it started the spark again. The wake waits for it now and answers with the run it made; a session that went on in another run, through any door, is the one the wake continues.</p><p><em>Added 2026-12-22 (CP-5c):</em> a spark whose run a fieldd restart left held (<code>continuation.pending</code>) is not answered as it is: the wake continues it in a new run, unless History saw its conversation move in the last 30 seconds, when it is answered as it stands and fieldd continues it once it is still. A resume that is refused is told in fieldd's words, and no second session starts beside a run that lives. A conversation its agent has cleared (<code>missing-session</code>, <a href="#cat-agent"><code>agent.resume</code></a>) is followed by a new one in the spark's folder; an agent that takes no tools here (<code>spark-door-refused</code>, as at the hatch) leaves the spark asleep in the one it has.</p><p><em>Added 2026-11-01 (CP-3):</em> an answer to a sleeping spark's needs-you item (<a href="#cat-needs"><code>needs.answer</code></a>) wakes it through this same joined wake, so an answer and an open asked meanwhile are one wake and one run.</p><p><em>IOS-12a (2026-11-04):</em> from another screen it carries the spark's <code>device</code>, and the home forwards it there.</p></td>
                     <td><span class="badge tone-built">Built</span></td>
                     <td><p><code>compose-sparks.test.ts</code></p></td>
+                  </tr>
+                  <tr>
+                    <td><span class="route">compose.sparks.pin</span></td>
+                    <td><p><code>ComposeSparksPinParams {spark, pinned, device?}</code> → <code>ComposeSparksPinResult {spark}</code></p></td>
+                    <td><p><code>sparks.use</code>, <code>federate</code></p></td>
+                    <td><p>yes</p></td>
+                    <td><p>SA-1 (2026-12-24): nothing upstream. A pin is one field of the spark's signed record, <code>pinnedAt</code>: the time the person pinned it, which is also its place. A summary carries it, absent while the spark is not pinned, so every screen that shows a desktop's sparks puts their pins in the same order (<code>pinnedSparks</code>: first pinned first, a tie by the older spark, then by id). Declarative: a pin that stands keeps its place, and nothing is written. A new pin goes last, its time later than the last pin's even when the clock was set back. Taking a pin off removes the field, and the others close the gap. The record's <code>updatedAt</code> does not move.</p><p>At most <code>SPARK_PINS_MAX</code> (5) sparks are pinned on one desktop. One more is refused <code>RESOURCE_EXHAUSTED {resource: "spark-pins", limit}</code>, not retryable, and no record changes. An unknown id is <code>NOT_FOUND</code>. A pin counts the others, so records fieldd cannot read refuse it (<code>records-unreadable</code>, above); taking a pin off reads that spark's record alone. From another screen it carries the spark's <code>device</code>, and the home forwards it there. Audited as <code>compose.spark.pin</code> with <code>{pinned}</code>.</p></td>
+                    <td><span class="badge tone-designed">Designed</span><p>The contract is in and fieldd's half is not: until it lands, the door answers <code>NOT_FOUND</code>, code -32601.</p></td>
+                    <td><p><code>compose.test.ts</code> (contracts)</p></td>
+                  </tr>
+                  <tr>
+                    <td><span class="route">compose.sparks.subscribe</span></td>
+                    <td><p><code>ComposeSparksSubscribeParams {device?}</code> → snapshot, then frames, of <code>ComposeSparksListResult</code>, never with <code>desktops</code></p></td>
+                    <td><p><code>sparks.use</code>, <code>federate</code></p></td>
+                    <td><p>yes</p></td>
+                    <td><p>SA-1 (2026-12-24): nothing upstream. One desktop's sparks, whole, at open and at each change of a spark's record (state transfer, never edges), as <code>needs.subscribe</code> is for the queue: a pin, a hatch, a wake, a first turn, history cleared. Before it, a screen heard of a change made on another only when it next asked for the list. Each row names its <code>device</code>. One desktop answers, the one <code>device</code> names (through the home when that is another); the home's merge stays <code>compose.sparks.list</code>'s. Whole lists at the product API's stream floor. An unaudited read, as the list is. Records fieldd cannot read when it opens refuse it as they refuse the list, never an empty list.</p><p>A hatch writes the record before the spark's first session starts, so a new spark may be seen a moment before it is awake, and one whose first session does not start is seen, then gone. A session that ends changes no record, so <code>session.live</code> is as of the frame: who is awake now is the board's to say (<a href="#cat-agent"><code>agent.subscribe</code></a>).</p></td>
+                    <td><span class="badge tone-designed">Designed</span><p>The contract is in and fieldd's half is not: until it lands, the door answers <code>NOT_FOUND</code>, code -32601.</p></td>
+                    <td><p><code>compose.test.ts</code> · <code>registry.test.ts</code> · <code>subscription-admission.test.ts</code> (contracts)</p></td>
                   </tr>
                   <tr>
                     <td><span class="route">compose.sparks.say</span></td>

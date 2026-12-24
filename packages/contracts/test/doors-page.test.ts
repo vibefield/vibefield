@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { METHODS } from "../src/methods";
+import { SPARK_PINS_MAX, SPARK_PINS_RESOURCE } from "../src/registries";
 
 // HR (2026-11-27, S16 items 1, 2, 7, 8; S17; S18) — the doors page (`docs/agent-plane/api.html`) names History's
 // four new doors, each in a catalogue row that says the scope, the idempotence and the locality METHODS gives it, and
@@ -118,6 +119,31 @@ describe("the doors page names Storage's doors as the registry declares them", (
       expect(row).toContain(def?.idempotent ? "<p>yes</p>" : "<strong>no</strong>");
     });
   }
+});
+
+// SA-1 (2026-12-24) — a spark's pin, and a desktop's sparks as they change, held to the registry the same way.
+const PIN_DOORS = ["compose.sparks.pin", "compose.sparks.subscribe"] as const;
+
+describe("the doors page names a spark's pin and the sparks' stream as the registry declares them", () => {
+  for (const method of PIN_DOORS) {
+    it(method, () => {
+      const def = METHODS.find((m) => m.method === method);
+      expect(def, `${method} is not in METHODS`).toBeDefined();
+      const row = rowOf(method);
+      expect(row, `api.html has no single catalogue row for ${method}`).toBeDefined();
+      expect(row).toContain(`<code>${def?.scope}</code>`);
+      expect(row).toContain(`<code>${def?.locality}</code>`);
+      expect(row).toContain(def?.idempotent ? "<p>yes</p>" : "<strong>no</strong>");
+    });
+  }
+
+  it("says how a sixth pin is refused: by its kind, what ran out, and the limit", () => {
+    const row = rowOf("compose.sparks.pin");
+    expect(row).toContain(`<code>SPARK_PINS_MAX</code> (${SPARK_PINS_MAX})`);
+    expect(row).toContain(
+      `<code>RESOURCE_EXHAUSTED {resource: "${SPARK_PINS_RESOURCE}", limit}</code>`,
+    );
+  });
 });
 
 describe("the doors page describes the spine and the streamed reply on the transcript wire", () => {
