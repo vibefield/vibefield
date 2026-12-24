@@ -1014,6 +1014,28 @@ describe("the readout beside Apps, and the room the head's two ends leave the pi
     ).toEqual(["Apps", "Zoom, 100%", "Field"]);
   });
 
+  it("is out of the keyboard's reach, with the pill, while the Apps sheet lies over it, as it is out of the pointer's", () => {
+    mount({ circle: true });
+    const reached = (selector: string): boolean => {
+      const control = $(selector);
+      expect(control, selector).not.toBeNull();
+      return control?.closest("[inert]") === null;
+    };
+    expect(reached(".vf-head-zoom")).toBe(true);
+    act(() => circle().click());
+    expect(surfaceNow).toBe("artifacts");
+    // the sheet's own controls take the keyboard, and what its dim covers does not
+    expect(reached(".vf-head-sheet-row button")).toBe(true);
+    expect(reached(".vf-head-zoom")).toBe(false);
+    expect(reached(".vf-head-name")).toBe(false);
+    act(() => setSurfaceNow?.(null));
+    expect(reached(".vf-head-zoom")).toBe(true);
+    expect(reached(".vf-head-name")).toBe(true);
+    // the pill's own sheet is grown from the pill, so it never puts itself out of reach
+    act(() => setSurfaceNow?.("fields"));
+    expect(reached(".vf-head-zoom")).toBe(true);
+  });
+
   it("grows its menu from its left edge, a layer above the pill, whose shadow would fall on it (FC-D14)", () => {
     const menu = ruleIn(HEAD_CSS, ".vf-head-zoom-menu");
     expect(declared(menu, "left")).toBe("0");

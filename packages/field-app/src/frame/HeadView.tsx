@@ -693,8 +693,10 @@ export function HeadView({
         onClick={() => place.onShelf?.(null)}
       />
       {/* `display: contents`: no box, so every piece keeps its place. It carries only the
-          visibility the pieces inherit while a view covers the canvas. */}
-      <div className="vf-head" {...(covered ? { "data-covered": "" } : {})}>
+          visibility the pieces inherit while a view covers the canvas, and `inert` while the
+          circle's sheet shows: the sheet lies over the readout and the pill, its dim takes every
+          press on them, and the keyboard passes them too (SA-3). */}
+      <div className="vf-head" inert={circleOpen} {...(covered ? { "data-covered": "" } : {})}>
         {/* before the pill, as it stands before it: Tab goes left to right */}
         <div ref={toolsRef} className="vf-head-tools no-drag hud-flight" data-hud-flight="top-left">
           <HeadZoomView {...zoom} />
