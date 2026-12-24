@@ -117,6 +117,7 @@ async function feed(sparks: SparkSummary[] | Error, rows: AgentFieldRow[] = []):
       return Promise.resolve(() => undefined);
     },
     watchNeeds: () => Promise.resolve(() => undefined),
+    watchSparks: () => Promise.resolve(() => undefined),
     onReconnected: () => () => undefined,
   } as unknown as SparksPort;
   await act(async () => {

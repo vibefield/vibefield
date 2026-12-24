@@ -202,6 +202,11 @@ function feed(sparks: SparkSummary[] = [VELA], rows: AgentFieldRow[] = ROWS): Sp
     terminate: async () => {
       throw new Error("nothing is stopped here");
     },
+    // the sparks' stream and a pin (SA-5) are not this test's
+    watchSparks: async () => () => undefined,
+    pin: async () => {
+      throw new Error("nothing is pinned here");
+    },
     onReconnected: () => () => undefined,
     open: async () => VELA,
     // Send's road is scripted above (`road`): nothing reaches the say here

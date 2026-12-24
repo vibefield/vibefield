@@ -254,6 +254,7 @@ describe("this desktop's agents and sparks, asked of the window's feed", () => {
         return () => undefined;
       },
       watchNeeds: async () => () => undefined,
+      watchSparks: async () => () => undefined,
       onReconnected: () => () => undefined,
     } as unknown as SparksPort);
     await turns();

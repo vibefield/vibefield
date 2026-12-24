@@ -1061,6 +1061,11 @@ function scripted(listed: SparkSummary[]) {
       port.terminated.push(sessionId);
       return port.terminateAnswer;
     },
+    // the sparks' stream and a pin (SA-5) are not this test's
+    watchSparks: async () => () => undefined,
+    pin: async () => {
+      throw new Error("nothing is pinned here");
+    },
     onReconnected: () => () => undefined,
     open: async (id) => {
       port.woke.push(id);

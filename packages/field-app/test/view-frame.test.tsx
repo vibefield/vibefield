@@ -734,6 +734,11 @@ describe('a spark that needs you, and a thread unread, from another view (CH-D4,
       terminate: async () => {
         throw new Error("nothing is stopped here");
       },
+      // the sparks' stream and a pin (SA-5) are not this test's
+      watchSparks: async () => () => undefined,
+      pin: async () => {
+        throw new Error("nothing is pinned here");
+      },
       onReconnected: () => () => undefined,
       open: async () => vela,
     };
@@ -904,6 +909,11 @@ describe('a spark that needs you, and a thread unread, from another view (CH-D4,
       // a crew card's Stop all (SP-1e4) is not this test's
       terminate: async () => {
         throw new Error("nothing is stopped here");
+      },
+      // the sparks' stream and a pin (SA-5) are not this test's
+      watchSparks: async () => () => undefined,
+      pin: async () => {
+        throw new Error("nothing is pinned here");
       },
       onReconnected: (listener) => {
         reconnected.add(listener);

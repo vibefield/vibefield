@@ -176,6 +176,11 @@ function feed(
     terminate: async () => {
       throw new Error("nothing is stopped here");
     },
+    // the sparks' stream and a pin (SA-5) are not this test's
+    watchSparks: async () => () => undefined,
+    pin: async () => {
+      throw new Error("nothing is pinned here");
+    },
     onReconnected: () => () => undefined,
     open,
     say: async (params) => {

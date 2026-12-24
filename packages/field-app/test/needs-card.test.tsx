@@ -801,6 +801,11 @@ function feed(sparks: SparkSummary[] = [VELA], rows: readonly AgentFieldRow[] = 
     terminate: async () => {
       throw new Error("nothing is stopped here");
     },
+    // the sparks' stream and a pin (SA-5) are not this test's
+    watchSparks: async () => () => undefined,
+    pin: async () => {
+      throw new Error("nothing is pinned here");
+    },
     onReconnected: () => () => undefined,
     open: async (id) => sparks.find((spark) => spark.id === id) ?? VELA,
   };

@@ -3,14 +3,16 @@ import {
   AgentInterruptResult,
   ComposeSparksListResult,
   ComposeSparksOpenResult,
+  ComposeSparksPinResult,
   type ComposeSparksSayParams,
   ComposeSparksSayResult,
   NeedsAnswerResult,
   NeedsItem,
   type NeedsItemId,
+  pinnedSparks,
   type RunProfileFacts,
   type SparkId,
-  type SparkSummary,
+  SparkSummary,
   TerminalTerminateResult,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
@@ -25,7 +27,7 @@ import { cellMarkOf, ThreadLedger, type ThreadMark, threadMarksOf } from "./thre
 // (`compose.sparks.list`), the field board (`agent.subscribe {projection: "field"}` — content-free, a snapshot then
 // deltas at its floor), whose rows say whose session a run is (`spark`) and who started it (`origin`), and since CP-3
 // the needs-you queue (`needs.subscribe` — its open items, whole, at each change), which says what waits on you for
-// each spark, and is answered through the same feed (`needs.answer`, by an act's place). The list is asked again only
+// each spark, and is answered through the same feed (`needs.answer`, by an act's place). The list is asked again
 // when the board's sparks change — one appears, one's run leaves, or one's own run first works (TU-1: so the spark's
 // own `turnedAt` follows its row's within a round trip) — never on a timer. A fieldd without the queue
 // (one before CP-3) refuses its subscribe, and the list stands on the board: no item, said by nothing, never a guess.
@@ -33,13 +35,24 @@ import { cellMarkOf, ThreadLedger, type ThreadMark, threadMarksOf } from "./thre
 // (`showThread`), and every reading latches what happened in the others. A module store, as the status line's is:
 // only what reads it redraws when the board moves.
 //
+// SA-5 (2026-12-24): the list is heard as well as asked for (`compose.sparks.subscribe` — the sparks, whole, at each
+// change of their records), so what another window or a phone changed shows in this one: a pin, which the row in every
+// view reads (`useSparkPins`), or a spark hatched there. A frame and an answered ask each bring the list as fieldd read
+// it in that turn, over one socket, so the one that comes last was read last, and it stands. That needs a frame after
+// every change, one made and undone within the stream's floor too: without it, an ask answered between the two would
+// stand, wrong, until the next frame or ask. The list is still asked for on the board's word, since a session that ends
+// changes no record and no frame says it, and after this window's own hatch, wake or pin, so what it did shows at once.
+// A fieldd without the stream refuses it, and the list stands as asked for.
+//
 // A fieldd restart replaces the window's document (main's boot fence: `FielddDaemonBootFence` →
 // `requestAllReplacements`), so the feed, its ledger and its list start again ("Opening Chat…"), and the new feed asks
 // for the board afresh. What the feed outlives is a connection drop while the same fieldd stays up: the client
-// reconnects, replays the board's and the queue's subscriptions with fresh snapshots, and the list stands as last
-// read. A board or a queue refused because the socket closed under the ask is never replayed, so each is asked again
-// when the window's client is connected again (`SparksPort.onReconnected`); one refused for good stands until the feed
-// starts again. What the board's or the queue's first reading finds is no news, whenever that reading comes.
+// reconnects and replays the board's, the queue's and the sparks' subscriptions with fresh snapshots, and where there
+// is no stream of the sparks the list stands as last read. A subscription refused because the socket closed under the
+// ask is never replayed, so it is asked again when the window's client is connected again
+// (`SparksPort.onReconnected`); a refusal for good stands until the feed starts again. fieldd also refuses the sparks'
+// stream while it can't read their records, and no reconnect ends that, so it is asked again once a list is read. What
+// the board's or the queue's first reading finds is no news, whenever that reading comes.
 
 /** What the feed reads: the window's fieldd client in the product (`sparksPortOver`), a fixture in a test. */
 export interface SparksPort {
@@ -52,6 +65,11 @@ export interface SparksPort {
    * to the way to stop; rejects with fieldd's refusal where fieldd has no queue, `retryable` (as the board's) when
    * asking again may be answered. */
   watchNeeds(onItems: (items: readonly NeedsItem[]) => void): Promise<() => void>;
+  /** SA-5 — this desktop's sparks as they change (`compose.sparks.subscribe`): the list as it stands, then whole again
+   * at each change of a record, in order. One stream for the window's life, as the needs queue's is. Resolves to the
+   * way to stop; rejects with fieldd's refusal, `retryable` when asking again may be answered: the connection closed
+   * under the ask, or fieldd can't read its sparks now. */
+  watchSparks(onSparks: (sparks: readonly SparkSummary[]) => void): Promise<() => void>;
   /** CP-3 — answer an item by its act's place among the item's acts (`needs.answer`): the answered item, or fieldd's
    * refusal thrown. The queue's next frame says it for every window. */
   answer(item: NeedsItemId, choice: number): Promise<NeedsItem>;
@@ -61,6 +79,10 @@ export interface SparksPort {
   onReconnected(listener: () => void): () => void;
   /** Wake a spark: its last session resumes; a live one is answered as it is (CR-D11). */
   open(spark: SparkId): Promise<SparkSummary>;
+  /** SA-5 — pin a spark, or take its pin off (`compose.sparks.pin`), on or off said outright, so the same ask twice is
+   * one change: the spark as it stands then, or fieldd's refusal thrown, RESOURCE_EXHAUSTED when `SPARK_PINS_MAX` are
+   * pinned already. */
+  pin(spark: SparkId, pinned: boolean): Promise<SparkSummary>;
   /** TH-1 — your words to a spark, queued as yours (`compose.sparks.say`, IOS-12a's door): its receipt, or fieldd's
    * refusal thrown, `retryable` when the connection closed under it. */
   say(params: ComposeSparksSayParams): Promise<ComposeSparksSayResult>;
@@ -82,11 +104,19 @@ export function sparksPortOver(client: FielddClient): SparksPort {
     watch: (onFrame) => subscribeInOrder(client, "agent.subscribe", FIELD_ASK, onFrame),
     watchNeeds: (onItems) =>
       subscribeInOrder(client, "needs.subscribe", {}, (payload) => onItems(needsItemsOf(payload))),
+    watchSparks: (onSparks) =>
+      subscribeInOrder(client, "compose.sparks.subscribe", {}, (payload) => {
+        const sparks = sparksOf(payload);
+        if (sparks !== null) onSparks(sparks);
+      }),
     answer: async (item, choice) =>
       NeedsAnswerResult.parse(await client.request("needs.answer", { item, choice })).item,
     onReconnected: onReconnectedOver(client),
     open: async (spark) =>
       ComposeSparksOpenResult.parse(await client.request("compose.sparks.open", { spark })).spark,
+    pin: async (spark, pinned) =>
+      ComposeSparksPinResult.parse(await client.request("compose.sparks.pin", { spark, pinned }))
+        .spark,
     say: async (params) =>
       ComposeSparksSayResult.parse(await client.request("compose.sparks.say", params)),
     pause: async (runtimeRunId) =>
@@ -127,6 +157,19 @@ export function needsItemsOf(payload: unknown): NeedsItem[] {
     if (read.success) items.push(read.data);
   }
   return items;
+}
+
+/** The desktop's sparks as one frame says them (compose.sparks.subscribe's snapshot and every change: the list, whole).
+ * Each is read on its own, as the queue's items are. A frame with no list says nothing of the sparks, so null: an empty
+ * list is a desktop with none, for which Chat draws its night. */
+function sparksOf(payload: unknown): SparkSummary[] | null {
+  if (!isRecord(payload) || !Array.isArray(payload["sparks"])) return null;
+  const sparks: SparkSummary[] = [];
+  for (const candidate of payload["sparks"]) {
+    const read = SparkSummary.safeParse(candidate);
+    if (read.success) sparks.push(read.data);
+  }
+  return sparks;
 }
 
 /**
@@ -202,6 +245,8 @@ interface FeedState {
   readonly rows: BoardRows;
   /** Wake, through the feed that reads this window's sparks; null while none does, so no act that wakes is drawn */
   readonly open: SparkOpener | null;
+  /** SA-5 — Pin and Unpin, through the same feed; null while none runs, so neither is drawn */
+  readonly pin: SparkPinner | null;
   /** An answer, through the same feed (CP-3); null while none reads the queue, so nothing is answered */
   readonly answer: NeedsAnswerer | null;
   /** TH-1 — Send, through the same feed; null while none runs, so nothing is sent */
@@ -218,6 +263,9 @@ interface FeedState {
   /** Chat's cell's mark, which the views track draws in another view: needs while any needs-you dot stands, else
    * unread while a thread is */
   readonly cell: ThreadMark | null;
+  /** SA-5 — the pinned sparks' ids, in the order they were pinned: the same array while no pin moves, and empty before
+   * the first list */
+  readonly pins: readonly SparkId[];
 }
 
 /** Wake a spark (`compose.sparks.open`): its last session resumes; a live one is answered as it is (CR-D11). It
@@ -226,6 +274,10 @@ interface FeedState {
  * to say once, where it was asked (DESIGN.md §8 "Chat's list", the thread's column as SP-1d built it). THE one wake
  * for every act that asks for one: Wake on the thread's line, and Send. */
 export type SparkOpener = (spark: SparkId) => Promise<SparkSummary>;
+
+/** Pin a spark, or take its pin off (`compose.sparks.pin`, SA-5): the spark as fieldd left it, or its refusal thrown in
+ * fieldd's words, for the act that asked to say. */
+export type SparkPinner = (spark: SparkId, pinned: boolean) => Promise<SparkSummary>;
 
 /** Answer one of the queue's items by its act's place (`needs.answer`, CP-3): the item fieldd handed back with its
  * answer, or its refusal thrown in fieldd's words, for the card that asked to say. */
@@ -240,6 +292,7 @@ export type SparkStopper = (sessionId: string) => Promise<TerminalTerminateResul
 
 const NO_MARKS: ReadonlyMap<SparkId, ThreadMark> = new Map();
 const NO_NEWS: ReadonlySet<string> = new Set();
+const NO_PINS: readonly SparkId[] = [];
 
 const OPENING: FeedState = {
   reading: { state: "opening" },
@@ -247,6 +300,7 @@ const OPENING: FeedState = {
   sessions: null,
   rows: null,
   open: null,
+  pin: null,
   answer: null,
   say: null,
   pause: null,
@@ -254,6 +308,7 @@ const OPENING: FeedState = {
   noNews: NO_NEWS,
   marks: NO_MARKS,
   cell: null,
+  pins: NO_PINS,
 };
 let state: FeedState = OPENING;
 const listeners = new Set<() => void>();
@@ -294,6 +349,11 @@ function sameMarks(
   return a.size === b.size && [...b].every(([spark, mark]) => a.get(spark) === mark);
 }
 
+/** The same pins in the same places: the row in every view redraws only when this changes. */
+function samePins(a: readonly SparkId[], b: readonly SparkId[]): boolean {
+  return a.length === b.length && a.every((spark, place) => spark === b[place]);
+}
+
 /** The same sparks needing you in the same words, for the same needs: the frame's note changes only when this does. */
 function sameNeeds(a: readonly SparkEntry[] | null, b: readonly SparkEntry[]): boolean {
   if (a === null || a.length !== b.length) return false;
@@ -327,6 +387,10 @@ class RunningFeed {
   /** the queue's subscription was refused, as the board's can be: "again", asked again when the window's client is
    * connected again; "for-good" (a fieldd with no queue), never asked again by this feed */
   #needsRefused: "again" | "for-good" | null = null;
+  #stopSparks: (() => void) | null = null;
+  /** SA-5 — the sparks' stream was refused, as the queue's can be: "again", asked again when the window's client is
+   * connected again and once a list is read; "for-good" (a fieldd without it), never asked again by this feed */
+  #sparksRefused: "again" | "for-good" | null = null;
   /** the needs (`SparkEntry.needs`' keys) standing on the last reading */
   #standing: ReadonlySet<string> = NO_NEWS;
   /** those of them found by the board's or the queue's first reading, kept while they stand (`FeedState.noNews`) */
@@ -351,10 +415,12 @@ class RunningFeed {
     this.refresh();
     this.#watch();
     this.#watchNeeds();
+    this.#watchSparks();
     this.#offReconnected = port.onReconnected(() => {
       if (!this.#open) return;
       if (this.#boardRefused === "again") this.#watch();
       if (this.#needsRefused === "again") this.#watchNeeds();
+      if (this.#sparksRefused === "again") this.#watchSparks();
     });
   }
 
@@ -394,6 +460,16 @@ class RunningFeed {
     }
   };
 
+  /** The feed's pin (SA-5): the spark the door answered, and the list asked again whether it was taken or refused, as a
+   * wake asks: this window shows how the pins stand at once, ahead of the stream's next frame, and with no stream. */
+  readonly pin: SparkPinner = async (spark, pinned) => {
+    try {
+      return await this.port.pin(spark, pinned);
+    } finally {
+      refreshSparks();
+    }
+  };
+
   refresh(): void {
     const ask = ++this.#asked;
     this.port.list().then(
@@ -402,6 +478,8 @@ class RunningFeed {
         this.#sparks = listed;
         this.#failed = null;
         this.#derive();
+        // SA-5: the sparks can be read again, so a stream refused while they couldn't may stand now
+        if (this.#sparksRefused === "again") this.#watchSparks();
       },
       (error: unknown) => {
         if (!this.#open || ask !== this.#asked) return;
@@ -418,6 +496,8 @@ class RunningFeed {
     this.#stop = null;
     this.#stopNeeds?.();
     this.#stopNeeds = null;
+    this.#stopSparks?.();
+    this.#stopSparks = null;
   }
 
   /** The board, for the feed's life; a gap asks for a fresh snapshot, and so does the window's client reconnected after
@@ -495,6 +575,28 @@ class RunningFeed {
       );
   }
 
+  /** The sparks' stream, for the feed's life (SA-5). Each frame is the list whole, in the place of the one asked for. A
+   * refusal is said by nothing: the list stands as it is asked for. */
+  #watchSparks(): void {
+    this.#sparksRefused = null;
+    this.port
+      .watchSparks((sparks) => {
+        if (!this.#open) return;
+        this.#sparks = sparks;
+        this.#failed = null;
+        this.#derive();
+      })
+      .then(
+        (unsubscribe) => {
+          if (this.#open) this.#stopSparks = unsubscribe;
+          else unsubscribe();
+        },
+        (refusal: unknown) => {
+          this.#sparksRefused = askAgain(refusal) ? "again" : "for-good";
+        },
+      );
+  }
+
   /** One reading published. `first`: it follows the board's or the queue's first reading, whose needs are no news. */
   #derive(first = false): void {
     const sessions = this.#boardRead ? personSessionsOf(this.#rows) : null;
@@ -509,6 +611,7 @@ class RunningFeed {
         sessions,
         rows,
         open: this.open,
+        pin: this.pin,
         answer: this.answer,
         say: this.say,
         pause: this.pause,
@@ -516,6 +619,7 @@ class RunningFeed {
         noNews: this.#noNews,
         marks: NO_MARKS,
         cell: null,
+        pins: NO_PINS,
       });
       return;
     }
@@ -530,18 +634,21 @@ class RunningFeed {
     const standing = new Set(needing.flatMap((entry) => entry.needs));
     this.#noNews = noNewsOf(this.#noNews, this.#standing, standing, first);
     this.#standing = standing;
+    const pins = pinnedSparks(this.#sparks).map((spark) => spark.id);
     publish({
       reading: { state: "ready", entries },
       needing: !read ? null : sameNeeds(state.needing, needing) ? state.needing : needing,
       sessions,
       rows,
       open: this.open,
+      pin: this.pin,
       answer: this.answer,
       say: this.say,
       pause: this.pause,
       terminate: this.terminate,
       noNews: this.#noNews,
       ...this.#marked(),
+      pins: samePins(state.pins, pins) ? state.pins : pins,
     });
   }
 }
@@ -576,10 +683,13 @@ export function chooseSpark(spark: SparkId, firstJob?: string): void {
   for (const listener of choosers) listener();
 }
 
-/** The first job a hatch carried for `spark`, taken once: null when there is none, or it was taken. */
+/** The first job a hatch carried for `spark`, taken once: null when there is none, or it was taken. Null too while the
+ * spark is listed with no session of its own, by its record or the board (SA-5, 2026-12-24): the stream tells a new
+ * spark before its first session starts, and the hatch can answer before the list names that session. Sent on that
+ * reading, the job would ask to wake a spark that is up, so it waits for the next one, which the sheet has asked for. */
 export function takeFirstJob(spark: SparkId): string | null {
   const job = firstJobs.get(spark);
-  if (job === undefined) return null;
+  if (job === undefined || sparkEntryNow(spark)?.ownRuns.length === 0) return null;
   firstJobs.delete(spark);
   return job;
 }
@@ -594,7 +704,7 @@ export function useChooseRequest(): { readonly spark: SparkId; readonly seq: num
   );
 }
 
-/** Ask for the list again (after a hatch or a wake, which change the spark's record). */
+/** Ask for the list again (after a hatch, a wake or a pin, which change the spark's record). */
 export function refreshSparks(): void {
   running?.refresh();
 }
@@ -607,6 +717,11 @@ export function useSparksReading(): SparksReading {
  * that wakes is drawn. */
 export function useSparkOpener(): SparkOpener | null {
   return useSyncExternalStore(subscribe, () => state.open);
+}
+
+/** Pin and Unpin, through the feed that published the reading (SA-5): null while no feed runs, so neither is drawn. */
+export function useSparkPinner(): SparkPinner | null {
+  return useSyncExternalStore(subscribe, () => state.pin);
 }
 
 /** Send, through the feed that published the reading (TH-1): null while no feed runs, so no Send is drawn. */
@@ -663,6 +778,13 @@ export function threadOnScreen(): SparkId | null {
  * else unread since its spark's own turn ended off screen. Empty before the first reading. Chat's rows draw it. */
 export function useThreadMarks(): ReadonlyMap<SparkId, ThreadMark> {
   return useSyncExternalStore(subscribe, () => state.marks);
+}
+
+/** The pinned sparks' ids, left to right as the row stands them, the first on ⌘5 (SA-5; DESIGN.md §8 "The sparks' row"):
+ * the same array while no pin moves, so what reads it alone is not drawn again by the board's deltas, nor by a list
+ * read again. Empty before the first list, and while no feed runs. */
+export function useSparkPins(): readonly SparkId[] {
+  return useSyncExternalStore(subscribe, () => state.pins);
 }
 
 /** Chat's cell's mark (SP-1d): "needs" while any thread's needs-you dot stands, else "unread" while any thread is
