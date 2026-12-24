@@ -291,13 +291,13 @@
   }
 }
 
-/* 8 under the words and 40 in (the lead and its gap): one under another, 8 apart, each as wide as its words */
+/* 8 under the words and 40 in, which the row's own lead and gap already set them (SA-7, 2026-12-24: 40 more of their own
+   had put them 80 in): one under another, 8 apart, each as wide as its words */
 .vf-chat-starters {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  padding-left: 40px;
 }
 
 .vf-chat-starters[aria-busy="true"] .vf-chat-starter {

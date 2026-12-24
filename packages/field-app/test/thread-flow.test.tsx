@@ -223,6 +223,35 @@ describe("the thread's plates (TH-1; HR-V5: the shipping thread over History, st
     // the hello stands once: none among the foot's items
     expect($$(".vf-chat-items > *")).toHaveLength(0);
   });
+
+  it("stands the starters under her words, 40 in: the lead and its gap, and nothing more on the way (SA-7)", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../src/chat/thread-flow.css"),
+      "utf8",
+    );
+    document.head.appendChild(sheet);
+    try {
+      await plate("thread-hello");
+      const row = $('[data-row="hello"]');
+      if (row === null) throw new Error("no hello");
+      const px = (value: string) => Number.parseFloat(value) || 0;
+      const { gridTemplateColumns, gap } = getComputedStyle(row);
+      /** how far in from the row a thing starts: the lead's column and its gap, then what each box around it adds */
+      const insetOf = (selector: string): number => {
+        let inset = px(gridTemplateColumns) + px(gap);
+        for (let at = $(selector)?.parentElement; at && at !== row; at = at.parentElement) {
+          const { paddingLeft, marginLeft } = getComputedStyle(at);
+          inset += px(paddingLeft) + px(marginLeft);
+        }
+        return inset;
+      };
+      expect(insetOf('[data-row="hello"] .vf-chat-reply-text')).toBe(40);
+      expect(insetOf('[data-row="hello"] .vf-chat-starter')).toBe(40);
+    } finally {
+      sheet.remove();
+    }
+  });
 });
 
 describe("the needs-you card at the foot (TH-1; TH-Q26 (a), TH-Q29 (a))", () => {
