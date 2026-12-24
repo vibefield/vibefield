@@ -1,0 +1,49 @@
+/* The star that takes a press (SA-2, 2026-12-24; DESIGN.md §2.10, §6, §7): a spark's star as the button that opens its
+   chat, the same in every place it stands in. Tokens only. */
+
+/* As wide as what it holds, the star or the star with words beside it, and round, so the corners of its box are
+   nobody's to press. No ground of its own: the star cuts its ring from the one behind it. The places it stands in are
+   layers that take no pointer (the desk's marks, a pane's band, the note), so it says for itself that it does. */
+.vf-spark-star {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.vf-spark-star:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+/* The star lifts and its button does not, so the edge the pointer crossed stays where it was. The press is the
+   button's alone: the star's own box is square, and would take the corners back. A place whose star does not lift gives
+   it a `--vf-spark-star-lift` of 1: the desk's, where a star at work is drawn by the desk itself and this still stands
+   aside. */
+.vf-spark-star-face {
+  pointer-events: none;
+  transition: scale 180ms var(--vf-ease-lift);
+}
+
+.vf-spark-star:hover > .vf-spark-star-face {
+  scale: var(--vf-spark-star-lift, 1.14);
+}
+
+/* M6: no lift */
+@media (prefers-reduced-motion: reduce) {
+  .vf-spark-star-face {
+    transition: none;
+  }
+
+  .vf-spark-star:hover > .vf-spark-star-face {
+    scale: none;
+  }
+}

@@ -293,6 +293,8 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-shelf(?:\b|-)/m);
     // item 550 (2026-11-18): the at-work plates lay the lit mat; the mark's rules are at-work.css's
     expect(catalogCss).not.toMatch(/^\.vf-atwork(?:\b|-|_)/m);
+    // SA-2 (2026-12-24): a spark's star that takes a press is mounted, never restyled: its rules are spark-star.css's
+    expect(catalogCss).not.toMatch(/^\.vf-spark-star(?:\b|-)/m);
     // SP-1b: Chat's plate is a box on the frame's ground; the panel's rules are the product's
     expect(catalogCss).not.toMatch(/^\.vf-chat(?:\b|-)/m);
     // SP-1c: the New spark sheet's plate stages it over Chat; the sheet's rules are the product's
@@ -2081,6 +2083,8 @@ describe("UI system ownership boundaries", () => {
       "frame/PeekView.tsx",
       "frame/PackageCircle.tsx",
       "frame/PackageCircleView.tsx",
+      // SA-2 — the star that takes a press
+      "frame/SparkStarButton.tsx",
       "frame/cards/CarriedCardLayer.tsx",
       "frame/Composer.tsx",
       "frame/ComposerLine.tsx",
@@ -2195,6 +2199,7 @@ describe("UI system ownership boundaries", () => {
       "frame/status-line.css",
       "frame/peek.css",
       "frame/package-circle.css",
+      "frame/spark-star.css",
       "frame/cards/carried.css",
       "field/desk/bar/selection-bar.css",
       "field/desk/pegboard/pegboard.css",
