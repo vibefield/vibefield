@@ -94,8 +94,14 @@ const MARK_OF: Record<FrameState, ThreadMark | null> = {
   unread: "unread",
 };
 
-/** The note the `needs` plate says: Vela asking you, from another view (CH-D4). */
-const FIXTURE_NOTE = (seq: number): ViewsNote => ({ seq, name: "Vela", seed: 7, status: "asking" });
+/** The note the `needs` plate says: Vela asking you, from another view (CH-D4). A press on it opens no chat here. */
+const FIXTURE_NOTE = (seq: number): ViewsNote => ({
+  seq,
+  spark: "sp-vela0001",
+  name: "Vela",
+  seed: 7,
+  status: "asking",
+});
 
 /** The state a cell's view opens, as the controls name it. */
 const STATE_OF: Record<FrameView, FrameState> = {
@@ -115,8 +121,7 @@ export function ViewsTrackSpecimen({
   keys?: ViewKeys;
 }): ReactElement {
   // The note lives 2.4s and goes, as it does in the product; on a plate it is
-  // said again every 2.6s — the controller's timing in fixture — so the state
-  // can be looked at rather than caught.
+  // said again every 2.6s, so the state can be looked at rather than caught.
   const [said, setSaid] = useState(1);
   useEffect(() => {
     if (state !== "needs") return;
@@ -163,12 +168,6 @@ export function ViewFramePreview({ dark }: { dark: boolean }): ReactElement {
     setShown(view);
     setCover(coverAfter(cover, shown, view));
   }
-
-  useEffect(() => {
-    if (note === null) return;
-    const timer = window.setTimeout(() => setNote(null), 2_400);
-    return () => window.clearTimeout(timer);
-  }, [note]);
 
   const choose = (next: FrameState): void => {
     setState(next);

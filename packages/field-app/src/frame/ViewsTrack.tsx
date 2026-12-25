@@ -1,8 +1,15 @@
-import type { FrameView } from "@vibefield/contracts";
+import type { FrameView, SparkId } from "@vibefield/contracts";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { SparkFace, type SparkStatus } from "@vibefield/design-kit/spark-face";
-import type { CSSProperties, KeyboardEvent, ReactElement } from "react";
+import type { SparkStatus } from "@vibefield/design-kit/spark-face";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactElement,
+  useEffect,
+  useState,
+} from "react";
 import type { ThreadMark } from "../chat/thread-marks";
+import { SparkStarButton } from "./SparkStarButton";
 import {
   FRAME_VIEWS,
   type FrameViewCell,
@@ -31,6 +38,7 @@ export interface ViewKeyPress {
  * says it (DESIGN.md §8 "Chat's list"). `seq` counts the notes, so a spark that asks again says it again. */
 export interface ViewsNote {
   readonly seq: number;
+  readonly spark: SparkId;
   readonly name: string;
   readonly seed: number;
   readonly status: SparkStatus;
@@ -50,8 +58,10 @@ export interface ViewsTrackViewProps {
   /** CH-D4, SP-1d — Chat's cell's dot, while the window is in another view: the orange one while a needs-you dot
    * stands, the cyan one while a thread is unread (DESIGN.md §8 "Chat's list"); null, none. */
   mark?: ThreadMark | null;
-  /** CH-D4 — the note over Chat's cell, for 2.4 s, or null. */
+  /** CH-D4 — the last note over Chat's cell, or null: it stands there once, for 2.4 s. */
   note?: ViewsNote | null;
+  /** SA-10 — the note was pressed: open that spark's chat, from the element pressed. */
+  onOpenSpark?: (spark: SparkId, from: Element) => void;
   /** AO-4b — History imports (`history/first-reading.ts`): its cell carries
    * the arc (DESIGN.md §6) and its name says so, "History, reading" (item 282, IS-282-7, 2026-11-11). */
   importing?: boolean;
@@ -73,6 +83,7 @@ export function ViewsTrackView({
   importing = false,
   mark = null,
   note = null,
+  onOpenSpark,
 }: ViewsTrackViewProps): ReactElement {
   const index = Math.max(
     0,
@@ -140,12 +151,80 @@ export function ViewsTrackView({
           );
         })}
       </div>
-      {note === null ? null : (
-        <div key={note.seq} className="vf-views-note" role="status">
-          <SparkFace seed={note.seed} status={note.status} size={18} />
-          {`${note.name} needs you`}
-        </div>
-      )}
+      {note === null ? null : <ViewsNoteView newest={note} onOpenSpark={onOpenSpark} />}
+    </div>
+  );
+}
+
+/** How long the note says it (CH-D4), and the last of that, as it fades (`view-frame.css`). */
+const NOTE_MS = 2_400;
+const NOTE_FADE_MS = 480;
+
+/** A note said now, and when its time is over. */
+const saidNow = (note: ViewsNote) => ({ note, until: performance.now() + NOTE_MS });
+
+/** The note over Chat's cell: one button, which opens that spark's chat over the view (SA-10, 2026-12-24). It stands for
+ * 2.4 s, but under the pointer, or holding the keyboard's focus, it waits until it is left: a button that leaves under a
+ * finger is a press that hits what lies behind it. A pressed note has said what it had to say. It fades where it is, and
+ * until it has gone a double click's second press is still its own. So a newer note waits for a held one to be left, and
+ * for a pressed one to have gone; of several that begin meanwhile the last alone is said. */
+function ViewsNoteView({
+  newest,
+  onOpenSpark,
+}: {
+  newest: ViewsNote;
+  onOpenSpark: ViewsTrackViewProps["onOpenSpark"];
+}): ReactElement | null {
+  const [{ note, until }, setSaid] = useState(() => saidNow(newest));
+  const [stage, setStage] = useState<"stands" | "fades" | "gone">("stands");
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = pointed || focused;
+  // a pressed note's time is over at once (`onOpen`), and it keeps its place until it has gone
+  if (note.seq !== newest.seq && !held && (until > 0 || stage === "gone")) {
+    setSaid(saidNow(newest));
+    setStage("stands");
+  }
+  useEffect(() => {
+    if (held) return;
+    const left = Math.max(until - performance.now(), NOTE_FADE_MS);
+    const fade = window.setTimeout(() => setStage("fades"), left - NOTE_FADE_MS);
+    const gone = window.setTimeout(() => setStage("gone"), left);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(gone);
+    };
+  }, [held, until]);
+
+  const onOpen = (spark: SparkId, from: Element): void => {
+    onOpenSpark?.(spark, from);
+    // its time is over, whatever is still on it
+    setSaid({ note, until: 0 });
+    setPointed(false);
+    setFocused(false);
+  };
+  if (stage === "gone") return null;
+  return (
+    <div
+      key={note.seq}
+      className="vf-views-note"
+      role="status"
+      {...(stage === "fades" && !held ? { "data-leaving": "true" } : {})}
+    >
+      <SparkStarButton
+        spark={note.spark}
+        name={note.name}
+        seed={note.seed}
+        status={note.status}
+        size={18}
+        onOpen={onOpen}
+        onPointerEnter={() => setPointed(true)}
+        onPointerLeave={() => setPointed(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      >
+        {`${note.name} needs you`}
+      </SparkStarButton>
     </div>
   );
 }

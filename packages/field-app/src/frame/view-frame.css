@@ -289,15 +289,13 @@
 /* "Vela needs you" — over Chat's cell (the track's fourth: 3 + 3 × 48 + 23 from
    the track's left, which stands 6 in from the line's), 10 above the line (the
    track is 42 tall, centred in the line's 52), for 2.4s: its face at 18, then
-   the words in the attention ink (CH-D4). */
+   the words in the attention ink (CH-D4). It rises in the first 240ms and fades
+   in the last 480ms; held, it fades once it is left (`ViewsTrack.tsx`). */
 .vf-views-note {
   position: absolute;
   bottom: calc(100% + 15px);
   left: 170px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
+  display: flex;
   border-radius: 10px;
   color: var(--vf-ink-attention);
   background: var(--vf-chrome-solid);
@@ -310,26 +308,26 @@
   white-space: nowrap;
   pointer-events: none;
   transform: translateX(-50%);
-  animation: vf-views-note 2400ms ease both;
+  transition: opacity 480ms ease;
+  animation: vf-views-note 240ms ease;
+}
+
+.vf-views-note[data-leaving] {
+  opacity: 0;
+}
+
+/* The whole note is the button (SA-10, 2026-12-24): the padding and the corners
+   are the button's, and its star does not grow under the pointer (§7). */
+.vf-views-note .vf-spark-star {
+  --vf-spark-star-lift: 1;
+  padding: 7px 10px;
+  border-radius: 10px;
 }
 
 @keyframes vf-views-note {
-  0% {
+  from {
     opacity: 0;
     translate: 0 4px;
-  }
-
-  10% {
-    opacity: 1;
-    translate: 0 0;
-  }
-
-  80% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
   }
 }
 
@@ -369,16 +367,7 @@
   }
 
   @keyframes vf-views-note {
-    0% {
-      opacity: 0;
-    }
-
-    10%,
-    80% {
-      opacity: 1;
-    }
-
-    100% {
+    from {
       opacity: 0;
     }
   }

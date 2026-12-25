@@ -18,12 +18,18 @@ import type {
   NeedsItem,
   SparkSummary,
 } from "@vibefield/contracts";
+import { SparkFaceRenderer } from "@vibefield/design-kit/spark-face";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
-import { act } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  type SparkStageClient,
+  SparkStageClientProvider,
+} from "../../design-kit/src/spark-face/gpu/stage-client";
 import { type SparksPort, showThread, startSparksFeed } from "../src/chat/sparks-feed";
+import { publishSparkChatDoor, type SparkChatOpener } from "../src/frame/spark-chat-door";
 import { ViewFrame } from "../src/frame/ViewFrame";
 import {
   getActiveView,
@@ -112,19 +118,24 @@ function fieldd(status: unknown = null): FielddClient {
   } as unknown as FielddClient;
 }
 
-function mountFrame(client: FielddClient = fieldd()): HTMLElement {
+function mountFrame(
+  client: FielddClient = fieldd(),
+  around: (frame: ReactElement) => ReactElement = (frame) => frame,
+): HTMLElement {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   act(() =>
     root?.render(
       <FielddProvider client={client}>
-        <ViewFrame
-          godview={<div data-testid="godview-content" />}
-          history={(active) => <div data-testid="history-content" data-active={String(active)} />}
-          surface={null}
-          onSurfaceChange={() => undefined}
-        />
+        {around(
+          <ViewFrame
+            godview={<div data-testid="godview-content" />}
+            history={(active) => <div data-testid="history-content" data-active={String(active)} />}
+            surface={null}
+            onSurfaceChange={() => undefined}
+          />,
+        )}
       </FielddProvider>,
     ),
   );
@@ -662,6 +673,9 @@ describe('a spark that needs you, and a thread unread, from another view (CH-D4,
     updatedAt: AT,
     session: { runtimeRunId: "run-vela", live: true },
   };
+  /** A second spark, asleep: only the queue can say that it needs you. */
+  const { session: _asleep, ...record } = vela;
+  const kiwi: SparkSummary = { ...record, id: "sp-kiwi0001", name: "Kiwi", folder: "/f/kiwi" };
   /** What Vela's own run is doing on the board: idle, at work (her turn), or asking you a question. */
   type Doing = "idle" | "working" | "asking";
   const velaRow = (doing: Doing, revision: number): AgentFieldRow => ({
@@ -691,24 +705,25 @@ describe('a spark that needs you, and a thread unread, from another view (CH-D4,
     needs = null;
   });
 
-  /** One of the needs-you queue's open items for Vela (CP-3): her question, as needs.subscribe says it. */
-  const asks = (id: string): NeedsItem => ({
+  /** One of the needs-you queue's open items for `spark` (CP-3): its question, as needs.subscribe says it. */
+  const asks = (id: string, spark: SparkSummary = vela): NeedsItem => ({
     id,
     kind: "question",
     state: "open",
-    from: { name: "Vela", session: "run-vela", spark: "sp-vela0001" },
-    spark: "sp-vela0001",
+    from: { name: spark.name, session: `run-${spark.name.toLowerCase()}`, spark: spark.id },
+    spark: spark.id,
     asked: AT,
     words: "Push the fix?",
     choices: ["Push", "Not now"],
   });
 
   /** The window's feed over a port the test moves: Vela, doing `doing` from the first reading, and the queue empty —
-   * answered with the board, or only when the test says (`late`), as a slower subscribe would. */
-  async function feed(doing: Doing, late = false): Promise<void> {
+   * answered with the board, or only when the test says (`late`), as a slower subscribe would. `others`: the sparks
+   * listed beside her. */
+  async function feed(doing: Doing, late = false, others: SparkSummary[] = []): Promise<void> {
     revision = 1;
     const port: SparksPort = {
-      list: async () => [vela],
+      list: async () => [vela, ...others],
       watch: async (onFrame) => {
         frame = onFrame;
         onFrame({ revision, rows: [velaRow(doing, revision)] }, "snapshot");
@@ -855,6 +870,339 @@ describe('a spark that needs you, and a thread unread, from another view (CH-D4,
     // her own run blocking while an item waits is a need of its own too
     await say("asking");
     expect(note()?.textContent).toBe("Vela needs you");
+  });
+
+  describe("the note is a button (SA-10, 2026-12-24)", () => {
+    const star = (): HTMLButtonElement => {
+      const button = note()?.querySelector("button");
+      if (!button) throw new Error("the note holds no button");
+      return button;
+    };
+    const pointer = (type: "pointerover" | "pointerout"): void =>
+      act(() => {
+        note()
+          ?.querySelector(".vf-spark-face")
+          ?.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+      });
+    const after = (ms: number): void =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    /** on its way out, as the sheet fades it */
+    const fades = (): boolean => note()?.hasAttribute("data-leaving") ?? false;
+    /** What the frame is asked to open, the frame's own way in standing in for the small chat's. */
+    const door = (): ReturnType<typeof vi.fn<SparkChatOpener>> => {
+      const opened = vi.fn<SparkChatOpener>();
+      onTestFinished(publishSparkChatDoor(opened));
+      return opened;
+    };
+    /** Godview, the clock the test's, and nothing said yet. */
+    async function inGodview(others: SparkSummary[] = []): Promise<void> {
+      await feed("idle", false, others);
+      mountFrame();
+      to("godview");
+      vi.useFakeTimers();
+    }
+
+    it("is its star and its words in one live region, and a press opens that spark's chat from its star", async () => {
+      const opened = door();
+      await inGodview();
+      await say("asking");
+      expect(track().querySelectorAll('[role="status"]')).toHaveLength(1);
+      // the words are the button's name: what is seen is what is said, and it is said once
+      expect(note()?.textContent).toBe("Vela needs you");
+      expect(star().textContent).toBe("Vela needs you");
+      expect(star().hasAttribute("aria-label")).toBe(false);
+      const face = star().querySelector(".vf-spark-face") as HTMLElement;
+      vi.spyOn(face, "getBoundingClientRect").mockReturnValue(new DOMRect(204, 647, 18, 18));
+      act(() => star().click());
+      expect(opened.mock.calls).toEqual([
+        ["sp-vela0001", { x: 204, y: 647, width: 18, height: 18 }],
+      ]);
+    });
+
+    it("wears that spark's own star, in the status it says: 18, on its disc, a still", async () => {
+      const stills: unknown[] = [];
+      const moving: unknown[] = [];
+      const ready = { phase: "ready", generation: 0 } as const;
+      const stage: SparkStageClient = {
+        state: () => ready,
+        subscribe: () => () => undefined,
+        mountFace: (_canvas, face) => {
+          moving.push(face);
+          return null;
+        },
+        still: (face) => {
+          stills.push(face);
+          return new Promise(() => undefined);
+        },
+        picture: async () => null,
+        kept: () => undefined,
+      };
+      await feed("idle");
+      mountFrame(fieldd(), (frame) => (
+        <SparkFaceRenderer renderer="auto">
+          <SparkStageClientProvider value={stage}>{frame}</SparkStageClientProvider>
+        </SparkFaceRenderer>
+      ));
+      to("godview");
+      await say("asking");
+      expect(stills).toMatchObject([{ seed: 7, status: "asking", size: 18, framed: true }]);
+      expect(moving).toEqual([]);
+    });
+
+    it.each([
+      ["under the pointer", () => pointer("pointerover"), () => pointer("pointerout")],
+      ["holding the keyboard", () => act(() => star().focus()), () => act(() => star().blur())],
+    ])("waits %s, whole, and goes once it is left", async (_held, come, leave) => {
+      await inGodview();
+      await say("asking");
+      after(1_000);
+      come();
+      after(60_000);
+      expect(note()?.textContent).toBe("Vela needs you");
+      expect(fades()).toBe(false);
+      leave();
+      after(479);
+      expect(fades()).toBe(true);
+      after(1);
+      expect(note()).toBeNull();
+    });
+
+    it("has not been left while one of the two still holds it", async () => {
+      await inGodview();
+      await say("asking");
+      act(() => star().focus());
+      pointer("pointerover");
+      pointer("pointerout");
+      after(60_000);
+      expect(fades()).toBe(false);
+      act(() => star().blur());
+      after(480);
+      expect(note()).toBeNull();
+    });
+
+    it("keeps to its 2.4s when the pointer only crosses it", async () => {
+      await inGodview();
+      await say("asking");
+      after(300);
+      pointer("pointerover");
+      after(200);
+      pointer("pointerout");
+      after(1_419);
+      expect(fades()).toBe(false);
+      after(480);
+      expect(fades()).toBe(true);
+      after(1);
+      expect(note()).toBeNull();
+    });
+
+    it("is whole again when the pointer comes to it as it fades", async () => {
+      await inGodview();
+      await say("asking");
+      after(2_100);
+      expect(fades()).toBe(true);
+      pointer("pointerover");
+      expect(fades()).toBe(false);
+      after(60_000);
+      expect(note()).not.toBeNull();
+    });
+
+    /** The two ways a note is pressed: what is on it by then, and the press. */
+    const PRESSES = [
+      ["a click", () => pointer("pointerover"), () => act(() => star().click())],
+      ["Return", () => act(() => star().focus()), () => press(star(), { key: "Enter" })],
+    ] as const;
+
+    it.each(PRESSES)(
+      "has said it once it is pressed: after %s it fades, whatever is on it, and a double click's second press is its own",
+      async (_press, come, open) => {
+        const opened = door();
+        await inGodview();
+        await say("asking");
+        after(500);
+        come();
+        open();
+        after(479);
+        expect(fades()).toBe(true);
+        act(() => {
+          star().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+        });
+        expect(opened).toHaveBeenCalledTimes(1);
+        after(1);
+        expect(note()).toBeNull();
+      },
+    );
+
+    it.each(PRESSES)(
+      "fades where it is after %s with a newer note waiting, which is said once it has gone",
+      async (_press, come, open) => {
+        const opened = door();
+        await inGodview([kiwi]);
+        await say("asking");
+        come();
+        await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+        const velas = star();
+        open();
+        after(479);
+        // no button of Kiwi's has come under the pointer
+        expect(star()).toBe(velas);
+        expect(fades()).toBe(true);
+        after(1);
+        expect(note()?.textContent).toBe("Kiwi needs you");
+        // …for the whole of its own 2.4s
+        after(2_399);
+        expect(note()).not.toBeNull();
+        after(1);
+        expect(note()).toBeNull();
+        expect(opened.mock.calls.map(([spark]) => spark)).toEqual(["sp-vela0001"]);
+      },
+    );
+
+    it("keeps its place, pressed, from a note that begins as it fades", async () => {
+      await inGodview([kiwi]);
+      await say("asking");
+      pointer("pointerover");
+      const velas = star();
+      act(() => velas.click());
+      after(200);
+      await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+      expect(star()).toBe(velas);
+      expect(fades()).toBe(true);
+      after(280);
+      expect(note()?.textContent).toBe("Kiwi needs you");
+      expect(fades()).toBe(false);
+    });
+
+    it("is not taken from under the pointer by a newer note, which is said once this one is left", async () => {
+      const opened = door();
+      await inGodview([kiwi]);
+      await say("asking");
+      pointer("pointerover");
+      await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+      after(60_000);
+      expect(note()?.textContent).toBe("Vela needs you");
+      pointer("pointerout");
+      // …for the whole of its own 2.4s
+      expect(note()?.textContent).toBe("Kiwi needs you");
+      after(2_399);
+      expect(note()).not.toBeNull();
+      act(() => star().click());
+      expect(opened.mock.calls.map(([spark]) => spark)).toEqual(["sp-kiwi0001"]);
+    });
+
+    it("has one newer note wait for it, the last: the dot stands for those that began before that one", async () => {
+      const luna: SparkSummary = { ...kiwi, id: "sp-luna0001", name: "Luna", folder: "/f/luna" };
+      await inGodview([kiwi, luna]);
+      await say("asking");
+      pointer("pointerover");
+      const kiwis = asks("ny-kiwi00001", kiwi);
+      await act(async () => needs?.([kiwis]));
+      await act(async () => needs?.([kiwis, asks("ny-luna00001", luna)]));
+      pointer("pointerout");
+      expect(note()?.textContent).toBe("Luna needs you");
+      after(2_400);
+      expect(note()).toBeNull();
+      expect(dot()?.dataset.mark).toBe("needs");
+    });
+
+    it("gives way at once to a newer one when nothing holds it, as it always did, the same spark's too", async () => {
+      await inGodview([kiwi]);
+      await say("asking");
+      after(1_000);
+      await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+      const kiwis = note();
+      expect(kiwis?.textContent).toBe("Kiwi needs you");
+      after(1_000);
+      await act(async () => needs?.([asks("ny-kiwi00001", kiwi), asks("ny-kiwi00002", kiwi)]));
+      // another note, so a reader is told again and it rises again
+      expect(note()?.textContent).toBe("Kiwi needs you");
+      expect(note()).not.toBe(kiwis);
+      after(2_399);
+      expect(note()).not.toBeNull();
+      after(1);
+      expect(note()).toBeNull();
+    });
+
+    describe("its sheet", () => {
+      const css = (file: string): string =>
+        readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/frame", file), "utf8");
+      const lay = (...files: string[]): void => {
+        const sheet = document.createElement("style");
+        sheet.textContent = files.map(css).join("\n");
+        document.head.append(sheet);
+        onTestFinished(() => sheet.remove());
+      };
+
+      it.each([
+        ["before", ["view-frame.css", "spark-star.css"]],
+        ["after", ["spark-star.css", "view-frame.css"]],
+      ])(
+        "leaves no edge of the note that is not the button, laid %s the star's own, and its star does not grow",
+        async (_order, files) => {
+          lay(...files);
+          await inGodview();
+          await say("asking");
+          const [around, button] = [note() as HTMLElement, star()].map((each) =>
+            getComputedStyle(each),
+          );
+          expect(around?.padding || "0px").toBe("0px");
+          expect(button?.padding).toBe("7px 10px");
+          expect(button?.borderRadius).toBe(around?.borderRadius);
+          // the note is a layer that takes no pointer, as it was; the button in it takes one
+          expect([around?.pointerEvents, button?.pointerEvents]).toEqual(["none", "auto"]);
+          expect(button?.getPropertyValue("--vf-spark-star-lift").trim()).toBe("1");
+        },
+      );
+
+      it("fades for as long as the note takes to go: none is cut off half faded, and none is left unseen to be pressed", async () => {
+        const fade = Number(
+          /\.vf-views-note \{[^}]*\btransition: opacity (\d+)ms/.exec(css("view-frame.css"))?.[1],
+        );
+        lay("view-frame.css");
+        await inGodview();
+        await say("asking");
+        after(2_400 - fade - 1);
+        expect(getComputedStyle(note() as HTMLElement).opacity || "1").toBe("1");
+        after(1);
+        expect(getComputedStyle(note() as HTMLElement).opacity).toBe("0");
+        after(fade - 1);
+        expect(note()).not.toBeNull();
+        after(1);
+        expect(note()).toBeNull();
+      });
+    });
+
+    it("is not said again on the way back from Chat, where the spark's row said it", async () => {
+      await inGodview();
+      await say("asking");
+      after(500);
+      to("assistant");
+      expect(note()).toBeNull();
+      to("godview");
+      expect(note()).toBeNull();
+    });
+
+    it("is not said of the spark whose chat is open over the view, and is of any other", async () => {
+      const opened = door();
+      await inGodview([kiwi]);
+      act(() => showThread("sp-vela0001"));
+      await say("asking");
+      expect(note()).toBeNull();
+      // both begin to need you on one reading
+      await act(async () => needs?.([asks("ny-vela00001"), asks("ny-kiwi00001", kiwi)]));
+      expect(note()?.textContent).toBe("Kiwi needs you");
+      after(2_400);
+      // that chat folded, what you were looking at is no news; what comes after is
+      act(() => showThread(null));
+      expect(note()).toBeNull();
+      const kiwis = asks("ny-kiwi00001", kiwi);
+      await act(async () => needs?.([asks("ny-vela00001"), kiwis, asks("ny-vela00002")]));
+      expect(note()?.textContent).toBe("Vela needs you");
+      // …and the chat it opens is Vela's, though Kiwi still needs you too
+      act(() => star().click());
+      expect(opened.mock.calls.map(([spark]) => spark)).toEqual(["sp-vela0001"]);
+    });
   });
 
   it("says nothing of what the queue's first reading finds, though it answers after the list and the board", async () => {

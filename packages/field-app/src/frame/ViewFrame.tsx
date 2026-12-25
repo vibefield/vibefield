@@ -9,7 +9,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { useCellMark, useNeedsNoNews, useSparksNeedingYou } from "../chat/sparks-feed";
+import {
+  threadOnScreen,
+  useCellMark,
+  useNeedsNoNews,
+  useSparksNeedingYou,
+} from "../chat/sparks-feed";
 import { emitViewKeyMarker } from "../development-console";
 import { listenForProductChord } from "../field/product-chords";
 import { historyImporting, useIndexStatus } from "../history/first-reading";
@@ -17,6 +22,7 @@ import { getHost } from "../host";
 import { useSoundAttention } from "../sound/useSoundAttention";
 import { Composer, type LineActs } from "./Composer";
 import type { FrameSurface } from "./frame-surface";
+import { openSparkChat } from "./spark-chat-door";
 import { type CoverState, coverAfter, coverAt, ViewCoverView } from "./ViewCover";
 import { type ViewKeyPress, type ViewsNote, ViewsTrackView } from "./ViewsTrack";
 import { requestView, useActiveView } from "./view-state";
@@ -36,8 +42,6 @@ import { FRAME_VIEWS, viewForKey, viewKeysOf } from "./views";
 /** How long ⌘ is held alone before the keys light (DESIGN.md §8): long enough
  * that ⌘C and ⌘V never set it off. */
 const HOLD_MS = 400;
-/** How long the note over Chat's cell says a spark needs you (CH-D4). */
-const NOTE_MS = 2_400;
 
 export function ViewFrame({
   godview,
@@ -80,7 +84,10 @@ export function ViewFrame({
   // blocking, or a new item for it in the queue — each item a need of its own (a reading of CP3-D8), so a second
   // question from a spark already waiting on you says it again, while the dot stays one dot. What needed you before
   // the first reading of the board and the queue is no news, and so is what a first reading finds that comes only
-  // after a refusal the feed asked past (`useNeedsNoNews`); the dot says it.
+  // after a refusal the feed asked past (`useNeedsNoNews`); the dot says it. Nor is it said of the spark whose thread
+  // is on screen in a chat over this view: you are looking at it (SA-10, 2026-12-24). The cell has one note at a time: of
+  // several that begin on one reading the first in Chat's list is said, of those that begin while a note keeps its place
+  // the last (`ViewsTrack.tsx`), and the dot stands for the others.
   const mark = useCellMark();
   const needing = useSparksNeedingYou();
   const noNews = useNeedsNoNews();
@@ -92,23 +99,22 @@ export function ViewFrame({
     const before = seen.current;
     seen.current = new Set(needing.flatMap((entry) => entry.needs));
     if (before === null || current.current === "assistant") return;
-    const fresh = needing.find((entry) =>
-      entry.needs.some((need) => !before.has(need) && !noNews.has(need)),
+    const onScreen = threadOnScreen();
+    const fresh = needing.find(
+      (entry) =>
+        entry.spark.id !== onScreen &&
+        entry.needs.some((need) => !before.has(need) && !noNews.has(need)),
     );
     if (fresh === undefined) return;
     notes.current += 1;
     setNote({
       seq: notes.current,
+      spark: fresh.spark.id,
       name: fresh.spark.name,
       seed: fresh.spark.face.seed,
       status: fresh.status,
     });
   }, [needing, noNews]);
-  useEffect(() => {
-    if (note === null) return;
-    const timer = window.setTimeout(() => setNote(null), NOTE_MS);
-    return () => window.clearTimeout(timer);
-  }, [note]);
 
   // The cover's motion is decided when the view changes and KEPT until the
   // next change, so an unrelated render mid-fade (a dip, the ⌘ light) can never
@@ -118,6 +124,8 @@ export function ViewFrame({
   if (shown !== view) {
     setShown(view);
     setCover(coverAfter(cover, shown, view));
+    // in Chat the spark's row says it, and the note is not said again on the way back
+    if (view === "assistant") setNote(null);
   }
   // History's view (AR-8c) mounts on History's first open — rosetta's room reads
   // the whole catalog and holds a stream per open session, none of which a
@@ -279,7 +287,8 @@ export function ViewFrame({
             onSelect={select}
             importing={importing}
             mark={view === "assistant" ? null : mark}
-            note={view === "assistant" ? null : note}
+            note={note}
+            onOpenSpark={openSparkChat}
           />
         }
       />
