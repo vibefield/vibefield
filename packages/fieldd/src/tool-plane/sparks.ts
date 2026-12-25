@@ -161,8 +161,8 @@ export class SparkStore {
     this.#changed();
   }
 
-  /** SA-4 (2026-12-24) — be told each time a record was kept or taken away: every change of a spark's record is made
-   * here, whoever asks for it. One that was refused tells nobody. Answers its unsubscribe. */
+  /** SA-4 (2026-12-24) — be told each time a record was kept, taken away or set aside: every change of a spark's record
+   * is made here, whoever asks for it. One that was refused tells nobody. Answers its unsubscribe. */
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -197,7 +197,8 @@ export class SparkStore {
   }
 
   /** A record fieldd will not serve: renamed beside itself for a human, as the other stores' are (item 172: it was only
-   * said here, so each list said it again), and never read again. */
+   * said here, so each list said it again), and never read again. The screens that show the spark are told (SA-4,
+   * 2026-12-25), but only once it is moved: one that cannot be is found again by the read each of them then makes. */
   #setAside(path: string, why: SetAsideWhy): undefined {
     const aside = setAsideFile(path, why);
     this.#logger.warn(
@@ -205,6 +206,7 @@ export class SparkStore {
       "A spark's record was set aside and is not served",
       { file: basename(path), why, aside: basename(aside) },
     );
+    if (existsSync(aside)) this.#changed();
     return undefined;
   }
 }

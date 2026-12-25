@@ -20,7 +20,7 @@ import type { SparkService } from "./sparks";
 
 export interface SparkPinDoorsDeps {
   readonly sparks: Pick<SparkService, "list" | "pin" | "pinnable">;
-  /** a record was kept or taken away (`SparkStore.onChange`); answers its unsubscribe */
+  /** a record was kept, taken away or set aside (`SparkStore.onChange`); answers its unsubscribe */
   onChange(listener: () => void): () => void;
   readonly audit: ToolPlaneAudit;
   /** this desktop's id, which every spark it answers names */

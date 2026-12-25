@@ -5,6 +5,7 @@
 // audit, which can keep two asks waiting at once; then both over a real daemon, against the mock mgmt server (no
 // floor), from two windows and the person's phone.
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -153,6 +154,21 @@ function world(sparks: readonly SparkRecord[] = NAMES.map((name) => spark(name))
         times += 1;
       });
       return () => times;
+    },
+    /** The spark's record as somebody else left it: a word changed, its signature the one it had. */
+    edit: (name: Name) => {
+      const path = records.path(idOf(name));
+      writeFileSync(path, readFileSync(path, "utf8").replace('"native"', '"other"'), {
+        mode: 0o600,
+      });
+    },
+    /** No file in the records' folder can be renamed, until the returned call. */
+    freeze: () => {
+      const folder = dirname(records.path(NOBODY));
+      const thaw = () => chmodSync(folder, 0o700);
+      chmodSync(folder, 0o500);
+      cleanup.push(thaw);
+      return thaw;
     },
     lose: (name: Name) => lost.add(records.path(idOf(name))),
     find: (name: Name) => lost.delete(records.path(idOf(name))),
@@ -325,6 +341,33 @@ describe("the sparks' store says that a record changed", () => {
     expect(refusalOf(() => h.records.forget(idOf("Vela")))).toEqual(UNREADABLE);
     expect(told()).toBe(0);
   });
+
+  it("when a record is set aside, once, whoever's read found it: a screen that shows the spark is told that it is gone", () => {
+    const h = world();
+    const told = h.told();
+    h.edit("Vela");
+    expect(h.service.list().map(({ name }) => name)).toEqual(NAMES.slice(1));
+    expect(told()).toBe(1);
+    // there is nothing left to set aside
+    h.service.list();
+    expect(told()).toBe(1);
+  });
+
+  // a folder's mode holds nothing on Windows
+  it.skipIf(process.platform === "win32")(
+    "and not while it cannot be moved: each read finds it again, and one that told of it would ask for the next",
+    () => {
+      const h = world();
+      const told = h.told();
+      h.edit("Vela");
+      const release = h.freeze();
+      expect(h.service.list().map(({ name }) => name)).toEqual(NAMES.slice(1));
+      expect(told()).toBe(0);
+      release();
+      h.service.list();
+      expect(told()).toBe(1);
+    },
+  );
 
   it("to each that listens, though one throws, and the write stands; to one that let go, no more", () => {
     const h = world();
