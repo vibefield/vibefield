@@ -307,6 +307,8 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-needs(?:\b|-)/m);
     // SA-14: a spark's name and its profile are boxed the same way: their rules are spark-profile.css's
     expect(catalogCss).not.toMatch(/^\.vf-spark-(?:name|profile)(?:\b|-)/m);
+    // SA-7: a spark's chat over a view is boxed the same way: its rules are small-chat.css's
+    expect(catalogCss).not.toMatch(/^\.vf-small-chat(?:\b|-)/m);
     // FG-6: the first run's frames box the shipping field and glass; their rules are boot.css's and
     // wizard-ui.css's, and the field's still is the field's own rule, never a copy of its picture
     expect(catalogCss).not.toMatch(/^\.vf-(?:field|splash|wizard)(?:\b|-)/m);
@@ -506,6 +508,31 @@ describe("UI system ownership boundaries", () => {
     expect(source("design-system/sections/ChromeSection.tsx")).toMatch(
       /<SparkProfilePlates\s*\/>/u,
     );
+  });
+
+  it("keeps a spark's chat over a view an ADAPTER — the shipping head and body over what Chat's plates stand on (SA-7)", () => {
+    // The catalog stands a box in for the frame's and mounts the chat in it: the shipping view over the fixtures of
+    // Chat's plates and the crew card's, its thread the shipping mount, its message field the shipping view. Never their
+    // classes, never a stylesheet, never the feed, fieldd, the frame's view or the store of which chat stands.
+    const preview = source("design-system/SmallChatPreview.tsx");
+    expect(preview).toMatch(/<SmallChatView\s/u);
+    expect(preview).toMatch(/<ThreadConversationMount\s/u);
+    expect(preview).toMatch(/<ThreadRecordLine\s/u);
+    expect(preview).toMatch(/<ChatComposerView\s/u);
+    expect(preview).toContain("pinsFullWords(");
+    expect(preview).not.toMatch(/className="vf-(?:small|chat|spark|crew|needs)/);
+    expect(preview).not.toContain("<style");
+    for (const door of [
+      "getHost",
+      "useFielddClient",
+      "startSparksFeed",
+      "useSmallChat",
+      "openSmallChat",
+      "sayStatus",
+      "requestView",
+    ])
+      expect(preview, door).not.toContain(door);
+    expect(source("design-system/sections/ChromeSection.tsx")).toMatch(/<SmallChatSpecimen\s*\/>/u);
   });
 
   it("never reaches a terminal from Chat's catalog — the thread is the shipping flow, never a pane (SP-1d; TH-1)", () => {
@@ -2161,6 +2188,8 @@ describe("UI system ownership boundaries", () => {
       // SA-7 — a spark's thread under its head
       "chat/spark-thread.tsx",
       "chat/ThreadBodyView.tsx",
+      // SA-7 — a spark's chat over any view
+      "chat/SmallChatView.tsx",
       // SP-1d — the thread (its pane and the pane's view retired at TH-1)
       "chat/ThreadItemsView.tsx",
       // TH-1 — the thread's flow
@@ -2278,6 +2307,8 @@ describe("UI system ownership boundaries", () => {
       "chat/crew-card.css",
       // SA-14: a spark's name in a head, and the profile under it
       "chat/spark-profile.css",
+      // SA-7: a spark's chat over any view
+      "chat/small-chat.css",
       "godview/profiles-column/profiles-column.css",
       "components/effort-control/effort-control.css",
       "godview/pane-header/context-card.css",

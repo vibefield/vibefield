@@ -20,6 +20,7 @@ import {
   crewCardsOf,
 } from "../src/chat/crew-card";
 import type { CrewsReading } from "../src/chat/crews-port";
+import { classRules } from "./css-class-rules";
 
 const AT = "2026-11-05T11:00:00.000Z";
 const VELA = "sp-vela00000000";
@@ -470,5 +471,27 @@ describe("the crew's acts (SP-1e4; DESIGN.md §8 'Chat's crew card', 'The crew's
     ]) {
       expect(design, said).toContain(said);
     }
+  });
+});
+
+describe("drawn in a narrow thread (SA-7, 2026-12-24)", () => {
+  it("D1 · an agent's long name gives way in its row: the card is never wider than the thread it stands in", () => {
+    const sheet = "crew-card.css";
+    const here = dirname(fileURLToPath(import.meta.url));
+    const rules = classRules(sheet, readFileSync(join(here, "../src/chat", sheet), "utf8"));
+    const of = (selector: string, property: string) =>
+      rules.find((rule) => rule.name === selector)?.declarations.get(property);
+    // a grid's own column is as wide as its widest row's words, unless it is told it may be narrower: so for the card's
+    // one column, and for the name's in a row, which takes its words' width before the model takes the rest
+    expect(of(".vf-crew-card", "grid-template-columns")).toBe("minmax(0, 1fr)");
+    expect(of(".vf-crew-row", "grid-template-columns")).toBe(
+      "18px minmax(0, auto) minmax(0, 1fr) minmax(96px, auto)",
+    );
+    // the name ends in an ellipsis, cut along its line alone: a folder's name is any script's, and one whose marks stand
+    // over its letters keeps them
+    expect(of(".vf-crew-name", "min-width")).toBe("0");
+    expect(of(".vf-crew-name", "overflow-x")).toBe("clip");
+    expect(of(".vf-crew-name", "overflow")).toBeUndefined();
+    expect(of(".vf-crew-name", "text-overflow")).toBe("ellipsis");
   });
 });

@@ -1,0 +1,147 @@
+/* A spark's chat over any view (SA-7, 2026-12-24; DESIGN.md §8 "A spark's chat, over any view"): what stands in the box
+   the frame opens for it, 440 wide and 376 to 640 tall. The glass, the corners, the shadow and the growth are the
+   frame's. The thread's rows, the card that waits on you and the composer keep the rules they have in Chat, but for the
+   few at the foot of this sheet. Tokens only. */
+
+/* `size`: what @'s list is held to, below, is measured on this box */
+.vf-small-chat {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── the head: 52 tall, its words over the thread's own edge, its three acts at the end ── */
+
+.vf-small-chat-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 10px 0 20px;
+}
+
+/* the profile's card hangs from this box (`spark-profile.css`) */
+.vf-small-chat-words {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 12 in tertiary ink, as Chat's head has it. It holds a sentence too, and the sentence a name: cut along the line alone,
+   since a line's own height cuts the marks over a word */
+.vf-small-chat-status {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vf-text-tertiary);
+  white-space: nowrap;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+}
+
+.vf-small-chat-status[data-tone="attention"] {
+  color: var(--vf-ink-attention);
+}
+
+.vf-small-chat-acts {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.vf-small-chat-act {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  color: var(--vf-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+/* a pinned spark's Unpin: the pin filled, in an ink that is opaque, or the fill shows twice under the stroke (§13) */
+.vf-small-chat-act[data-on],
+.vf-small-chat-act:hover {
+  color: var(--vf-foreground);
+}
+
+.vf-small-chat-act[data-on] path {
+  fill: currentColor;
+}
+
+.vf-small-chat-act:hover {
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+}
+
+.vf-small-chat-act:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-small-chat-act {
+    transition: none;
+  }
+}
+
+/* ── the thread in 440 ── */
+
+/* padded 4 at its top, 20 at each side and 14 at its foot: a hello, and the lines in the conversation's place, scroll in
+   this box; the shared view reads its own padding from the token */
+.vf-small-chat .vf-chat-flow {
+  padding: 4px 20px 14px;
+}
+
+.vf-small-chat .vf-chat-flow.vf-chat-conv {
+  padding: 0;
+  --tr-conv-pad: 4px 20px 14px;
+  /* the head draws no line under itself: a conversation scrolled under it fades out over 14, and at its top nothing
+     stands that high */
+  mask-image: linear-gradient(transparent, black 14px);
+}
+
+/* what waits on you and the composer: 12 in from each side, and 12 over the chat's foot */
+.vf-small-chat .vf-chat-foot {
+  width: calc(100% - 24px);
+  margin: 0 auto 12px;
+}
+
+/* in a low window @'s list stops 4 under the head, and scrolls: 128 is the head, the 4, the 8 under the list, the
+   composer and the 12 under it */
+.vf-small-chat .vf-chat-at {
+  max-height: calc(100cqh - 128px);
+  overflow-y: auto;
+}
+
+/* a starter wider than its room takes a second line */
+.vf-small-chat .vf-ui-button.vf-chat-starter {
+  height: auto;
+  min-height: 34px;
+  padding-block: 7px;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: start;
+}
+
+/* a crew card's one line, on a row of its own under the acts and over their words' edge */
+.vf-small-chat .vf-crew-foot {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.vf-small-chat .vf-crew-line {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 12px;
+}

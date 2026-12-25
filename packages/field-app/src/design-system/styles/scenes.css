@@ -1812,6 +1812,46 @@
   font-weight: 550;
 }
 
+/* A spark's chat over any view on fixtures (SA-7, 2026-12-24): each plate the box the frame opens for it, 440 wide and
+   640 tall, or 376 as the smallest window leaves it, in the frame's solid chrome with its corners, its ring and its
+   shadow, on the canvas's ground. What stands in the box is the product's. */
+.vf-ds-small-chat-plates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px 28px;
+  padding: 24px;
+  background: var(--vf-canvas-bg);
+}
+
+.vf-ds-small-chat-plate {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.vf-ds-small-chat-box {
+  width: 440px;
+  height: 640px;
+  overflow: clip;
+  border-radius: 22px 22px 38px 38px;
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-top-sheet);
+}
+
+.vf-ds-small-chat-plate[data-low] > .vf-ds-small-chat-box {
+  height: 376px;
+}
+
+.vf-ds-small-chat-label {
+  color: var(--vf-ds-muted);
+  font-size: 10px;
+  font-weight: 550;
+}
+
 /* The New spark sheet on fixtures (SP-1c): Chat's plate with the sheet over it, drawn into
    the plate as the product draws it into the window; Chat recedes behind it by the product's
    rule (`data-peek-recede`). The sheet's own rules are the product's. */

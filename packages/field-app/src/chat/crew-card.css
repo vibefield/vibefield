@@ -6,6 +6,8 @@
 
 .vf-crew-card {
   display: grid;
+  /* one column as wide as the thread's, never as its widest row (SA-7, 2026-12-24) */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   border-radius: 16px;
   background: var(--vf-chrome-solid);
@@ -80,10 +82,11 @@
 }
 
 /* a row: 38 tall, padded 0 8, corners 10, its parts 10 apart — the mark at 18, the name in mono, the model, and the
-   state at its end, at least 96 wide and set to the right */
+   state at its end, at least 96 wide and set to the right. A name wider than the row leaves it gives way (SA-7,
+   2026-12-24): the model first, then the name itself */
 .vf-crew-row {
   display: grid;
-  grid-template-columns: 18px auto minmax(0, 1fr) minmax(96px, auto);
+  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) minmax(96px, auto);
   align-items: center;
   gap: 10px;
   height: 38px;
@@ -127,6 +130,9 @@ button.vf-crew-row[data-waiting] {
 }
 
 .vf-crew-name {
+  min-width: 0;
+  overflow-x: clip;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--vf-font-mono);
   font-size: 12.5px;

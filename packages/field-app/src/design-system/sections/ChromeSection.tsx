@@ -64,6 +64,7 @@ import {
   WORDS_STATES,
   WordsPlate,
 } from "../SelectionBarPreview";
+import { SmallChatSpecimen } from "../SmallChatPreview";
 import { SparkProfilePlates } from "../SparkProfilePreview";
 import { SPARKS_ROW_STATES, SparksRowPlate } from "../SparksRowPreview";
 import { SwitchPreview } from "../SwitchPreview";
@@ -321,6 +322,25 @@ export function ChromeSection({
           Vela thinks with and the model its session runs on, the agent alone while it sleeps, and
           an agent this build's catalog doesn't know by its id, by this page's light and by the
           Moon's. Reduced motion fades it. Fixture rows read by the product's own reading.
+        </p>
+      </Specimen>
+
+      <Specimen
+        title="A spark's chat, over any view — its thread and its message field, under a head of its own"
+        source="chat/SmallChatView.tsx · chat/small-chat.css · chat/ThreadBodyView.tsx · DESIGN.md §8 “A spark's chat, over any view”"
+        bleed
+      >
+        <SmallChatSpecimen />
+        <p className="vf-ds-stage-caption">
+          SA-7: a press on a spark's star opens its chat over the view you are in. It is Chat's own
+          thread and message field at 440 wide, under a head with the spark's name, the way to its
+          profile, over its status's word, then Pin or Unpin, Open in Chat and Minimize. At rest and
+          pinned; just made, a starter too long for its line on two; waiting on you; a crew's card
+          with a long name in it, and one that says why it can't be read, on a line of its own; Pin
+          pressed with five pinned, which the status's place answers; @'s list, which scrolls where
+          the window is low; asleep; and a conversation that can't be read. Each at its full height
+          and in the smallest window, by this page's light and by the Moon's. The box stands in for
+          the frame's; the acts, the starters and the card answer nothing here.
         </p>
       </Specimen>
 

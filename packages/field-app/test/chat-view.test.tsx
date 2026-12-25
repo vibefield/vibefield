@@ -74,6 +74,7 @@ import {
   smallChatNow,
 } from "../src/frame/sparks/small-chat";
 import { standConversationLayout } from "./conversation-layout";
+import { classRules } from "./css-class-rules";
 import { listedRun, runsDoor, runsOverBoard } from "./runs-door-fixture";
 import {
   NO_TRANSCRIPTS,
@@ -442,6 +443,18 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect(css).toMatch(
       /\.vf-chat-row-dot\[data-mark="unread"\] \{[^}]*background: var\(--vf-cyan\)/,
     );
+  });
+
+  it("cuts a name too long for its row along the line alone, never the marks over it (SA-7)", () => {
+    // held to its line's own height, 1.15 of 14, a Thai name loses its tone marks and is another word: "น้ำ", water,
+    // reads "นำ", to lead
+    const here = dirname(fileURLToPath(import.meta.url));
+    const css = readFileSync(join(here, "../src/chat/chat.css"), "utf8");
+    const label = classRules("chat.css", css).find((rule) => rule.name === ".vf-chat-row-label");
+    expect(label?.declarations.get("overflow-x")).toBe("clip");
+    expect(label?.declarations.get("overflow")).toBeUndefined();
+    expect(label?.declarations.get("text-overflow")).toBe("ellipsis");
+    expect(label?.declarations.get("white-space")).toBe("nowrap");
   });
 
   it("says a dot that outlasts the status word in the row's accessible name: unread, or needed you (SP-1d)", () => {

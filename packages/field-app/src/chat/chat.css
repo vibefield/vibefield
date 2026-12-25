@@ -133,9 +133,10 @@
   color: var(--vf-text-primary);
 }
 
+/* cut along its line alone (SA-7, 2026-12-24): the line's own height would cut the marks over a name */
 .vf-chat-row-label {
   min-width: 0;
-  overflow: hidden;
+  overflow-x: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
