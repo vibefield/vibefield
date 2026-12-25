@@ -8,7 +8,9 @@
  * The live witness of the list is James's first sight in `pnpm dev`; the board's own rows are fieldd's
  * (agent-field.test.ts there), the queue's needs-queue.test.ts.
  * SA-7 (2026-12-24) — the thread under its head has a controller of its own (`useSparkThread`), which Chat stands and a
- * chat over another view does too: its rows here stand it with another head than Chat's, over the same scripted feed.
+ * chat over another view does too: its rows here stand it with another head than Chat's, over the same scripted feed. One
+ * thread is mounted in the window at a time, and Chat takes the other's as it shows, in its own render: those rows drive
+ * the store that says which small chat stands (`small-chat.ts`) by hand.
  * *TH-1, the pane leaves Chat:* the controller mounted the shown spark's own pane while it was awake
  * (`spark-pane.test.tsx`'s, retired with it), and a window with no terminal pool said so in its place.
  */
@@ -23,12 +25,13 @@ import {
   type AgentProviderSummary,
   type ComposeSparksSayParams,
   type NeedsItem,
+  type SparkId,
   type SparkSummary,
   type TerminalTerminateResult,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { createConversationDemo } from "@vibefield/rosetta-room/fixtures";
-import { act, type ReactElement, useState } from "react";
+import { act, type ReactElement, useLayoutEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComposerPort } from "../src/chat/ChatComposer";
@@ -41,7 +44,9 @@ import { pendingSaysNow, resetPendingSaysForTest, standPendingSay } from "../src
 import { sparkEntriesOf } from "../src/chat/spark-status";
 import { useSparkThread } from "../src/chat/spark-thread";
 import {
+  chooseSpark,
   FieldBoard,
+  resetChooseRequestForTest,
   type SparksPort,
   sparksPortOver,
   startSparksFeed,
@@ -61,6 +66,13 @@ import type { Card } from "../src/frame/cards/cards-model";
 import { HAND_OVER_WORDS, setHandOverDoor } from "../src/frame/cards/hand-over";
 import type { FrameSurface } from "../src/frame/frame-surface";
 import { hearLineSays } from "../src/frame/line-door";
+import {
+  foldSmallChat,
+  letGoSmallChat,
+  openSmallChat,
+  resetSmallChatForTest,
+  smallChatNow,
+} from "../src/frame/sparks/small-chat";
 import { standConversationLayout } from "./conversation-layout";
 import { listedRun, runsDoor, runsOverBoard } from "./runs-door-fixture";
 import {
@@ -266,8 +278,10 @@ afterEach(() => {
   host = null;
   stop?.();
   stop = null;
+  resetChooseRequestForTest();
   resetPendingSaysForTest();
   resetThreadKeepForTest();
+  resetSmallChatForTest();
   stopHearing?.();
   stopHearing = null;
   shown.opened = [];
@@ -2367,5 +2381,185 @@ describe('Chat, empty: the night, live (track ES; DESIGN.md §8 "Chat\'s list", 
     await settle();
     expect($(".vf-chat-empty")).toBeNull();
     expect(reads).toBe(0);
+  });
+});
+
+/** Looks at the page in the commit it is drawn in, before any effect of that commit has run. */
+function Look({ at }: { at: () => void }): null {
+  useLayoutEffect(() => {
+    at();
+  });
+  return null;
+}
+
+describe('a thread over another view goes to Chat as Chat shows (SA-7; DESIGN.md §8 "A spark\'s chat, over any view")', () => {
+  const JUNO = spark("sp-juno0001", "Juno");
+  const LYRA = spark("sp-lyra0001", "Lyra");
+  const run = (of: SparkSummary, status: "idle" | "working"): AgentFieldRow =>
+    row({ runtimeRunId: `run-${of.name}`, spark: of.id, status, lastActivityAt: AT });
+  const threadName = (): string | null => $(".vf-chat-thread")?.getAttribute("aria-label") ?? null;
+  const pressed = (): (string | undefined)[] =>
+    rows()
+      .filter((each) => each.getAttribute("aria-pressed") === "true")
+      .map((each) => each.dataset.spark);
+  const dotOf = (id: string): string | null =>
+    $(`.vf-chat-row[data-spark="${id}"] .vf-chat-row-dot`)?.getAttribute("data-mark") ?? null;
+
+  /** Chat, last on `last`'s thread, in another view since; the turn of Lyra, the newest, has ended there, so she is
+   * unread. */
+  async function lyraUnread(last = LYRA.id) {
+    const { port, door, move } = scripted([
+      JUNO,
+      { ...LYRA, updatedAt: "2026-10-31T05:10:00.000Z" },
+    ]);
+    stop = startSparksFeed(door);
+    mount(<Chat />);
+    await settle();
+    await act(async () => move([run(LYRA, "working"), run(JUNO, "idle")]));
+    act(() => $(`.vf-chat-row[data-spark="${last}"]`)?.click());
+    expect(pressed()).toEqual([last]);
+    act(() => root?.render(<Chat active={false} />));
+    await act(async () => move([run(LYRA, "idle")]));
+    expect(dotOf(LYRA.id)).toBe("unread");
+    return { port, move };
+  }
+
+  it("takes it in the render Chat shows in: the head and the row are the small chat's spark at once, and Chat's own last thread, unread, is still unread", async () => {
+    const { move } = await lyraUnread();
+    act(() => openSmallChat(JUNO.id, null));
+    // until it shows, Chat keeps its own choice
+    expect([threadName(), pressed()]).toEqual(["Lyra's thread", [LYRA.id]]);
+    const first: unknown[] = [];
+    act(() =>
+      root?.render(
+        <>
+          <Chat />
+          <Look at={() => first.push([threadName(), words($(".vf-spark-name")), pressed()])} />
+        </>,
+      ),
+    );
+    // the first thing drawn is Juno's: Lyra's thread drawn for one commit would have been read
+    expect(first[0]).toEqual(["Juno's thread", "Juno", [JUNO.id]]);
+    await settle();
+    expect(threadOnScreen()).toBe(JUNO.id);
+    expect(dotOf(LYRA.id)).toBe("unread");
+    // Chat's own choice holds her now, so nothing stands over the next view, and a newer activity moves no thread
+    expect(smallChatNow()).toBeNull();
+    await act(async () =>
+      move([{ ...run(LYRA, "working"), lastActivityAt: "2026-10-31T05:29:59.000Z" }]),
+    );
+    expect(rows().map((each) => each.dataset.spark)).toEqual([LYRA.id, JUNO.id]);
+    expect(threadName()).toBe("Juno's thread");
+    expect(pressed()).toEqual([JUNO.id]);
+  });
+
+  it("lets go of a folded one as Chat shows, and shows its own thread", async () => {
+    await lyraUnread();
+    act(() => {
+      openSmallChat(JUNO.id, null);
+      foldSmallChat();
+    });
+    act(() => root?.render(<Chat />));
+    await settle();
+    expect(threadName()).toBe("Lyra's thread");
+    expect(dotOf(LYRA.id)).toBeNull();
+    // leaving Chat brings nothing back
+    expect(smallChatNow()).toBeNull();
+  });
+
+  it("mounts one thread in the window: Chat's, until a small chat stands, and Chat's again once nothing does, the draft as it stood", async () => {
+    const { door } = scripted([JUNO, { ...LYRA, updatedAt: "2026-10-31T05:10:00.000Z" }]);
+    stop = startSparksFeed(door);
+    /** Chat, and beside it another place for the thread of the small chat, open or folded, while Chat isn't the view. */
+    const both = (chat: boolean, small: string | null, open = true): ReactElement => (
+      <>
+        <Chat active={chat} />
+        <div data-place="small">{chat ? null : <Place spark={small} active={open} />}</div>
+      </>
+    );
+    const inputs = (): string[] =>
+      [...(host?.querySelectorAll<HTMLElement>(".vf-chat-input") ?? [])].map(
+        (input) =>
+          `${input.closest('[data-place="small"]') === null ? "Chat" : "small"}: ${input.textContent}`,
+      );
+    mount(both(true, null));
+    await settle();
+    typeText("carry on");
+    // another view: Chat keeps its thread mounted, as it does with no small chat
+    act(() => root?.render(both(false, null)));
+    expect(inputs()).toEqual(["Chat: carry on"]);
+    // the same spark's small chat, open and then folded: the one thread is there, with what was being written
+    act(() => {
+      openSmallChat(LYRA.id, null);
+      root?.render(both(false, LYRA.id));
+    });
+    expect(inputs()).toEqual(["small: carry on"]);
+    act(() => {
+      foldSmallChat();
+      root?.render(both(false, LYRA.id, false));
+    });
+    expect(inputs()).toEqual(["small: carry on"]);
+    // let go in that view: the thread is Chat's again
+    act(() => {
+      letGoSmallChat();
+      root?.render(both(false, null));
+    });
+    expect(inputs()).toEqual(["Chat: carry on"]);
+    act(() => {
+      openSmallChat(LYRA.id, null);
+      root?.render(both(false, LYRA.id));
+    });
+    act(() => root?.render(both(true, LYRA.id)));
+    expect(inputs()).toEqual(["Chat: carry on"]);
+    await settle();
+  });
+
+  it.each([
+    ["whose small chat was open", (id: SparkId) => openSmallChat(id, null)],
+    ["it was asked for, just hatched", (id: SparkId) => chooseSpark(id)],
+  ])(
+    "stays on its own thread until the list holds the spark %s, and the newest, unread, is still unread",
+    async (_, ask) => {
+      const { port, move } = await lyraUnread(JUNO.id);
+      const nova = spark("sp-nova0001", "Nova", { updatedAt: "2026-10-31T05:20:00.000Z" });
+      const first: unknown[] = [];
+      act(() => ask(nova.id));
+      act(() =>
+        root?.render(
+          <>
+            <Chat />
+            <Look at={() => first.push([threadName(), pressed()])} />
+          </>,
+        ),
+      );
+      await settle();
+      expect(first[0]).toEqual(["Juno's thread", [JUNO.id]]);
+      expect([threadName(), pressed()]).toEqual(["Juno's thread", [JUNO.id]]);
+      expect(threadOnScreen()).toBe(JUNO.id);
+      expect(dotOf(LYRA.id)).toBe("unread");
+      // her row is read: Chat goes on to her
+      await act(async () => {
+        port.listed = [...port.listed, nova];
+        move([run(nova, "idle")]);
+      });
+      expect([threadName(), pressed()]).toEqual(["Nova's thread", [nova.id]]);
+      expect(smallChatNow()).toBeNull();
+      expect(dotOf(LYRA.id)).toBe("unread");
+    },
+  );
+
+  it("shows the spark it was asked for from its first render, so no other is read on the way", async () => {
+    const { door, move } = scripted([JUNO, { ...LYRA, updatedAt: "2026-10-31T05:10:00.000Z" }]);
+    stop = startSparksFeed(door);
+    await settle();
+    await act(async () => move([run(LYRA, "working")]));
+    await act(async () => move([run(LYRA, "idle")]));
+    // Juno was hatched, or her star pressed, before Chat was ever shown; Lyra worked last, and nobody has read it
+    act(() => chooseSpark(JUNO.id));
+    mount(<Chat />);
+    await settle();
+    expect(rows().map((each) => each.dataset.spark)).toEqual([LYRA.id, JUNO.id]);
+    expect(threadName()).toBe("Juno's thread");
+    expect(dotOf(LYRA.id)).toBe("unread");
   });
 });

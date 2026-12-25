@@ -4,6 +4,7 @@ import type { KeyedCallClient } from "../forwarded-call";
 import { dealSession } from "../frame/cards/cards-sources";
 import type { FrameSurface } from "../frame/frame-surface";
 import { jumpNote, sayOnLine } from "../frame/line-door";
+import { letGoSmallChat, useSmallChat } from "../frame/sparks/small-chat";
 import type { ViewKeys } from "../frame/views";
 import type { ComposerPort } from "./ChatComposer";
 import { ChatEmptyView } from "./ChatEmptyView";
@@ -50,6 +51,8 @@ import type { TranscriptDoor } from "./transcript-port";
 // feed (`head-act.ts`), each Pause kept for the turn it was pressed in. Everything under the head, the conversation,
 // the needs-you card and the composer, is the thread's own controller's (`useSparkThread`, SA-7, 2026-12-24: cut out of
 // this one, so that a chat over another view draws the same thread). What Chat chose is this view's alone.
+// One thread is mounted in the window at a time (SA-7; DESIGN.md §8 "A spark's chat, over any view"): this view's, until a
+// small chat stands over another one (`small-chat.ts`); then that one's, until Chat shows and takes it.
 // Since track ES, with no spark the panel is the night (`ChatEmptyView`): it reads which agents here can be a spark
 // while the night stands (`useNightAgents`), and its New spark and first jobs open the New spark sheet, the line's
 // create; Open Agents settings is the window's (`onOpenAgents`). ES-2: a first job is handed to the frame as the sheet
@@ -110,13 +113,14 @@ export function ChatView({
   // track ES — the night before the first spark (DESIGN.md §8 "Chat's list", Empty: the night): which agents here can
   // be a spark, read only while it stands
   const night = reading.state === "ready" && reading.entries.length === 0;
-  const [chosen, setChosen] = useState<SparkId | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  // SP-1c — a spark just hatched from the sheet is the one Chat shows
+  // SP-1c — a spark just hatched from the sheet is the one Chat shows. One asked for before Chat was first drawn is shown
+  // from the first render (SA-7, 2026-12-24): another drawn for one commit would be read
   const request = useChooseRequest();
+  const [chosen, setChosen] = useState<SparkId | null>(request?.spark ?? null);
   useEffect(() => {
     if (request !== null) setChosen(request.spark);
   }, [request]);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
@@ -199,11 +203,21 @@ export function ChatView({
     }
   }, [open, reading, request, sayer]);
 
-  const shown = shownOf(reading.state === "ready" ? reading.entries : [], chosen);
+  // SA-7 (2026-12-24) — Chat shown while a small chat is open takes its thread in this render, never in an effect: Chat
+  // would draw its own last thread for one commit first, and a thread drawn is a thread read
+  const small = useSmallChat();
+  const handed = active && small?.open === true ? small.spark : null;
+  const wanted = handed ?? chosen;
+  // One the list does not hold yet, just hatched or asked for by a small chat that still waits for its row, leaves the
+  // thread where it stood: the newest drawn in its place would be read
+  const stood = useRef<SparkId | null>(null);
+  const entries = reading.state === "ready" ? reading.entries : [];
+  const held = wanted === null || entries.some((entry) => entry.spark.id === wanted);
+  const shown = shownOf(entries, held ? wanted : stood.current);
   // A chosen spark that leaves the list is let go (SA-7, 2026-12-24), and the newest is taken as on Chat's first show.
   // The list is heard as it changes, so a spark is seen as it is born, and is gone again when its first session doesn't
-  // start: were its id kept, the thread would be whichever spark worked last, and would move under what you type. One
-  // chosen before the list holds it, as a hatch's is, is waited for.
+  // start: were its id kept, it would take the thread from under what you type if it came back. One chosen before the
+  // list holds it, as a hatch's is, is waited for.
   const listed = useRef<SparkId | null>(null);
   useEffect(() => {
     if (chosen === null || reading.state !== "ready") return;
@@ -217,10 +231,22 @@ export function ChatView({
   // A hatch's choice asked in the same pass stands (the updater keeps what was chosen first).
   const shownId = shown?.spark.id;
   useEffect(() => {
+    stood.current = shownId ?? null;
+  }, [shownId]);
+  useEffect(() => {
     if (active && chosen === null && shownId !== undefined) {
       setChosen((current) => current ?? shownId);
     }
   }, [active, chosen, shownId]);
+  // What was handed over becomes Chat's own choice, and only then is the small chat let go, so no commit has neither. One
+  // folded into its star is let go as well, Chat keeping its own thread: leaving Chat brings nothing back.
+  useEffect(() => {
+    if (!active || small === null) return;
+    if (handed !== null && chosen !== handed) setChosen(handed);
+    else letGoSmallChat();
+  }, [active, small, handed, chosen]);
+  // while a small chat stands over another view the window's one mounted thread is that one's
+  const mounted = active || small === null;
   const marks = useThreadMarks();
 
   const rows = useBoardRows();
@@ -236,7 +262,7 @@ export function ChatView({
 
   // the shown spark's thread, under its head
   const body = useSparkThread({
-    entry: shown,
+    entry: mounted ? shown : undefined,
     active,
     now,
     starters,
@@ -273,7 +299,7 @@ export function ChatView({
   return (
     <ChatPanelView
       reading={reading}
-      chosen={chosen}
+      chosen={shownId ?? null}
       now={now}
       marks={marks}
       act={act}
