@@ -4621,7 +4621,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   History. In History the History circle stands one head gap (12) right of search. What grows from one of them hangs from its left
   edge: the zoom's menu from the readout's, the History circle's panel from the search button's. The readout stands one layer
   over the pill, so the pill's shadow never falls on its open menu. While the Apps sheet is out it
-  covers them, as it covers the pill, and the keyboard passes over all of them. **The right end is the sparks' row, the same in
+  covers them, as it covers the pill, and its dim lies over them too: what a long filter shows past the sheet's edge reads as
+  lying behind it and takes no press. The keyboard passes over all of them. **The right end is the sparks' row, the same in
   every view** (below), and Apps is its mirror.
   Where the entries here say that the readout, search or the History circle stands at the right end, that a menu or a panel keeps
   its right edge on one of them, or that the package circle mirrors search's, this stands in their place.
@@ -4810,7 +4811,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     on the bar's axis where search stood: before the hairline. They step out and back with the package and search (§6), so the
     row is never in two places. The stars take a press; the gaps between them move the window, as the rest of the bar does.
   - **What the centre gives up.** The row's width is a sum, never a measurement: 30 for a star and 8 between two, with 10 for
-    the ends. The name pill and Godview's circles keep **8** clear of it (§8 "Godview's head — Stories").
+    the ends. Godview's circles keep **8** clear of it (§8 "Godview's head — Stories") and the name pill **12**.
 - **A spark's chat, over any view** (SA-7, 2026-12-24; SA-D2 A, ruled with the row): a press on a spark's star, wherever one
   stands that takes a press (§2.10), opens that spark's chat over the view you are in. It is Chat's own thread and composer
   (§8 "Chat's thread", "Chat's composer"), narrower: the same conversation, the same half-written message, the same needs-you
@@ -4873,8 +4874,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     circle, so the left side is 148 + its glass + 12, and the right one 16 + the sparks' row + **8**. The window is never
     under 920 wide or 520 tall (SA-13), where five circles and a row of six stars still stand clear of each other. It is 8 there
     and not 12 because in that window five stars and a call's pill (312) then leave the five circles their 248 exactly. The token
-    is never wider than half the window less 284 (176 at 920, 356 at 1280) and never under 80; past that it is one line of words
-    cut once, at its end, with an ellipsis, and its × stays.)* *(Amended 2026-10-30, PL-D2; built
+    is never wider than half the window, rounded down to a whole pixel, less 284 (176 at 920 and 921, 356 at 1280 and 1281), and
+    never under 80: the circles read the glass in whole pixels, and half a pixel said as one more would cost two of the five.
+    Past that it is one line of words cut once, at its end, with an ellipsis, and its × stays.)* *(Amended 2026-10-30, PL-D2; built
     at HN-8: it kept the gap from the lights' slot itself, a side of 108, until the package circle
     came to stand there.)* It shows as many WHOLE circles as fit, nine at most. Past that it **pages by
     whole circles**, three at a time, in 320ms on the island curve, with a 28 glass chevron on the
@@ -11467,8 +11469,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     x 148, `top-2`, on the lights' axis (*at the head's right end, 16 in, until SA-3, 2026-12-24*) — holding `search` 15 in secondary ink (primary under the
     pointer), lifted 8 so **its key is printed under it**, as the views track prints its keys: ⌘F at
     9/600 in secondary ink, the ⌘ at 8.5/500 in tertiary (Ctrl F off the Mac). It stands above the
-    cover with the line, the corner and the package circle, its mirror at the head's left (62; §8
-    "The head" — with the edges until HN-8), in the views that search — History and
+    cover and under the Apps sheet's dim (61, before the head in the document; *62, with the line, the corner and the
+    package circle, until SA-3, 2026-12-24*), in the views that search — History and
     Godview. **⌘F** (Ctrl+F) opens the popup, or puts the caret back in its field while it is open:
     a product chord (§10).
     **With a filter on** (Godview's, GV-D3) the glass grows a token after the circle naming it —
@@ -18230,7 +18232,8 @@ where the vault is: never a path, and never a part of VibeField.
   the pill's own keeps 62 until its fold ends, only then going back to the canvas's chrome at 50,
   so a status line never pops over a sheet still folding. **Its dim follows the sheet it dims:**
   over the cover and under the frame (61) only while the covered sheet shows, and otherwise at 40,
-  under the pill's sheet, as it always lay. **The status line stands over the sheet's dim** — the
+  under the pill's sheet, as it always lay. Search and the History circle stand at that same 61, before it in the document, so
+  the covered sheet's dim lies over them too (SA-3, 2026-12-24). **The status line stands over the sheet's dim** — the
   same 61, later in the document — so an honest state stays readable and clickable while a sheet
   is open. Above the frame stand only Settings, the palette, the Peek's scrim and popup (64, §8
   "Search — the Peek", 2026-10-08), the Plugins popup and its scrim, at the Peek's 64 (§8
