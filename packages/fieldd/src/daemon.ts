@@ -564,6 +564,7 @@ import {
   SayReceipts,
 } from "./tool-plane/spark-doors";
 import { SparkKeptStore } from "./tool-plane/spark-kept";
+import { registerSparkPinDoors } from "./tool-plane/spark-pins";
 import { SparkStore } from "./tool-plane/sparks";
 import { sparkTranscriptForwardVia } from "./transcripts/forward";
 import { type TranscriptHostLaunch, transcriptHostLaunchSpec } from "./transcripts/launch";
@@ -9551,6 +9552,14 @@ export async function bootstrap(
         { onError: streamFrameFailed("compose.sparks.crews.subscribe") },
       );
       return { snapshot: door.snapshot, dispose: door.dispose };
+    });
+    // SA-4 (2026-12-24) — a spark's pin, and this desktop's sparks as their records change (tool-plane/spark-pins.ts)
+    registerSparkPinDoors(api, {
+      sparks,
+      onChange: (listener) => sparkStore.onChange(listener),
+      audit,
+      self: () => homeAsk.self,
+      onFrameFailed: streamFrameFailed("compose.sparks.subscribe"),
     });
     registerObjectDoors(api, {
       objects: deskObjects,

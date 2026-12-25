@@ -15,12 +15,18 @@
 // IOS-12d (Q6; PC-L2): a needs-you answer forwarded to the item's desktop is
 // answered there once, for every window and device: B's own subscriber drops
 // it, A's merged list no longer lists it, and only B audits the answer.
+//
+// SA-4 (2026-12-24; PC-L2): a pin asked on A for a spark that B keeps is made on
+// B: every window that follows B's sparks hears it, B's own and A's over the
+// link; A's merged list has it; and only B audits it.
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AGENT_CATALOG,
   CONTRACTS_VERSION,
+  ComposeSparksListResult,
+  ComposeSparksPinResult,
   LAYOUT,
   NEEDS_RECORD_FORMAT,
   NeedsAnswerResult,
@@ -421,5 +427,50 @@ describe("DS-2 — forwarding between two real daemons", () => {
       onBehalfOf: { clientKind: "renderer", deviceId: "dev-a" },
     });
     expect((await auditRecords(A)).filter((r) => r.action === "needs.answer")).toHaveLength(0);
+  }, 40_000);
+
+  it("SA-4 — a pin asked on A for a spark B keeps is made on B: B's own window hears it, and A's that follows B's sparks; A's merged list has it, and only B audits it", async () => {
+    const { A, B } = await bootPair(seedVelaAsks);
+    const onA = await sparkWindowOn(A, "a");
+    const onB = await sparkWindowOn(B, "b");
+    // B's sparks as they change, on B's window and, over the link, on A's
+    const follow = async (window: WsRpc, params: { device?: string }) => {
+      const sub = (await window.call("compose.sparks.subscribe", params)) as {
+        subId: string;
+        snapshot: unknown;
+      };
+      expect(ComposeSparksListResult.parse(sub.snapshot).sparks).toEqual([
+        expect.objectContaining({ id: VELA, device: "dev-b" }),
+      ]);
+      return () =>
+        window.notifications
+          .filter((n) => n.method === "compose.sparks.delta" && n.params.subId === sub.subId)
+          .map((n) => ComposeSparksListResult.parse(n.params.payload).sparks);
+    };
+    const heard = [await follow(onB, {}), await follow(onA, { device: "dev-b" })];
+
+    // asked on A, made on B
+    const { spark } = ComposeSparksPinResult.parse(
+      await onA.call("compose.sparks.pin", { spark: VELA, pinned: true, device: "dev-b" }),
+    );
+    expect(spark).toMatchObject({ id: VELA, device: "dev-b", pinnedAt: expect.any(String) });
+    for (const frames of heard) await until(() => frames().length > 0);
+    for (const frames of heard) expect(frames()).toEqual([[spark]]);
+    const merged = ComposeSparksListResult.parse(
+      await onA.call("compose.sparks.list", { scope: "mesh" }),
+    );
+    expect(merged.sparks).toEqual([spark]);
+
+    // audited once, on B, as the peer daemon carrying A's window
+    const attempts = (await auditRecords(B)).filter(
+      (r) => r.action === "compose.spark.pin" && r.phase === "attempt",
+    );
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]?.actor).toMatchObject({
+      kind: "peer-fieldd",
+      id: "dev-a",
+      onBehalfOf: { clientKind: "renderer", deviceId: "dev-a" },
+    });
+    expect((await auditRecords(A)).filter((r) => r.action === "compose.spark.pin")).toHaveLength(0);
   }, 40_000);
 });

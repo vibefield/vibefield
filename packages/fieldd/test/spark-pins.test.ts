@@ -1,32 +1,59 @@
-// SA-4 (2026-12-24) — a spark's pin, and the store that says a spark's record changed (compose.ts, SA-1). What must
-// hold: a pin is one field of the spark's signed record and moves nothing else of it; a new one goes last whatever the
-// clock says; there are never six; and whoever listens hears each change of a record. All of it over the real store,
-// with a clock the row sets.
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+// SA-4 (2026-12-24) — a spark's pin, and a desktop's sparks as their records change (compose.ts, SA-1):
+// `compose.sparks.pin` and `compose.sparks.subscribe`. What must hold: a pin is one field of the spark's signed record
+// and moves nothing else of it; a new one goes last whatever the clock says; there are never six; and every screen
+// hears each change of a record. The act runs over the real store, with a clock the row sets; the doors over a stand-in
+// audit, which can keep two asks waiting at once; then both over a real daemon, against the mock mgmt server (no
+// floor), from two windows and the person's phone.
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   AGENT_CATALOG,
+  type CallerContext,
+  CONTRACTS_VERSION,
+  ComposeSparksListResult,
+  ComposeSparksPinResult,
   LAYOUT,
+  type Principal,
   pinnedSparks,
   RECORD_STORES,
+  SOCKETS,
   SPARK_PINS_MAX,
   type SparkRecord,
+  type SparkSummary,
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { bootstrap, type FielddDaemon } from "../src/index";
 import { RpcCallError } from "../src/native-link";
+import type { ObjectDoorsApi } from "../src/objects/doors";
 import { UNREADABLE_WORDS } from "../src/signed-record";
 import { profileHomes } from "../src/store-homes";
 import type { GrantPrincipal } from "../src/terminal-grants";
+import { MockMgmtServer } from "../src/testing/mock-mgmt";
+import { registerSparkPinDoors } from "../src/tool-plane/spark-pins";
 import { SparkService, SparkStore } from "../src/tool-plane/sparks";
+import { productDoorPath, TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { privateTempDir } from "./native-fs";
+import { nativeEndpoint } from "./native-harness";
+import { helloAs, until, WsRpc } from "./ws-rpc";
 
-let cleanup: Array<() => void> = [];
-afterEach(() => {
-  for (const fn of cleanup.reverse()) fn();
+let cleanup: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+  for (const fn of cleanup.reverse()) await fn();
   cleanup = [];
 });
 
+const PIN = "compose.sparks.pin";
+const STREAM = "compose.sparks.subscribe";
 const AGENT = AGENT_CATALOG[0]!.id;
 const NAMES = ["Vela", "Lyra", "Juno", "Kiwi", "Nova", "Pyxis"] as const;
 type Name = (typeof NAMES)[number];
@@ -139,6 +166,7 @@ function world(sparks: readonly SparkRecord[] = NAMES.map((name) => spark(name))
     },
   };
 }
+type World = ReturnType<typeof world>;
 
 /** What a refused ask is answered with, as a door sends it; undefined when it was not refused. */
 function refusalOf(ask: () => unknown) {
@@ -313,4 +341,379 @@ describe("the sparks' store says that a record changed", () => {
     h.unpin("Vela");
     expect(heard).toBe(1);
   });
+});
+
+const HERE = "dev-here";
+const ctx = (
+  principal: Principal,
+  more: Partial<Omit<CallerContext, "principal">> = {},
+): CallerContext => ({ principal, transport: "ws-loopback", receivedAt: 0, ...more });
+const WINDOW = ctx(
+  { kind: "local-token", tokenId: "t1", scopes: ["sparks.use"] },
+  { clientKind: "renderer" },
+);
+const PHONE = ctx({ kind: "tailnet", login: "me@example.com", self: true }, { clientKind: "ios" });
+/** Another desktop's daemon: for itself, or as the carrier of what a screen of the person's asked of it. */
+const PEER = ctx({ kind: "peer-fieldd", deviceId: "dev-b" });
+const CARRIER = ctx(PEER.principal, { onBehalfOf: { clientKind: "ios", deviceId: "dev-b" } });
+const STRANGERS: Array<[string, CallerContext]> = [
+  ["a plugin", ctx({ kind: "plugin", id: "p", scopes: ["sparks.use"] })],
+  ["an agent", ctx({ kind: "mcp-agent", sessionId: "run-1", scopes: ["sparks.use"] })],
+  ["a guest", ctx({ kind: "tailnet-guest", login: "x@example.com" }, { clientKind: "ios" })],
+  ["a copied token of no window", ctx(WINDOW.principal, { clientKind: "plugin-worker" })],
+  ["a login this desktop has not matched", ctx({ kind: "tailnet", login: "me@example.com" })],
+];
+
+/** The two doors over a world, called as the product API calls them. The audit keeps each attempt and then waits, as the
+ * real one waits for the disk, for as long as the row holds it. */
+function doors(h: World) {
+  const calls = new Map<string, Parameters<ObjectDoorsApi["register"]>[1]>();
+  const streams = new Map<string, Parameters<ObjectDoorsApi["registerSubscription"]>[1]>();
+  const attempts: unknown[] = [];
+  const failed: unknown[] = [];
+  let onDisk: Promise<void> = Promise.resolve();
+  let listening = 0;
+  registerSparkPinDoors(
+    {
+      register: (method, handler) => calls.set(method, handler),
+      registerSubscription: (method, handler) => streams.set(method, handler),
+    },
+    {
+      sparks: h.service,
+      onChange: (listener) => {
+        const off = h.records.onChange(listener);
+        listening += 1;
+        return () => {
+          listening -= 1;
+          off();
+        };
+      },
+      audit: {
+        required: async (_ctx, mutation, effect) => {
+          attempts.push(mutation);
+          await onDisk;
+          return await effect();
+        },
+      },
+      self: () => HERE,
+      onFrameFailed: (error) => failed.push(error),
+    },
+  );
+  return {
+    attempts,
+    failed,
+    listening: () => listening,
+    /** What the door answered, or the kind it refused with. */
+    pin: async (caller: CallerContext, params: unknown): Promise<unknown> => {
+      try {
+        return await calls.get(PIN)?.(caller, params);
+      } catch (error) {
+        return error instanceof RpcCallError ? error.kind : error;
+      }
+    },
+    follow: (caller: CallerContext, params?: unknown) => {
+      const frames: ComposeSparksListResult[] = [];
+      const open = streams.get(STREAM)?.(caller, params, (payload) => {
+        frames.push(ComposeSparksListResult.parse(payload));
+      });
+      if (open === undefined) throw new Error(`no door ${STREAM}`);
+      return {
+        snapshot: ComposeSparksListResult.parse(open.snapshot),
+        frames,
+        close: open.dispose,
+      };
+    },
+    /** Every attempt waits for the disk until the returned call. */
+    hold: () => {
+      const { released, release } = held();
+      onDisk = released;
+      return release;
+    },
+  };
+}
+const pinnedOf = (sparks: readonly SparkSummary[]) => pinnedSparks(sparks).map(({ name }) => name);
+
+describe("the pin's door and the sparks' stream, over a stand-in audit", () => {
+  it("give the one place left to the first of two that ask at once: both were let in while it was free, and five stand, never six", async () => {
+    const h = world();
+    for (const name of FIVE.slice(1)) h.pin(name);
+    const d = doors(h);
+    const release = d.hold();
+    const asked = (["Vela", "Pyxis"] as const).map((name, i) =>
+      d.pin(i === 0 ? WINDOW : PHONE, { spark: idOf(name), pinned: true }),
+    );
+    expect(d.attempts).toHaveLength(2);
+    release();
+    expect(await Promise.all(asked)).toEqual([
+      { spark: expect.objectContaining({ name: "Vela", device: HERE }) },
+      "RESOURCE_EXHAUSTED",
+    ]);
+    expect(h.pins()).toEqual(["Lyra", "Juno", "Kiwi", "Nova", "Vela"]);
+  });
+
+  it("answer the person's screens, and a desktop that carries what one of them asked; a desktop for itself is told the sparks here and pins nothing; anyone else is refused both", async () => {
+    const h = world();
+    const d = doors(h);
+    for (const caller of [WINDOW, ctx({ kind: "shell-main", tokenId: "s", scopes: [] }), PHONE]) {
+      expect(await d.pin(caller, { spark: idOf("Vela"), pinned: true })).toHaveProperty("spark");
+      d.follow(caller).close();
+    }
+    expect(await d.pin(CARRIER, { spark: idOf("Vela"), pinned: true })).toHaveProperty("spark");
+    const theirs = d.follow(PEER);
+    expect(theirs.snapshot.sparks.map(({ device }) => device)).toEqual(NAMES.map(() => HERE));
+    theirs.close();
+    expect(d.attempts).toHaveLength(4);
+    const strangers: Array<[string, CallerContext]> = [
+      ["a desktop for itself", PEER],
+      ...STRANGERS,
+    ];
+    for (const [who, caller] of strangers)
+      expect(await d.pin(caller, { spark: idOf("Lyra"), pinned: true }), who).toBe(
+        "FORBIDDEN_SCOPE",
+      );
+    for (const [who, caller] of STRANGERS)
+      expect(refusalOf(() => d.follow(caller))?.kind, who).toBe("FORBIDDEN_SCOPE");
+    expect(h.pins()).toEqual(["Vela"]);
+    expect(d.attempts).toHaveLength(4);
+    expect(d.listening()).toBe(0);
+  });
+
+  it("refuse what they cannot read, and a pin that nothing can come of, before the audit: no line for an act that changed nothing", async () => {
+    const h = world();
+    for (const name of FIVE) h.pin(name);
+    const d = doors(h);
+    const lyra = idOf("Lyra");
+    for (const bad of [
+      undefined,
+      {},
+      { spark: lyra },
+      { spark: lyra, pinned: "no" },
+      { spark: "Lyra", pinned: true },
+    ])
+      expect(await d.pin(WINDOW, bad), JSON.stringify(bad)).toBe("PRECONDITION_FAILED");
+    expect(await d.pin(WINDOW, { spark: NOBODY, pinned: true })).toBe("NOT_FOUND");
+    expect(await d.pin(WINDOW, { spark: idOf("Pyxis"), pinned: true })).toBe("RESOURCE_EXHAUSTED");
+    expect(refusalOf(() => d.follow(WINDOW, { device: "" }))?.kind).toBe("PRECONDITION_FAILED");
+    expect(d.attempts).toEqual([]);
+  });
+
+  it("never open on fewer sparks than there are: a record the disk does not answer refuses the stream, in the store's words", () => {
+    const h = world();
+    const d = doors(h);
+    h.lose("Juno");
+    expect(refusalOf(() => d.follow(WINDOW))).toEqual(UNREADABLE);
+    expect(d.listening()).toBe(0);
+    h.find("Juno");
+    expect(d.follow(WINDOW).snapshot.sparks.map(({ name }) => name)).toEqual([...NAMES]);
+  });
+
+  it("say so when a later frame cannot be read, and send the whole list at the next change; closed, the stream lets the store go", async () => {
+    const h = world();
+    h.pin("Vela");
+    const d = doors(h);
+    const screen = d.follow(WINDOW);
+    expect(pinnedOf(screen.snapshot.sparks)).toEqual(["Vela"]);
+    h.lose("Juno");
+    h.unpin("Vela");
+    await until(() => d.failed.length === 1);
+    expect(screen.frames).toEqual([]);
+    h.find("Juno");
+    h.pin("Lyra");
+    await until(() => screen.frames.length === 1);
+    expect(screen.frames[0]?.sparks.map(({ name }) => name)).toEqual([...NAMES]);
+    expect(pinnedOf(screen.frames[0]?.sparks ?? [])).toEqual(["Lyra"]);
+    screen.close();
+    expect(d.listening()).toBe(0);
+  });
+});
+
+/** A user root with the six sparks kept, those in `pinned` pinned in that order, as the fieldd before this boot left
+ * them. */
+function seeded(pinned: readonly Name[] = []): string {
+  const dataDir = mkdtempSync(join(tmpdir(), "vf-spark-pins-"));
+  cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
+  mkdirSync(join(dataDir, "native", "run"), { recursive: true });
+  writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
+  const records = new SparkStore({
+    home: profileHomes(dataDir).sparks,
+    keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
+  });
+  for (const name of NAMES) {
+    const place = pinned.indexOf(name);
+    records.write(spark(name, place < 0 ? {} : { pinnedAt: `2026-12-23T12:00:0${place}.000Z` }));
+  }
+  return dataDir;
+}
+
+async function bootWithMock(
+  dataDir: string,
+): Promise<{ daemon: FielddDaemon; mock: MockMgmtServer }> {
+  const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
+  await mock.start();
+  cleanup.push(() => mock.stop());
+  const daemon = await bootstrap({ dataDir, controlPort: 0 });
+  cleanup.push(() => daemon.stop());
+  return { daemon, mock };
+}
+
+async function socket(url: string, headers: Record<string, string> = {}): Promise<WsRpc> {
+  const ws = new WebSocket(url, { headers });
+  cleanup.push(() => ws.close());
+  await new Promise<void>((resolve, reject) => {
+    ws.once("open", () => resolve());
+    ws.once("error", reject);
+  });
+  return new WsRpc(ws);
+}
+
+async function connect(daemon: FielddDaemon, token: string, clientKind = "renderer") {
+  const rpc = await socket(`ws://127.0.0.1:${daemon.controlPort}`);
+  await helloAs(rpc, token, clientKind);
+  return rpc;
+}
+
+/** A renderer window token holding exactly `scopes`. */
+async function window(daemon: FielddDaemon, scopes: string[], suffix: string): Promise<WsRpc> {
+  const shell = await connect(daemon, daemon.shellToken, "shell-main");
+  const minted = (await shell.call("system.mintWindowToken", {
+    scopes,
+    label: `window-${suffix}`,
+    rendererParticipant: {
+      participantId: `renderer:desktop-test:window-${suffix}`,
+      incarnation: `renderer:desktop-test:window-${suffix}:document-1`,
+    },
+  })) as { token: string };
+  return connect(daemon, minted.token);
+}
+
+/** The person's phone over its home's product door: a tailnet principal whose login is `login`. */
+async function phoneOf(
+  daemon: FielddDaemon,
+  mock: MockMgmtServer,
+  login: string = TEST_LOGIN,
+): Promise<WsRpc> {
+  await until(() => mock.meshServes.get("product") !== undefined, 15_000);
+  const rpc = await socket(`ws://127.0.0.1:${daemon.controlPort}${productDoorPath(mock)}`, {
+    "Tailscale-User-Login": login,
+  });
+  await rpc.call("system.hello", {
+    contractsVersion: CONTRACTS_VERSION,
+    minCompatible: CONTRACTS_VERSION,
+    clientKind: "ios",
+  });
+  return rpc;
+}
+
+/** The own-actions ledger's lines for a pin, oldest first. */
+function pinLines(dataDir: string): Array<Record<string, unknown>> {
+  const dir = join(dataDir, ...LAYOUT.AUDIT_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.startsWith("own-actions.") && f.endsWith(".jsonl"))
+    .flatMap((f) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean))
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((line) => line["action"] === "compose.spark.pin");
+}
+
+/** One screen of the person's with the sparks' stream open. */
+async function following(screen: WsRpc) {
+  const sub = (await screen.call(STREAM, {})) as { subId: string; snapshot: unknown };
+  return {
+    screen,
+    snapshot: ComposeSparksListResult.parse(sub.snapshot),
+    frames: () =>
+      screen.notifications
+        .filter((n) => n.method === "compose.sparks.delta" && n.params.subId === sub.subId)
+        .map((n) => ComposeSparksListResult.parse(n.params.payload)),
+  };
+}
+
+describe("the pin's door and the sparks' stream, over a real daemon", () => {
+  it("a pin made on one screen is heard by every other: two windows and the phone, one frame each, the whole list, each row naming this desktop", async () => {
+    const dataDir = seeded(["Juno"]);
+    writeLinkFixture(dataDir);
+    const { daemon, mock } = await bootWithMock(dataDir);
+    const phone = await phoneOf(daemon, mock);
+    const one = await window(daemon, ["sparks.use"], "one");
+    const two = await window(daemon, ["sparks.use"], "two");
+    const screens = [await following(one), await following(two), await following(phone)];
+    const listed = ComposeSparksListResult.parse(await two.call("compose.sparks.list", {}));
+    const here = listed.sparks[0]?.device;
+    expect(here).toEqual(expect.any(String));
+    for (const { snapshot } of screens) expect(snapshot).toEqual(listed);
+
+    const pinned = ComposeSparksPinResult.parse(
+      await one.call(PIN, { spark: idOf("Vela"), pinned: true }),
+    ).spark;
+    expect(pinned).toMatchObject({ name: "Vela", device: here });
+    for (const { frames } of screens) await until(() => frames().length > 0);
+    const after = ComposeSparksListResult.parse(await two.call("compose.sparks.list", {}));
+    expect(pinnedOf(after.sparks)).toEqual(["Juno", "Vela"]);
+    for (const { frames } of screens) expect(frames()).toEqual([after]);
+    expect(after.sparks.map(({ device }) => device)).toEqual(NAMES.map(() => here));
+
+    // the phone takes one off, naming this desktop as it does for each of its sparks: served here
+    await phone.call(PIN, { spark: idOf("Juno"), pinned: false, device: here });
+    for (const { frames } of screens) await until(() => frames().length > 1);
+    for (const { frames } of screens)
+      expect(frames().map(({ sparks }) => pinnedOf(sparks))).toEqual([["Juno", "Vela"], ["Vela"]]);
+  }, 60_000);
+
+  it("a pin is one pair in the own-actions ledger, the spark and whether it is on; one refused with nothing changed leaves no line", async () => {
+    const dataDir = seeded(FIVE);
+    const { daemon } = await bootWithMock(dataDir);
+    const win = await window(daemon, ["sparks.use"], "audit");
+    const sixth = await win.callErr(PIN, { spark: idOf("Pyxis"), pinned: true });
+    expect(sixth).toMatchObject({
+      message: FULL.message,
+      data: { kind: FULL.kind, retryable: false, details: FULL.details },
+    });
+    const nobody = await win.callErr(PIN, { spark: NOBODY, pinned: false });
+    expect(nobody.data?.kind).toBe("NOT_FOUND");
+    await win.call(PIN, { spark: idOf("Lyra"), pinned: false });
+    await win.call(PIN, { spark: idOf("Pyxis"), pinned: true });
+    await until(() => pinLines(dataDir).filter((l) => l["phase"] === "outcome").length === 2);
+    const lines = pinLines(dataDir);
+    const said = (id: string, pinned: boolean) => ({
+      actor: expect.objectContaining({ kind: "local-token" }),
+      target: expect.objectContaining({ kind: "spark", id }),
+      attrs: expect.objectContaining({ pinned }),
+    });
+    expect(lines).toEqual([
+      expect.objectContaining({ phase: "attempt", ...said(idOf("Lyra"), false) }),
+      expect.objectContaining({
+        phase: "outcome",
+        outcome: "succeeded",
+        ...said(idOf("Lyra"), false),
+      }),
+      expect.objectContaining({ phase: "attempt", ...said(idOf("Pyxis"), true) }),
+      expect.objectContaining({
+        phase: "outcome",
+        outcome: "succeeded",
+        ...said(idOf("Pyxis"), true),
+      }),
+    ]);
+  }, 60_000);
+
+  it("a token without sparks.use is refused at the registry; a copied token of no window, and a login this desktop has not linked, at the doors", async () => {
+    const dataDir = seeded();
+    writeLinkFixture(dataDir);
+    const { daemon, mock } = await bootWithMock(dataDir);
+    const observer = await window(daemon, ["agent.observe"], "observer");
+    const copied = daemon.tokens.mint(["sparks.use"], "debug-client").token;
+    const debug = await connect(daemon, copied, "debug");
+    const stranger = await phoneOf(daemon, mock, "someone-else@example.com");
+    for (const method of [PIN, STREAM]) {
+      const params = method === PIN ? { spark: idOf("Vela"), pinned: true } : {};
+      const scoped = await observer.callErr(method, params);
+      expect(scoped.data?.kind, method).toBe("FORBIDDEN_SCOPE");
+      expect(scoped.message, method).toContain("sparks.use");
+      const kind = await debug.callErr(method, params);
+      expect(kind.data?.kind, method).toBe("FORBIDDEN_SCOPE");
+      expect(kind.message, method).toContain("own windows and devices");
+      expect((await stranger.callErr(method, params)).data?.kind, method).toBe("FORBIDDEN_SCOPE");
+    }
+    const win = await window(daemon, ["sparks.use"], "one");
+    expect(pinnedOf((await following(win)).snapshot.sparks)).toEqual([]);
+  }, 60_000);
 });
