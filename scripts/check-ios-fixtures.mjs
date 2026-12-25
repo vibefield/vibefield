@@ -373,6 +373,8 @@ const sparkFixtures = [
   "compose-sparks-list.turned.json",
   // HR-V7 (2026-11-28; S16 item 9) — a spark's summary says when its history was cleared (`historyClearedAt`)
   "compose-sparks-list.cleared.json",
+  // SA-11 (2026-12-24) — two pinned sparks and one that is not: the pins' one order, held here as `pinnedSparks` is
+  "compose-sparks-list.pinned.json",
   "needs-list.valid.json",
   "needs-list.merged.json",
   "needs-item.question.json",

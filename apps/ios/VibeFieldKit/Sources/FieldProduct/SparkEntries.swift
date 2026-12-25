@@ -205,6 +205,20 @@ public enum SparkEntries {
     }
   }
 
+  /// SA-11 (2026-12-24; DESIGN.md §8 "The phone's Chat", "The pinned sparks") — the pinned sparks of every desktop, the
+  /// first pinned first, a tie by the older spark, then by id. The contracts' own rule (`pinnedSparks`), held to the
+  /// same golden: plain text compared, never read as times and never by a locale, so a spark has one place on every
+  /// screen.
+  public static func pinned(_ entries: [SparkEntry]) -> [SparkEntry] {
+    let place = { (spark: SparkSummary) in (spark.pinnedAt ?? "", spark.createdAt, spark.id) }
+    return entries.filter { $0.spark.pinnedAt != nil }.sorted { place($0.spark) < place($1.spark) }
+  }
+
+  /// The others, in the list's own order: a pinned spark stands once, among the pins.
+  public static func unpinned(_ entries: [SparkEntry]) -> [SparkEntry] {
+    entries.filter { $0.spark.pinnedAt == nil }
+  }
+
   /// PC-D5 A, one need, one count: the sparks that need you, theirs and their agents' asks, each spark once.
   public static func needing(_ entries: [SparkEntry]) -> Int {
     entries.filter { $0.needsYou }.count

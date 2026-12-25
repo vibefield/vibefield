@@ -1,0 +1,71 @@
+{
+  "//": "SA-1 (2026-12-24) — one desktop's sparks, two of them pinned: Vela first and Juno after it, so the row reads Vela, Juno, though Juno is the older, stands first by name and by id, and was the last at work. Lyra is not pinned and carries no key: fieldd takes the key off with the pin and never writes null. A pin leaves `updatedAt` as it stands.",
+  "sparks": [
+    {
+      "id": "sp-j8n4w2re",
+      "name": "Juno",
+      "face": {
+        "seed": 3301877712
+      },
+      "agent": "claude",
+      "profiles": ["native"],
+      "thinksUnder": "native",
+      "folder": "/Users/you/Library/Application Support/VibeField/users/u-1f3a/sparks/juno",
+      "createdAt": "2026-10-30T10:05:00.000Z",
+      "updatedAt": "2026-12-23T21:40:11.204Z",
+      "turnedAt": "2026-10-30T10:06:18.000Z",
+      "pinnedAt": "2026-12-24T09:13:02.551Z",
+      "session": {
+        "runtimeRunId": "run-44",
+        "terminalSessionId": "pty-7a02",
+        "live": true
+      },
+      "device": "dev-01HQ9S7UD1"
+    },
+    {
+      "id": "sp-lyra01",
+      "name": "Lyra",
+      "face": {
+        "seed": 90210417
+      },
+      "agent": "claude",
+      "profiles": ["native"],
+      "thinksUnder": "native",
+      "folder": "/Users/you/Library/Application Support/VibeField/users/u-1f3a/sparks/lyra",
+      "createdAt": "2026-10-31T09:01:38.000Z",
+      "updatedAt": "2026-12-23T16:20:00.000Z",
+      "turnedAt": "2026-10-31T09:03:05.000Z",
+      "session": {
+        "runtimeRunId": "run-38",
+        "live": false
+      },
+      "device": "dev-01HQ9S7UD1"
+    },
+    {
+      "id": "sp-vela01",
+      "name": "Vela",
+      "face": {
+        "seed": 2846113027
+      },
+      "agent": "claude",
+      "modelSelection": {
+        "modelId": "claude-opus-5-5",
+        "controls": {
+          "effort": "high"
+        }
+      },
+      "profiles": ["work", "native"],
+      "thinksUnder": "work",
+      "folder": "/Users/you/Library/Application Support/VibeField/users/u-1f3a/sparks/vela",
+      "createdAt": "2026-11-01T08:39:48.000Z",
+      "updatedAt": "2026-12-22T08:05:30.000Z",
+      "turnedAt": "2026-11-01T08:40:12.000Z",
+      "pinnedAt": "2026-12-24T09:12:40.318Z",
+      "session": {
+        "runtimeRunId": "run-31",
+        "live": false
+      },
+      "device": "dev-01HQ9S7UD1"
+    }
+  ]
+}

@@ -115,6 +115,38 @@ struct SparkShapesTests {
     #expect(none.historyClearedAt == nil)
   }
 
+  /// SA-11 (2026-12-24) — the contract's golden: Juno and Vela are pinned, and Lyra carries no key, since fieldd
+  /// takes it off with the pin.
+  @Test("SA-11: a spark says when it was pinned; one that is not pinned says nothing, by null or by no key")
+  func pinnedAt() throws {
+    let json = try Fixture.json("compose-sparks-list.pinned")
+    let list = try ComposeSparksList(json: json)
+    #expect(list.refused.isEmpty)
+    let pins = list.sparks.map { "\($0.name) \($0.pinnedAt ?? "-")" }
+    #expect(pins == ["Juno 2026-12-24T09:13:02.551Z", "Lyra -", "Vela 2026-12-24T09:12:40.318Z"])
+    let unread = list.sparks.flatMap { $0.unknownFields }
+    #expect(unread.isEmpty)
+
+    let pin: [Step] = [.key("sparks"), .index(0), .key("pinnedAt")]
+    let nulled = try ComposeSparksList(json: edited(json, pin, .null))
+    #expect(nulled.refused.isEmpty)
+    let juno = try #require(nulled.sparks.first)
+    #expect(juno.name == "Juno")
+    #expect(juno.pinnedAt == nil)
+    #expect(juno.unknownFields.isEmpty)
+    // a value the contract's reader refuses costs its own spark, never the list
+    let wrongs: [JSONValue] = [
+      .bool(true), .object(["at": .string("2026-12-24T09:12:40.318Z")]), .int(1_798_103_560_318), .string(""),
+    ]
+    for wrong in wrongs {
+      let refusing = try ComposeSparksList(json: edited(json, pin, wrong))
+      let kept = refusing.sparks.map { $0.name }
+      #expect(kept == ["Lyra", "Vela"], "\(wrong)")
+      let refused = refusing.refused.map { $0.key }
+      #expect(refused == ["sp-j8n4w2re"], "\(wrong)")
+    }
+  }
+
   @Test("a desktop's state is an OPEN word: one this build does not know is kept")
   func openDesktopState() throws {
     let json = try Fixture.json("compose-sparks-list.merged")

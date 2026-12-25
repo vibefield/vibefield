@@ -7,9 +7,10 @@ import Foundation
 // no sparks.
 //
 // The remote cut's posture (`AgentRemoteShapes.swift`): a row is refused where zod would refuse it — a required field
-// missing or of another type, `null` at a key zod reads as `.optional()` (only `turnedAt` is nullable), a bound or a
-// pattern broken — and never for an OPEN word (a desktop's state, an item's kind and state, an ask), which is kept as
-// it came. A refused row costs only itself and is named by its id; an envelope's own fault throws the list.
+// missing or of another type, `null` at a key zod reads as `.optional()` (a spark's `turnedAt`, `historyClearedAt` and
+// `pinnedAt` alone are nullable), a bound or a pattern broken — and never for an OPEN word (a desktop's state, an
+// item's kind and state, an ask), which is kept as it came. A refused row costs only itself and is named by its id; an
+// envelope's own fault throws the list.
 
 // MARK: - Ids and bounds (compose.ts, agent-index.ts, agent-session.ts)
 
@@ -65,6 +66,16 @@ enum SparkWire {
       guard valid(text) else { throw WireDecodeError(shape: shape, reason: "`\(key)` is not \(what)") }
       return text
     }
+  }
+
+  /// A known key's text where zod reads `.min(1).nullable().optional()`: null and absent both read nil, and any other
+  /// value is held to the type and the bound.
+  static func nullableText(_ object: inout WireObject, _ key: String) throws -> String? {
+    if object.fields[key]?.isNull == true {
+      _ = object.value(key)
+      return nil
+    }
+    return try object.typedString(key, 1...Int.max)
   }
 
   /// A row's own id when it is one (a refusal's name), else nil: keyless.
@@ -166,6 +177,9 @@ public struct SparkSummary: Sendable, Equatable, Identifiable {
   /// HR-V7 (2026-11-27, S16 item 9) — when its spark history was last cleared (ISO), which the thread's cleared line
   /// says; nil when it never was, and from a desktop before HR-V4 (`null` and absent read alike).
   public let historyClearedAt: String?
+  /// SA-11 (2026-12-24) — when the person pinned it (ISO), which is also its place among the pins
+  /// (`SparkEntries.pinned`); nil while it isn't pinned, and from a desktop that knows no pins.
+  public let pinnedAt: String?
   public let unknownFields: [String]
 
   public init(json: JSONValue) throws {
@@ -202,8 +216,8 @@ public struct SparkSummary: Sendable, Equatable, Identifiable {
     _ = try object.text("folder", 1...Int.max)
     createdAt = try object.text("createdAt", 1...Int.max)
     updatedAt = try object.text("updatedAt", 1...Int.max)
-    // `turnedAt` is the one nullable key: null is `never`, absent is `unknown` (read from the raw fields: the
-    // reader's own accessors read `null` as absent)
+    // `turnedAt` is the one key whose null is a word of its own: null is `never`, absent is `unknown` (read from the
+    // raw fields: the reader's own accessors read `null` as absent)
     if let raw = object.fields["turnedAt"] {
       _ = object.value("turnedAt")
       if raw.isNull {
@@ -218,13 +232,9 @@ public struct SparkSummary: Sendable, Equatable, Identifiable {
     }
     device = try object.typedString("device", SparkWire.device)
     session = try object.strictObject("session", SparkSession.init(json:))
-    // `.nullable().optional()`: null and absent read alike, as never cleared
-    if object.fields["historyClearedAt"]?.isNull == true {
-      _ = object.value("historyClearedAt")
-      historyClearedAt = nil
-    } else {
-      historyClearedAt = try object.typedString("historyClearedAt", 1...Int.max)
-    }
+    // null and absent read alike: never cleared, not pinned
+    historyClearedAt = try SparkWire.nullableText(&object, "historyClearedAt")
+    pinnedAt = try SparkWire.nullableText(&object, "pinnedAt")
     unknownFields = object.unknownFields
   }
 }

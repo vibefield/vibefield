@@ -113,6 +113,91 @@ struct SparkEntriesTests {
     #expect(tiedNames == ["Kiwi", "Vela"])
   }
 
+  // MARK: - The pins (SA-11, 2026-12-24; DESIGN.md §8 "The phone's Chat", "The pinned sparks")
+
+  /// Chat's list over the contract's golden for the pins' order, the one `pinnedSparks` is held to: Vela pinned first,
+  /// Juno after it, Lyra not at all. Juno was the last at work, so the list reads Juno, Lyra, Vela.
+  static func withPins(_ edits: [([Step], JSONValue?)] = []) throws -> [SparkEntry] {
+    var json = try Fixture.json("compose-sparks-list.pinned")
+    for (path, value) in edits { json = edited(json, path, value) }
+    return SparkEntries.entries(sparks: try ComposeSparksList(json: json).sparks, rows: [], items: [])
+  }
+
+  @Test("SA-11: the pinned sparks stand in the order they were pinned, and the others keep the list's order")
+  func pins() throws {
+    let entries = try Self.withPins()
+    let list = entries.map { $0.spark.name }
+    #expect(list == ["Juno", "Lyra", "Vela"])
+    let pinned = SparkEntries.pinned(entries).map { $0.spark.name }
+    #expect(pinned == ["Vela", "Juno"])
+    let others = SparkEntries.unpinned(entries).map { $0.spark.name }
+    #expect(others == ["Lyra"])
+    // Juno's pin taken off: it goes back where its activity puts it
+    let after = try Self.withPins([([.key("sparks"), .index(0), .key("pinnedAt")], nil)])
+    let left = SparkEntries.pinned(after).map { $0.spark.name }
+    #expect(left == ["Vela"])
+    let back = SparkEntries.unpinned(after).map { $0.spark.name }
+    #expect(back == ["Juno", "Lyra"])
+  }
+
+  @Test("SA-11: every desktop's pins stand in one order: the first pinned, then the older spark, then the id")
+  func pinOrder() throws {
+    let juno: [Step] = [.key("sparks"), .index(0)]
+    let vela: [Step] = [.key("sparks"), .index(2)]
+    let junoPin = juno + [.key("pinnedAt")]
+    let junoId = juno + [.key("id")]
+    let velaBorn = vela + [.key("createdAt")]
+    let velaDesk = vela + [.key("device")]
+    // Vela's own pin, and Juno's own birth
+    let moment = JSONValue.string("2026-12-24T09:12:40.318Z")
+    let born = JSONValue.string("2026-10-30T10:05:00.000Z")
+    let cases: [(name: String, edits: [([Step], JSONValue?)], want: [String])] = [
+      ("Juno pinned a moment sooner", [(junoPin, .string("2026-12-24T09:12:40.317Z"))], ["Juno", "Vela"]),
+      (
+        "pinned in one moment: the older spark",
+        [(junoPin, moment), (velaBorn, .string("2026-10-30T10:04:59.999Z"))], ["Vela", "Juno"]
+      ),
+      (
+        "and made in one moment: the id",
+        [(junoPin, moment), (velaBorn, born), (junoId, .string("sp-z8n4w2re"))], ["Vela", "Juno"]
+      ),
+      // read as times, Juno's would come first
+      ("plain text", [(junoPin, .string("2026-12-24T09:12:40Z"))], ["Vela", "Juno"]),
+      // never the home's own first
+      ("Vela on another desktop", [(velaDesk, .string("dev-01HQ9S7XZ2"))], ["Vela", "Juno"]),
+    ]
+    for each in cases {
+      let entries = try Self.withPins(each.edits)
+      // Chat's list has Juno first in every case, so no order found here is the list's own
+      let first = entries.first?.spark.name
+      #expect(first == "Juno", "\(each.name)")
+      let got = SparkEntries.pinned(entries).map { $0.spark.name }
+      #expect(got == each.want, "\(each.name)")
+    }
+  }
+
+  /// One desktop holds five pins at most (`SPARK_PINS_MAX`), and the home's merged list holds every desktop's.
+  @Test("SA-11: no pin is cut: five on each of two desktops are ten, in the order they were pinned")
+  func everyPin() throws {
+    let golden = try Fixture.json("compose-sparks-list.pinned")
+    let juno = try #require(golden["sparks"]?.arrayValue?.first)
+    // the two desktops pinned in turn, and the list, with one activity for all ten, goes by name: the other way round
+    let ten = (0..<10).map { place -> JSONValue in
+      let own = [
+        "id": "sp-star0\(place)", "name": "Star \(9 - place)",
+        "device": place.isMultiple(of: 2) ? Self.home : "dev-01HQ9S7XZ2",
+        "pinnedAt": "2026-12-24T09:1\(place):00.000Z",
+      ]
+      return own.reduce(juno) { spark, each in edited(spark, [.key(each.key)], .string(each.value)) }
+    }
+    let entries = try Self.withPins([([.key("sparks")], .array(ten))])
+    let list = entries.map { $0.spark.name }
+    let byName = (0..<10).map { "Star \($0)" }
+    #expect(list == byName)
+    let pinned = SparkEntries.pinned(entries).map { $0.spark.name }
+    #expect(pinned == Array(byName.reversed()))
+  }
+
   // MARK: - The status, the first that holds
 
   @Test("its own run waits on you while it runs: a question asks, a permission needs your OK, else stuck")
