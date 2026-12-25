@@ -16,6 +16,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "../field/desk/bar/bar-motion";
+import { openSmallChat, smallChatOpenings } from "../frame/sparks/small-chat";
+import { getActiveView } from "../frame/view-state";
 import { NewSparkSheetView, type SheetPortal } from "./NewSparkSheetView";
 import {
   agentLine,
@@ -55,6 +57,9 @@ import type { Starter } from "./thread-items";
 // night's moment, the night steps aside, and the edge closes onto the sky; Cancel, Esc or the dim open it back and hand
 // the night back at the window's moment; Create takes the sheet and its window away as one. Where no night can be lent,
 // or the window cannot draw, it rises as it always has.
+// SA-7 (2026-12-24; DESIGN.md §8 "A spark's chat, over any view"): a hatch takes a moment, and the window may show another
+// view by its end. The change of view folded the sheet, and the spark's chat opens over that view, unless you have opened a
+// chat since you pressed Create.
 
 /** How long Create waits for the new spark's row to draw before the face flies (the list re-reads its records). */
 const ROW_WAIT_MS = 1_500;
@@ -381,6 +386,7 @@ function Sheet({
     if (trimmed === "" || agentId === undefined || thinksUnder === undefined || creating) return;
     setCreating(true);
     setRefusal(null);
+    const openings = smallChatOpenings();
     let spark: SparkSummary;
     try {
       spark = await port.hatch({
@@ -409,9 +415,18 @@ function Sheet({
     // its row: the list reads the records again, Chat chooses it (with the first job it carries, which Chat sends
     // once its row is read with a session), and the face flies there
     refreshSparks();
-    chooseSpark(spark.id, job === null || jobLeaving ? undefined : job.words);
-    const row = await rowOf(spark.id);
-    if (row !== null && standing.current) await hatch.current?.fly(row);
+    const firstJob = job === null || jobLeaving ? undefined : job.words;
+    if (firstJob === undefined && getActiveView() !== "assistant") {
+      // Chat isn't the view: its chat opens there, over it, and waits for its row. A first job stays with Chat, whose night
+      // it came from. No face flies: the sheet has left with Chat's view. A chat you have opened meanwhile stays as it is:
+      // this would take another spark's away as you write in it, and fold the new spark's own, whose star stands before the
+      // hatch answers.
+      if (smallChatOpenings() === openings) openSmallChat(spark.id, null);
+    } else {
+      chooseSpark(spark.id, firstJob);
+      const row = await rowOf(spark.id);
+      if (row !== null && standing.current) await hatch.current?.fly(row);
+    }
     if (standing.current) onClose();
   }, [
     agent,

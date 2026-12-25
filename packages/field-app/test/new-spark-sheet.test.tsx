@@ -8,20 +8,38 @@ import {
   type AgentModelsResult,
   type AgentProfileSet,
   type AgentProviderSummary,
+  type FrameView,
+  type SparkId,
   type SparkSummary,
 } from "@vibefield/contracts";
-import { act } from "react";
+import { act, useEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewSparkSheet } from "../src/chat/NewSparkSheet";
 import type { NewSparkPort } from "../src/chat/new-spark";
-import { type SparksPort, startSparksFeed } from "../src/chat/sparks-feed";
+import {
+  type SparksPort,
+  startSparksFeed,
+  takeFirstJob,
+  useChooseRequest,
+} from "../src/chat/sparks-feed";
+import { STARTERS, type Starter } from "../src/chat/thread-items";
 import { FIXTURE_NATIVE, FIXTURE_WORK } from "../src/design-system/profiles-fixtures";
+import {
+  foldSmallChat,
+  letGoSmallChat,
+  openSmallChat,
+  resetSmallChatForTest,
+  smallChatNow,
+} from "../src/frame/sparks/small-chat";
+import { resetActiveViewForTest, subscribeActiveView } from "../src/frame/view-state";
+import { type FieldHost, setHost } from "../src/host";
 
 // THE NEW SPARK SHEET (SP-1c; DESIGN.md §8 "The New spark sheet"), through the shipping controller and view over a
 // stub of its doors: it opens holding a suggested name, selected; ↻ deals another face; the agent menu reads its
-// agent's picker once; Create hatches what it asked, flies the face to its row and folds; a refusal is said where the
-// sheet asked; Esc folds the menu, then the sheet; and a folded sheet stays for its leave.
+// agent's picker once; Create hatches what it asked, flies the face to its row and folds, or opens the spark's chat over
+// the view the window shows by then; a refusal is said where the sheet asked; Esc folds the menu, then the sheet; and a
+// folded sheet stays for its leave.
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -111,11 +129,16 @@ function portOf(sets: readonly AgentProfileSet[] = [FIXTURE_NATIVE]) {
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let stopFeed: (() => void) | null = null;
+let chatRoot: Root | null = null;
 afterEach(async () => {
   stopFeed?.();
   stopFeed = null;
   await act(async () => root?.unmount());
   root = null;
+  await act(async () => chatRoot?.unmount());
+  chatRoot = null;
+  resetSmallChatForTest();
+  resetActiveViewForTest();
   host?.remove();
   host = null;
   for (const row of document.querySelectorAll(".vf-chat-row")) row.remove();
@@ -124,15 +147,61 @@ afterEach(async () => {
 
 const settle = (ms = 0) => act(async () => new Promise((done) => setTimeout(done, ms)));
 
-async function open(port: NewSparkPort, onClose = vi.fn()): Promise<typeof onClose> {
+async function open(
+  port: NewSparkPort,
+  onClose = vi.fn(),
+  job: Starter | null = null,
+): Promise<typeof onClose> {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () =>
-    root?.render(<NewSparkSheet open port={port} onClose={onClose} container={host} />),
+    root?.render(<NewSparkSheet open port={port} onClose={onClose} container={host} job={job} />),
   );
   await settle();
   return onClose;
+}
+
+/** The view the window shows, as its host says it; the answer says another. */
+function showing(first: FrameView): (view: FrameView) => void {
+  let say: (state: { readonly view: FrameView }) => void = () => undefined;
+  setHost({
+    view: {
+      set: async (view: FrameView) => ({ view }),
+      onState: (told: typeof say) => {
+        say = told;
+        told({ view: first });
+        return () => undefined;
+      },
+    },
+  } as unknown as FieldHost);
+  subscribeActiveView(() => undefined);
+  return (view) => say({ view });
+}
+
+/** Chat's ear: the sparks it is asked to choose from now on. */
+async function chatHears(): Promise<readonly SparkId[]> {
+  const heard: SparkId[] = [];
+  function Chat(): null {
+    const asked = useChooseRequest();
+    const before = useRef(asked);
+    useEffect(() => {
+      if (asked !== null && asked !== before.current) heard.push(asked.spark);
+    }, [asked]);
+    return null;
+  }
+  chatRoot = createRoot(document.createElement("div"));
+  await act(async () => chatRoot?.render(<Chat />));
+  return heard;
+}
+
+/** The new spark's row in Chat's list, where its face flies to. */
+function standRow(): void {
+  const row = document.createElement("div");
+  row.className = "vf-chat-row";
+  row.dataset.spark = "sp-polaris";
+  row.innerHTML = '<span class="vf-spark-face"></span>';
+  document.body.appendChild(row);
 }
 
 const $ = <T extends Element = HTMLElement>(selector: string): T | null =>
@@ -256,12 +325,10 @@ describe("the New spark sheet", () => {
   });
 
   it("hatches what it asked, flies the face to its row in Chat, and folds", async () => {
+    showing("assistant");
+    const heard = await chatHears();
     const port = portOf();
-    const row = document.createElement("div");
-    row.className = "vf-chat-row";
-    row.dataset.spark = "sp-polaris";
-    row.innerHTML = '<span class="vf-spark-face"></span>';
-    document.body.appendChild(row);
+    standRow();
     const onClose = await open(port);
     await press(named("Create Polaris"));
     await settle();
@@ -275,6 +342,119 @@ describe("the New spark sheet", () => {
     );
     expect(port.hatch.mock.calls[0]?.[0]).not.toHaveProperty("modelSelection");
     expect(onClose).toHaveBeenCalledTimes(1);
+    // Chat chooses it, and no chat stands over Chat
+    expect(heard).toEqual(["sp-polaris"]);
+    expect(smallChatNow()).toBeNull();
+  });
+
+  it.each(["canvas", "godview", "history"] as const)(
+    "opens the spark's chat over %s when the window went there while it hatched, and Chat keeps its thread (SA-7)",
+    async (view) => {
+      const goTo = showing("assistant");
+      const heard = await chatHears();
+      const port = portOf();
+      let answer: () => void = () => undefined;
+      port.hatch.mockImplementationOnce(async (params) => {
+        await new Promise<void>((done) => {
+          answer = done;
+        });
+        return sparkOf(params);
+      });
+      const onClose = await open(port);
+      await press(named("Create Polaris"));
+      // a change of view folds the sheet, and its hatch goes on
+      goTo(view);
+      await act(async () =>
+        root?.render(<NewSparkSheet open={false} port={port} onClose={onClose} container={host} />),
+      );
+      expect(smallChatNow()).toBeNull();
+      await act(async () => answer());
+      await settle();
+      expect(smallChatNow()).toMatchObject({ spark: "sp-polaris", open: true, from: null });
+      expect(heard).toEqual([]);
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  describe("a chat you open while the spark hatches (SA-7)", () => {
+    /** Create is pressed, the window goes to Canvas, `meanwhile` happens there, and the hatch answers. */
+    async function hatches(meanwhile: () => void): Promise<void> {
+      const goTo = showing("assistant");
+      const port = portOf();
+      let answer: () => void = () => undefined;
+      port.hatch.mockImplementationOnce(async (params) => {
+        await new Promise<void>((done) => {
+          answer = done;
+        });
+        return sparkOf(params);
+      });
+      const onClose = await open(port);
+      await press(named("Create Polaris"));
+      goTo("canvas");
+      await act(async () =>
+        root?.render(<NewSparkSheet open={false} port={port} onClose={onClose} container={host} />),
+      );
+      meanwhile();
+      await act(async () => answer());
+      await settle();
+    }
+
+    // its record is written before its first session starts, so its star can be pressed before the hatch answers
+    it("is left open when it is the new spark's own, opened from its star", async () => {
+      await hatches(() => openSmallChat("sp-polaris", null));
+      expect(smallChatNow()).toMatchObject({ spark: "sp-polaris", open: true });
+    });
+
+    it("is not folded again, nor opened again once you have folded it", async () => {
+      await hatches(() => {
+        openSmallChat("sp-polaris", null);
+        foldSmallChat();
+      });
+      expect(smallChatNow()).toMatchObject({ spark: "sp-polaris", open: false });
+    });
+
+    it("keeps its place when it is another spark's, which you may be writing in", async () => {
+      await hatches(() => openSmallChat("sp-vela0001", null));
+      expect(smallChatNow()).toMatchObject({ spark: "sp-vela0001", open: true });
+    });
+
+    it("counts also once nothing stands of it, as where Chat has had the thread since", async () => {
+      await hatches(() => {
+        openSmallChat("sp-vela0001", null);
+        letGoSmallChat();
+      });
+      expect(smallChatNow()).toBeNull();
+    });
+  });
+
+  it("takes the place of a chat that stood before Create was pressed", async () => {
+    showing("canvas");
+    openSmallChat("sp-vela0001", null);
+    await open(portOf());
+    await press(named("Create Polaris"));
+    await settle();
+    expect(smallChatNow()).toMatchObject({ spark: "sp-polaris", open: true });
+  });
+
+  it("folds at once where it still stands then: there is no row of Chat's to wait for", async () => {
+    showing("canvas");
+    const onClose = await open(portOf());
+    await press(named("Create Polaris"));
+    await settle();
+    expect(smallChatNow()?.spark).toBe("sp-polaris");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a first job with Chat, whose night it came from, whichever view the window shows by then", async () => {
+    showing("canvas");
+    const heard = await chatHears();
+    standRow();
+    await open(portOf(), vi.fn(), STARTERS[0] ?? null);
+    await press(named("Create Polaris"));
+    await settle();
+    expect(heard).toEqual(["sp-polaris"]);
+    expect(takeFirstJob("sp-polaris")).toBe(STARTERS[0]?.words);
+    expect(smallChatNow()).toBeNull();
   });
 
   it("says a refusal where the sheet asked, stays open, and lets the name be changed", async () => {

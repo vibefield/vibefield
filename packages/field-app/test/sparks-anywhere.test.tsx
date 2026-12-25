@@ -25,7 +25,11 @@ import {
 import { publishGodviewDeck, resetGodviewDeckDoorForTest } from "../src/frame/deck-door";
 import { openSparkChat, resetSparkChatDoorForTest } from "../src/frame/spark-chat-door";
 import { SparksAnywhere, type SparksAnywhereProps } from "../src/frame/sparks/SparksAnywhere";
-import { letGoSmallChat, resetSmallChatForTest } from "../src/frame/sparks/small-chat";
+import {
+  letGoSmallChat,
+  openSmallChat,
+  resetSmallChatForTest,
+} from "../src/frame/sparks/small-chat";
 import { resetActiveViewForTest } from "../src/frame/view-state";
 import { type FieldHost, setHost } from "../src/host";
 
@@ -478,7 +482,6 @@ describe("the chat hung from the row", () => {
 
   it("opens and waits for a spark Chat's list does not hold yet, and is named once it does", async () => {
     await mount();
-    const { openSmallChat } = await import("../src/frame/sparks/small-chat");
     await settled(() => openSmallChat(idOf("Nova"), null));
     expect(handed.at(-1)).toMatchObject({ spark: idOf("Nova"), active: true });
     expect(glass().hasAttribute("aria-label")).toBe(false);
@@ -754,6 +757,56 @@ describe("where the keyboard is (DESIGN.md §8, The keyboard)", () => {
     await settled(() => field().focus());
     await key("Escape");
     expect(document.activeElement).toBe(later);
+  });
+
+  describe("when no hand opened it: a spark made meanwhile opens its chat by itself (`NewSparkSheet`)", () => {
+    const made = (name: string): Promise<void> => settled(() => openSmallChat(idOf(name), null));
+
+    it("stays where you are writing, and is in the message once its star opens the chat", async () => {
+      await mount();
+      const writing = await typingIn(elsewhere());
+      await made("Lyra");
+      expect(isOpen()).toBe(true);
+      expect(document.activeElement).toBe(writing);
+      await click(starOf("Lyra"));
+      expect(isOpen()).toBe(false);
+      expect(document.activeElement).toBe(writing);
+      await press("Lyra");
+      expect(document.activeElement).toBe(field());
+    });
+
+    it("stays in the chat when it takes the place of the one you are writing in: nothing you type on is the desk's or another spark's", async () => {
+      await mount();
+      const before = await typingIn(elsewhere());
+      await digit(5);
+      await type("half a sent");
+      const desk = deskHears();
+      await made("Lyra");
+      await key("e");
+      await key("Backspace");
+      expect(desk).toEqual([]);
+      expect(field().textContent).toBe("");
+      expect(document.activeElement).toBe(glass());
+      await key("Escape");
+      expect(isOpen()).toBe(false);
+      expect(document.activeElement).toBe(before);
+    });
+
+    it("stays there where a chat was opened by hand before, whether it is still drawn or Chat has had it since", async () => {
+      await mount();
+      const writing = await typingIn(elsewhere());
+      await digit(5);
+      await key("Escape");
+      await made("Lyra");
+      expect([isOpen(), document.activeElement]).toEqual([true, writing]);
+      // folded by its star, its opening is still nobody's
+      await click(starOf("Lyra"));
+      await made("Juno");
+      expect([isOpen(), document.activeElement]).toEqual([true, writing]);
+      await settled(letGoSmallChat);
+      await made("Kiwi");
+      expect([isOpen(), document.activeElement]).toEqual([true, writing]);
+    });
   });
 
   it("finds its way back through a turn to another spark, and each opening from outside begins anew", async () => {

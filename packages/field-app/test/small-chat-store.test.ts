@@ -15,6 +15,7 @@ import {
   resetSmallChatForTest,
   type SmallChatNow,
   smallChatNow,
+  smallChatOpenings,
   useSmallChat,
 } from "../src/frame/sparks/small-chat";
 
@@ -119,6 +120,15 @@ describe("which spark's chat stands", () => {
     foldSmallChat();
     letGoSmallChat();
     expect(smallChatNow()).toBeNull();
+  });
+
+  it("the count can be read while nothing stands too", () => {
+    const before = smallChatOpenings();
+    openSmallChat(VELA, IN_THE_ROW);
+    expect(smallChatOpenings()).toBe(before + 1);
+    foldSmallChat();
+    letGoSmallChat();
+    expect(smallChatOpenings()).toBe(before + 1);
   });
 });
 

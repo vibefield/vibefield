@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { SmallChat, type SmallChatProps } from "../../chat/SmallChat";
@@ -119,6 +120,9 @@ export function SparksAnywhere({
     [shown, marks, pins, chat],
   );
 
+  /** The last opening by hand: by a star, or its key. A spark just made opens its chat by itself (`NewSparkSheet.tsx`), and
+   * you may be writing elsewhere by then, so that one is given no caret. */
+  const [byHand, setByHand] = useState(0);
   const open = useCallback(
     (spark: SparkId, from: StarBox | null) => {
       const standing = smallChatNow();
@@ -126,8 +130,13 @@ export function SparksAnywhere({
       // Only an opening folds what lies over the window, so the star of an open chat folds that chat alone. Its key,
       // pressed while something lies over it, folds that, and the chat is back in sight.
       const folded = !(stands && from !== null) && onFoldSurfaces();
-      if (inChat) chooseSpark(spark);
-      else openSmallChat(spark, from, folded);
+      if (inChat) {
+        chooseSpark(spark);
+        return;
+      }
+      openSmallChat(spark, from, folded);
+      const now = smallChatNow();
+      if (now?.open) setByHand(now.seq);
     },
     [inChat, onFoldSurfaces],
   );
@@ -174,6 +183,7 @@ export function SparksAnywhere({
       {inChat || small === null ? null : (
         <ChatFromRow
           small={small}
+          byHand={byHand}
           stars={stars}
           bar={bar}
           keys={keys}
@@ -200,6 +210,7 @@ const openInChat = (): void => void requestView("assistant");
  * is never keyed by one. */
 function ChatFromRow({
   small,
+  byHand,
   stars,
   bar,
   keys,
@@ -207,6 +218,7 @@ function ChatFromRow({
   doors,
 }: {
   readonly small: SmallChatNow;
+  readonly byHand: number;
   readonly stars: readonly SparksRowStar[];
   readonly bar: boolean;
   readonly keys: ViewKeys;
@@ -216,6 +228,8 @@ function ChatFromRow({
   const { spark, open, from, seq } = small;
   const shown = useSparkShown(spark);
   const { root, onEscape } = useChatKeyboard(small, settingsOpen, keys);
+  // Chat's own view takes the chat down: an opening by hand before this one was drawn is none of its own
+  const [first] = useState(seq);
 
   // What it takes of the window's right, its 440 and the 16 beside it (small-chat-shell.css): the status line centres on
   // the rest (status-line.css).
@@ -242,7 +256,7 @@ function ChatFromRow({
         {...doors}
         spark={spark}
         active={open && !settingsOpen}
-        openings={seq}
+        openings={byHand < first ? 0 : byHand}
         onMinimize={foldSmallChat}
         onOpenInChat={openInChat}
       />

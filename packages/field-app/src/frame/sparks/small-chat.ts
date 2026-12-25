@@ -56,6 +56,11 @@ export function smallChatNow(): SmallChatNow | null {
   return now;
 }
 
+/** The window's openings so far, also while nothing stands: whether a chat was opened since this was last read. */
+export function smallChatOpenings(): number {
+  return openings;
+}
+
 function subscribe(fn: () => void): () => void {
   listeners.add(fn);
   return () => {
