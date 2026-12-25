@@ -64,6 +64,13 @@ export interface GodviewStageProps {
   className?: string;
 }
 
+/** What the maximized deck lends on the document to what stands in its title
+ * bar from outside the stage: each property, and the stage's own it is read off. */
+const BAR_LENT = [
+  ["--vf-godview-bar-ink", "--deck-ink"],
+  ["--vf-godview-bar-ground", "--deck-frame"],
+] as const;
+
 /** The visual shell shared by the live overlay and isolated design fixtures.
  * Runtime ownership stays outside: this component only establishes the exact
  * stage DOM, layer order, attributes, and terminal-deck slot. */
@@ -150,17 +157,22 @@ export function GodviewStage({
     deck: deckRef,
     body: bodyRef,
   });
-  // The maximized deck's ink, for the one search button standing in its title
-  // bar — the frame's, outside this stage (§8 "Search — the Peek"): the window's
-  // stage lends it on the document while the terminals are maximized.
+  // The maximized deck's ink and its ground, for what stands in its title bar
+  // from outside this stage: the frame's one search button (§8 "Search — the
+  // Peek"), its package, and the sparks' row, whose stars cut their rings from
+  // the ground behind them (SA-6, 2026-12-24). The window's stage lends both on
+  // the document while the terminals are maximized.
   useLayoutEffect(() => {
     const root = deckRef.current?.closest<HTMLElement>(".vf-godview");
     if (!publishesDeck || !maximized || !root) return;
     const page = document.documentElement;
-    const ink = getComputedStyle(root).getPropertyValue("--deck-ink").trim();
-    if (ink !== "") page.style.setProperty("--vf-godview-bar-ink", ink);
+    const own = getComputedStyle(root);
+    for (const [lent, from] of BAR_LENT) {
+      const value = own.getPropertyValue(from).trim();
+      if (value !== "") page.style.setProperty(lent, value);
+    }
     return () => {
-      page.style.removeProperty("--vf-godview-bar-ink");
+      for (const [lent] of BAR_LENT) page.style.removeProperty(lent);
     };
   }, [publishesDeck, maximized, style]);
   return (
@@ -283,7 +295,8 @@ function DeckReadout({ says }: { says: DeckReadoutKind | null }): ReactElement {
  * §13): at the lip's right end, minimize then maximize — the order windows keep
  * them. Maximized, the lip is the title bar and its end is a hairline, minimize
  * and restore (the frame's Apps and search stand at the bar's left end — the
- * frame's one button each, never a second one here). Beside the separator, never in
+ * frame's one button each, never a second one here — and its sparks before the
+ * hairline, which is drawn only where one stands). Beside the separator, never in
  * it: the whole lip drags the edge but never its buttons, and a separator's
  * children are presentational to assistive technology.
  */

@@ -87,7 +87,12 @@ export function GodviewHeadView({
     if (element === null) return;
     const measure = (): void => {
       const width = Math.floor(element.clientWidth);
-      setShown(storiesShown(count, width > 0 ? width : null));
+      // A box that is laid out has its height even with no width left, and then
+      // there is no room: one circle stands, never all of them over the sparks'
+      // row (SA-6, 2026-12-24). With neither it isn't laid out, so its room
+      // isn't known yet.
+      const laidOut = width > 0 || element.clientHeight > 0;
+      setShown(storiesShown(count, laidOut ? width : null));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;

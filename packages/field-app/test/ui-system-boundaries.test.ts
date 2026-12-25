@@ -2106,6 +2106,9 @@ describe("UI system ownership boundaries", () => {
       "frame/PackageCircleView.tsx",
       // SA-2 — the star that takes a press
       "frame/SparkStarButton.tsx",
+      // SA-6 — the pinned sparks at the head's right end
+      "frame/sparks/SparksAnywhere.tsx",
+      "frame/sparks/SparksRowView.tsx",
       "frame/cards/CarriedCardLayer.tsx",
       "frame/Composer.tsx",
       "frame/ComposerLine.tsx",
@@ -2227,6 +2230,7 @@ describe("UI system ownership boundaries", () => {
       "frame/peek.css",
       "frame/package-circle.css",
       "frame/spark-star.css",
+      "frame/sparks/sparks-row.css",
       "frame/cards/carried.css",
       "field/desk/bar/selection-bar.css",
       "field/desk/pegboard/pegboard.css",

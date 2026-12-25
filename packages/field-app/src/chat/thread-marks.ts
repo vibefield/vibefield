@@ -20,7 +20,10 @@ export const THREAD_MARK_WORDS: Readonly<Record<ThreadMark, string>> = {
 
 /** What a row's dot says that its status word does not: unread, or a need that has ended; null for no dot, or for a
  * need standing now, which the word says itself (Asking you). */
-export function lastingMarkOf(entry: SparkEntry, mark: ThreadMark | null): string | null {
+export function lastingMarkOf(
+  entry: Pick<SparkEntry, "needsYou">,
+  mark: ThreadMark | null,
+): string | null {
   if (mark === null || (mark === "needs" && entry.needsYou)) return null;
   return THREAD_MARK_WORDS[mark];
 }

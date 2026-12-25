@@ -1300,13 +1300,17 @@
 
 /* Maximized, 8 in: a hairline, minimize, restore. The frame's search button
    stands beside Apps at the bar's left end — the frame's one button in another place
-   (peek.css), never a second one here. */
+   (peek.css), never a second one here. The hairline parts the two from the
+   pinned sparks, which stand before it (frame/sparks/sparks-row.css), so it is
+   no wider than their row says it is: with no star there it isn't drawn (SA-6,
+   2026-12-24). */
 .vf-godview[data-godview-deck="maximized"] .vf-godview-deck-controls {
   right: 8px;
 }
 
 .vf-godview-deck-hair {
   width: 1px;
+  max-width: var(--vf-sparks-row-width, 0px);
   height: 14px;
   margin: 0 4px;
   background: color-mix(in srgb, var(--deck-ink) 16%, transparent);

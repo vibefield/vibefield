@@ -1,0 +1,235 @@
+/* The sparks' row (SA-6, 2026-12-24; DESIGN.md §8 "The sparks' row", §5 the line's glass, §6, §10): the pinned sparks as
+   stars at the head's right end, the same in every view. Tokens only. How wide it is and where each star sits are sums,
+   handed to it from one table (`row-model.ts`). */
+
+/* ── THE ROW ───────────────────────────────────────────────────────────────
+   Apps' mirror: one capsule of the line's glass, 40 tall at `top-2`, laid from its right end, 16 from the window's. It
+   stands with the frame (61), above every view and an open sheet's dim, before the status line in the document. It is in
+   the window's drag strip, so it is no-drag, the glass between two stars too. */
+.vf-sparks-row {
+  --vf-sparks-right: 16px;
+  --vf-sparks-axis: 28px;
+  --vf-sparks-glide: 0s;
+  --vf-sparks-ink: var(--vf-text-primary);
+  position: absolute;
+  z-index: 61;
+  top: 8px;
+  right: var(--vf-sparks-right);
+  height: 40px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline),
+    var(--vf-shadow-island);
+  transition:
+    width var(--vf-sparks-glide) var(--vf-ease-island),
+    opacity 200ms ease;
+}
+
+.dark .vf-sparks-row {
+  background: color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
+}
+
+/* Who stands in it changed: the glass and the stars glide to their new places. When it is the row that changed its
+   place, into the bar or out of it, nothing glides. */
+.vf-sparks-row[data-glides] {
+  --vf-sparks-glide: 600ms;
+}
+
+/* it fades with its last star, and in with its first (at the foot) */
+.vf-sparks-row[data-empty] {
+  opacity: 0;
+}
+
+/* ── A STAR ────────────────────────────────────────────────────────────────
+   Its button is its seat: placed from the row's right end, on the row's axis. What glides, comes in and goes is the
+   button; the star's own lift under the pointer is its face's (spark-star.css). */
+.vf-sparks-star {
+  --vf-spark-star-lift: 1.09;
+  position: absolute;
+  top: 5px;
+  transition:
+    right var(--vf-sparks-glide) var(--vf-ease-island),
+    opacity 200ms ease,
+    transform 520ms var(--vf-ease-island);
+}
+
+.vf-sparks-star:active {
+  --vf-spark-star-lift: 0.94;
+}
+
+/* the ring of the star whose chat is open: 2, and 2 clear of its disc. It takes no press, as the glass there takes none */
+.vf-sparks-star::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--vf-sparks-ink);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 200ms ease,
+    transform 280ms var(--vf-ease-pop);
+  pointer-events: none;
+}
+
+.vf-sparks-star[data-open]::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* the keyboard's ring stands where that one does, so on an open star it is the next one out */
+.vf-sparks-star[data-open]:focus-visible {
+  outline-offset: 5px;
+}
+
+/* it goes where it sat, smaller and fading (`LEAVES_MS`) */
+.vf-sparks-star[data-leaving] {
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 260ms ease,
+    transform 260ms var(--vf-ease-island);
+  pointer-events: none;
+}
+
+/* ── THE LABEL ─────────────────────────────────────────────────────────────
+   One for the row, under the star pointed at: 6 below the capsule, its middle under the star's, and never nearer than 8
+   to the window's edge. It moves to the next star at once, so its place has no transition; it comes 4 down into it. */
+.vf-sparks-label {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: var(--vf-sparks-at);
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 20px;
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island);
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  translate: min(50%, calc(var(--vf-sparks-right) + var(--vf-sparks-at) - 8px)) 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+  pointer-events: none;
+}
+
+.vf-sparks-label[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+.vf-sparks-label > b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vf-sparks-label > span {
+  color: var(--vf-text-secondary);
+}
+
+.vf-sparks-label > span[data-needs] {
+  color: var(--vf-ink-attention);
+}
+
+.vf-sparks-label > kbd {
+  color: var(--vf-text-tertiary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* ── IN THE TERMINALS' TITLE BAR (GV-D11; §8 "The deck") ───────────────────
+   While Godview's terminals fill the window the stars stand alone in their title bar: 22 and 6 apart, on the bar's axis
+   (15), before the hairline, minimize and restore (8 · two buttons · three gaps of 4 · the hairline's 9). No glass, and
+   the row itself takes no pointer, so the bar still moves the window between two stars. The ink and the ground are the
+   deck's, lent on the document by Godview's stage; a star cuts its ring from the ground, so its button wears it. */
+.vf-sparks-row[data-bar] {
+  --vf-sparks-right: calc(8px + 2 * var(--vf-godview-deck-control-width) + 3 * 4px + 9px);
+  --vf-sparks-axis: 15px;
+  --vf-sparks-ink: var(--vf-godview-bar-ink, var(--vf-text-primary));
+  top: 4px;
+  height: 22px;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.dark .vf-sparks-row[data-bar] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.vf-sparks-row[data-bar] > .vf-sparks-star {
+  top: 0;
+  background: var(--vf-godview-bar-ground, transparent);
+}
+
+.vf-sparks-row[data-bar] > .vf-sparks-star::after {
+  inset: -3px;
+  box-shadow: inset 0 0 0 1.5px var(--vf-sparks-ink);
+}
+
+.vf-sparks-row[data-bar] > .vf-sparks-star[data-open]:focus-visible {
+  outline-offset: 4px;
+}
+
+.vf-sparks-row[data-bar] > .vf-sparks-label {
+  top: calc(100% + 8px);
+}
+
+/* Out of the bar with the package and search (§6): the stars fade where they stand over 120ms, taking no press, and only
+   then the row is back in the head, over the 200 above. */
+.vf-sparks-row[data-step="out"] {
+  opacity: 0;
+  transition-duration: 120ms;
+}
+
+.vf-sparks-row[data-step="out"] > .vf-sparks-star {
+  pointer-events: none;
+}
+
+/* ── COMING IN ─────────────────────────────────────────────────────────────
+   The row fades in with its first star, and a star that joins it fades in at its seat; one whose chat was opened from a
+   star elsewhere comes from that star's middle, at its size (`flightOf`). */
+@starting-style {
+  .vf-sparks-row,
+  .vf-sparks-star {
+    opacity: 0;
+  }
+
+  .vf-sparks-star[data-flies] {
+    opacity: 1;
+    transform: translate(
+        calc(var(--vf-sparks-from-x) + var(--vf-sparks-right) + var(--vf-sparks-at) - 100vw),
+        calc(var(--vf-sparks-from-y) - var(--vf-sparks-axis))
+      )
+      scale(var(--vf-sparks-from-scale));
+  }
+}
+
+/* M6: each is where it is going at once */
+@media (prefers-reduced-motion: reduce) {
+  .vf-sparks-row,
+  .vf-sparks-star,
+  .vf-sparks-star[data-leaving],
+  .vf-sparks-star::after,
+  .vf-sparks-label {
+    transition: none;
+  }
+}

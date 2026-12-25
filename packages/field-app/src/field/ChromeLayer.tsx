@@ -47,6 +47,7 @@ import type { FrameActRun } from "../frame/palette-acts";
 import { publishPluginPageDoor } from "../frame/plugin-page-door";
 import { FramePlugins } from "../frame/plugins/Plugins";
 import { StatusLine } from "../frame/StatusLine";
+import { SparksAnywhere, useFoldSurfaces } from "../frame/sparks/SparksAnywhere";
 import { useStorageNotice } from "../frame/storage-notice";
 import { runSystemControl } from "../frame/system-control-door";
 import { ViewFrame } from "../frame/ViewFrame";
@@ -443,6 +444,13 @@ export function ChromeLayer({
   const openGeneralSettings = useCallback(() => openSettings("general"), [openSettings]);
   const closeSettings = useCallback(() => setShowSettings(false), [setShowSettings]);
   useSettingsChord(showSettings, openGeneralSettings, closeSettings);
+  // a spark's chat is none of the frame's surfaces: opening it folds whichever is open, and Settings (DESIGN.md §10)
+  const foldSurfaces = useFoldSurfaces({
+    surface,
+    onSurfaceChange,
+    settingsOpen: showSettings,
+    onCloseSettings: closeSettings,
+  });
 
   // ECS devtools while the switch is on (Settings → Advanced → Developer).
   // The FACADE goes in (not ce.engine): the strata observer's durable tab
@@ -741,6 +749,12 @@ export function ChromeLayer({
         covered={covered}
         onMorePlugins={openPluginsFromBoard}
       />
+
+      {/* THE SPARKS' ROW (SA-6, 2026-12-24; DESIGN.md §8 "The sparks' row", §10): the pinned sparks at the head's
+          right end in every view, over a sheet's dim and under each open sheet, the line and the popups (61). It
+          and the chat a star opens stay as the view changes, and are none of the frame's open surfaces. Before the
+          status line in the document, which lies over it, and outside the group the Apps sheet lies on. */}
+      <SparksAnywhere view={view} keys={keys} onFoldSurfaces={foldSurfaces} />
 
       {/* THE STATUS LINE (DESIGN.md §8, §10): the desk's notices under the
           head — a degraded desk's banner and its Reload (R18), a type the desk
