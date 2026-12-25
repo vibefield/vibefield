@@ -1,11 +1,13 @@
 import {
+  type ComposeSparksListResult,
   ComposeSparksPinParams,
   ComposeSparksSubscribeParams,
+  PRODUCT_API_LIMITS,
   type SparkSummary,
 } from "@vibefield/contracts";
 import { RpcCallError } from "../native-link";
 import type { ObjectDoorsApi } from "../objects/doors";
-import { wholeValueDoor } from "../projection";
+import { RevisionedSubscription, wholeValueView } from "../projection";
 import type { ToolPlaneAudit } from "./index";
 import { admitSparkActor, admitSparkReader } from "./spark-doors";
 import type { SparkService } from "./sparks";
@@ -34,16 +36,19 @@ export function registerSparkPinDoors(api: ObjectDoorsApi, deps: SparkPinDoorsDe
     admitSparkReader(ctx, "compose.sparks.subscribe");
     if (!ComposeSparksSubscribeParams.safeParse(params ?? {}).success)
       throw new RpcCallError("PRECONDITION_FAILED", "expected { device? }", false);
-    // records that cannot be read refuse the open in the store's words: a stream never begins with fewer sparks
-    const door = wholeValueDoor(
-      {
-        read: () => ({ sparks: deps.sparks.list().map(here) }),
-        onChange: (listener) => deps.onChange(listener),
-      },
-      emit,
-      { onError: (error) => deps.onFrameFailed(error) },
-    );
-    return { snapshot: door.snapshot, dispose: door.dispose };
+    // Records that cannot be read refuse the open in the store's words: a stream never begins with fewer sparks.
+    // A screen asks for the list too, so the one it holds may be newer than the last frame. Each change therefore
+    // replaces what it holds (`resnapshot`), also one that was undone before its frame left: that frame is equal to
+    // the last one, and `wholeValueDoor`, which sends only what moved, would send nothing.
+    const stream: RevisionedSubscription<ComposeSparksListResult, ComposeSparksListResult> =
+      new RevisionedSubscription({
+        view: wholeValueView(() => ({ sparks: deps.sparks.list().map(here) })),
+        subscribe: () => deps.onChange(() => stream.resnapshot()),
+        emit,
+        minIntervalMs: PRODUCT_API_LIMITS.STREAM_MIN_INTERVAL_MS,
+        onError: (error) => deps.onFrameFailed(error),
+      });
+    return { snapshot: stream.snapshot, dispose: () => stream.dispose() };
   });
 
   api.register("compose.sparks.pin", async (ctx, params) => {

@@ -22,6 +22,7 @@ import {
   ComposeSparksListResult,
   ComposeSparksPinResult,
   LAYOUT,
+  PRODUCT_API_LIMITS,
   type Principal,
   pinnedSparks,
   RECORD_STORES,
@@ -30,7 +31,7 @@ import {
   type SparkRecord,
   type SparkSummary,
 } from "@vibefield/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { bootstrap, type FielddDaemon } from "../src/index";
 import { RpcCallError } from "../src/native-link";
@@ -505,6 +506,26 @@ describe("the pin's door and the sparks' stream, over a stand-in audit", () => {
     expect(d.listening()).toBe(0);
     h.find("Juno");
     expect(d.follow(WINDOW).snapshot.sparks.map(({ name }) => name)).toEqual([...NAMES]);
+  });
+
+  it("tell a pin that was taken off again before its frame left: a screen that asked for the list between the two holds that pin, and only a frame puts it right", () => {
+    const h = world();
+    const d = doors(h);
+    vi.useFakeTimers();
+    cleanup.push(() => {
+      vi.useRealTimers();
+    });
+    const screen = d.follow(WINDOW);
+    h.pin("Vela");
+    expect(pinnedOf(h.service.list())).toEqual(["Vela"]);
+    h.unpin("Vela");
+    // both changes are in one window, and one frame leaves as it ends; while nothing changes, nothing more is sent
+    vi.advanceTimersByTime(PRODUCT_API_LIMITS.STREAM_MIN_INTERVAL_MS - 1);
+    expect(screen.frames).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(screen.frames.map(({ sparks }) => pinnedOf(sparks))).toEqual([[]]);
+    vi.advanceTimersByTime(PRODUCT_API_LIMITS.STREAM_MIN_INTERVAL_MS * 10);
+    expect(screen.frames).toHaveLength(1);
   });
 
   it("say so when a later frame cannot be read, and send the whole list at the next change; closed, the stream lets the store go", async () => {
