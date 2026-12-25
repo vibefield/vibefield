@@ -293,7 +293,7 @@ const refused = (message: string, reason: string, details: Record<string, string
 /** The `compose.sparks.*` doors' work: hatch (NS-D1, NS-D5), list, open (CR-D11, CP-D14), and pin (SA-4). */
 export class SparkService {
   readonly #logger: Logger;
-  /** The wake under way for each spark, until it answers or refuses (`open`). */
+  /** The wake, or the birth, under way for each spark, until it answers or refuses (`open`). */
   readonly #opening = new Map<SparkId, Promise<SparkSummary>>();
   /** The wakes past their wait for a Sparks clear, until each answers or refuses (`wakesUnderWay`). */
   readonly #waking = new Set<Promise<unknown>>();
@@ -362,6 +362,12 @@ export class SparkService {
       turnedAt: null,
     };
     this.opts.store.write(spark);
+    // every screen may see the spark from here on, and open it: its birth is what such an open is answered with
+    return this.#underWay(id, this.#born(spark, brief, principal));
+  }
+
+  /** A spark's first session, on the record just written. One that does not start leaves nothing (`#unhatch`). */
+  async #born(spark: SparkRecord, brief: string, principal: GrantPrincipal): Promise<SparkSummary> {
     try {
       return this.#summary(await this.#launch(spark, principal), this.opts.runs());
     } catch (error) {
@@ -407,6 +413,11 @@ export class SparkService {
    * alone (`requireDesktopCaller`). Since IOS-12a (2026-11-04) both are federated: a phone's open, or one from another
    * desktop, joins the same wake.
    *
+   * *Added 2026-12-24 (SA-4):* a birth is joined as a wake is. A spark is on the disk before its first session starts,
+   * and since `compose.sparks.subscribe` every screen is told of it then, so one may open it, or say something to it,
+   * while it is being born. That open started a second session beside the first; where the birth then failed, the
+   * second one kept a spark that was already put away.
+   *
    * *Corrected 2026-12-22 (CP-5c):* this said a resume of the spark's session through another door (`agent.resume`, as
    * Godview's Resume asks it) was not joined, so a wake beside one started the spark again, in a new conversation. The
    * daemon's resume wrapper waits for it now, and hands on the run it made.
@@ -417,11 +428,14 @@ export class SparkService {
    * own resume at idle takes it there once it is still. A resume that is refused is the caller's to read: no second
    * session is ever started beside a run that lives. */
   open(id: SparkId, principal: GrantPrincipal): Promise<SparkSummary> {
-    const under = this.#opening.get(id);
-    if (under !== undefined) return under;
-    const wake = this.#wake(id, principal).finally(() => this.#opening.delete(id));
-    this.#opening.set(id, wake);
-    return wake;
+    return this.#opening.get(id) ?? this.#underWay(id, this.#wake(id, principal));
+  }
+
+  /** The one run a spark is waking or being born into: what an open asked meanwhile is answered with, until it settles. */
+  #underWay(id: SparkId, run: Promise<SparkSummary>): Promise<SparkSummary> {
+    const settled = run.finally(() => this.#opening.delete(id));
+    this.#opening.set(id, settled);
+    return settled;
   }
 
   /** HR-V4 (2026-11-27): the wakes (and hatches) past their wait for a Sparks clear and not yet

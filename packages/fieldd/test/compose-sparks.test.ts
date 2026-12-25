@@ -194,6 +194,8 @@ function service(
   let resumable = true;
   // the next first session's birth fails, after it did what the row says
   let refusal: ((folder: string, spark: string) => Error) | undefined;
+  // a birth that takes its time until the test lets it end
+  let bearing: Promise<void> = Promise.resolve();
   // a resume that takes its time until the test lets it answer, or refuse
   let held: Promise<void> = Promise.resolve();
   // the runtime's claim (claimConversation): a second resume of a conversation already being resumed is refused, and
@@ -208,10 +210,12 @@ function service(
     spawn: async (launch, sparkId) => {
       calls.push("spawn");
       launched.push({ launch, spark: sparkId });
+      const run = `run-${launched.length}`;
       const refused = refusal;
       refusal = undefined;
+      await bearing;
       if (refused !== undefined) throw refused(launch.cwd, sparkId);
-      return { runtimeRunId: `run-${launched.length}` };
+      return { runtimeRunId: run };
     },
     resume: async (runtimeRunId, _principal, spark) => {
       calls.push(`resume:${runtimeRunId}`);
@@ -240,6 +244,14 @@ function service(
     },
     refuseSpawn: (how: (folder: string, spark: string) => Error) => {
       refusal = how;
+    },
+    /** Hold every birth until the returned call. */
+    holdBirths: () => {
+      let release: () => void = () => undefined;
+      bearing = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
     },
     /** Hold every resume until the returned call: it answers, or refuses with `error`. */
     holdResume: () => {
@@ -475,6 +487,45 @@ describe("hatch, list and open (CP-1c; NS-D1, NS-D5, CR-D11)", () => {
     await h.svc.open(vela.id, h.principal);
     expect(h.calls).toEqual(["resume:run-1", "resume:run-1"]);
     expect(h.svc.get(vela.id)?.session).toEqual({ runtimeRunId: "run-1-b" });
+  });
+
+  // SA-4 (2026-12-24) — a spark is on the disk before its first session starts, and every screen is told of it at once
+  // (`compose.sparks.subscribe`): another may ask to open it while it is being born
+  it("answers an open asked while the spark is being born with that birth: one session, one run, for both callers", async () => {
+    const h = service();
+    const born = h.holdBirths();
+    const hatched = h.svc.hatch(HATCH, h.principal);
+    await vi.waitFor(() => expect(h.launched).toHaveLength(1));
+    const [seen] = h.svc.list();
+    expect(seen).toMatchObject({ name: "Vela" });
+    const opened = h.svc.open(seen!.id, h.principal);
+    born();
+    const [vela, answered] = await Promise.all([hatched, opened]);
+    expect(h.calls).toEqual(["spawn"]);
+    expect(vela.session).toEqual({ runtimeRunId: "run-1", live: false });
+    expect(answered).toEqual(vela);
+    expect(h.svc.get(vela.id)?.session).toEqual({ runtimeRunId: "run-1" });
+    // born, it is let go: the next open is a wake of its own
+    await h.svc.open(vela.id, h.principal);
+    expect(h.calls).toEqual(["spawn", "resume:run-1"]);
+  });
+
+  it("refuses an open that joined a birth that fails, in the birth's own words: nothing is started for it, and no spark is left", async () => {
+    const h = service();
+    const born = h.holdBirths();
+    h.refuseSpawn(() => new Error("the agent did not start"));
+    const hatched = h.svc.hatch(HATCH, h.principal);
+    await vi.waitFor(() => expect(h.launched).toHaveLength(1));
+    const [seen] = h.svc.list();
+    const opened = h.svc.open(seen!.id, h.principal);
+    born();
+    await expect(hatched).rejects.toThrow("the agent did not start");
+    await expect(opened).rejects.toThrow("the agent did not start");
+    expect(h.calls).toEqual(["spawn"]);
+    expect(h.svc.list()).toEqual([]);
+    expect(readdirSync(join(h.root, "sparks"))).toEqual([]);
+    await expect(h.svc.open(seen!.id, h.principal)).rejects.toMatchObject({ kind: "NOT_FOUND" });
+    expect(h.calls).toEqual(["spawn"]);
   });
 });
 
