@@ -81,6 +81,13 @@ struct ChatFeedTests {
       watched.map { "\($0.method) \($0.params?["device"]?.stringValue ?? "home")" }.sorted()
     }
 
+    /// The watches that were answered and are not let go, said the same way.
+    var standing: [String] {
+      zip(frames, held).compactMap { frame, watch in
+        watch.cancelled ? nil : "\(frame.method) \(frame.device ?? "home")"
+      }.sorted()
+    }
+
     /// A frame of `method` from one desktop (nil: the home).
     func say(_ method: String, on device: String? = nil, _ payload: JSONValue = .object([:])) {
       for frame in frames where frame.method == method && frame.device == device { frame.say(payload) }
@@ -402,6 +409,47 @@ struct ChatFeedTests {
     #expect(pins(feed) == ["Vela", "Juno"])
     #expect(old.count("compose.sparks.list") == 1)
     #expect(next.count("compose.sparks.list") == 1)
+  }
+
+  @Test("SA-11: a new door is watched at once, and the old one's watches still opening are let go as they land")
+  func newDoorMidWatch() async throws {
+    let feed = ChatFeed()
+    let old = Door()
+    let next = Door()
+    let oldGate = ChatNeedsTests.Gate()
+    let nextGate = ChatNeedsTests.Gate()
+    old.beforeWatch = { _ in await oldGate.wait() }
+    next.beforeWatch = { _ in await nextGate.wait() }
+    feed.attach(old, home: ChatFixtureDoor.home)
+    await settle { old.watched.count == 4 }
+    feed.attach(next, home: ChatFixtureDoor.home)
+    await settle { next.watched.count == 4 }
+    #expect(next.asked == Self.everyWatch)
+    // the old door answers first, and none of its watches is kept
+    oldGate.open()
+    await settle { old.held.count == 4 && old.standing.isEmpty }
+    nextGate.open()
+    await settle { next.held.count == 4 }
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(old.held.count == 4 && old.standing.isEmpty)
+    #expect(next.standing == Self.everyWatch)
+  }
+
+  @Test("SA-11: a home lost and found again while its watches are still opening is watched once for each")
+  func sameDoorMidWatch() async throws {
+    let feed = ChatFeed()
+    let door = Door()
+    let gate = ChatNeedsTests.Gate()
+    door.beforeWatch = { _ in await gate.wait() }
+    feed.attach(door, home: ChatFixtureDoor.home)
+    await settle { door.watched.count == 4 }
+    feed.attach(nil, home: nil)
+    feed.attach(door, home: ChatFixtureDoor.home)
+    await settle { door.watched.count == 8 }
+    gate.open()
+    await settle { door.held.count == 8 && door.standing.count == 4 }
+    #expect(door.held.count == 8)
+    #expect(door.standing == Self.everyWatch)
   }
 
   @Test("SA-11: under -vf-mock the demo door admits the two watches Chat opens, and refuses any other")
