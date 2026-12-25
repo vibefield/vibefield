@@ -704,6 +704,12 @@ export function useChooseRequest(): { readonly spark: SparkId; readonly seq: num
   );
 }
 
+/** Test seam: nothing has been asked of Chat. */
+export function resetChooseRequestForTest(): void {
+  chooseRequest = null;
+  firstJobs.clear();
+}
+
 /** Ask for the list again (after a hatch, a wake or a pin, which change the spark's record). */
 export function refreshSparks(): void {
   running?.refresh();

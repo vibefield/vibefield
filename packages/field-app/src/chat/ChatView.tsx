@@ -54,7 +54,7 @@ import type { TranscriptDoor } from "./transcript-port";
 // while the night stands (`useNightAgents`), and its New spark and first jobs open the New spark sheet, the line's
 // create; Open Agents settings is the window's (`onOpenAgents`). ES-2: a first job is handed to the frame as the sheet
 // opens (`onFirstJob`, the frame's hold), and a hatched spark's job, handed back with its choice, is sent here once as
-// Send sends, as soon as its row is read.
+// Send sends, as soon as its row is read with a session.
 
 /** How often the rows' times are said again while Chat shows ("now" becomes "9:41"). */
 const CLOCK_MS = 30_000;
@@ -189,7 +189,8 @@ export function ChatView({
   }, [reading, pauses]);
 
   // ES-2 — a hatch's first job (DESIGN.md §8 "The New spark sheet", Its first job): the sheet hands it with its choice,
-  // only after the hatch; it is sent here as Send sends, once (`takeFirstJob`), as soon as the spark's row is read
+  // only after the hatch; it is sent here as Send sends, once (`takeFirstJob`), as soon as the spark's row is read with
+  // a session
   useEffect(() => {
     if (request === null || reading.state !== "ready" || open === null || sayer === null) return;
     for (const entry of reading.entries) {
@@ -199,6 +200,18 @@ export function ChatView({
   }, [open, reading, request, sayer]);
 
   const shown = shownOf(reading.state === "ready" ? reading.entries : [], chosen);
+  // A chosen spark that leaves the list is let go (SA-7, 2026-12-24), and the newest is taken as on Chat's first show.
+  // The list is heard as it changes, so a spark is seen as it is born, and is gone again when its first session doesn't
+  // start: were its id kept, the thread would be whichever spark worked last, and would move under what you type. One
+  // chosen before the list holds it, as a hatch's is, is waited for.
+  const listed = useRef<SparkId | null>(null);
+  useEffect(() => {
+    if (chosen === null || reading.state !== "ready") return;
+    if (reading.entries.some((entry) => entry.spark.id === chosen)) listed.current = chosen;
+    else if (listed.current === chosen) {
+      setChosen((current) => (current === chosen ? null : current));
+    }
+  }, [chosen, reading]);
   // Chat opens on the newest spark and keeps it until another is chosen (DESIGN.md §8 "Chat's list", the thread it
   // shows): a spark whose activity is newer moves up the list, and never takes the thread.
   // A hatch's choice asked in the same pass stands (the updater keeps what was chosen first).

@@ -407,7 +407,7 @@ function Sheet({
     hatched.current = true;
     onLeaveFor(LEAVE_MS);
     // its row: the list reads the records again, Chat chooses it (with the first job it carries, which Chat sends
-    // once its row is read), and the face flies there
+    // once its row is read with a session), and the face flies there
     refreshSparks();
     chooseSpark(spark.id, job === null || jobLeaving ? undefined : job.words);
     const row = await rowOf(spark.id);
