@@ -65,6 +65,7 @@ import {
   WordsPlate,
 } from "../SelectionBarPreview";
 import { SparkProfilePlates } from "../SparkProfilePreview";
+import { SPARKS_ROW_STATES, SparksRowPlate } from "../SparksRowPreview";
 import { SwitchPreview } from "../SwitchPreview";
 import { UpdateFacePlate, UpdateMenuPlate } from "../UpdateCornerPreview";
 import {
@@ -361,6 +362,29 @@ export function ChromeSection({
           left end of their title bar, 30 × 24 in the deck's ink, search 4 after it, its tooltip
           saying how many — "Apps — 2 sources unavailable". It grows the Apps sheet, which the
           head's plates draw: the islands, then Live on its own island.
+        </p>
+      </Specimen>
+
+      <Specimen
+        title="The sparks' row — the pinned sparks, in every view"
+        source="frame/sparks/SparksRowView.tsx · DESIGN.md §8 “The sparks' row”, §2.10, §9"
+        bleed
+      >
+        <div className="vf-ds-sparks-row-plates">
+          {SPARKS_ROW_STATES.map((state) => (
+            <SparksRowPlate key={`${state}-${dark ? "dark" : "light"}`} state={state} dark={dark} />
+          ))}
+        </div>
+        <p className="vf-ds-stage-caption">
+          The head's right end, Apps' mirror: a capsule of the line's glass, 40 tall and 16 in, its
+          stars 30 on their discs and 8 apart, laid from its right end so it stands in one place in
+          every view. Over the desk, the label under the first star: its name, its status and its
+          key. Over Godview, a spark that isn't pinned stands at the left end while its chat is
+          open, ringed 2 clear of its disc. While the terminals fill the window the stars stand
+          alone in their title bar, 22 and 6 apart, before the hairline. A star moves while its
+          spark works, while the pointer is on it and while its chat is open; at rest it is a still.
+          The row is one stop of Tab, and ← → Home End go along it. A press rings a star here and a
+          second lets it go: the chat it opens is not on this page.
         </p>
       </Specimen>
 

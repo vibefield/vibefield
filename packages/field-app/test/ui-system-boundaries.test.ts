@@ -136,6 +136,7 @@ describe("UI system ownership boundaries", () => {
     expect(catalogManifest).toContain('@import "./styles/catalog-shell.css";');
     expect(catalogManifest).toContain('@import "./styles/foundations.css";');
     expect(catalogManifest).toContain('@import "./styles/scenes.css";');
+    expect(catalogManifest).toContain('@import "./styles/sparks.css";');
     expect(catalogManifest).toContain('@import "./styles/tweaks.css";');
   });
 
@@ -277,6 +278,7 @@ describe("UI system ownership boundaries", () => {
       source("design-system/styles/catalog-shell.css"),
       source("design-system/styles/foundations.css"),
       source("design-system/styles/scenes.css"),
+      source("design-system/styles/sparks.css"),
       source("design-system/styles/tweaks.css"),
     ].join("\n");
 
@@ -295,6 +297,8 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-atwork(?:\b|-|_)/m);
     // SA-2 (2026-12-24): a spark's star that takes a press is mounted, never restyled: its rules are spark-star.css's
     expect(catalogCss).not.toMatch(/^\.vf-spark-star(?:\b|-)/m);
+    // SA-6 (2026-12-24): the sparks' row's plates are a view's ground; the row's rules are sparks-row.css's
+    expect(catalogCss).not.toMatch(/^\.vf-sparks(?:\b|-)/m);
     // SP-1b: Chat's plate is a box on the frame's ground; the panel's rules are the product's
     expect(catalogCss).not.toMatch(/^\.vf-chat(?:\b|-)/m);
     // SP-1c: the New spark sheet's plate stages it over Chat; the sheet's rules are the product's
@@ -1496,6 +1500,21 @@ describe("UI system ownership boundaries", () => {
     expect(fixture).not.toContain("setArtifactCatalog");
     // …and its plates MOUNTED on the page, not merely defined
     expect(catalogPageSources()).toMatch(/<PackageCirclePlate\s/u);
+  });
+
+  it("keeps the sparks' row's fixture an ADAPTER — who is pinned and whose chat stands, never the row's markup (SA-6)", () => {
+    // The catalog stands in for what the window's own row reads — the sparks' list, their pins and which chat stands —
+    // and mounts the shipping row over it, as wide as its own sum says. Never its classes, never a stylesheet, and never
+    // the window's stores, so a plate opens no chat and says no width to the page's document.
+    const fixture = source("design-system/SparksRowPreview.tsx");
+    expect(fixture).toMatch(/<SparksRowView\s/u);
+    expect(fixture).toContain("sparksRowWidth(");
+    expect(fixture).not.toMatch(/className="vf-sparks?-/);
+    expect(fixture).not.toContain("<style");
+    expect(fixture).not.toContain("getHost");
+    expect(fixture).not.toContain("useFielddClient");
+    expect(fixture).not.toMatch(/sparks-feed|small-chat|spark-chat-door|publishSparksRowWidth/);
+    expect(catalogPageSources()).toMatch(/<SparksRowPlate\s/u);
   });
 
   it("keeps the corner's fixture an ADAPTER — the account's and the theme's facts, never the menu's markup (FR-4)", () => {

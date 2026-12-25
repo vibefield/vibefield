@@ -1,0 +1,52 @@
+/* The sparks' plates (SA-6, 2026-12-24): the window's top right, where the shipping row stands. Each holds a view's own
+   ground and nothing of the row's look, which is sparks-row.css's. */
+.vf-ds-sparks-row-plates {
+  display: grid;
+  gap: 12px;
+}
+
+.vf-ds-sparks-row-plate {
+  position: relative;
+  isolation: isolate;
+  height: 220px;
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: var(--vf-mat-ground);
+  background-image: var(--vf-mat-lattice);
+  background-size: var(--vf-mat-lattice-size);
+}
+
+.vf-ds-sparks-row-plate[data-state="desk"] {
+  height: 112px;
+}
+
+.vf-ds-sparks-row-ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.vf-ds-sparks-row-ground .vf-ds-godview-frame {
+  height: 100%;
+  min-height: 0;
+}
+
+/* The window's stage lends its title bar's ink and ground on the document. A stage on this page speaks for no window, so
+   the plate says them, by the sum the stage has where it is handed no terminal's colours (`--deck-frame`, godview.css). */
+.vf-ds-sparks-row-plate[data-state="bar"] {
+  --vf-godview-bar-ink: var(--vf-godview-light-text-main);
+  --vf-godview-bar-ground: color-mix(
+    in srgb,
+    var(--vf-godview-light-text-main) var(--vf-godview-light-deck-frame-ink),
+    var(--vf-godview-light-terminal-bg)
+  );
+}
+
+.dark .vf-ds-sparks-row-plate[data-state="bar"] {
+  --vf-godview-bar-ink: var(--vf-godview-dark-text-main);
+  --vf-godview-bar-ground: color-mix(
+    in srgb,
+    var(--vf-godview-dark-text-main) var(--vf-godview-dark-deck-frame-ink),
+    var(--vf-godview-dark-terminal-bg)
+  );
+}
