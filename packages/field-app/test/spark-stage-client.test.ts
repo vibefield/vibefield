@@ -168,6 +168,19 @@ describe("the faces' client (GP-5b; DESIGN.md §2.10)", () => {
     ]);
   });
 
+  it("tells a face that its first frame is on its canvas, and none that has left", () => {
+    const c = client();
+    const told: string[] = [];
+    c.stage.mountFace(canvas(), FACE, () => told.push("one"));
+    const two = c.stage.mountFace(canvas(), FACE, () => told.push("two"));
+    // a face that asks for no word gets none
+    c.stage.mountFace(canvas(), FACE);
+    const [worker] = c.workers;
+    two?.leave();
+    for (const id of [1, 2, 3, 9]) worker?.say({ type: "drawn", id });
+    expect(told).toEqual(["one"]);
+  });
+
   it("moves at most 64 faces: one more is a still, until one leaves", () => {
     const c = client();
     const faces = Array.from({ length: 64 }, () => c.stage.mountFace(canvas(), FACE));

@@ -20,6 +20,7 @@ import type { StillFace } from "../stills";
 //   ready    the device and the face's pipeline are built: the faces draw
 //   refused  they cannot be (no WebGPU in the worker, no adapter, the pipeline refused): the window's faces are flat
 //   lost     the device was lost; the worker ends, and the page makes the faces again on a new one
+//   drawn    a live face's first frame shows on its canvas, which held nothing until then
 //   still    a still's PNG, or null where none could be made
 
 /** A live face as the worker draws it: the face's box in CSS px and the ground behind it. */
@@ -59,6 +60,7 @@ export type StageFromWorker =
   | { readonly type: "ready" }
   | { readonly type: "refused"; readonly why: string }
   | { readonly type: "lost"; readonly why: string }
+  | { readonly type: "drawn"; readonly id: number }
   | { readonly type: "still"; readonly id: number; readonly picture: Blob | null };
 
 /** The most faces live in a window at once; one more is a still (DESIGN.md §2.10). */
@@ -89,6 +91,8 @@ export function readFromWorker(data: unknown): StageFromWorker | null {
     case "refused":
     case "lost":
       return typeof data["why"] === "string" ? { type: data["type"], why: data["why"] } : null;
+    case "drawn":
+      return typeof data["id"] === "number" ? { type: "drawn", id: data["id"] } : null;
     case "still": {
       const { id, picture } = data;
       if (typeof id !== "number") return null;

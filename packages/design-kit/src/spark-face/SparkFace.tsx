@@ -137,6 +137,8 @@ export function SparkFace({
   const attempt = `${stage.generation}:${seed}:${framed ? "framed" : "free"}`;
   const [refusedAt, setRefusedAt] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  /** its first frame is on its canvas */
+  const [drew, setDrew] = useState(false);
   const lives = live && rendering === "auto" && stage.phase !== "flat" && refusedAt !== attempt;
   useLayoutEffect(() => {
     if (!live) setRefusedAt(null);
@@ -157,13 +159,11 @@ export function SparkFace({
     const drawn = canvas.current;
     if (!lives || !drawn || !box.current) return;
     const ground = groundBehind(box.current);
-    const face = client.mountFace(drawn, {
-      seed,
-      status: statusNow.current,
-      size: sizeNow.current,
-      framed,
-      cut: ground,
-    });
+    const face = client.mountFace(
+      drawn,
+      { seed, status: statusNow.current, size: sizeNow.current, framed, cut: ground },
+      () => setDrew(true),
+    );
     if (!face) {
       setRefusedAt(attempt);
       return;
@@ -187,6 +187,7 @@ export function SparkFace({
       face.leave();
       handle.current = null;
       setMoving(false);
+      setDrew(false);
     };
   }, [lives, client, attempt, seed, framed]);
   useLayoutEffect(() => {
@@ -197,48 +198,39 @@ export function SparkFace({
 
   // a still: made by the worker and kept, shown at once where it is kept; null where none can be made (the flat star).
   // While the next one is made (a new status, a new ground) the picture shown stands: the same face a moment behind,
-  // never its disc in between. Another face's picture never stands in for it (GP-5c, 2026-12-04).
-  const [picture, setPicture] = useState<string | null | undefined>(undefined);
-  /** whose picture is shown: its seed, size and frame */
-  const pictured = useRef<string | null>(null);
+  // never its disc in between. So it does while a face at rest starts to move, until its canvas is drawn (SA-2,
+  // 2026-12-25: a star the pointer reaches). Another face's picture never stands in for it (GP-5c, 2026-12-04).
+  const whose = `${seed}:${size}:${framed ? "framed" : "free"}`;
+  const [made, setMade] = useState<{ whose: string; url: string | null } | null>(null);
+  const picture = made?.whose === whose ? made.url : undefined;
   const stills = rendering === "auto" && !lives && stage.phase !== "flat";
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new generation asks again for a still not yet made
   useLayoutEffect(() => {
     if (!stills || cut === null) return;
     const face = { seed, status, size, framed, cut, props };
-    const whose = `${seed}:${size}:${framed ? "framed" : "free"}`;
     const kept = client.kept(face);
     if (kept !== undefined) {
-      pictured.current = whose;
-      setPicture(kept);
+      setMade({ whose, url: kept });
       return;
     }
-    if (pictured.current !== whose) {
-      pictured.current = null;
-      setPicture(undefined);
-    }
     let current = true;
-    client.still(face).then((made) => {
-      if (!current) return;
-      pictured.current = whose;
-      setPicture(made);
+    client.still(face).then((url) => {
+      if (current) setMade({ whose, url });
     });
     return () => {
       current = false;
     };
-  }, [stills, client, stage.generation, seed, status, size, framed, cut, props]);
+  }, [stills, client, stage.generation, seed, status, size, framed, cut, props, whose]);
 
   const flat = rendering === "flat" || stage.phase === "flat" || (stills && picture === null);
   const engines = useSparklings(flat);
   const flatDrawn = flat && typeof engines === "object" && engines !== null;
-  const drawn = lives
-    ? moving && stage.phase === "ready"
-      ? "stage"
-      : "waiting"
-    : flatDrawn
-      ? "flat"
-      : stills && picture
-        ? "still"
+  const drawn = flatDrawn
+    ? "flat"
+    : picture && (stills || (lives && !drew))
+      ? "still"
+      : lives && moving && stage.phase === "ready"
+        ? "stage"
         : "waiting";
 
   return (

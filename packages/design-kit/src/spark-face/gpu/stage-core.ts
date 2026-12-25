@@ -72,6 +72,8 @@ interface LiveFace {
   side: number;
   ratio: number;
   visible: boolean;
+  /** its frames so far, counted to two: the page is told at the second */
+  frames: number;
 }
 
 export function createStageCore(options: StageCoreOptions): SparkStageCore {
@@ -142,6 +144,7 @@ export function createStageCore(options: StageCoreOptions): SparkStageCore {
       side: 0,
       ratio,
       visible: false,
+      frames: 0,
     };
     place(live, face.size);
     faces.set(id, live);
@@ -255,6 +258,13 @@ export function createStageCore(options: StageCoreOptions): SparkStageCore {
         drawn.end();
       });
       device.queue.submit([encoder.finish()]);
+      // a face's canvas shows its first frame a little after it is drawn, and a word can reach the page sooner: at the
+      // next frame it is there for certain (SA-2, 2026-12-25: measured in WebKit)
+      for (const [id, face] of faces) {
+        if (!face.visible || face.frames === 2) continue;
+        face.frames += 1;
+        if (face.frames === 2) post({ type: "drawn", id });
+      }
       return true;
     },
   };

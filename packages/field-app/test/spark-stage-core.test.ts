@@ -61,7 +61,7 @@ describe("how often the faces are drawn (DESIGN.md §2.10; GP-1, moved for GP-5b
 });
 
 describe("what the page and the worker say (GP-5b)", () => {
-  it("reads the worker's four words and passes over anything else", () => {
+  it("reads the worker's five words and passes over anything else", () => {
     const picture = new Blob([new Uint8Array([1])], { type: "image/png" });
     expect(readFromWorker({ type: "ready" })).toEqual({ type: "ready" });
     expect(readFromWorker({ type: "refused", why: "no adapter" })).toEqual({
@@ -72,6 +72,7 @@ describe("what the page and the worker say (GP-5b)", () => {
       type: "lost",
       why: "destroyed",
     });
+    expect(readFromWorker({ type: "drawn", id: 2 })).toEqual({ type: "drawn", id: 2 });
     expect(readFromWorker({ type: "still", id: 3, picture })).toEqual({
       type: "still",
       id: 3,
@@ -87,6 +88,7 @@ describe("what the page and the worker say (GP-5b)", () => {
       "ready",
       { type: "frame" },
       { type: "refused" },
+      { type: "drawn" },
       { type: "still", id: "3", picture: null },
       { type: "still", id: 3, picture: "data:image/png;base64," },
     ])
@@ -400,6 +402,35 @@ describe("the faces' stage in its worker (GP-5b; DESIGN.md §2.10)", () => {
     s.core.receive({ type: "hide", id: 2 });
     expect(s.core.frame(3_000)).toBe(false);
     expect(s.submits()).toBe(1);
+  });
+
+  it("says once that a face is on its canvas, a frame behind the first that draws it: the page may hear sooner than its canvas shows", () => {
+    const { core, mount, posted, submits } = stage();
+    mount(1);
+    mount(2);
+    core.receive({ type: "show", id: 1 });
+    core.frame(0);
+    expect(submits()).toBe(1);
+    expect(posted).toEqual([]);
+    core.frame(17);
+    expect(posted).toEqual([{ type: "drawn", id: 1 }]);
+    // one that leaves the screen after its first frame waits: nothing is said of a face no frame draws
+    core.receive({ type: "show", id: 2 });
+    core.frame(34);
+    core.receive({ type: "hide", id: 2 });
+    core.frame(51);
+    expect(posted).toEqual([{ type: "drawn", id: 1 }]);
+    core.receive({ type: "show", id: 2 });
+    // seen again, or drawn again, is no first frame
+    core.receive({ type: "hide", id: 1 });
+    core.receive({ type: "show", id: 1 });
+    core.frame(68);
+    core.frame(85);
+    expect(submits()).toBe(6);
+    expect(posted).toEqual([
+      { type: "drawn", id: 1 },
+      { type: "drawn", id: 2 },
+    ]);
   });
 
   it("asks for a frame when a face comes on screen, and keeps asking while one is", () => {

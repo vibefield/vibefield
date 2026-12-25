@@ -54,10 +54,12 @@ export interface SparkStageClient {
   state(): SparkStageState;
   subscribe(listener: () => void): () => void;
   /** The face's canvas handed to the worker: its handle, or null where the faces are flat, 64 are live already or
-   * the canvas cannot be handed over. The face is then a still. */
+   * the canvas cannot be handed over. The face is then a still. `drew` is called once, when the face's first frame is
+   * on its canvas: until then the canvas holds nothing. */
   mountFace(
     canvas: Pick<HTMLCanvasElement, "transferControlToOffscreen">,
     face: StageFace,
+    drew?: () => void,
   ): LiveFaceHandle | null;
   /** The face's still, an object URL; null where none can be made (the face is then the flat star). */
   still(face: StillFace): Promise<string | null>;
@@ -128,8 +130,8 @@ export function createSparkStageClient(env: SparkStageEnv): SparkStageClient {
   let watching = false;
   let lastLoss: number | null = null;
   let ids = 0;
-  /** this generation's live faces, by id: their box */
-  const live = new Map<number, { size: number }>();
+  /** this generation's live faces, by id: their box, and who waits for their first frame */
+  const live = new Map<number, { size: number; readonly drew: (() => void) | undefined }>();
   /** the stills by key, the oldest first */
   const pictures = new Map<string, Kept>();
   /** the stills asked for and not yet answered, by key */
@@ -188,6 +190,9 @@ export function createSparkStageClient(env: SparkStageEnv): SparkStageClient {
         return;
       case "lost":
         lost(message.why);
+        return;
+      case "drawn":
+        live.get(message.id)?.drew?.();
         return;
       case "still":
         answered(message.id, message.picture);
@@ -315,7 +320,7 @@ export function createSparkStageClient(env: SparkStageEnv): SparkStageClient {
       return () => listeners.delete(listener);
     },
 
-    mountFace(canvas, face) {
+    mountFace(canvas, face, drew) {
       if (snapshot.phase === "flat" || live.size >= STAGE_MAX) return null;
       const made = started();
       if (!made) return null;
@@ -328,7 +333,7 @@ export function createSparkStageClient(env: SparkStageEnv): SparkStageClient {
       }
       ids += 1;
       const id = ids;
-      const entry = { size: face.size };
+      const entry = { size: face.size, drew };
       live.set(id, entry);
       send({ type: "mount", id, canvas: offscreen, face, ratio: env.ratio() });
       const ours = (): boolean => worker === made && live.get(id) === entry;

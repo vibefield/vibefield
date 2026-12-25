@@ -1220,6 +1220,9 @@ still. **A still is made by the same worker**: the face frozen at 0, drawn at it
 on a target of its own and made a PNG off the main thread; the stills asked for together are drawn together, and the
 page shows each as a picture. The window keeps the last 256 by the key it always had, and a kept still is shown at once.
 While a still is on its way, or the worker first starts, a framed face holds its place as its disc in the inset fill.
+*Added 2026-12-25 (SA-2):* a face at rest that starts to move, as a star does when the pointer reaches it, keeps its
+picture until the worker says that its canvas shows its first frame, which it says one frame later. Without that word
+it was gone for two or three frames.
 **Without WebGPU** — none in a worker, no canvas that can be handed to one, or the worker or its pipeline refused — a
 face is the flat star, said once in the log; there is no WebGL2 path for a face any more. A device that is lost is made
 again on a new worker, and every face moves to it and asks for its still again; a second loss within ten seconds leaves

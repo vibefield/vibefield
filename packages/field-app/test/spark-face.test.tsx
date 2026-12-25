@@ -328,7 +328,14 @@ describe("the face on WebGPU (GP-5b, 2026-12-03; DESIGN.md §2.10)", () => {
     let state: SparkStageState = { phase: "waiting", generation: 0 };
     let room = 64;
     const listeners = new Set<() => void>();
-    const mounts: { canvas: unknown; face: StageFace; words: string[]; left: boolean }[] = [];
+    const mounts: {
+      canvas: unknown;
+      face: StageFace;
+      words: string[];
+      left: boolean;
+      /** the worker says that its first frame is on its canvas */
+      drew: () => void;
+    }[] = [];
     const asked: { face: StillFace; answer: (url: string | null) => void }[] = [];
     const kept = new Map<string, string>();
     const client: SparkStageClient = {
@@ -337,9 +344,15 @@ describe("the face on WebGPU (GP-5b, 2026-12-03; DESIGN.md §2.10)", () => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      mountFace(canvas, face) {
+      mountFace(canvas, face, drew) {
         if (mounts.filter((mount) => !mount.left).length >= room) return null;
-        const mount = { canvas, face, words: [] as string[], left: false };
+        const mount = {
+          canvas,
+          face,
+          words: [] as string[],
+          left: false,
+          drew: drew ?? (() => {}),
+        };
         mounts.push(mount);
         const handle: LiveFaceHandle = {
           feel: (status) => mount.words.push(`feel ${status}`),
@@ -462,6 +475,12 @@ describe("the face on WebGPU (GP-5b, 2026-12-03; DESIGN.md §2.10)", () => {
       expect(drawn.querySelector("img")?.getAttribute("src")).toBe("blob:ready");
       await act(async () => fake.asked[1]?.answer("blob:hello"));
       expect(drawn.querySelector("img")?.getAttribute("src")).toBe("blob:hello");
+      // two asked in a row, and the first is answered last: it is no longer the face's
+      await act(() => root?.render(onGround(fake, { ...props, status: "running" })));
+      await act(() => root?.render(onGround(fake, { ...props, status: "success" })));
+      await act(async () => fake.asked[3]?.answer("blob:success"));
+      await act(async () => fake.asked[2]?.answer("blob:running"));
+      expect(drawn.querySelector("img")?.getAttribute("src")).toBe("blob:success");
       // another face in the same place is never shown the first one's picture
       await act(() => root?.render(onGround(fake, { ...props, seed: 8 })));
       expect(drawn.dataset.drawn).toBe("waiting");
@@ -469,6 +488,34 @@ describe("the face on WebGPU (GP-5b, 2026-12-03; DESIGN.md §2.10)", () => {
     } finally {
       lift();
     }
+  });
+
+  it("keeps the picture it rested in until its canvas is drawn, and rests in it again: never a blank as it starts to move (SA-2, 2026-12-25)", async () => {
+    const fake = fakeClient();
+    fake.kept.set("7|ready", "blob:kept-7");
+    fake.kept.set("8|ready", "blob:kept-8");
+    await act(async () => fake.set({ phase: "ready" }));
+    const props: SparkFaceProps = { seed: 7, status: "ready", size: 38 };
+    const shows = (drawn: HTMLElement) => [
+      drawn.dataset.drawn,
+      drawn.querySelector("img")?.getAttribute("src"),
+      drawn.querySelectorAll("canvas").length,
+    ];
+    const drawn = await draw(on(fake, props));
+    expect(shows(drawn)).toEqual(["still", "blob:kept-7", 0]);
+    // the pointer reaches it: its canvas is handed over, and holds nothing until the worker says so
+    await act(async () => root?.render(on(fake, { ...props, live: true })));
+    expect(shows(drawn)).toEqual(["still", "blob:kept-7", 1]);
+    await act(async () => fake.mounts[0]?.drew());
+    expect(shows(drawn)).toEqual(["stage", undefined, 1]);
+    // it goes: the picture is back with it, and the next time stands again until the next canvas is drawn
+    await act(async () => root?.render(on(fake, props)));
+    expect(shows(drawn)).toEqual(["still", "blob:kept-7", 0]);
+    await act(async () => root?.render(on(fake, { ...props, live: true })));
+    expect(shows(drawn)).toEqual(["still", "blob:kept-7", 1]);
+    // another face in the same place never waits behind the first one's picture
+    await act(async () => root?.render(on(fake, { ...props, seed: 8, live: true })));
+    expect(shows(drawn)).toEqual(["stage", undefined, 1]);
   });
 
   it("says what changes: on screen by its own observer, a new status, a new size; and leaves when it goes", async () => {
