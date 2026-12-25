@@ -386,8 +386,8 @@ export function ChromeSection({
       </Specimen>
 
       <Specimen
-        title="The sparks' row — the pinned sparks, in every view"
-        source="frame/sparks/SparksRowView.tsx · DESIGN.md §8 “The sparks' row”, §2.10, §9"
+        title="The sparks' row — the pinned sparks in every view, and the chat a star opens"
+        source="frame/sparks/SparksRowView.tsx, SmallChatShell.tsx · DESIGN.md §8 “The sparks' row”, “A spark's chat, over any view”, §2.10, §9"
         bleed
       >
         <div className="vf-ds-sparks-row-plates">
@@ -403,8 +403,12 @@ export function ChromeSection({
           open, ringed 2 clear of its disc. While the terminals fill the window the stars stand
           alone in their title bar, 22 and 6 apart, before the hairline. A star moves while its
           spark works, while the pointer is on it and while its chat is open; at rest it is a still.
-          The row is one stop of Tab, and ← → Home End go along it. A press rings a star here and a
-          second lets it go: the chat it opens is not on this page.
+          The row is one stop of Tab, and ← → Home End go along it. A press on a star opens its chat
+          8 under the row: 440 wide, as tall as the window less 144 and never over 640, solid chrome
+          with corners 22 and 38 and a sheet's shadow, dimming nothing. It grows out of the star and
+          folds into it, both 600ms on the island curve, and what stands in it shows 160ms behind
+          the glass. Another star's chat takes its place there; a second press, or Escape in it,
+          folds it.
         </p>
       </Specimen>
 

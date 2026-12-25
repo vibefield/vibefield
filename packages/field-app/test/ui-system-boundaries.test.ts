@@ -1536,14 +1536,16 @@ describe("UI system ownership boundaries", () => {
     expect(catalogPageSources()).toMatch(/<PackageCirclePlate\s/u);
   });
 
-  it("keeps the sparks' row's fixture an ADAPTER — who is pinned and whose chat stands, never the row's markup (SA-6)", () => {
+  it("keeps the sparks' row's fixture an ADAPTER — who is pinned and whose chat stands, never the row's markup or the chat's glass (SA-6, SA-7)", () => {
     // The catalog stands in for what the window's own row reads — the sparks' list, their pins and which chat stands —
-    // and mounts the shipping row over it, as wide as its own sum says. Never its classes, never a stylesheet, and never
-    // the window's stores, so a plate opens no chat and says no width to the page's document.
+    // and mounts the shipping row over it, as wide as its own sum says, and the shipping glass a chat stands in. Never
+    // their classes, never a stylesheet, and never the window's stores, so a plate opens no chat of the window's and says
+    // no width to the page's document.
     const fixture = source("design-system/SparksRowPreview.tsx");
     expect(fixture).toMatch(/<SparksRowView\s/u);
+    expect(fixture).toMatch(/<SmallChatShell\s/u);
     expect(fixture).toContain("sparksRowWidth(");
-    expect(fixture).not.toMatch(/className="vf-sparks?-/);
+    expect(fixture).not.toMatch(/className="vf-(?:sparks?-|small-chat)/);
     expect(fixture).not.toContain("<style");
     expect(fixture).not.toContain("getHost");
     expect(fixture).not.toContain("useFielddClient");
@@ -2162,6 +2164,8 @@ describe("UI system ownership boundaries", () => {
       // SA-6 — the pinned sparks at the head's right end
       "frame/sparks/SparksAnywhere.tsx",
       "frame/sparks/SparksRowView.tsx",
+      // SA-7 — the glass a spark's chat stands in, hung from it
+      "frame/sparks/SmallChatShell.tsx",
       "frame/cards/CarriedCardLayer.tsx",
       "frame/Composer.tsx",
       "frame/ComposerLine.tsx",
@@ -2288,6 +2292,7 @@ describe("UI system ownership boundaries", () => {
       "frame/package-circle.css",
       "frame/spark-star.css",
       "frame/sparks/sparks-row.css",
+      "frame/sparks/small-chat-shell.css",
       "frame/cards/carried.css",
       "field/desk/bar/selection-bar.css",
       "field/desk/pegboard/pegboard.css",

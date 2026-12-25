@@ -1,17 +1,21 @@
 import type { SparkId } from "@vibefield/contracts";
 import { type CSSProperties, type ReactElement, useMemo, useState } from "react";
+import { ChatComposerView } from "../chat/ChatComposerView";
+import { ThreadRecordLine } from "../chat/thread-chunk";
 import { SPARKS_ROW, sparksRowWidth } from "../frame/sparks/row-model";
+import { SmallChatShell } from "../frame/sparks/SmallChatShell";
 import { type SparksRowStar, SparksRowView } from "../frame/sparks/SparksRowView";
 import { GodviewStage, GodviewUnavailableDeck } from "../godview/GodviewStage";
 import { GodviewPreview } from "./GodviewPreview";
 import { FIXTURE_HATCHED, FIXTURE_SPARKS } from "./spark-fixtures";
 
-// The sparks' row's fixture ADAPTER (SA-6, 2026-12-24; docs/UI_SYSTEM.md): the shipping row, `SparksRowView`, at its own
-// place in the window's top right, one plate per state: over the desk with the label under a star; over Godview with a
-// spark that isn't pinned at its left end, its chat open; and in the terminals' title bar while they fill the window.
-// What it replaces is only what a host supplies: who is pinned, how each spark is, and which chat stands, which is the
-// plate's own here, so a press rings a star and a second lets it go. No chat hangs from it on this page. The markup and
-// the CSS are the product's.
+// The sparks' row's fixture ADAPTER (SA-6, SA-7, 2026-12-24; docs/UI_SYSTEM.md): the shipping row, `SparksRowView`, and
+// the glass a spark's chat stands in, `SmallChatShell`, each at its own place in the window's top right, one plate per
+// state: over the desk with the label under a star; over Godview with a spark that isn't pinned at the row's left end, its
+// chat open; and in the terminals' title bar while they fill the window. What it replaces is only what a host supplies:
+// who is pinned, how each spark is, and which chat stands, which is the plate's own here, so a press opens a star's chat,
+// another star's takes its place, and a second press folds it. What stands in the glass is a chat whose thread is first
+// read, by the two shipping views that say it. The markup and the CSS are the product's.
 
 /** The row's plates, in the page's order. */
 export const SPARKS_ROW_STATES = ["desk", "visitor", "bar"] as const;
@@ -48,6 +52,20 @@ const OPEN: Readonly<Record<SparksRowState, SparkId | null>> = {
   bar: LYRA.spark,
 };
 
+/** The spark called by its id, as each plate knows them. */
+const nameOf = (spark: SparkId): string =>
+  [VISITOR, ...PINNED].find((each) => each.spark === spark)?.name ?? "";
+
+/** What stands in the glass. */
+function Chat({ name }: { readonly name: string }): ReactElement {
+  return (
+    <div className="vf-ds-sparks-row-chat">
+      <ThreadRecordLine name={name} reading={{ state: "reading" }} />
+      <ChatComposerView name={name} />
+    </div>
+  );
+}
+
 /** The view the row stands over. The terminals' stage is handed no monitor, for they cover it whole while they fill the
  * window, and nobody hears its two buttons: what is under the row on this page is a picture. */
 function Ground({
@@ -78,7 +96,7 @@ function Ground({
   );
 }
 
-/** The window's top, the row at its right end. */
+/** The smallest window's height and the plate's own width, the row and the chat at its right end. */
 export function SparksRowPlate({
   state,
   dark,
@@ -86,14 +104,19 @@ export function SparksRowPlate({
   readonly state: SparksRowState;
   readonly dark: boolean;
 }): ReactElement {
-  const [chat, setChat] = useState(OPEN[state]);
+  // as the window keeps it: folded, the chat stays mounted behind its star
+  const [chat, setChat] = useState(
+    OPEN[state] === null ? null : { spark: OPEN[state], open: true },
+  );
+  const open = chat?.open ? chat.spark : null;
   const stars = useMemo(
     () =>
-      (chat === VISITOR.spark ? [VISITOR, ...PINNED] : PINNED).map((each) =>
-        each.spark === chat ? { ...each, open: true } : each,
+      (open === VISITOR.spark ? [VISITOR, ...PINNED] : PINNED).map((each) =>
+        each.spark === open ? { ...each, open: true } : each,
       ),
-    [chat],
+    [open],
   );
+  const fold = (): void => setChat((now) => now && { ...now, open: false });
   // what the window's own row says to its document, said here to the plate alone: Godview's circles give way to it, and
   // the title bar draws its hairline
   const width = sparksRowWidth(
@@ -107,12 +130,25 @@ export function SparksRowPlate({
       style={{ "--vf-sparks-row-width": `${width}px` } as CSSProperties}
     >
       <Ground state={state} dark={dark} />
+      {chat === null ? null : (
+        <SmallChatShell
+          name={nameOf(chat.spark)}
+          spark={chat.spark}
+          stars={stars}
+          bar={state === "bar"}
+          open={chat.open}
+          from={null}
+          onFold={fold}
+        >
+          <Chat name={nameOf(chat.spark)} />
+        </SmallChatShell>
+      )}
       <SparksRowView
         stars={stars}
         keys="mac"
         bar={state === "bar"}
-        onOpen={(spark) => setChat((open) => (open === spark ? null : spark))}
-        onFold={() => setChat(null)}
+        onOpen={(spark) => (spark === open ? fold() : setChat({ spark, open: true }))}
+        onFold={fold}
         {...(state === "desk" ? { initialLabel: VELA.spark } : {})}
       />
     </div>

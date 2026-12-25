@@ -1,0 +1,155 @@
+/* The glass a spark's chat stands in over any view (SA-7, 2026-12-24; DESIGN.md §8 "A spark's chat, over any view", §5,
+   §6, §10). What stands in it is the chat's own (`chat/`). Tokens only. */
+
+/* ── THE PLACE ─────────────────────────────────────────────────────────────
+   Where the open chat stands: 8 under the row's capsule and 16 from the window's right, 440 wide, as tall as the window
+   less 144 and never over 640. It never moves and draws nothing, and what the glass leaves of it is the view's. With the
+   frame (61), before the row in the document, so the row's label lies over it. The two sizes the glass has are said
+   here: the place's own, and its star's in the row, `--vf-small-chat-seat` from the row's right end (sparks-row.css). */
+.vf-small-chat-shell {
+  --vf-small-chat-star: 30px;
+  --vf-small-chat-star-top: -43px;
+  --vf-small-chat-star-right: var(--vf-small-chat-seat);
+  position: absolute;
+  z-index: 61;
+  top: 56px;
+  right: 16px;
+  width: 440px;
+  height: min(640px, calc(100% - 144px));
+  container-type: size;
+  pointer-events: none;
+}
+
+/* The stars stand in the terminals' title bar: it steps there with them, 10 under the bar's stars, and its star is there */
+.vf-small-chat-shell[data-bar] {
+  --vf-small-chat-star: 22px;
+  --vf-small-chat-star-top: -32px;
+  --vf-small-chat-star-right: calc(
+    8px +
+    2 *
+    var(--vf-godview-deck-control-width) +
+    3 *
+    4px +
+    9px -
+    16px +
+    var(--vf-small-chat-seat)
+  );
+  top: 36px;
+}
+
+/* ── THE GLASS ─────────────────────────────────────────────────────────────
+   Folded it is its star's own box, unseen, for the star stands there; open, it is the whole place. It glides from the one
+   to the other, and fades as it comes to its star. `clip` and never `hidden`: a field that takes the caret scrolls a box
+   that is hidden, and leaves it so. */
+.vf-small-chat-glass {
+  position: absolute;
+  top: var(--vf-small-chat-star-top);
+  right: var(--vf-small-chat-star-right);
+  width: var(--vf-small-chat-star);
+  height: var(--vf-small-chat-star);
+  overflow: clip;
+  border-radius: calc(var(--vf-small-chat-star) / 2);
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-top-sheet);
+  outline: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: auto;
+  transition:
+    top 600ms var(--vf-ease-island),
+    right 600ms var(--vf-ease-island),
+    width 600ms var(--vf-ease-island),
+    height 600ms var(--vf-ease-island),
+    border-radius 600ms var(--vf-ease-island),
+    opacity 220ms ease 100ms,
+    visibility 0s linear 600ms;
+}
+
+.vf-small-chat-glass[data-open] {
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 22px 22px 38px 38px;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    top 600ms var(--vf-ease-island),
+    right 600ms var(--vf-ease-island),
+    width 600ms var(--vf-ease-island),
+    height 600ms var(--vf-ease-island),
+    border-radius 600ms var(--vf-ease-island),
+    opacity 220ms ease,
+    visibility 0s;
+}
+
+/* The one moment before it opens: where the star that was pressed stood, else its own star's box, with no motion
+   (`startAt`) */
+.vf-small-chat-glass[data-open][data-start] {
+  top: var(--vf-small-chat-from-top, var(--vf-small-chat-star-top));
+  right: var(--vf-small-chat-from-right, var(--vf-small-chat-star-right));
+  width: var(--vf-small-chat-from-width, var(--vf-small-chat-star));
+  height: var(--vf-small-chat-from-height, var(--vf-small-chat-star));
+  border-radius: calc(var(--vf-small-chat-from-height, var(--vf-small-chat-star)) / 2);
+  opacity: 0;
+  transition: none;
+}
+
+/* ── WHAT STANDS IN IT ─────────────────────────────────────────────────────
+   Laid at the open chat's size from the first frame, at its top right, and uncovered as the glass grows: nothing in it is
+   laid twice. It shows 160 behind the glass (§6). */
+.vf-small-chat-body {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100cqw;
+  height: 100cqh;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.vf-small-chat-glass[data-open] > .vf-small-chat-body {
+  opacity: 1;
+  transition: opacity 240ms ease 160ms;
+}
+
+/* its first opening has nothing before it to fade from */
+.vf-small-chat-glass[data-open][data-start] > .vf-small-chat-body {
+  opacity: 0;
+  transition: none;
+}
+
+/* M6: always at its open size, and it fades */
+@media (prefers-reduced-motion: reduce) {
+  .vf-small-chat-glass,
+  .vf-small-chat-glass[data-open],
+  .vf-small-chat-glass[data-open][data-start] {
+    top: 0;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 22px 22px 38px 38px;
+  }
+
+  .vf-small-chat-glass {
+    transition:
+      opacity 120ms ease,
+      visibility 0s linear 120ms;
+  }
+
+  .vf-small-chat-glass[data-open] {
+    transition:
+      opacity 120ms ease,
+      visibility 0s;
+  }
+
+  .vf-small-chat-body,
+  .vf-small-chat-glass[data-open] > .vf-small-chat-body,
+  .vf-small-chat-glass[data-open][data-start] > .vf-small-chat-body {
+    opacity: 1;
+    transition: none;
+  }
+}
