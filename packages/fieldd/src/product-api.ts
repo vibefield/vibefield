@@ -994,6 +994,24 @@ export class ProductApi extends EventEmitter {
   }
 
   private onConnection(ws: WebSocket, req: IncomingMessage): void {
+    /** the connection once it is this door's: null for one refused below */
+    let admitted: ConnState | null = null;
+    // FIRST, ahead of the refusals below. `ws` answers a frame it cannot take
+    // (over `maxPayload`, malformed, unmasked) with its own close code (1009,
+    // 1002) and then emits "error" on the socket, a refused one included until
+    // its close completes. With nobody listening Node throws that error, and one
+    // frame from a caller nobody authenticated ended the daemon. The close is
+    // already sent: this only hears it. A caller that said hello is one of ours,
+    // so its line is there to be found; anybody can dial, so the rest is debug's
+    // and cannot push the log's history out.
+    ws.on("error", (error: Error & { code?: unknown }) => {
+      const reason = typeof error.code === "string" ? error.code : error.name;
+      this.logger[admitted?.authed === true ? "info" : "debug"](
+        "fieldd.product_api.frame_refused",
+        "A client sent a frame its connection cannot take; the connection closes",
+        { reason, ...(admitted !== null ? { connectionId: admitted.connectionId } : {}) },
+      );
+    });
     const origin = req.headers.origin;
     if (origin !== undefined && !(this.opts.allowedOrigins ?? []).includes(origin)) {
       ws.close(1008, "origin not allowed");
@@ -1031,10 +1049,21 @@ export class ProductApi extends EventEmitter {
       refused: door?.refused ?? null,
       pairedTokenId: null,
     };
+    admitted = state;
     const conn = { ws, state };
     this.liveConns.add(conn);
     ws.on("message", (raw) => {
-      void this.onMessage(ws, state, raw.toString());
+      // nothing awaits a message: a throw no arm below answers would be an
+      // unhandled rejection, which ends the daemon. It costs this connection.
+      this.onMessage(ws, state, raw.toString()).catch((error: unknown) => {
+        this.logger.error(
+          "fieldd.product_api.message_failed",
+          "A message's handling threw past its own answers; its connection closes",
+          error,
+          { connectionId: state.connectionId },
+        );
+        ws.close(1011, "internal error");
+      });
     });
     ws.on("close", () => {
       this.liveConns.delete(conn);
@@ -1098,9 +1127,9 @@ export class ProductApi extends EventEmitter {
   }
 
   private async onMessage(ws: WebSocket, state: ConnState, raw: string): Promise<void> {
-    let msg: Record<string, unknown>;
+    let parsedFrame: unknown;
     try {
-      msg = JSON.parse(raw);
+      parsedFrame = JSON.parse(raw);
     } catch {
       this.sendBounded(ws, {
         jsonrpc: "2.0",
@@ -1109,8 +1138,19 @@ export class ProductApi extends EventEmitter {
       });
       return;
     }
+    // JSON, but no request: `null`, a number, a string, a batch (this door has none)
+    if (parsedFrame === null || typeof parsedFrame !== "object" || Array.isArray(parsedFrame)) {
+      this.sendBounded(ws, {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "invalid request" },
+      });
+      return;
+    }
+    const msg = parsedFrame as Record<string, unknown>;
     const id = msg["id"];
-    const method = String(msg["method"] ?? "");
+    // never `String(…)` of what a caller sent: an object can refuse the conversion and throw
+    const method = typeof msg["method"] === "string" ? msg["method"] : "";
     const params = msg["params"];
     const arrivedAt = performance.now();
     const reply = (v: unknown, track?: WriteTrack) => {
