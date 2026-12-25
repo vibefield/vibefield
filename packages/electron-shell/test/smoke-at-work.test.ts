@@ -3,13 +3,16 @@
  * row is judged on what the pass PRESENTS (its draws and the desk's submits, at the pass's pace), never on the desk's
  * steps, which are the engine's own (ICE's loop steps on display frames until three quiet steps in a row); and a
  * GPU-less desk may have been asked for the pass, its door ended at once. GP-8 (2026-12-04): a reading row's pace is
- * the INK's, about 30 a second, so a pass that draws the ink at the gesture's 60 is refused.
+ * the INK's, about 30 a second, so a pass that draws the ink at the gesture's 60 is refused. SA-8 (2026-12-24): a click on
+ * a spark's star is its button's, and none of the desk's.
  */
 import { describe, expect, it } from "vitest";
 import {
   type AtWorkSeen,
   judgeGpuLess,
   judgeMoving,
+  judgePress,
+  type PressSeen,
   type RestLook,
 } from "../src/testing/smoke-at-work";
 
@@ -53,6 +56,37 @@ describe("REST, then a reading row — drawn at the ink's pace, about 30 a secon
     expect(judgeMoving(look({ draws: 4 }), look({ draws: 4, steps: 9 }), 1000)).toEqual([
       "a reading row drew nothing",
     ]);
+  });
+});
+
+describe("PRESS — a click on a spark's star is its button's, and none of the desk's (SA-8)", () => {
+  const seen = (over: Partial<PressSeen> = {}): PressSeen => ({
+    at: { x: 320, y: 96 },
+    found: "star",
+    presses: 0,
+    rect: { x: 40, y: 40, w: 220, h: 140 },
+    chosen: 1,
+    bar: { publishes: 4, placements: 3, renders: 2 },
+    ...over,
+  });
+
+  it("passes a click the button heard once, its object still chosen where it lay", () => {
+    expect(judgePress(seen(), seen({ presses: 1 }))).toEqual([]);
+  });
+
+  it("refuses a star with no button on it, one something lies over, and a click it never heard", () => {
+    expect(judgePress(seen({ at: null, found: "nothing" }), seen())).toHaveLength(1);
+    expect(judgePress(seen({ found: "<canvas>" }), seen({ presses: 1 }))).toHaveLength(1);
+    expect(judgePress(seen(), seen())).toHaveLength(1);
+  });
+
+  it("refuses a click the desk took as well: its object moved, let go of, or the bar placed again", () => {
+    for (const took of [
+      { rect: { x: 44, y: 40, w: 220, h: 140 } },
+      { chosen: 0 },
+      { bar: { publishes: 5, placements: 4, renders: 2 } },
+    ])
+      expect(judgePress(seen(), seen({ presses: 1, ...took }))).toHaveLength(1);
   });
 });
 

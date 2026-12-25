@@ -1183,6 +1183,66 @@ describe('a spark that needs you, and a thread unread, from another view (CH-D4,
       expect(note()).toBeNull();
     });
 
+    it("goes once its spark's chat comes on screen another way, whatever is on it, and not for another's", async () => {
+      await inGodview([kiwi]);
+      await say("asking");
+      pointer("pointerover");
+      act(() => showThread("sp-kiwi0001"));
+      after(500);
+      expect(fades()).toBe(false);
+      act(() => showThread("sp-vela0001"));
+      after(479);
+      expect(fades()).toBe(true);
+      after(1);
+      expect(note()).toBeNull();
+    });
+
+    it("fades where it is then too with a newer note waiting, which is said once it has gone", async () => {
+      await inGodview([kiwi]);
+      await say("asking");
+      pointer("pointerover");
+      await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+      const velas = star();
+      act(() => showThread("sp-vela0001"));
+      after(479);
+      expect(star()).toBe(velas);
+      expect(fades()).toBe(true);
+      after(1);
+      expect(note()?.textContent).toBe("Kiwi needs you");
+      expect(fades()).toBe(false);
+    });
+
+    it.each([
+      ["the pointer", () => pointer("pointerover")],
+      ["the keyboard's focus", () => act(() => star().focus())],
+    ])(
+      "gone then with %s on it, holds nothing of the next: that one has its own 2.4s",
+      async (_on, come) => {
+        await inGodview([kiwi]);
+        await say("asking");
+        come();
+        act(() => showThread("sp-vela0001"));
+        after(480);
+        expect(note()).toBeNull();
+        await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+        expect(note()?.textContent).toBe("Kiwi needs you");
+        after(2_400);
+        expect(note()).toBeNull();
+      },
+    );
+
+    it("is not said late of a spark whose chat came on screen while the note waited", async () => {
+      await inGodview([kiwi]);
+      await say("asking");
+      pointer("pointerover");
+      await act(async () => needs?.([asks("ny-kiwi00001", kiwi)]));
+      act(() => showThread("sp-kiwi0001"));
+      pointer("pointerout");
+      expect(note()).toBeNull();
+      after(1);
+      expect(note()).toBeNull();
+    });
+
     it("is not said of the spark whose chat is open over the view, and is of any other", async () => {
       const opened = door();
       await inGodview([kiwi]);

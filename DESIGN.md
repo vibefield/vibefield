@@ -737,7 +737,8 @@ and each pane's clock, and draws one chip of its own.
   - **The spark that started the agent** (SA-9, 2026-12-24) stands before the pane's badge: its star, 20 on its disc, 4
     from it. A press opens that spark's chat over Godview (§8 "The sparks' row") and leaves the pane as it was. The pane a
     spark itself thinks in wears that spark's star. An agent you started, a flow's, and another desktop's wear none. The star
-    takes 24 from the pane's name, and leaves with the time at 300.
+    takes 24 from the pane's name. It is the first to leave a narrow pane, under 320, so that the model can still be read
+    beside the verbs. Its keyboard ring stands 1 from it, so that the pane's edge doesn't cut it.
   - **Short of room** (a narrow pane, or its verbs out under the pointer), the pane's own name gives
     way first, by its end, down to **52** wide. Then a narrow pane drops each button's second word:
     the cost at 400 wide and under, the effort at 340, then the time whole at 300 and the model at
@@ -3067,7 +3068,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - When a spark starts to need you in another view, the views track's note (above) says so over Chat's cell for
       2.4 s: its face at 18, framed, then "Vela needs you" in the attention ink.
       *Amended 2026-12-24 (SA-10):* the note is a button. A press opens that spark's chat over the view you are in
-      (§8 "The sparks' row"). It is not said for the spark whose chat is open: you are looking at it.
+      (§8 "The sparks' row"). It is not said for the spark whose chat is open: you are looking at it. Under the pointer, or
+      holding the keyboard's focus, it waits until it is left, and a newer note waits with it; then it fades, in 480ms. A pressed
+      note fades where it is, and so does one whose spark's chat is opened another way. A newer note waits until it has gone. Of
+      several that begin meanwhile the last alone is said, and the dot stands for the others. None is said again on the way back
+      from Chat.
       *Amended 2026-10-31 (CP-3; written into the sentence above that day, and moved into this note 2026-11-01):* the
       note is said when something starts to need you there: a spark's own run blocking, or a new item for it in the
       queue. A need the window finds on its first reading of the board, or on its first reading of the queue, is no
@@ -4796,25 +4801,32 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     shows the same ones, and the phone, which lists every desktop's sparks, shows them all in one order. A pin moves nothing in
     Chat's list. Nothing reorders them: unpin and pin again puts one last.
   - **A spark that isn't pinned joins the row at its left end** while its chat is open, and leaves as the chat folds. It comes
-    in from where its star was pressed, in 520ms on the island curve, and goes in 260ms, smaller and fading.
+    in from where its star was pressed, in 520ms on the island curve, and goes in 260ms, smaller and fading. The other stars and
+    the glass move over in 600ms on the island curve, as they do when a pin is made or taken off; nothing glides into the
+    terminals' bar or out of it.
   - **Under the pointer** a star grows to 1.09 in 180ms on the lift curve, and after 160ms **its label** stands under it, 6 below
     the capsule: solid chrome (§5), 40 tall, corners 20, padded 0 14, ringed by the strong hairline, with the island shadow. It
     says the name at 13/600, the status's word at 12.5 in secondary ink (the attention ink where S-4 gives it), and the pin's key
     at 11 in tertiary. It comes in 140ms, 4 down into place, moves to the next star at once, and leaves 180ms after the pointer.
-    A press makes a star .94 for as long as it is held. The keyboard's focus shows the same label.
-  - **The star whose chat is open** wears a ring of 2 in primary ink, 2 clear of its disc (1.5 and 1.5 in the terminals' bar),
-    and no label.
+    A press makes a star .94 for as long as it is held. The keyboard's focus shows the same label. In the terminals' bar, which
+    has no capsule, it hangs 8 under the stars.
+  - **The star whose chat is open** wears a ring of 2 in primary ink, 2 clear of its disc (1.5 and 1.5 in the terminals' bar,
+    in the terminal's own ink), and no label. The keyboard's ring on it stands outside that one.
   - **A star moves only while it has something to say** (§2.10's table): while its spark works, while the pointer is on it, and
     while its chat is open. Five stars at rest cost the window nothing.
   - **The keyboard:** the row is one stop of Tab; ← → Home and End move along it, Return and Space press. A star's accessible
     name is its spark's name, its status's word and what Chat's list marks it with after that ("Vela's chat, Asking you", "Vela's
     chat, Ready, unread"): the row draws no dot. A key pressed
-    in the row or in a chat is never the desk's.
+    in the row or in a chat is never the desk's. Escape in the row folds the chat that is open and nothing else hears it; with
+    none open it goes on to whatever else the frame has open. When the star that has the keyboard leaves the row, the keyboard
+    goes on to the row's one stop, also in a window that isn't in front.
   - **In the terminals' title bar** (§8, the deck; §10's one exception) the stars stand alone, 22 and 6 apart, with no glass,
     on the bar's axis where search stood: before the hairline. They step out and back with the package and search (§6), so the
     row is never in two places. The stars take a press; the gaps between them move the window, as the rest of the bar does.
   - **What the centre gives up.** The row's width is a sum, never a measurement: 30 for a star and 8 between two, with 10 for
-    the ends. Godview's circles keep **8** clear of it (§8 "Godview's head — Stories") and the name pill **12**.
+    the ends. Godview's circles keep **8** clear of it (§8 "Godview's head — Stories") and the name pill **12**. The row never
+    takes more than the window can spare: half its width, rounded down to a whole pixel, less 148 (312 at 920). What is wider
+    than a star gives way first.
 - **A spark's chat, over any view** (SA-7, 2026-12-24; SA-D2 A, ruled with the row): a press on a spark's star, wherever one
   stands that takes a press (§2.10), opens that spark's chat over the view you are in. It is Chat's own thread and composer
   (§8 "Chat's thread", "Chat's composer"), narrower: the same conversation, the same half-written message, the same needs-you
@@ -4879,7 +4891,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     and not 12 because in that window five stars and a call's pill (312) then leave the five circles their 248 exactly. The token
     is never wider than half the window, rounded down to a whole pixel, less 284 (176 at 920 and 921, 356 at 1280 and 1281), and
     never under 80: the circles read the glass in whole pixels, and half a pixel said as one more would cost two of the five.
-    Past that it is one line of words cut once, at its end, with an ellipsis, and its × stays.)* *(Amended 2026-10-30, PL-D2; built
+    Past that it is one line of words cut once, at its end, with an ellipsis, and its × stays. Where no room is left at all, one
+    circle stands, never every one of them over the row.)* *(Amended 2026-10-30, PL-D2; built
     at HN-8: it kept the gap from the lights' slot itself, a side of 108, until the package circle
     came to stand there.)* It shows as many WHOLE circles as fit, nine at most. Past that it **pages by
     whole circles**, three at a time, in 320ms on the island curve, with a 28 glass chevron on the
@@ -10212,7 +10225,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   strip — take their clicks and never move the window. The 8 gutters beside the well stay
   window-drag: that is frame, not pane.
   At its right end, 8 in: **the sparks' row · a hairline · minimize · restore** (*amended 2026-12-24, SA-3 and SA-6: search
-  stood where the row does; it stands beside the package now, 4 after it*). Search is the frame's
+  stood where the row does; it stands beside the package now, 4 after it. The hairline is drawn only while a star stands in the
+  row*). Search is the frame's
   button at the bar's height (§8 "Search — the Peek"); the hairline is 1 × 14, the terminal's
   ink at 16%; **restore** — the square behind a square — stands where maximize stood, and the
   terminals fall back to where their edge was left. **At its left end, at 96, clear of the
@@ -11511,7 +11525,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     `ease`; maximized again mid-step, it is back in the bar at once. Into the bar, and under
     reduced motion, it changes its place at once. The head's row starts its fade back as the deck
     leaves maximized, so the circle starts 154ms after it. The deck's ink it wears is lent by
-    Godview's stage on the document (`--vf-godview-bar-ink`) while the terminals are maximized.
+    Godview's stage on the document (`--vf-godview-bar-ink`) while the terminals are maximized; so is the ground a spark's star
+    cuts its ring from (`--vf-godview-bar-ground`, SA-6, 2026-12-24).
     **The package circle folds with it** (PL-D2; built at HN-8): the
     same fold at the bar's other end — its left, at 96, clear of the lights — 30 × 24, corners 8,
     `package` 13 alone (no key), in the same ink, stepping out and back on the same two steps (§8
@@ -17044,7 +17059,7 @@ view").
   "Its profile"; for a screen reader the name stays the spark's own, "Vela", and the card is "Vela's profile".
 - With five pinned, Pin answers "Five sparks are pinned. Unpin one to pin Vela." A pin fieldd refuses says so in its words:
   "Couldn't pin Vela: …" · "Couldn't unpin Vela: …".
-- The keys' list says ⌘5–⌘9 as "Open a pinned spark's chat".
+- The keys' list says ⌘5–⌘9 as "Open a pinned spark's chat". The row's own name for a screen reader is "Pinned sparks".
 
 **The tutorials' words** (track SH; SH-D21; *added 2026-11-19*; where each stands is §8 "Tutorials").
 - **The act** is an imperative of one to three words, sentence case, with its key or its gesture beside it: "Copy
@@ -18247,7 +18262,9 @@ where the vault is: never a path, and never a part of VibeField.
   FR-4 it stands with the frame, above the line, and nothing of the frame's is under it*).
   **The sparks' row and a spark's chat stand with the frame** (61, before the status line in the document; SA-6 and SA-7,
   2026-12-24; §8 "The sparks' row"): above every view and an open sheet's dim, under the open sheets, the line, the hand and
-  every popup.
+  every popup. Opening a spark's chat, by a star or by its key, folds whichever surface of the frame is open, and Settings.
+  The star of an open chat folds that chat and nothing else. Its key, pressed while one of those lies over the chat, folds that
+  one and leaves the chat, and the caret goes to its message field; pressed once more it folds the chat.
   **The lesson layer** (75; *added 2026-11-19*, track SH; §5 and §8 "Tutorials") stands above all of these but the
   loading veil. It owns no place and lights one: its dim covers the frame, every popup and Settings, and only its hole
   shows what lies under it, live.

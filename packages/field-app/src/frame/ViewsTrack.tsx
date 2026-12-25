@@ -62,6 +62,8 @@ export interface ViewsTrackViewProps {
   note?: ViewsNote | null;
   /** SA-10 — the note was pressed: open that spark's chat, from the element pressed. */
   onOpenSpark?: (spark: SparkId, from: Element) => void;
+  /** SA-10 — the spark whose thread is on screen over this view, or null: its note has said it. */
+  onScreen?: SparkId | null;
   /** AO-4b — History imports (`history/first-reading.ts`): its cell carries
    * the arc (DESIGN.md §6) and its name says so, "History, reading" (item 282, IS-282-7, 2026-11-11). */
   importing?: boolean;
@@ -84,6 +86,7 @@ export function ViewsTrackView({
   mark = null,
   note = null,
   onOpenSpark,
+  onScreen = null,
 }: ViewsTrackViewProps): ReactElement {
   const index = Math.max(
     0,
@@ -151,7 +154,9 @@ export function ViewsTrackView({
           );
         })}
       </div>
-      {note === null ? null : <ViewsNoteView newest={note} onOpenSpark={onOpenSpark} />}
+      {note === null ? null : (
+        <ViewsNoteView newest={note} onOpenSpark={onOpenSpark} onScreen={onScreen} />
+      )}
     </div>
   );
 }
@@ -171,24 +176,34 @@ const saidNow = (note: ViewsNote) => ({ note, until: performance.now() + NOTE_MS
 function ViewsNoteView({
   newest,
   onOpenSpark,
+  onScreen,
 }: {
   newest: ViewsNote;
   onOpenSpark: ViewsTrackViewProps["onOpenSpark"];
+  onScreen: SparkId | null;
 }): ReactElement | null {
   const [{ note, until }, setSaid] = useState(() => saidNow(newest));
   const [stage, setStage] = useState<"stands" | "fades" | "gone">("stands");
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
-  const held = pointed || focused;
-  // a pressed note's time is over at once (`onOpen`), and it keeps its place until it has gone
-  if (note.seq !== newest.seq && !held && (until > 0 || stage === "gone")) {
+  // its spark's chat came on screen another way: it has said it, as a pressed one has, and one that waited is not said
+  const read = note.spark === onScreen;
+  const held = !read && (pointed || focused);
+  // its time is over at once then, as a pressed note's is (`onOpen`), and either keeps its place until it has gone
+  if (read && until !== 0) {
+    setSaid({ note, until: 0 });
+  } else if (note.seq !== newest.seq && !held && (until > 0 || stage === "gone")) {
     setSaid(saidNow(newest));
-    setStage("stands");
+    setStage(newest.spark === onScreen ? "gone" : "stands");
+    // nothing is on the newer one yet, whatever was on this one as it went
+    setPointed(false);
+    setFocused(false);
   }
   useEffect(() => {
     if (held) return;
     const left = Math.max(until - performance.now(), NOTE_FADE_MS);
-    const fade = window.setTimeout(() => setStage("fades"), left - NOTE_FADE_MS);
+    const fades = (): void => setStage((last) => (last === "gone" ? last : "fades"));
+    const fade = window.setTimeout(fades, left - NOTE_FADE_MS);
     const gone = window.setTimeout(() => setStage("gone"), left);
     return () => {
       window.clearTimeout(fade);

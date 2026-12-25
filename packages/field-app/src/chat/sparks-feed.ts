@@ -774,6 +774,11 @@ export function threadOnScreen(): SparkId | null {
   return onScreen;
 }
 
+/** The same, for what goes as a thread comes on screen: the note over Chat's cell (SA-10, 2026-12-24). */
+export function useThreadOnScreen(): SparkId | null {
+  return useSyncExternalStore(subscribe, threadOnScreen);
+}
+
 /** Each thread's mark (SP-1d), by its spark: a needs-you dot while the need stands or since it stood off screen,
  * else unread since its spark's own turn ended off screen. Empty before the first reading. Chat's rows draw it. */
 export function useThreadMarks(): ReadonlyMap<SparkId, ThreadMark> {

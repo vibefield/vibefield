@@ -33,7 +33,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { startSparksFeed } from "../src/chat/sparks-feed";
 import type { AgentSessionSummary } from "../src/godview/monitor/facet-types";
 import type { MonitorDoor } from "../src/godview/monitor/remote-door";
 import { type MonitorPaneFacts, useMonitorAgents } from "../src/godview/monitor/useMonitorAgents";
@@ -986,6 +987,57 @@ describe("the deck's pane frames", () => {
     await settle();
     expect(headerButton(frame, "spend")?.textContent).toContain("~$3.41");
     expect(frameDraws.count).toBe(drawn);
+  });
+
+  // SA-9 (2026-12-24): the spark that started an agent, on its pane
+  it("puts the star of the spark that started its agent before a pane's badge, and none on another desktop's session of the same id", async () => {
+    const never = (): Promise<never> => Promise.reject(new Error("a star asks fieldd nothing"));
+    const at = "2026-12-24T05:00:00.000Z";
+    const vela = {
+      id: "sp-vela0001",
+      name: "Vela",
+      face: { seed: 7 },
+      agent: "claude",
+      profiles: ["this-mac"],
+      thinksUnder: "this-mac",
+      folder: "/f/vela",
+      createdAt: at,
+      updatedAt: at,
+    };
+    const stop = startSparksFeed({
+      list: async () => [vela],
+      watch: async (onFrame) => {
+        onFrame({ revision: 1, rows: [] }, "snapshot");
+        return () => undefined;
+      },
+      watchNeeds: async () => () => undefined,
+      watchSparks: async () => () => undefined,
+      onReconnected: () => () => undefined,
+      answer: never,
+      say: never,
+      pause: never,
+      terminate: never,
+      open: never,
+      pin: never,
+    });
+    onTestFinished(stop);
+    const startedByVela = (runtimeRunId: string, terminalSessionId: string) => ({
+      ...managedSummary({ runtimeRunId, terminalSessionId, status: "working" }),
+      origin: { by: "spark", spark: vela.id },
+    });
+    // the second shows in no pane here; a session of the desktop beside goes by its id
+    foldRows = [startedByVela("run-1", "pty-1"), startedByVela("run-2", "s1")];
+    const host = await mountDeck();
+    const star = (session: string): Element | null | undefined =>
+      frameFor(host, session)?.querySelector(".vf-pane-top > .vf-pane-spark");
+    expect(star("pty-1")?.getAttribute("title")).toBe("Vela's chat");
+
+    await act(async () => {
+      await deckDoor?.attach({ deviceId: "mini", deviceName: "mini", remoteSessionId: "s1" });
+    });
+    await settle();
+    expect(frameFor(host, "s1")).not.toBeNull();
+    expect(star("s1")).toBeNull();
   });
 
   it("opens a header's card beside the panes' element, and closes it when its run leaves the pane", async () => {

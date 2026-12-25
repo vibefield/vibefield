@@ -14,6 +14,7 @@ import {
   useCellMark,
   useNeedsNoNews,
   useSparksNeedingYou,
+  useThreadOnScreen,
 } from "../chat/sparks-feed";
 import { emitViewKeyMarker } from "../development-console";
 import { listenForProductChord } from "../field/product-chords";
@@ -91,6 +92,7 @@ export function ViewFrame({
   const mark = useCellMark();
   const needing = useSparksNeedingYou();
   const noNews = useNeedsNoNews();
+  const onScreen = useThreadOnScreen();
   const [note, setNote] = useState<ViewsNote | null>(null);
   const notes = useRef(0);
   const seen = useRef<ReadonlySet<string> | null>(null);
@@ -99,10 +101,9 @@ export function ViewFrame({
     const before = seen.current;
     seen.current = new Set(needing.flatMap((entry) => entry.needs));
     if (before === null || current.current === "assistant") return;
-    const onScreen = threadOnScreen();
     const fresh = needing.find(
       (entry) =>
-        entry.spark.id !== onScreen &&
+        entry.spark.id !== threadOnScreen() &&
         entry.needs.some((need) => !before.has(need) && !noNews.has(need)),
     );
     if (fresh === undefined) return;
@@ -289,6 +290,7 @@ export function ViewFrame({
             mark={view === "assistant" ? null : mark}
             note={note}
             onOpenSpark={openSparkChat}
+            onScreen={onScreen}
           />
         }
       />

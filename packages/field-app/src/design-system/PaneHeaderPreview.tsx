@@ -208,7 +208,7 @@ const STARS: readonly Plate[] = [
     width: 520,
   },
   { id: "at-320", caption: "320 wide: the pane's name gives it room", agent: velas, width: 320 },
-  { id: "at-280", caption: "280: it goes, as the time does", agent: velas, width: 280 },
+  { id: "at-280", caption: "280: it has gone, and the time after it", agent: velas, width: 280 },
   { id: "own", caption: "The pane a spark thinks in wears that spark's", agent: kiwi },
 ];
 

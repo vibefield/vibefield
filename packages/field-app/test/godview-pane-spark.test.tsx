@@ -377,13 +377,13 @@ describe("its stylesheet", () => {
       .filter(([, , inside = ""]) => inside.includes(`${selector} {\n    display: none;`))
       .map(([, width]) => Number(width));
 
-  it("takes it off a pane of 300 and under, where the time goes", () => {
+  it("takes it off a pane under 320, before the time goes at 300", () => {
     const time = leavesAt(
       sheet("pane-header/pane-header.css"),
       '.vf-header-button[data-header-card="spend"]',
     );
     expect(time).toEqual([300]);
-    expect(leavesAt(css, ".vf-pane-top > .vf-pane-spark")).toEqual(time);
+    expect(leavesAt(css, ".vf-pane-top > .vf-pane-spark")).toEqual([319]);
   });
 
   const STAR_SHEET = sheet("../frame/spark-star.css");
