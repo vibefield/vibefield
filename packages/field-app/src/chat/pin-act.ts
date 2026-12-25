@@ -1,5 +1,6 @@
 import { SPARK_PINS_RESOURCE, type SparkId, type SparkSummary } from "@vibefield/contracts";
 import { useRef } from "react";
+import { sayStatus } from "../frame/status-line";
 import { pinsFull, pinsFullWords } from "./spark-pins";
 import { type SparkPinner, useSparkPinner, useSparkPins } from "./sparks-feed";
 
@@ -45,6 +46,11 @@ export function usePinAct(
     }
   };
   return { pinned, onPin: pinner === null ? undefined : () => void press(pinner) };
+}
+
+/** What a press came to, on the status line: for the head with no room for it, and for one that is gone. */
+export function sayPinOnLine(spark: SparkId, words: string): void {
+  sayStatus({ id: `spark-pin:${spark}`, text: words });
 }
 
 /** Why a pin was not made, or not taken off, in fieldd's words. */

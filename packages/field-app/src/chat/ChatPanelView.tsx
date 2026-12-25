@@ -35,7 +35,8 @@ import "./chat.css";
 // the status's place says a refused Wake or Pause, or a cancellation fieldd could not confirm. CF (2026-12-16): Make a card
 // stands after the act, the paper card in the spark's night and the word, before the spark has started too; it deals the
 // spark's card from the head's star. SA-14 (2026-12-24): the head's name is a button (`SparkName`), and a press hangs the
-// spark's profile under it.
+// spark's profile under it. SA-7 (the same day): Pin stands just before the act, Unpin while the spark is in the sparks'
+// row; why a spark could not be pinned is its host's to say, since the head has no room for a sentence more.
 // *Amended 2026-11-05 (TH-1, the pane leaves Chat):* the column was the head, the spark's own pane (`SparkPane`,
 // handed in) or, asleep or not started, one honest line under the head, then the foot, whose items stood over the
 // pane's bottom rows. The pane, its place's words and the line left Chat with TH-1; they are in git.
@@ -66,6 +67,10 @@ export interface ChatPanelViewProps {
   onPause?: ((entry: SparkEntry) => void) | undefined;
   /** TH-2 — the shown spark's own Pause: pressed, sent or refused, for the turn it was pressed in */
   pause?: PauseAct | undefined;
+  /** SA-7, 2026-12-24 — the shown spark stands in the sparks' row: the head's act is Unpin, its pin filled */
+  pinned?: boolean | undefined;
+  /** SA-7 — Pin or Unpin, in the head (`pin-act.ts`); absent, neither is drawn */
+  onPin?: (() => void) | undefined;
   /** CF, 2026-12-16 — Make a card, in the head: the spark's card, dealt from its star's box (null where it has none) */
   onMakeCard?: ((entry: SparkEntry, from: DealFrom | null) => void) | undefined;
   /** TH-1 — the shown spark's conversation, drawn (the product's and the catalog's `ThreadFlowView`), under the head,
@@ -121,6 +126,8 @@ export function ChatPanelView({
   jumping = false,
   onPause,
   pause = NO_PAUSE,
+  pinned = false,
+  onPin,
   onMakeCard,
   flow,
   items = [],
@@ -190,6 +197,8 @@ export function ChatPanelView({
             jumping={jumping}
             onPause={onPause}
             pause={pause}
+            pinned={pinned}
+            onPin={onPin}
             onMakeCard={onMakeCard}
             flow={flow}
             items={items}
@@ -257,6 +266,8 @@ function ThreadColumn({
   jumping,
   onPause,
   pause,
+  pinned,
+  onPin,
   onMakeCard,
   flow,
   items,
@@ -273,6 +284,8 @@ function ThreadColumn({
   jumping: boolean;
   onPause: ((entry: SparkEntry) => void) | undefined;
   pause: PauseAct;
+  pinned: boolean;
+  onPin: (() => void) | undefined;
   onMakeCard: ((entry: SparkEntry, from: DealFrom | null) => void) | undefined;
   flow: ReactNode;
   items: readonly ThreadItem[];
@@ -299,16 +312,19 @@ function ThreadColumn({
         />
         <span className="vf-chat-thread-words">
           <SparkName entry={entry} />
+          {/* a sentence is whole in the tooltip: the pills leave it less than its length in a narrow window (SA-7) */}
           <span
             className="vf-chat-thread-status"
+            {...(head.says === null ? {} : { title: head.says })}
             {...(needsYou || head.says !== null ? { "data-tone": "attention" } : {})}
           >
             {head.says ?? sparkStatusWord(status)}
           </span>
         </span>
         {
-          // the head's end slot (TH-2): Pause while the run works, then the one place, Jump to or Wake (none before the
-          // spark has started); then Make a card, always, which is no act of the thread's (CF, 2026-12-16)
+          // the head's end slot (TH-2): Pause while the run works, then Pin or Unpin (SA-7, 2026-12-24), which keeps its
+          // place as Pause comes and goes, then the one place, Jump to or Wake (none before the spark has started); then
+          // Make a card, always, which is no act of the thread's (CF, 2026-12-16)
           <span className="vf-chat-thread-acts">
             {head.pause === null ? null : (
               <UiButton
@@ -320,6 +336,19 @@ function ThreadColumn({
                 onClick={() => onPause?.(entry)}
               >
                 {head.pause === "pausing" ? "Pausing current turn…" : "Pause current turn"}
+              </UiButton>
+            )}
+            {onPin === undefined ? null : (
+              <UiButton
+                className="vf-chat-thread-act"
+                data-act="pin"
+                {...(pinned ? { "data-on": "" } : {})}
+                // a pointer's press leaves the focus where it is, so a message being written keeps the caret
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onPin}
+              >
+                <FieldGlyph name="pin" size={16} />
+                <span>{pinned ? "Unpin" : "Pin"}</span>
               </UiButton>
             )}
             {head.main === null ? null : head.main === "jump" ? (

@@ -3,12 +3,11 @@ import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyedCallClient } from "../forwarded-call";
 import type { FrameSurface } from "../frame/frame-surface";
 import { letGoSmallChat } from "../frame/sparks/small-chat";
-import { sayStatus } from "../frame/status-line";
 import type { ComposerPort } from "./ChatComposer";
 import { useChatClock } from "./chat-clock";
 import type { CrewsDoor } from "./crews-port";
 import { type NightAgentsDoor, nightProviders, useNightAgents } from "./night-agents";
-import { usePinAct } from "./pin-act";
+import { sayPinOnLine, usePinAct } from "./pin-act";
 import { SmallChatView } from "./SmallChatView";
 import { pinsFull } from "./spark-pins";
 import { useSparkThread } from "./spark-thread";
@@ -130,7 +129,7 @@ export function SmallChat({
   const { pinned, onPin } = usePinAct(entry?.spark, (words, full) => {
     if (standing.current === openings)
       setSaid(words === null ? null : { opening: openings, words, full });
-    else if (words !== null) sayStatus({ id: `spark-pin:${spark}`, text: words });
+    else if (words !== null) sayPinOnLine(spark, words);
   });
   useEffect(() => {
     if (sending) setSaid(null);

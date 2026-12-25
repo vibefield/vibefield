@@ -10,7 +10,8 @@
  * SA-7 (2026-12-24) — the thread under its head has a controller of its own (`useSparkThread`), which Chat stands and a
  * chat over another view does too: its rows here stand it with another head than Chat's, over the same scripted feed. One
  * thread is mounted in the window at a time, and Chat takes the other's as it shows, in its own render: those rows drive
- * the store that says which small chat stands (`small-chat.ts`) by hand.
+ * the store that says which small chat stands (`small-chat.ts`) by hand. Chat's head pins its spark, and says on the
+ * status line (`status-line.ts`) what it could not do.
  * *TH-1, the pane leaves Chat:* the controller mounted the shown spark's own pane while it was awake
  * (`spark-pane.test.tsx`'s, retired with it), and a window with no terminal pool said so in its place.
  */
@@ -41,6 +42,7 @@ import type { CrewsDoor } from "../src/chat/crews-port";
 import { STILL_RUNNING } from "../src/chat/head-act";
 import type { NewSparkPort } from "../src/chat/new-spark";
 import { pendingSaysNow, resetPendingSaysForTest, standPendingSay } from "../src/chat/pending-says";
+import { pinsFullWords } from "../src/chat/spark-pins";
 import { sparkEntriesOf } from "../src/chat/spark-status";
 import { useSparkThread } from "../src/chat/spark-thread";
 import {
@@ -73,6 +75,7 @@ import {
   resetSmallChatForTest,
   smallChatNow,
 } from "../src/frame/sparks/small-chat";
+import { getStatusNotice, resetStatusLineForTest } from "../src/frame/status-line";
 import { standConversationLayout } from "./conversation-layout";
 import { classRules } from "./css-class-rules";
 import { listedRun, runsDoor, runsOverBoard } from "./runs-door-fixture";
@@ -283,6 +286,7 @@ afterEach(() => {
   resetPendingSaysForTest();
   resetThreadKeepForTest();
   resetSmallChatForTest();
+  resetStatusLineForTest();
   stopHearing?.();
   stopHearing = null;
   shown.opened = [];
@@ -313,14 +317,17 @@ function words(element: HTMLElement | null): string {
   return parts.join(" ");
 }
 /** The head's acts as a person reads them, in order: each pill's words and the act it is (TH-2). */
-/** The thread's acts in the head's end slot: Pause, then Jump to or Wake. Make a card stands after them and is no act of
- * the thread's (CF, 2026-12-16): its own test reads it. */
+/** The thread's acts in the head's end slot: Pause, then Jump to or Wake. Pin stands between them (SA-7, 2026-12-24) and
+ * Make a card after them (CF, 2026-12-16), and neither is an act of the thread's: their own tests read them. */
 const headActs = (): string[][] =>
   [
     ...(host?.querySelectorAll<HTMLButtonElement>(
-      '.vf-chat-thread-acts button:not([data-act="card"])',
+      '.vf-chat-thread-acts button:not([data-act="card"], [data-act="pin"])',
     ) ?? []),
   ].map((button) => [words(button), button.dataset.act ?? ""]);
+/** The whole end slot, in order, each pill by its words. */
+const headSlot = (): string[] =>
+  [...(host?.querySelectorAll<HTMLElement>(".vf-chat-thread-acts button") ?? [])].map(words);
 const headAct = (name: string): HTMLButtonElement | null =>
   host?.querySelector<HTMLButtonElement>(`.vf-chat-thread-acts button[data-act="${name}"]`) ?? null;
 /** Type into the draft as the browser leaves it: the text in the editor, the caret at its end, an input event. */
@@ -650,6 +657,58 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
       expect(onMakeCard).toHaveBeenCalledTimes(1);
       expect(onMakeCard.mock.calls[0]?.[0]?.spark.id).toBe("sp-nova0001");
       expect(onMakeCard.mock.calls[0]?.[1]).toEqual({ left: 600, top: 16, width: 40, height: 40 });
+    });
+
+    it("stands Pin after Pause and before Jump to or Wake, before the spark has started too, and Unpin once it is pinned (SA-7)", () => {
+      const onPin = vi.fn();
+      mount(<div />);
+      draw([WORKS], { onPin });
+      expect(headSlot()).toEqual(["Pause current turn", "Pin", "Jump to", "Make a card"]);
+      const pin = headAct("pin");
+      // a quiet pill as its neighbours are, its glyph then its word
+      expect(pin?.dataset.variant).toBe("quiet");
+      expect(pin?.querySelector("svg")).not.toBeNull();
+      expect(pin?.dataset.on).toBeUndefined();
+      // a pointer's press leaves the focus where it is, so a message being written keeps the caret
+      const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      act(() => {
+        pin?.dispatchEvent(press);
+      });
+      expect(press.defaultPrevented).toBe(true);
+      act(() => pin?.click());
+      expect(onPin).toHaveBeenCalledTimes(1);
+      draw([own()], { onPin, pinned: true }, "sp-kiwi0001");
+      expect(headSlot()).toEqual(["Unpin", "Wake", "Make a card"]);
+      expect(headAct("pin")?.dataset.on).toBe("");
+      draw([own()], { onPin }, "sp-nova0001");
+      expect(headSlot()).toEqual(["Pin", "Make a card"]);
+      // where the window keeps no sparks to pin, none is drawn
+      draw([own()]);
+      expect(headSlot()).toEqual(["Jump to", "Make a card"]);
+    });
+
+    it("gives its words what its pills leave: cut along the line, and a sentence whole in its tooltip (SA-7)", () => {
+      mount(<div />);
+      draw([WORKS], { pause: { state: "refused", turn: TURN, reason: "no-terminal-host" } });
+      const status = $(".vf-chat-thread-status");
+      expect(status?.title).toBe("Couldn't pause Vela's turn: no-terminal-host");
+      draw([WORKS]);
+      expect(status?.title).toBe("");
+      // the words' one column gives way, or a long name, and a sentence that holds one, would run on under the pills;
+      // and the sentence is cut along its line alone, or a Thai name in it loses the marks over its letters
+      const here = dirname(fileURLToPath(import.meta.url));
+      const rules = classRules(
+        "chat.css",
+        readFileSync(join(here, "../src/chat/chat.css"), "utf8"),
+      );
+      const all = (name: string): ReadonlyMap<string, string> =>
+        new Map(
+          rules.filter((rule) => rule.name === name).flatMap((rule) => [...rule.declarations]),
+        );
+      expect(all(".vf-chat-thread-words").get("grid-template-columns")).toBe("minmax(0, 1fr)");
+      expect(all(".vf-chat-thread-status").get("overflow-x")).toBe("clip");
+      expect(all(".vf-chat-thread-status").get("overflow")).toBeUndefined();
+      expect(all(".vf-chat-thread-status").get("text-overflow")).toBe("ellipsis");
     });
 
     it("holds one place at the head's end: Jump to awake, Wake asleep, nothing before the spark started", () => {
@@ -1060,6 +1119,12 @@ function scripted(listed: SparkSummary[]) {
     terminated: [] as string[],
     /** terminal.terminate's answer: the ladder fired, unless the test says otherwise */
     terminateAnswer: Promise.resolve({ terminated: true }) as Promise<TerminalTerminateResult>,
+    /** the sparks' stream, once it is watched: the whole list as fieldd says it at each change (SA-5) */
+    hear: null as ((sparks: readonly SparkSummary[]) => void) | null,
+    /** what the head asked of compose.sparks.pin, in order (SA-7) */
+    pins: [] as [string, boolean][],
+    /** what a pin is refused with; none: it is made, and the stream says the list again */
+    pinRefused: null as Error | null,
   };
   const door: SparksPort = {
     list: async () => {
@@ -1097,10 +1162,20 @@ function scripted(listed: SparkSummary[]) {
       port.terminated.push(sessionId);
       return port.terminateAnswer;
     },
-    // the sparks' stream and a pin (SA-5) are not this test's
-    watchSparks: async () => () => undefined,
-    pin: async () => {
-      throw new Error("nothing is pinned here");
+    watchSparks: async (onSparks) => {
+      port.hear = onSparks;
+      return () => {
+        port.hear = null;
+      };
+    },
+    pin: async (id, pinned) => {
+      port.pins.push([id, pinned]);
+      if (port.pinRefused !== null) throw port.pinRefused;
+      port.listed = port.listed.map((each) =>
+        each.id === id ? { ...each, pinnedAt: pinned ? AT : null } : each,
+      );
+      port.hear?.(port.listed);
+      return port.listed.find((each) => each.id === id) ?? VELA;
     },
     onReconnected: () => () => undefined,
     open: async (id) => {
@@ -1209,14 +1284,14 @@ describe("Chat, live (the feed and its acts)", () => {
       await act(async () => history.append("Push it."));
       await settle();
       expect(words($(".vf-chat-flow"))).toContain("Push it.");
-      // no pane, and no line: the name, which opens its profile (SA-14, 2026-12-24), the head's one act, Jump to
-      // (TH-2), then Make a card (CF), and the composer's buttons
+      // no pane, and no line: the name, which opens its profile (SA-14, 2026-12-24), Pin (SA-7, the same day), the
+      // head's one act, Jump to (TH-2), then Make a card (CF), and the composer's buttons
       expect($(".vf-chat-pane")).toBeNull();
       expect($(".vf-chat-thread-line")).toBeNull();
       const buttons = [
         ...(host?.querySelectorAll<HTMLElement>(".vf-chat-thread-head button") ?? []),
       ];
-      expect(buttons.map(words)).toEqual(["Vela", "Jump to", "Make a card"]);
+      expect(buttons.map(words)).toEqual(["Vela", "Pin", "Jump to", "Make a card"]);
       expect($(".vf-chat-foot .vf-chat-composer")).not.toBeNull();
     } finally {
       unlay();
@@ -1636,6 +1711,52 @@ describe("Chat, live (the feed and its acts)", () => {
       "Hello",
     ]);
     expect($(".vf-chat-row-dot")).toBeNull();
+  });
+
+  it("pins the shown spark from its head and takes its pin off, saying nothing where it can (SA-7)", async () => {
+    const { port, door } = scripted([VELA, KIWI]);
+    stop = startSparksFeed(door);
+    mount(<Chat />);
+    await settle();
+    act(() => $('.vf-chat-row[data-spark="sp-vela0001"]')?.click());
+    expect(headSlot()).toEqual(["Pin", "Jump to", "Make a card"]);
+    await act(async () => headAct("pin")?.click());
+    expect(port.pins).toEqual([["sp-vela0001", true]]);
+    expect(headSlot()).toEqual(["Unpin", "Jump to", "Make a card"]);
+    // each head says its own spark's
+    act(() => $('.vf-chat-row[data-spark="sp-kiwi0001"]')?.click());
+    expect(headSlot()).toEqual(["Pin", "Wake", "Make a card"]);
+    act(() => $('.vf-chat-row[data-spark="sp-vela0001"]')?.click());
+    await act(async () => headAct("pin")?.click());
+    expect(port.pins).toEqual([
+      ["sp-vela0001", true],
+      ["sp-vela0001", false],
+    ]);
+    expect(headSlot()).toEqual(["Pin", "Jump to", "Make a card"]);
+    expect(getStatusNotice()).toBeNull();
+  });
+
+  it("says on the status line why a spark could not be pinned, its own words standing: five pinned, or fieldd's refusal (SA-7)", async () => {
+    const five = ["Atlas", "Comet", "Draco", "Eris", "Fornax"].map((name) =>
+      spark(`sp-${name.toLowerCase()}0001`, name, { pinnedAt: AT }),
+    );
+    const { port, door } = scripted([KIWI, ...five]);
+    stop = startSparksFeed(door);
+    mount(<Chat />);
+    await settle();
+    act(() => $('.vf-chat-row[data-spark="sp-kiwi0001"]')?.click());
+    await act(async () => headAct("pin")?.click());
+    expect(port.pins).toEqual([]);
+    expect(getStatusNotice()?.text).toBe(pinsFullWords("Kiwi"));
+    // the head has no room for a sentence more: its status's place says the status
+    expect(words($(".vf-chat-thread-status"))).toBe("Asleep");
+    resetStatusLineForTest();
+    await act(async () => port.hear?.([KIWI]));
+    port.pinRefused = new Error("fieldd is not answering");
+    await act(async () => headAct("pin")?.click());
+    expect(port.pins).toEqual([["sp-kiwi0001", true]]);
+    expect(getStatusNotice()?.text).toBe("Couldn't pin Kiwi: fieldd is not answering");
+    expect(words($(".vf-chat-thread-status"))).toBe("Asleep");
   });
 
   it("wakes an asleep spark through compose.sparks.open, and reads its record again", async () => {

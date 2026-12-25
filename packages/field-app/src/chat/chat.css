@@ -157,12 +157,17 @@
   line-height: 1.2;
   color: var(--vf-text-tertiary);
   white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vf-chat-row-status {
   padding-right: 10px;
+  overflow: hidden;
+}
+
+/* it holds a sentence too, and the sentence the spark's name: cut along its line alone, as a name is (SA-7, 2026-12-24) */
+.vf-chat-thread-status {
+  overflow-x: clip;
 }
 
 /* S-4: the word in the attention ink; the face never turns orange */
@@ -206,18 +211,20 @@
   border-bottom: 1px solid var(--vf-hairline);
 }
 
-/* the name over the status word; the name is a button (`SparkName`), and its card hangs from these words */
+/* the name over the status word; the name is a button (`SparkName`), and its card hangs from these words. Their one
+   column gives way to the pills (SA-7, 2026-12-24): what is too long for it ends in an ellipsis, never under them */
 .vf-chat-thread-words {
   position: relative;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
-/* The head's act (TH-2; DESIGN.md §8 "Chat's thread", the head's act): its end slot, after the words, Pause then the
-   one place, 8 apart. Each is the kit's quiet button at the needs-you card's act size (28 tall, corners 14, padded
-   0 12, 12.5/500); Jump to and Wake carry their glyph at 16 (the session act, §13; 14 until SG-D2 (a), 2026-12-01),
-   then 6, then the word, and cross-fade as the spark wakes
+/* The head's act (TH-2; DESIGN.md §8 "Chat's thread", the head's act): its end slot, after the words, Pause, Pin
+   (SA-7, 2026-12-24), then the one place, 8 apart. Each is the kit's quiet button at the needs-you card's act size (28
+   tall, corners 14, padded 0 12, 12.5/500); Pin, Jump to and Wake carry their glyph at 16 (the session act, §13; 14
+   until SG-D2 (a), 2026-12-01), then 6, then the word, and the last two cross-fade as the spark wakes
    or sleeps (200ms ease, as History's create does; an opacity fade, so reduced motion keeps it). */
 .vf-chat-thread-acts {
   flex: none;
@@ -246,6 +253,16 @@
 
 .vf-chat-thread-act .vf-glyph {
   flex: none;
+}
+
+/* a pinned spark's Unpin: the pin filled, in an ink that is opaque, or the fill shows twice under the stroke (§13); the
+   word keeps the pill's ink */
+.vf-chat-thread-act[data-on] .vf-glyph {
+  color: var(--vf-foreground);
+}
+
+.vf-chat-thread-act[data-on] path {
+  fill: currentColor;
 }
 
 @keyframes vf-chat-thread-act-in {

@@ -20,6 +20,7 @@ import {
   turnOf,
 } from "./head-act";
 import { type NightAgentsDoor, nightProviders, useNightAgents } from "./night-agents";
+import { sayPinOnLine, usePinAct } from "./pin-act";
 import { revealRun } from "./reveal-run";
 import { sparkCardOrigin, sparkCardSession } from "./spark-card";
 import type { SparkEntry } from "./spark-status";
@@ -49,8 +50,9 @@ import type { TranscriptDoor } from "./transcript-port";
 // spark that needs you from any view), holds the chosen spark (the newest when Chat first shows one, kept until another
 // is chosen), draws each row's mark as the feed keeps it, and runs the head's acts: Wake, through the feed's one wake
 // (`thread-acts.ts`); Jump to, the spark's own session in Godview by Jump to's path, its row read at the press
-// (`reveal-run.ts`, which the card's Show goes through too); and Pause current turn, `agent.pause` once through the
-// feed (`head-act.ts`), each Pause kept for the turn it was pressed in. Everything under the head, the conversation,
+// (`reveal-run.ts`, which the card's Show goes through too); Pause current turn, `agent.pause` once through the
+// feed (`head-act.ts`), each Pause kept for the turn it was pressed in; and Pin or Unpin (`pin-act.ts`, SA-7, 2026-12-24),
+// the one act the head of a chat over another view has too. Everything under the head, the conversation,
 // the needs-you card and the composer, is the thread's own controller's (`useSparkThread`, SA-7, 2026-12-24: cut out of
 // this one, so that a chat over another view draws the same thread). What Chat chose is this view's alone.
 // One thread is mounted in the window at a time (SA-7; DESIGN.md §8 "A spark's chat, over any view"): this view's, until a
@@ -270,6 +272,11 @@ export function ChatView({
     historyFeed,
   });
   const { act } = useThreadKept(shownId ?? null);
+  // Pin or Unpin, in the head (SA-7, 2026-12-24): the head has no room for a sentence more, so why a spark could not be
+  // pinned is said on the status line
+  const { pinned, onPin } = usePinAct(shown?.spark, (words) => {
+    if (words !== null && shownId !== undefined) sayPinOnLine(shownId, words);
+  });
   useThreadPlace(active);
 
   // the night's acts: New spark and a first job open the line's create, the New spark sheet, a job carried (ES-2)
@@ -306,6 +313,8 @@ export function ChatView({
       jumping={shown !== undefined && jumping.has(shown.spark.id)}
       {...(pauser === null ? {} : { onPause: (entry: SparkEntry) => void pause(pauser, entry) })}
       pause={shown === undefined ? NO_PAUSE : (pauses.get(shown.spark.id) ?? NO_PAUSE)}
+      pinned={pinned}
+      onPin={onPin}
       onMakeCard={(entry, from) => {
         dealSession(sparkCardSession(entry), sparkCardOrigin(entry), from);
       }}
