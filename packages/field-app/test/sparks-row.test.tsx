@@ -4,8 +4,8 @@
  * as stars at the head's right end, the same in all four views. Three parts are held here: the sums it is laid by
  * (`row-model.ts`), the shipping view on stars handed to it (`SparksRowView`), and its owner in the window
  * (`SparksAnywhere`) on the window's own feed, with the door every star calls, the pins' keys and the package circle
- * beside it, whose steps out of the terminals' title bar it shares. Which chat stands is small-chat-store.test's, and
- * the star as a button spark-star-button.test's.
+ * beside it, whose steps out of the terminals' title bar it shares. Which chat stands is small-chat-store.test's, the
+ * chat hung from the row sparks-anywhere.test's, and the star as a button spark-star-button.test's.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -58,6 +58,9 @@ import { GodviewStage } from "../src/godview/GodviewStage";
 import { storiesShown } from "../src/godview/head-row";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// nothing stands in the glass that hangs from the row here
+vi.mock("../src/chat/SmallChat", () => ({ SmallChat: () => null }));
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -895,6 +898,9 @@ describe("in the window (SparksAnywhere)", () => {
 
   let goTo: (view: FrameView) => void = nothing;
   let asked: ReturnType<typeof useChooseRequest> = null;
+  /** What the frame hands a spark's chat, which none here asks. */
+  const none = {} as never;
+  const doors = { port: none, transcripts: none, runs: none };
   /** What lies over the window: the frame's open surface, or Settings. Opening either folds the other (`field.tsx`). */
   let over: FrameSurface | "settings" | null = null;
   let raise: (next: FrameSurface | "settings") => void = nothing;
@@ -921,7 +927,15 @@ describe("in the window (SparksAnywhere)", () => {
     return (
       <>
         <PackageCircle view={view} surface={null} shelf={null} onSurfaceChange={nothing} />
-        <SparksAnywhere view={view} keys={keys} onFoldSurfaces={foldSurfaces} />
+        <SparksAnywhere
+          view={view}
+          keys={keys}
+          surface={surface}
+          onSurfaceChange={onSurfaceChange}
+          onFoldSurfaces={foldSurfaces}
+          settingsOpen={settingsOpen}
+          {...doors}
+        />
       </>
     );
   }

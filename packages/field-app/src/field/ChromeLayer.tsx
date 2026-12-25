@@ -753,8 +753,23 @@ export function ChromeLayer({
       {/* THE SPARKS' ROW (SA-6, 2026-12-24; DESIGN.md §8 "The sparks' row", §10): the pinned sparks at the head's
           right end in every view, over a sheet's dim and under each open sheet, the line and the popups (61). It
           and the chat a star opens stay as the view changes, and are none of the frame's open surfaces. Before the
-          status line in the document, which lies over it, and outside the group the Apps sheet lies on. */}
-      <SparksAnywhere view={view} keys={keys} onFoldSurfaces={foldSurfaces} />
+          status line in the document, which lies over it, and outside the group the Apps sheet lies on. The chat
+          (SA-7; §8 "A spark's chat, over any view") stands on the doors Chat's view is handed, and is told of
+          Settings as the hand is. */}
+      <SparksAnywhere
+        view={view}
+        keys={keys}
+        onFoldSurfaces={foldSurfaces}
+        settingsOpen={showSettings}
+        surface={surface}
+        onSurfaceChange={onSurfaceChange}
+        port={newSparkPort}
+        transcripts={transcripts}
+        crews={crews}
+        runs={fieldd}
+        agents={newSparkPort}
+        historyFeed={ThreadHistoryFeed}
+      />
 
       {/* THE STATUS LINE (DESIGN.md §8, §10): the desk's notices under the
           head — a degraded desk's banner and its Reload (R18), a type the desk

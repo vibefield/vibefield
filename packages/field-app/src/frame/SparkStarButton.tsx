@@ -10,6 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { dropRepeatsOf } from "./held-key";
 import "./spark-star.css";
 
 // THE STAR THAT TAKES A PRESS (SA-2, 2026-12-24; DESIGN.md §2.10, §6, §7). A spark's star as the button that opens its
@@ -52,22 +53,6 @@ export interface SparkStarButtonProps extends ButtonProps {
 /** The star of a spark whose status is not known: its still (DESIGN.md §2.10). */
 const STILL_FACE: SparkStatus = "ready";
 
-/** What is left of a held `key` goes to nobody. The chat a star opens takes the keyboard, and the repeats would go on
- * there: a Return would send the message kept in it half written, or press whichever of its buttons has the keyboard.
- * This ends as the key is pressed anew, not as it is let go: a Mac says nothing of a key let go while ⌘ is down. */
-function dropRepeatsOf(key: string): void {
-  const hear = (event: globalThis.KeyboardEvent): void => {
-    if (event.key !== key) return;
-    if (event.repeat) {
-      event.preventDefault();
-      event.stopPropagation();
-    } else {
-      window.removeEventListener("keydown", hear, true);
-    }
-  };
-  window.addEventListener("keydown", hear, true);
-}
-
 export function SparkStarButton({
   spark,
   name,
@@ -108,6 +93,7 @@ export function SparkStarButton({
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     if (event.repeat) return;
+    // the chat it opens takes the keyboard
     dropRepeatsOf(event.key);
     onOpen(spark, event.currentTarget);
   };

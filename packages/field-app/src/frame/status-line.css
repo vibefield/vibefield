@@ -1,13 +1,15 @@
 /* THE STATUS LINE (DESIGN.md §8 "The status line", §10): centred under the head at y 56 — 8 under the
    tools in hand, y 112, while an object is held (R12) — above the cover (60) and below the line (62);
-   one notice at a time. */
+   one notice at a time. While a spark's chat is open (SA-7, 2026-12-24) it is centred on what the chat leaves of the
+   window, moving there with it, and no wider than fits there: `--vf-spark-chat-room` is what the chat takes of the right
+   (`sparks/SparksAnywhere.tsx`). */
 .vf-status-line {
   position: absolute;
   z-index: 61;
   top: 56px;
-  left: 50%;
+  left: calc((100% - var(--vf-spark-chat-room, 0px)) / 2);
   display: inline-flex;
-  max-width: min(560px, calc(100vw - 84px));
+  max-width: min(560px, calc(100vw - 84px - var(--vf-spark-chat-room, 0px)));
   align-items: baseline;
   gap: 10px;
   padding: 7px 10px;
@@ -20,6 +22,7 @@
   font-weight: 500;
   line-height: 1.35;
   transform: translateX(-50%);
+  transition: left 600ms var(--vf-ease-island);
   animation: vf-status-line-in 240ms var(--vf-ease-island) both;
 }
 
@@ -91,6 +94,7 @@
 @media (prefers-reduced-motion: reduce) {
   /* M6: a fade only, its duration halved */
   .vf-status-line {
+    transition: none;
     animation-name: vf-status-line-fade;
     animation-duration: 120ms;
   }
