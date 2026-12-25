@@ -251,6 +251,11 @@ The catalog currently mounts these shipping views directly:
   — and the card live, a fixture
   door stepping a crew from starting to "All done", as the needs-you card's live plate does. Its
   rows and its foot open nothing outside the plate
+- *added 2026-12-24 (SA-14):* a spark's profile (DESIGN.md §8 "Chat's thread", "Its profile"), in a
+  specimen of its own (`SparkProfilePreview`): the shipping `SparkName`, live, in a box that stands
+  in for a head's words, and the shipping `SparkProfileCard`, still, over the product's own reading
+  (`sparkEntriesOf`) of Chat's fixture Vela and her own run's row: awake with its session's model,
+  asleep, and an agent the catalog doesn't know, by the page's light and by the Moon's
 - the line (One Frame FR-2; shortened by Cards in Hand, HN-2): `ComposerLineView` in every state the
   Cards in Hand page's line plates draw — at rest, the snapshot under the pointer, in flight and
   waiting with no capture door, Objects out, Godview's New terminal, History's New terminal in the

@@ -44,8 +44,8 @@ function refusal(ctx: CallerContext, method: string, why: string): RpcCallError 
   });
 }
 
-/** A read (`compose.sparks.list`, `needs.list`, `needs.subscribe`): the person's screens get the home's answer; a peer
- * daemon gets this desktop's own rows (DS-L4). */
+/** A read (`compose.sparks.list`, `compose.sparks.subscribe`, `compose.sparks.crews.subscribe`, `needs.list`,
+ * `needs.subscribe`): the person's screens get the home's answer; a peer daemon gets this desktop's own rows (DS-L4). */
 export function admitSparkReader(ctx: CallerContext, method: string): SparkReader {
   if (isPersonsScreen(ctx)) return "home";
   if (ctx.principal.kind === "peer-fieldd") return "own";
@@ -56,7 +56,7 @@ export function admitSparkReader(ctx: CallerContext, method: string): SparkReade
   );
 }
 
-/** An act (`compose.sparks.open`, `.say`, `.hatch`, `needs.answer`): the person's screens, here; a peer daemon only
+/** An act (`compose.sparks.open`, `.say`, `.hatch`, `.pin`, `needs.answer`): the person's screens, here; a peer daemon only
  * as the carrier of a forwarded act, which names the person's screen behind it (DS-L7). */
 export function admitSparkActor(ctx: CallerContext, method: string): void {
   if (isPersonsScreen(ctx)) return;

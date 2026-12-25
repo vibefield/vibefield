@@ -3048,7 +3048,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - Under the pointer the row takes the foreground at 4%; the chosen row takes the ready fill.
   - **The thread it shows** is the chosen spark's. Chat opens on the newest spark and keeps it until you choose
     another: by its row, or by the New spark sheet's hatch (SP-1c). A spark whose activity is newer moves up the list
-    and never takes the thread. *(Dated 2026-11-05, TH-1; ER-C1: "nor the keyboard in its pane" left with the pane.)*
+    and never takes the thread. A thread whose spark leaves the list is let go, and Chat takes the newest again, as it does
+    when it opens (SA-7, 2026-12-24). *(Dated 2026-11-05, TH-1; ER-C1: "nor the keyboard in its pane" left with the pane.)*
   - **Needs you (S-4):**
     - A spark needs you while its own run waits on you (a blocker on its own row), and, since CP-3, while the needs-you
       queue holds an item for it: its question, its held send or spawn, or an ask from an agent it started (§8 "Chat's
@@ -3218,8 +3219,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Its first job** (track ES; ES-D2 A): a starter opens the sheet carrying itself, under the agent: "Its first job"
     (12 medium, t3), then the starter, its × named "Remove its first job"; × drops it and the sheet settles to its
     height (240ms, island). Create hatches the spark, Chat chooses it, and then the job is sent as Send sends it
-    (`compose.sparks.say`), once, and only after the hatch: its receipts are Send's ("Waking Vela…", then
+    (`compose.sparks.say`), once, and only after the hatch: its receipts are Send's ("Queued", then
     "Delivered"), and a send not taken is said as Send's is, in the line's note (§8 "Chat's composer").
+    *Corrected 2026-12-24 (SA-5): this said "Waking Vela…" first. A spark just hatched is awake: the job waits until the
+    list names its session, and the spark is not asked to wake.*
     *Corrected 2026-11-08 (ES-2): this said a refusal is said "in the thread"; Send's never is.*
     - **Drawn** (ES-2): 14 under the agent, centred, its label 6 over the starter. The starter stands still, in the
       hello's own look (§8 "Chat's thread", a starter: 34 tall, corners 17, solid chrome ringed by the strong
@@ -3312,12 +3315,18 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     chat's foot, and the head is that entry's own, with no face: every lead stays a still.
     - The head stays SP-1b's (72): the face at 40, framed and live, the name and the status word. It is the thread's
       one live face; every lead in the flow is a still (§2.10).
-    - **Its profile** (SA-14, 2026-12-24; CP5-Q2 (d), James's): the name in the head is a button. A press hangs a small card
-      under it: solid chrome (§5), corners 22, padded 10, at least 232 wide, ringed by the strong hairline, with the island
-      shadow, in 160ms. It says the agent the spark thinks with, its mark at 20 and its name 14 semibold, and under the name
-      the model its session runs on, 12.5 tertiary, while it is awake. The face and the name already stand over it. Esc, a press
-      outside it, another spark and another view fold it. It changes nothing. The head of a spark's chat over a view (§8) opens
-      the same card.
+    - **Its profile** (SA-14, 2026-12-24; CP5-Q2 (d), James's): the name in the head is a button, drawn as the name alone.
+      Under the pointer, and while its card is open, it stands on a ground of 6% ink, corners 14, reaching 4 above and below it,
+      8 before and 10 after, in 160ms `ease`; the keyboard's focus rings it in `--vf-select`, inside that ground. A name too
+      long for its head ends in an ellipsis. A press hangs a small card 6 under the head's words, its left edge on that
+      ground's: solid chrome (§5), corners 22, padded 10, at least 232 wide and at most 320, ringed by the strong hairline,
+      with the island shadow. It comes in 160ms, fading on `ease` while it drops 4 and grows from 0.98 on the island curve;
+      reduced motion: it fades, 80ms. Its row is at least 46 tall, padded 12 at the sides. It says the agent the spark thinks
+      with, its mark at 20, then 13, then its name 14 semibold, and under the name the model its session runs on, 12.5
+      tertiary, while it is awake; an agent the catalog doesn't know says its id. The face and the name already stand over
+      it. The keyboard goes into the card as it opens and back to the name as it folds. The next press, Esc, a press outside
+      it, the keyboard leaving it, another spark and another view fold it. It changes nothing. The head of a spark's chat over
+      a view (§8) opens the same card.
     - **The head's act** (TH-2; TH-Q5 B, TH-Q6, TH-Q7 (b) and TH-Q28 (b), James's, at their leans 2026-11-04; TH-Q3
       (b), his click 2026-11-04 04:20:58Z; TH0-Q12 (a), VF-PM). At the head's end, in its end slot, one place holds
       the thread's act, and while Vela works, Pause stands before it. ⋯ will stand at the slot's end when RU-19 builds
@@ -4771,8 +4780,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     20, padded 0 5, its stars 30 on their discs (§2.10) and 8 apart. It is laid from its right end, so it stands in one place in
     every view. With no star in it nothing stands there. It carries no count, no dot, no plus and no menu.
   - **The pins** stand left to right in the order they were made, **five at most** on one desktop, and the first to the fifth
-    open on **⌘5 to ⌘9** (Ctrl off the Mac; §10). fieldd keeps a pin on the spark's own record, so every window and the phone show
-    the same ones, and a pin moves nothing in Chat's list. Nothing reorders them: unpin and pin again puts one last.
+    open on **⌘5 to ⌘9** (Ctrl off the Mac; §10). fieldd keeps a pin on the spark's own record, so every window of that desktop
+    shows the same ones, and the phone, which lists every desktop's sparks, shows them all in one order. A pin moves nothing in
+    Chat's list. Nothing reorders them: unpin and pin again puts one last.
   - **A spark that isn't pinned joins the row at its left end** while its chat is open, and leaves as the chat folds. It comes
     in from where its star was pressed, in 520ms on the island curve, and goes in 260ms, smaller and fading.
   - **Under the pointer** a star grows to 1.09 in 180ms on the lift curve, and after 160ms **its label** stands under it, 6 below
@@ -4818,9 +4828,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     That head has no room for a sentence more, so with five pinned Pin answers on the status line there, and its name keeps to one
     line, cut with an ellipsis.
   - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
-    agent's menu), then the chat, and the focus goes back where it was before the chat, or to the spark's star when that is gone.
-    Its keys are never the desk's: ⌘C copies its words, not the object you chose behind it. A terminal that comes up behind
-    it does not take the caret from it.
+    agent's menu, the profile under its name), then the chat, and the focus goes back where it was before the chat, or to the
+    spark's star when that is gone. Its keys are never the desk's: ⌘C copies its words, not the object you chose behind it. A
+    terminal that comes up behind it does not take the caret from it.
   - **What it leaves the view:** the status line centres on the rest of the window (below), and the line at the foot keeps its
     place under it, since the chat ends 88 above the window's foot.
 - **Godview's head — Stories** (One Frame §23, round 3; GV-D1 ruled 2026-10-02; MV-D16 marks only,
@@ -14380,7 +14390,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     grid three across with no heading. They are the sparks you pinned on your desktops (§8 "The sparks' row"), in the order you
     pinned them. Each is its face at 84, framed, live while it works; then, 12 under it, its name, 15 semibold, and its
     status's word, 13 tertiary, in the attention ink where a row's is. A row's dot stands before the name. A press opens its
-    thread, and held it opens a row's menu. The rows below hold the others, newest activity first. The phone pins nothing yet.
+    thread, and held it opens a row's menu. The rows below hold the others, newest activity first, and
+    "Sparks · 4" counts them alone. The phone pins nothing yet.
   - **Empty: the night** (track ES; ES-D1…D7 A, ruled by James 2026-11-08; one Chat, two sizes). With no spark the
     page is the hatch's night, full bleed under its head (*corrected 2026-11-12, item 350: this said "under the large
     title"; §8 "The roots' heads"*): the status bar, "Chat" and its ✦ wear the night's ink
@@ -17016,7 +17027,8 @@ view").
   Where words stand beside the star, as in the note over Chat's cell, the words are its name. Its tooltip is "Vela's chat"
   where it has no label.
 - Its label says the name, the status's word and the key: "Vela" · "Running" · "⌘5".
-- A chat's acts: **Pin** · **Unpin** · **Open in Chat** · **Minimize**. The name's is "Its profile".
+- A chat's acts: **Pin** · **Unpin** · **Open in Chat** · **Minimize**. The name's tooltip is
+  "Its profile"; for a screen reader the name stays the spark's own, "Vela", and the card is "Vela's profile".
 - With five pinned, Pin answers "Five sparks are pinned. Unpin one to pin Vela." A pin fieldd refuses says so in its words:
   "Couldn't pin Vela: …" · "Couldn't unpin Vela: …".
 - The keys' list says ⌘5–⌘9 as "Open a pinned spark's chat".

@@ -9,6 +9,7 @@ import {
   pinnedSparks,
   RECORD_STORES,
   SPARK_PINS_MAX,
+  SPARK_PINS_RESOURCE,
   SPARK_RECORD_FORMAT,
   SparkId,
   SparkRecord,
@@ -602,7 +603,7 @@ export class SparkService {
         "RESOURCE_EXHAUSTED",
         `at most ${SPARK_PINS_MAX} sparks can be pinned`,
         false,
-        { resource: "spark-pins", limit: SPARK_PINS_MAX },
+        { resource: SPARK_PINS_RESOURCE, limit: SPARK_PINS_MAX },
       );
     const now = this.opts.now().getTime();
     const last = Date.parse(pins.at(-1)?.pinnedAt ?? "");
