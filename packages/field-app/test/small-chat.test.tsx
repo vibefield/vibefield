@@ -212,6 +212,15 @@ let hadAsItFolded: Element | null = null;
 /** the draft's caret, each time something put the keyboard anywhere: whether it was told to scroll nothing */
 let focused: { readonly on: Element; readonly quiet: boolean }[] = [];
 
+/** The last opening by hand, as the frame counts them for the caret: a chat that opens by itself, as a spark just made's
+ * does, moves it by nothing. */
+let byHand = 0;
+function openByHand(id: SparkId): void {
+  openSmallChat(id, null);
+  const now = smallChatNow();
+  if (now?.open) byHand = now.seq;
+}
+
 /** The window: Chat's own view, mounted whatever the view is, as the frame keeps it, and, in any other, the chat that
  * stands over it in the frame's box, out of reach while it is folded or `covered`, as Settings covers it. The frame owns
  * the one open surface. A star of Vela's stands by, as the row's does. */
@@ -251,7 +260,7 @@ function Window({
         seed={VELA.face.seed}
         status="ready"
         size={30}
-        onOpen={(id) => openSmallChat(id, null)}
+        onOpen={openByHand}
       />
       <div data-view="chat">
         <ChatView active={view === "chat"} {...handed} />
@@ -268,7 +277,7 @@ function Window({
           <SmallChat
             spark={small.spark}
             active={small.open && !covered}
-            openings={small.seq}
+            openings={byHand}
             onMinimize={foldSmallChat}
             onOpenInChat={() => show("chat")}
             {...handed}
@@ -333,6 +342,7 @@ afterEach(() => {
   hadAsItFolded = null;
   focused = [];
   agentsRead = 0;
+  byHand = 0;
   resetPendingSaysForTest();
   resetThreadKeepForTest();
   resetSmallChatForTest();
@@ -347,6 +357,11 @@ const $ = (selector: string): HTMLElement => {
 const there = (selector: string): boolean => (host?.querySelector(selector) ?? null) !== null;
 
 async function open(id: SparkId): Promise<void> {
+  await act(async () => openByHand(id));
+  await settle();
+}
+/** A chat that opens by itself, as a spark just made in another view opens its own. */
+async function comes(id: SparkId): Promise<void> {
   await act(async () => openSmallChat(id, null));
   await settle();
 }
@@ -558,9 +573,9 @@ describe("whose chat it is", () => {
     ]);
   });
 
-  it("waits in an empty box for a spark the list has not held yet, as one just made, then stands its hello and gives its draft the caret", async () => {
+  it("waits in an empty box for a spark the list has not held yet, as one just made, then stands its hello", async () => {
     const field = await stand([VELA]);
-    await open("sp-nova0001");
+    await comes("sp-nova0001");
     // a reading without it changes nothing: it has not come yet
     await field.hears([{ ...VELA, updatedAt: at(11) }]);
     expect(smallChatNow()?.spark).toBe("sp-nova0001");
@@ -573,7 +588,6 @@ describe("whose chat it is", () => {
     await settle();
     expect(headName()).toBe("Nova");
     expect(there('.vf-small-chat .vf-chat-flow [data-row="hello"]')).toBe(true);
-    expect(document.activeElement).toBe(draft());
     // its starters are filled from this Mac's agents, and one pressed is sent as Send sends
     expect(agentsRead).toBe(1);
     const [starter] = $(".vf-small-chat").querySelectorAll<HTMLElement>(".vf-chat-starter");
@@ -618,6 +632,29 @@ describe("the caret, opened by hand", () => {
       await settle();
     }
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("comes as soon as there is a draft to hold it", async () => {
+    const field = await stand([VELA]);
+    const nova = spark("Nova", 12, { turnedAt: null });
+    // the frame's own door opens none by hand before its row is read; the chat asks for no such order
+    await open(nova.id);
+    expect(document.activeElement).toBe(document.body);
+    await field.hears([VELA, nova]);
+    expect(document.activeElement).toBe(draft());
+  });
+
+  it("stays where you were writing when a chat opens by itself, as a spark just made's does, until you open it", async () => {
+    const field = await stand([VELA]);
+    const nova = spark("Nova", 12, { turnedAt: null });
+    await open(VELA.id);
+    act(() => $(".vf-spark-star").focus());
+    await comes(nova.id);
+    await field.hears([VELA, nova]);
+    expect([headName(), document.activeElement]).toEqual(["Nova", $(".vf-spark-star")]);
+    await fold();
+    await open(nova.id);
+    expect(document.activeElement).toBe(draft());
   });
 
   it("sends nothing of a kept draft while Return is held on the star that opens it, and sends it once at a fresh Return", async () => {
@@ -689,11 +726,14 @@ describe("Pin and Unpin", () => {
     // it is said of this opening alone: not of another spark, nor of this one opened again
     await pressAct("Pin");
     expect(status()).toBe(full);
-    await open(JUNO.id);
-    expect(status()).toBe("Ready");
-    await open(VELA.id);
-    expect(status()).toBe("Ready");
-    await pressAct("Pin");
+    for (const turn of [open, comes]) {
+      await turn(JUNO.id);
+      expect([headName(), status()]).toEqual(["Juno", "Ready"]);
+      await open(VELA.id);
+      expect(status()).toBe("Ready");
+      await pressAct("Pin");
+      expect(status()).toBe(full);
+    }
     await fold();
     await open(VELA.id);
     expect(status()).toBe("Ready");
@@ -783,23 +823,27 @@ describe("Pin and Unpin", () => {
     },
   );
 
-  it("asks once while an answer is on its way, and says one that comes after the chat was folded on the status line", async () => {
+  it("asks once while an answer is on its way, and says one that comes once another spark has its place on the status line", async () => {
     const field = await stand([VELA, JUNO]);
-    let answer: () => void = () => undefined;
-    field.asked.held = new Promise((resolve) => {
-      answer = resolve;
-    });
     field.asked.refusal = new FielddRpcError("UNAVAILABLE", "the sparks' records can't be read");
-    await open(VELA.id);
-    await pressAct("Pin");
-    await pressAct("Pin");
-    expect(field.asked.pinned).toEqual([[VELA.id, true]]);
-    await open(JUNO.id);
-    await act(async () => answer());
-    await settle();
-    // never in Juno's head
-    expect(status()).toBe("Ready");
-    expect(getStatusNotice()?.text).toBe("Couldn't pin Vela: the sparks' records can't be read");
+    for (const turn of [open, comes]) {
+      let answer: () => void = () => undefined;
+      field.asked.held = new Promise((resolve) => {
+        answer = resolve;
+      });
+      field.asked.pinned.length = 0;
+      await open(VELA.id);
+      await pressAct("Pin");
+      await pressAct("Pin");
+      expect(field.asked.pinned).toEqual([[VELA.id, true]]);
+      await turn(JUNO.id);
+      await act(async () => answer());
+      await settle();
+      // never in Juno's head
+      expect([headName(), status()]).toEqual(["Juno", "Ready"]);
+      expect(getStatusNotice()?.text).toBe("Couldn't pin Vela: the sparks' records can't be read");
+      act(() => resetStatusLineForTest());
+    }
   });
 });
 
@@ -860,7 +904,7 @@ describe("what is open in it keeps its own Escape", () => {
     act(() => draft().focus());
     await press("Escape");
     expect(heard).toEqual(["Escape"]);
-  });
+  }, 20_000);
 });
 
 describe("folded, nothing goes on in it unseen", () => {

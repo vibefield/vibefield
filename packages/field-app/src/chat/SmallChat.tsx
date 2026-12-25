@@ -33,7 +33,8 @@ export interface SmallChatProps {
   readonly spark: SparkId;
   /** open and in reach; false while folded: then nothing is on screen, nothing is read, and the draft stands */
   readonly active: boolean;
-  /** the store's `seq`: each opening gives the draft the caret */
+  /** counted: each opening by hand moves it, and gives the draft the caret. A chat that opens by itself, as a spark just
+   * made's does, moves nothing */
   readonly openings: number;
   // the window's doors, as Chat is handed them (`ChatView`)
   readonly port: ComposerPort;
@@ -101,8 +102,8 @@ export function SmallChat({
     historyFeed,
     takeKeyboard,
   });
-  // Opened by hand, the caret stands in the draft: once at each opening, as soon as there is a composer to hold it, which
-  // for a spark just made is when its row is read. A composer never takes it as it mounts, so it is asked to after.
+  // Opened by hand, the caret stands in the draft: once at each opening, as soon as there is a composer to hold it. A
+  // composer never takes it as it mounts, so it is asked to after.
   const caretGiven = useRef(0);
   const writable = active && body.composer !== undefined;
   useEffect(() => {
@@ -112,23 +113,23 @@ export function SmallChat({
   }, [writable, openings]);
 
   // What Pin came to stands in the status's place until the next act, of this head or of the thread. It is said of one
-  // opening, so another spark, or this one opened again, never wears it. An answer that comes once the chat is folded or
-  // turned to another spark is said on the status line, as a waiting card's is.
+  // spark at one opening, so another spark, or this one opened again, never wears it. An answer that comes once the chat
+  // is folded or turned to another spark is said on the status line, as a waiting card's is.
+  const opening = `${spark} ${openings}`;
   const [said, setSaid] = useState<{
-    readonly opening: number;
+    readonly opening: string;
     readonly words: string;
     readonly full: boolean;
   } | null>(null);
-  const standing = useRef<number | null>(null);
+  const standing = useRef<string | null>(null);
   useEffect(() => {
-    standing.current = active ? openings : null;
+    standing.current = active ? opening : null;
     return () => {
       standing.current = null;
     };
-  }, [active, openings]);
+  }, [active, opening]);
   const { pinned, onPin } = usePinAct(entry?.spark, (words, full) => {
-    if (standing.current === openings)
-      setSaid(words === null ? null : { opening: openings, words, full });
+    if (standing.current === opening) setSaid(words === null ? null : { opening, words, full });
     else if (words !== null) sayPinOnLine(spark, words);
   });
   useEffect(() => {
@@ -161,7 +162,7 @@ export function SmallChat({
       entry={entry}
       folded={!active}
       pinned={pinned}
-      says={said?.opening === openings ? said.words : null}
+      says={said?.opening === opening ? said.words : null}
       onPin={onPin}
       onOpenInChat={onOpenInChat}
       onMinimize={onMinimize}
