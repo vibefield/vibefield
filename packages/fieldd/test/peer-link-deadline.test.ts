@@ -58,6 +58,25 @@ function linkTo(
   return link;
 }
 
+/** The dial of a peer that is asleep: every socket goes to a port nobody
+ * listens on, until `wake` points the client's own next re-dial at the door. */
+function asleep(): { ctor: WsCtor; wake: (url: string) => void } {
+  let awake: string | undefined;
+  class Dial extends WebSocket {
+    constructor(url: string) {
+      super(awake ?? url);
+    }
+  }
+  return {
+    ctor: Dial,
+    wake: (url) => {
+      awake = url;
+    },
+  };
+}
+/** a port nothing listens on: a dial to it is refused at once */
+const NOBODY = "ws://127.0.0.1:1/";
+
 const delta = (subId: string, payload: unknown) =>
   JSON.stringify({ jsonrpc: "2.0", method: "device.delta", params: { subId, payload } });
 
@@ -238,5 +257,61 @@ describe("a call's deadline is the call's, never the shared link's (DS-2b)", () 
     expect(events).toEqual([]); // the owner told it failed hears none of its frames
     expect(drops).toBe(0);
     expect(link.linkState("dev-b")).toBe("connected");
+  }, 20_000);
+});
+
+// The other half of the deadline: a call it finds still waiting for the link.
+// The caller hears the peer is unreachable, and does the thing another way or
+// asks again; the peer's return must not carry out what it was told had failed.
+describe("a call its deadline gave up on before it left is never sent (withdrawn)", () => {
+  it.each([
+    ["a keyed forward", { idempotencyKey: "fk_asleep_key_01" }],
+    ["a call with no key", undefined],
+  ])(
+    "%s to a peer asleep: unreachable, and nothing of it reaches the peer when it wakes",
+    async (_what, envelope) => {
+      const d = await door((msg, ws) => answer(ws, msg.id, { accepted: true }));
+      const { ctor, wake } = asleep();
+      const link = linkTo(NOBODY, ctor, { callTimeoutMs: 300, forwardTimeoutMs: 300 });
+      const send = (runtimeRunId: string) =>
+        link.request("dev-b", "agent.interrupt", { runtimeRunId }, envelope);
+
+      // given up on, twice: a person presses the button again
+      for (const run of ["run-1", "run-2"])
+        await expect(send(run)).rejects.toMatchObject({
+          kind: "UNAVAILABLE",
+          retryable: true,
+          details: { service: "peer-link", device: "dev-b", state: "unreachable" },
+        });
+      if (envelope !== undefined)
+        expect(link.receipts.get(envelope.idempotencyKey)).toBeUndefined(); // it never left
+
+      wake(d.url);
+      // the client's own backoff finds the door, and its hello wakes every wait
+      await until(() => link.linkState("dev-b") === "connected", 15_000);
+      // a call made now is answered, and it is all the door ever heard: a call
+      // given up on would have left at the hello, ahead of it
+      await expect(send("run-3")).resolves.toEqual({ accepted: true });
+      expect(d.seen.map((s) => [s.method, runOf(s.params)])).toEqual([
+        ["agent.interrupt", "run-3"],
+      ]);
+    },
+    20_000,
+  );
+
+  it("a call the peer wakes in time for is sent once, by the wait it stood in", async () => {
+    const d = await door((msg, ws) => answer(ws, msg.id, { accepted: true }));
+    const { ctor, wake } = asleep();
+    const link = linkTo(NOBODY, ctor, { callTimeoutMs: 15_000, forwardTimeoutMs: 15_000 });
+    const waiting = link.request(
+      "dev-b",
+      "agent.interrupt",
+      { runtimeRunId: "run-1" },
+      { idempotencyKey: "fk_awake_key_001" },
+    );
+    wake(d.url);
+    await expect(waiting).resolves.toEqual({ accepted: true });
+    expect(d.seen.map((s) => runOf(s.params))).toEqual(["run-1"]);
+    expect(link.receipts.get("fk_awake_key_001")?.state).toBe("applied");
   }, 20_000);
 });

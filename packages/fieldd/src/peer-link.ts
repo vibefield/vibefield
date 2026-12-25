@@ -266,7 +266,7 @@ export class PeerLink extends EventEmitter {
     const link = this.ensureLink(deviceId);
     this.useLink(link);
     try {
-      const result = await this.withDeadline(link.client.request(method, wire), deviceId, link);
+      const result = await this.callWithin(link, deviceId, method, wire, this.callTimeoutMs);
       this.markAnswered(deviceId);
       return result;
     } catch (e) {
@@ -304,19 +304,16 @@ export class PeerLink extends EventEmitter {
     try {
       link = this.ensureLink(deviceId);
       this.useLink(link);
-      const held = link;
-      const result = await this.withDeadline(
-        (async () => {
-          await held.client.ready();
-          // from here the request is on the wire within the same microtask
-          // chain — the deadline (a timer) cannot fall between the two
+      const result = await this.callWithin(
+        link,
+        deviceId,
+        method,
+        wire,
+        this.opts.forwardTimeoutMs ?? FORWARDING.FORWARD_TIMEOUT_MS,
+        () => {
           sent = true;
           attempt.sent();
-          return await held.client.request(method, wire);
-        })(),
-        deviceId,
-        held,
-        this.opts.forwardTimeoutMs ?? FORWARDING.FORWARD_TIMEOUT_MS,
+        },
       );
       attempt.applied();
       this.markAnswered(deviceId);
@@ -709,6 +706,38 @@ export class PeerLink extends EventEmitter {
         );
       },
     });
+  }
+
+  /** One call on a link, inside its deadline. A call the deadline finds still
+   * waiting for the link (a peer asleep, its client re-dialling) is WITHDRAWN:
+   * its caller was told it failed and may have done the thing another way, so
+   * it must not leave when the peer comes back. (It used to: the deadline
+   * settled the caller's promise alone, the wait behind it stood in the client,
+   * and the peer's next hello sent every call given up on since it went away.)
+   * `onSent` is told in the turn the request leaves. */
+  private async callWithin(
+    link: Link,
+    deviceId: string,
+    method: string,
+    wire: unknown,
+    ms: number,
+    onSent?: () => void,
+  ): Promise<unknown> {
+    let withdrawn = false;
+    const call = async (): Promise<unknown> => {
+      await link.client.ready();
+      if (withdrawn) return undefined; // answered already: nobody reads this
+      // from here the request is on the wire within the same microtask
+      // chain — the deadline (a timer) cannot fall between the two
+      onSent?.();
+      return await link.client.request(method, wire);
+    };
+    try {
+      return await this.withDeadline(call(), deviceId, link, ms);
+    } catch (e) {
+      withdrawn = true;
+      throw e;
+    }
   }
 
   /** A call's deadline. DS-2b (2026-10-01): it is the CALL's verdict and never
