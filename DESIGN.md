@@ -4030,10 +4030,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **A message wakes it** (§2.10). Asleep or not started, the send wakes the spark first, in fieldd, joining the one
       wake a spark has (below), and the receipt reads "Waking Vela…". What fieldd held for it while it slept lands
       first, then your words (TH-Q33 (a)), so Vela reads what happened before it reads you.
-    - **A spark wakes once.** fieldd answers an open asked while another is under way (a second window's:
-      `compose.sparks.open` is this desktop's own door, its shell's and its windows') with that same wake, its run or
-      its refusal, so two opens never wake one spark into two runs. A resume under way through another door
-      (`agent.resume`, as Godview's Resume asks it) is joined too: the wake waits for it and takes its run.
+    - **A spark wakes once.** fieldd answers an open asked while another is under way (another window's, the shell's or
+      a phone's: `compose.sparks.open` answers any of the person's screens) with that same wake, its run or its refusal,
+      so two opens never wake one spark into two runs. A resume under way through another door (`agent.resume`, as
+      Godview's Resume asks it) is joined too: the wake waits for it and takes its run.
+      *Added 2026-12-24 (SA-4):* a birth is joined as a wake is. An open asked, or words said, while a spark's first
+      session is starting are answered by that session, or with its refusal.
+      *Corrected 2026-12-24 (SA-4):* this said that the open was this desktop's own door, its shell's and its windows'.
+      A phone's open, or one carried from another desktop, joins the same wake.
       *Corrected 2026-12-22 (CP-5c):* this said that it was not joined yet, and that the wake then started the spark
       again. That lost the spark its conversation.
     - **While the spark waits on you** (Asking you, Needs your OK, Stuck), Send still queues. Your words wait in the
@@ -18257,8 +18261,8 @@ where the vault is: never a path, and never a part of VibeField.
   never sees it (ghostty's new_tab). **⇧⌘V** raises the hand in
   every view (§8 "The hand"), a product chord taken on the capture phase; **⌘C** on Canvas is the
   desk's Make a card while something is selected, no field holds the caret, and neither a spark's star nor its chat has
-  the keyboard (§8 "Make a card") — the desk's chord, never the product's: a pane never sees the desk's ⌘C (the cover hides the desk's bar), so
-  Settings → Terminal → Keyboard says Ghostty's ⌘C runs in the deck. @ is never a
+  the keyboard (§8 "Make a card") — the desk's chord, never the product's: a pane never sees the desk's ⌘C (the
+  cover hides the desk's bar), so Settings → Terminal → Keyboard says Ghostty's ⌘C runs in the deck. @ is never a
   shortcut: it is typed in Chat's composer (§8). **Search's key** (§8 "Search — the Peek",
   2026-10-08) is PRINTED under the frame's search button: **⌘F** (Ctrl+F) opens the Peek, a product
   chord taken on the capture phase while Godview or History is the view (Godview's own Find left

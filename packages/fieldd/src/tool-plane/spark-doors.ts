@@ -14,7 +14,7 @@ import { isSelfTailnetPrincipal } from "../terminal-grants";
 //
 // The doors are `sparks.use`, which the window's token and the phone's preset hold, and a self peer DAEMON only by
 // PEER_FIELDD_SCOPES' derivation. A daemon reaches them two ways, and each is narrowed here (DS-L4, DS-L7):
-// - as the CARRIER of a forwarded act (the home forwarding a phone's `open`, `say` or `needs.answer` to the desktop
+// - as the CARRIER of a forwarded act (the home forwarding a phone's `open`, `say`, `pin` or `needs.answer` to the desktop
 //   the spark lives on): the call arrives as `peer-fieldd` with `forward.onBehalfOf` naming the person's screen.
 // - for its OWN rows: the home merging the list asks each peer as itself (IndexMesh.ask, no envelope), and a
 //   federated subscription's shared upstream is the home's own read (product-api.ts). A peer is never answered the
