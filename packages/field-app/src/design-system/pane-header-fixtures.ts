@@ -7,10 +7,14 @@ import {
   AgentModelsResult,
   AgentSpendResult,
   type AgentSwitchModelChange,
+  type SparkId,
 } from "@vibefield/contracts";
+import { SPARK_NEEDS_YOU, type SparkStatus } from "@vibefield/design-kit/spark-face";
+import type { SparkShown } from "../chat/spark-shown";
 import type { ChromeFacts, ChromeRun } from "../godview/monitor/chrome-facts";
 import type { HeaderPort } from "../godview/pane-header/header-port";
 import { HEADER_FILES } from "./pane-header-files";
+import { FIXTURE_SPARKS } from "./spark-fixtures";
 
 // THE PANE HEADER'S FIXTURES (docs/UI_SYSTEM.md "Catalog fidelity"): four agents as their rows reach the window, and what
 // fieldd says of each, through the contract's own parse. Every figure is made up and they add up: a window's parts come to
@@ -55,6 +59,10 @@ export interface HeaderAgent extends Work {
   readonly ran: number;
   /** it pays to keep what it sent for the next request */
   readonly caches?: true;
+  /** the spark that started it; absent, you did */
+  readonly startedBy?: SparkId;
+  /** the spark whose own session it is */
+  readonly spark?: SparkId;
   readonly subagents?: readonly (Work & { readonly kind: string; readonly model: string })[];
 }
 
@@ -453,6 +461,19 @@ const ANTIGRAVITY: HeaderAgent = {
 
 export const HEADER_AGENTS = [CLAUDE, CODEX, GROK, ANTIGRAVITY] as const;
 
+const sparkOf = (name: string, status: SparkStatus): SparkShown => ({
+  spark: `sp-${name.toLowerCase()}0001`,
+  name,
+  seed: FIXTURE_SPARKS.find((one) => one.name === name)?.seed ?? 0,
+  status,
+  needsYou: SPARK_NEEDS_YOU.has(status),
+});
+const VELA = sparkOf("Vela", "running");
+const KIWI = sparkOf("Kiwi", "asking");
+
+/** The sparks some of them are, or were started by, as Chat's list holds them. */
+export const HEADER_SPARKS: readonly SparkShown[] = [VELA, KIWI];
+
 const withParts = (
   agent: HeaderAgent,
   of: (part: AgentContextPart) => AgentContextPart,
@@ -487,6 +508,10 @@ export const SELDOM = {
     subagents: [{ ...HELPER, model: "a-model-of-ours", unpriced: true }],
   },
   unpriced: { ...CODEX, unpriced: true },
+  /** Vela started it, and it works */
+  velas: { ...CODEX, status: "working", startedBy: VELA.spark },
+  /** the session Kiwi thinks in, which waits for your answer */
+  kiwi: { ...CLAUDE, title: "release notes", status: "blocked", spark: KIWI.spark },
 } satisfies Record<string, HeaderAgent>;
 
 /** in millionths of a dollar a token */
@@ -660,6 +685,8 @@ function rowOf(agent: HeaderAgent): ChromeRun {
       windowTokens: window.windowTokens,
     },
     terminal: { hosted: "local", runtimeSessionId: `pty-${kind}` },
+    ...(agent.spark && { spark: agent.spark }),
+    ...(agent.startedBy && { origin: { by: "spark", spark: agent.startedBy } }),
     monitorRow: {
       id: `run-${kind}`,
       kind: "agent",

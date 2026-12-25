@@ -1,0 +1,27 @@
+/* THE SPARK THAT STARTED A PANE'S AGENT (SA-9, 2026-12-24; DESIGN.md §2.7): its star in the views package's band
+   (`deck-frame.css`), before the badge by the band's own gap of 4. Its box, and how it answers the pointer and the
+   keyboard, are its own (`frame/spark-star.css`). */
+
+/* The star is put in last and the badge is seen last. */
+.vf-pane-top > .vf-pane-badge {
+  order: 1;
+}
+
+.vf-pane-top > .vf-pane-spark {
+  /* The ring round a status's badge is cut from the ground behind the star, which the face reads as a colour. The pane
+     paints its band as a picture (godview.css), so the face would read the deck's sheet behind the pane: a shade off,
+     and halfway through its change as the theme turns. The star's disc covers all of this. */
+  background-color: var(--vf-godview-pane-ground);
+}
+
+/* The band is 24 tall and the pane clips at its edge: a pixel nearer than the star's own, the ring is whole. */
+.vf-pane-top > .vf-pane-spark:focus-visible {
+  outline-offset: 1px;
+}
+
+/* It goes with the time (pane-header.css): what room is left is the name's. */
+@container (max-width: 300px) {
+  .vf-pane-top > .vf-pane-spark {
+    display: none;
+  }
+}

@@ -1452,15 +1452,18 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-(?:profiles|bands)(?:\b|-)/mu);
   });
 
-  it("stands the pane header's plates on the shipping buttons and cards — never their markup or CSS (PF-23, PF-24)", () => {
+  it("stands the pane header's plates on the shipping buttons, cards and star — never their markup or CSS (PF-23, PF-24, SA-9)", () => {
     // The catalog stands in for what fieldd answers and lays out the deck the panes stand in. The
-    // frame, the buttons, the cards and the store between them are the product's, and so is the
-    // way from an agent's row to a pane's words; an answer goes through the contract's own parse.
+    // frame, the buttons, the cards, the star and the store between them are the product's, and so
+    // is the way from an agent's row to a pane's words, and to the spark whose star it wears; an
+    // answer goes through the contract's own parse.
     const preview = source("design-system/PaneHeaderPreview.tsx");
     for (const mounted of [
       "<PaneFrame",
       "<HeaderButtons",
       "<HeaderCards",
+      "<PaneSparkView",
+      "paneSparkOf(",
       "createPaneHeader(",
       "paneFrameAgents(",
       "paneFrameClocks(",
@@ -1471,7 +1474,9 @@ describe("UI system ownership boundaries", () => {
     for (const answer of ["AgentModelsResult", "AgentContextResult", "AgentSpendResult"]) {
       expect(fixtures).toContain(`${answer}.parse(`);
     }
-    expect(preview).not.toMatch(/vf-(?:header|context|spend|effort)-|<style/u);
+    expect(preview).not.toMatch(
+      /vf-(?:(?:header|context|spend|effort)-|pane-spark|spark-star)|<style/u,
+    );
     expect(source("design-system/sections/GodviewSection.tsx")).toMatch(
       /<PaneHeaderPreview theme=\{theme\} \/>/u,
     );
@@ -1481,7 +1486,9 @@ describe("UI system ownership boundaries", () => {
       source("design-system/styles/scenes.css"),
       source("design-system/styles/tweaks.css"),
     ].join("\n");
-    expect(catalogCss).not.toMatch(/\.vf-(?:header|context|spend|effort)-/u);
+    expect(catalogCss).not.toMatch(
+      /\.vf-(?:(?:header|context|spend|effort)-|pane-spark|spark-star)/u,
+    );
   });
 
   it("keeps the package circle's fixture an ADAPTER — fixture titles in the head's own words, never the circle's markup (HN-8, PL-D2)", () => {
@@ -2196,6 +2203,8 @@ describe("UI system ownership boundaries", () => {
       "godview/pane-header/SpendCard.tsx",
       "godview/pane-header/SpendPicture.tsx",
       "godview/pane-header/WindowBar.tsx",
+      // SA-9 — the spark that started a pane's agent
+      "godview/pane-spark/PaneSpark.tsx",
       // track VT — the Vitals window
       "vitals/Vitals.tsx",
       "vitals/VitalsView.tsx",
@@ -2275,6 +2284,8 @@ describe("UI system ownership boundaries", () => {
       "godview/pane-header/model-card.css",
       "godview/pane-header/pane-header.css",
       "godview/pane-header/spend-card.css",
+      // SA-9 — the spark that started a pane's agent
+      "godview/pane-spark/pane-spark.css",
       // track VT — the Vitals window
       "vitals/vitals.css",
     ]) {

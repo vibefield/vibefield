@@ -13,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { SparkShown } from "../chat/spark-shown";
 import { DEFAULT_DECK_APPEARANCE } from "../godview/deck-appearance";
 import { godviewTerminalTheme, terminalGround } from "../godview/deck-theme";
 import type { GodviewTheme } from "../godview/GodviewTuningPanel";
@@ -32,9 +33,11 @@ import {
   usePaneHeader,
 } from "../godview/pane-header/header-store";
 import { type Ask, askModel } from "../godview/pane-header/switch-rules";
+import { PaneSparkView, paneSparkOf } from "../godview/pane-spark/PaneSpark";
 import {
   HEADER_AGENTS,
   HEADER_NOW,
+  HEADER_SPARKS,
   type HeaderAgent,
   headerDeck,
   headerSessionOf,
@@ -45,7 +48,8 @@ import {
 // shipping frame, and the shipping cards over them, on decks this file lays out. The first is to press. The others are a
 // pane each with its card held open, and `inert`: a card takes the keyboard as it opens and goes at the first press
 // outside it, so two dozen of them could not stand on one page otherwise. What fieldd would answer is the fixture's
-// (`pane-header-fixtures.ts`), and a way out of a card leads nowhere.
+// (`pane-header-fixtures.ts`), and a way out of a card leads nowhere. A spark's star before the badge is the shipping one
+// too (SA-9, 2026-12-24), and opens no chat here.
 
 /** One pane of an agent, and what stands open in it. */
 interface Plate {
@@ -71,7 +75,7 @@ const CARDS: readonly { card: HeaderCard; name: string }[] = [
 ];
 
 const { working, blocked, max, ultra, persistent, serverOff, counted, total } = SELDOM;
-const { partlyPriced, unpriced, fixed } = SELDOM;
+const { partlyPriced, unpriced, fixed, velas, kiwi } = SELDOM;
 const rejected = (reason: string): Partial<HeaderPort> => ({
   switchModel: async () => ({ status: "rejected", reason }),
 });
@@ -195,6 +199,19 @@ const HEADERS: readonly Plate[] = [
   },
 ];
 
+/** The star before the badge (SA-9, 2026-12-24): at the widths that decide it, and on a spark's own pane. */
+const STARS: readonly Plate[] = [
+  {
+    id: "at-520",
+    caption: "An agent a spark started: its star opens that spark's chat",
+    agent: velas,
+    width: 520,
+  },
+  { id: "at-320", caption: "320 wide: the pane's name gives it room", agent: velas, width: 320 },
+  { id: "at-280", caption: "280: it goes, as the time does", agent: velas, width: 280 },
+  { id: "own", caption: "The pane a spark thinks in wears that spark's", agent: kiwi },
+];
+
 /** An act the catalog takes for no one. */
 const NOTHING = (): void => undefined;
 const WAYS = { history: NOTHING, settings: NOTHING, spend: NOTHING };
@@ -211,6 +228,7 @@ function HeaderPane({
   session,
   facts,
   clock,
+  spark,
   active,
   plate,
   ground,
@@ -219,6 +237,7 @@ function HeaderPane({
   session: PaneFrameSession;
   facts: PaneFrameAgent | undefined;
   clock: PaneFrameClock | undefined;
+  spark: SparkShown | undefined;
   active: boolean;
   plate: Plate | undefined;
   ground: string;
@@ -256,6 +275,7 @@ function HeaderPane({
               })}
         />
       )}
+      {pane && spark && <PaneSparkView pane={pane} shown={spark} onOpen={NOTHING} />}
       {pane && plate?.card && <Opened plate={plate} card={plate.card} />}
     </div>
   );
@@ -302,13 +322,17 @@ function HeaderDeck({
     ranBySession(runs),
     () => plate?.remote !== undefined,
   );
+  const sparkOn = (sessionId: string): SparkShown | undefined => {
+    const spark = paneSparkOf(runs.get(sessionId));
+    return HEADER_SPARKS.find((one) => one.spark === spark);
+  };
   const ground = terminalGround(godviewTerminalTheme(DEFAULT_DECK_APPEARANCE, theme));
   return (
     <PaneHeaderProvider value={header}>
       <div
         className="vf-ds-header-deck"
         inert={plate !== undefined}
-        style={{ width: plate?.width }}
+        style={{ width: plate?.width, maxWidth: "100%" }}
       >
         <div
           ref={deckRef}
@@ -322,6 +346,7 @@ function HeaderDeck({
               session={session}
               facts={facts.get(session.id)}
               clock={clocks.get(session.id)}
+              spark={sparkOn(session.id)}
               active={at === 0}
               plate={plate}
               ground={ground.background}
@@ -376,6 +401,14 @@ export function PaneHeaderPreview({ theme }: { theme: GodviewTheme }): ReactElem
           ))}
         </div>
       ))}
+      <div className="vf-ds-header-plates">
+        {STARS.map((plate) => (
+          <figure key={plate.id} data-star-plate={plate.id}>
+            <HeaderDeck agents={[plate.agent]} plate={plate} theme={theme} />
+            <figcaption>{plate.caption}</figcaption>
+          </figure>
+        ))}
+      </div>
     </div>
   );
 }

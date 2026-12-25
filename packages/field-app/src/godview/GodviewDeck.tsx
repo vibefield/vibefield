@@ -133,6 +133,7 @@ import { HeaderCards } from "./pane-header/HeaderCards";
 import type { HeaderWays } from "./pane-header/HeaderWay";
 import { headerPortOver } from "./pane-header/header-port";
 import { createPaneHeader, PaneHeaderProvider } from "./pane-header/header-store";
+import { PaneSpark } from "./pane-spark/PaneSpark";
 import { PaneSessionStack } from "./pane-stickers/PaneSessionStack";
 import { PaneToolStickers } from "./pane-stickers/PaneToolStickers";
 import { RemotePaneState } from "./RemotePaneState";
@@ -2163,6 +2164,8 @@ export function GodviewDeck({
             <PaneToolStickers pane={props.pane} sessionId={session.id} />
             {/* A6 (AP-D7 (a)) — what its session made, as a pile in its bottom-left corner */}
             <PaneSessionStack pane={props.pane} sessionId={session.id} />
+            {/* SA-9 (2026-12-24) — the star of the spark that started its agent, before the badge: another desktop's wears none */}
+            {remote === undefined && <PaneSpark pane={props.pane} sessionId={session.id} />}
             {/* CF (2026-12-16) — Make a card, first among the band's verbs: the session's card, read at the press */}
             <PaneCard
               pane={props.pane}
