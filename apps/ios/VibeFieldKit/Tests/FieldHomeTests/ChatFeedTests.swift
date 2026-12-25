@@ -8,7 +8,7 @@ import Testing
 
 /// IOS-12b (PC-L2, PC-L4; §9 "Chat on the phone") — Chat's feed and its words. The feed asks the home for both lists
 /// with `scope: "mesh"` and asks again only when something moved (a door handed over, the board's live sparks, a
-/// needs frame, a wake), never on a timer; a desktop that did not answer keeps its last word.
+/// needs or a sparks frame, a wake), never on a timer; a desktop that did not answer keeps its last word.
 ///
 /// No key path and no `try` inside an #expect/#require argument: hoisted into a `let` first (T10f's kit trap).
 @Suite("Chat's feed asks the home, and its words say what is true")
@@ -17,10 +17,21 @@ struct ChatFeedTests {
   /// A door that answers the contracts' merged lists (the demo door's own copies) and records every ask.
   final class Door: ChatDoor {
     var calls: [(method: String, params: JSONValue?)] = []
-    var watched: [JSONValue?] = []
-    var frames: [@MainActor (JSONValue) -> Void] = []
+    var watched: [(method: String, params: JSONValue?)] = []
+    var frames: [(method: String, device: String?, say: @MainActor (JSONValue) -> Void)] = []
+    var held: [Watch] = []
     var sparks: JSONValue? = ChatFixtureDoor.fixture("compose-sparks-list.merged")
     var needs: JSONValue? = ChatFixtureDoor.fixture("needs-list.merged")
+    /// The methods no desktop here knows: refused, as an older fieldd refuses them.
+    var unknown: Set<String> = []
+    /// Each watch says what its desktop holds as it opens, before its answer, as the home's client hands it on.
+    var saysAtOpen = false
+    /// What the sparks' list waits for before its answer, and a watch before its own.
+    var beforeList: @MainActor () async -> Void = {}
+    var beforeWatch: @MainActor (_ device: String?) async -> Void = { _ in }
+    /// The sparks' lists asked for and not yet answered, now and at most.
+    var listsOut = 0
+    var mostListsOut = 0
 
     final class Watch: ChatWatch {
       var cancelled = false
@@ -30,7 +41,12 @@ struct ChatFeedTests {
     func call(_ method: String, params: JSONValue?) async throws -> JSONValue {
       calls.append((method, params))
       switch method {
-      case "compose.sparks.list": return sparks ?? .null
+      case "compose.sparks.list":
+        listsOut += 1
+        mostListsOut = max(mostListsOut, listsOut)
+        await beforeList()
+        listsOut -= 1
+        return sparks ?? .null
       case "needs.list": return needs ?? .null
       // IOS-12f — New spark's asks: the home lists no agent and no profile, an agent's picker has no catalog, and the
       // hatch answers the merged list's first spark
@@ -45,17 +61,41 @@ struct ChatFeedTests {
     func watch(
       _ method: String, params: JSONValue?, onFrame: @escaping @MainActor (JSONValue) -> Void
     ) async throws -> any ChatWatch {
-      watched.append(params)
-      frames.append(onFrame)
-      return Watch()
+      watched.append((method, params))
+      if unknown.contains(method) {
+        throw FieldProductError(kind: "NOT_FOUND", message: "method not found", code: -32601)
+      }
+      let device = params?["device"]?.stringValue
+      await beforeWatch(device)
+      frames.append((method, device, onFrame))
+      if saysAtOpen { onFrame(.object([:])) }
+      let watch = Watch()
+      held.append(watch)
+      return watch
     }
 
     func count(_ method: String) -> Int { calls.filter { $0.method == method }.count }
+
+    /// Every watch asked for, by its method and its desktop, in name order.
+    var asked: [String] {
+      watched.map { "\($0.method) \($0.params?["device"]?.stringValue ?? "home")" }.sorted()
+    }
+
+    /// A frame of `method` from one desktop (nil: the home).
+    func say(_ method: String, on device: String? = nil, _ payload: JSONValue = .object([:])) {
+      for frame in frames where frame.method == method && frame.device == device { frame.say(payload) }
+    }
 
     func reader(spark: String, device: String?, whole: Bool, held: SparkTranscriptReading) -> any ChatThreadReader {
       ChatThreadTests.Reader(held)
     }
   }
+
+  /// What Chat watches while the home and the loft answer: the queue and the sparks of each, once (`Door.asked`).
+  static let everyWatch = [
+    "compose.sparks.subscribe dev-01HQ9S7XZ2", "compose.sparks.subscribe home",
+    "needs.subscribe dev-01HQ9S7XZ2", "needs.subscribe home",
+  ]
 
   /// Until `done` holds, or two seconds.
   func settle(_ done: () -> Bool) async {
@@ -79,7 +119,7 @@ struct ChatFeedTests {
     return try AgentRemoteRow(json: .object(fields))
   }
 
-  @Test("a door handed over asks both lists of every desktop, and watches the home's queue")
+  @Test("a door handed over asks both lists of every desktop, and watches the queue and the sparks of each (SA-11)")
   func attach() async throws {
     let feed = ChatFeed()
     let door = Door()
@@ -93,13 +133,17 @@ struct ChatFeedTests {
     #expect(names == ["Vela", "Kiwi"])
     #expect(feed.reading.items.count == 2)
     #expect(feed.reading.connected)
-    // the home's queue, and the loft's (it answered), each watched through the home
-    await settle { door.watched.count == 2 }
-    let watched = door.watched.map { $0?["device"]?.stringValue ?? "home" }.sorted()
-    #expect(watched == ["dev-01HQ9S7XZ2", "home"])
+    // the home's own, and the loft's (it answered; mini sleeps), each watched through the home
+    await settle { door.held.count == 4 }
+    #expect(door.asked == Self.everyWatch)
     // the same door again asks nothing
     feed.attach(door, home: "dev-01HQ9S7UD1")
     #expect(door.calls.count == 2)
+    #expect(door.asked == Self.everyWatch)
+    // no door: every watch is let go
+    #expect(door.held.allSatisfy { !$0.cancelled })
+    feed.attach(nil, home: nil)
+    #expect(door.held.allSatisfy { $0.cancelled })
   }
 
   @Test("the list is asked again when a spark's live run appears or leaves, never for the rest of the board")
@@ -131,12 +175,13 @@ struct ChatFeedTests {
     let feed = ChatFeed()
     let door = Door()
     feed.attach(door, home: "dev-01HQ9S7UD1")
-    await settle { feed.reading.heard && !door.frames.isEmpty }
+    await settle { feed.reading.heard && door.held.count == 4 }
     let needsBefore = door.count("needs.list")
-    let frame = try #require(door.frames.first)
-    frame(.object(["items": .array([])]))
+    let sparksBefore = door.count("compose.sparks.list")
+    door.say("needs.subscribe", .object(["items": .array([])]))
     await settle { door.count("needs.list") > needsBefore }
     #expect(door.count("needs.list") == needsBefore + 1)
+    #expect(door.count("compose.sparks.list") == sparksBefore)
 
     let kiwi = try #require(feed.reading.sparks.last)
     try await feed.wake(kiwi)
@@ -145,6 +190,230 @@ struct ChatFeedTests {
     #expect(openParams == .object(["spark": .string("sp-9q2wloft1"), "device": .string("dev-01HQ9S7XZ2")]))
     await settle { door.count("compose.sparks.list") >= 2 }
     #expect(door.count("compose.sparks.list") >= 2)
+  }
+
+  // MARK: - SA-11 (2026-12-24): a desktop's sparks as they change
+
+  static let loft = "dev-01HQ9S7XZ2"
+
+  /// The contracts' merged list with these sparks pinned, by id. With `desktops`, how each answered: one that did not
+  /// has no row in it, as in the home's own merge.
+  static func listed(pins: [String: String] = [:], desktops: [String: String]? = nil) throws -> JSONValue {
+    let name = "compose-sparks-list.merged"
+    guard case .object(var fields)? = ChatFixtureDoor.fixture(name), let sparks = fields["sparks"]?.arrayValue else {
+      throw HomeFixture.MissingFixture(name: name)
+    }
+    fields["sparks"] = .array(
+      sparks.compactMap { spark in
+        guard case .object(var each) = spark, let id = each["id"]?.stringValue else { return spark }
+        if let word = desktops?[each["device"]?.stringValue ?? ""], word != "answered" { return nil }
+        if let at = pins[id] { each["pinnedAt"] = .string(at) }
+        return .object(each)
+      })
+    if let desktops {
+      fields["desktops"] = .array(
+        desktops.sorted { $0.key < $1.key }.map { .object(["device": .string($0.key), "state": .string($0.value)]) })
+    }
+    return .object(fields)
+  }
+
+  /// The pinned sparks of the feed's reading, by name, in their order.
+  func pins(_ feed: ChatFeed) -> [String] {
+    let entries = SparkEntries.entries(sparks: feed.reading.sparks, rows: [], items: [])
+    return SparkEntries.pinned(entries).map { $0.spark.name }
+  }
+
+  @Test("SA-11: a pin made on any desktop is read at that desktop's frame, by one ask of the merged list")
+  func hearsAPin() async throws {
+    let feed = ChatFeed()
+    let door = Door()
+    feed.attach(door, home: ChatFixtureDoor.home)
+    await settle { feed.reading.heard && door.held.count == 4 }
+    #expect(pins(feed).isEmpty)
+    let needsBefore = door.count("needs.list")
+    // Vela is pinned on studio, the home
+    let velas = [ChatNeedsTests.vela: "2026-12-24T09:12:40.318Z"]
+    door.sparks = try Self.listed(pins: velas)
+    door.say("compose.sparks.subscribe")
+    await settle { !pins(feed).isEmpty }
+    #expect(pins(feed) == ["Vela"])
+    #expect(door.count("compose.sparks.list") == 2)
+    // then Kiwi on the loft, which says so itself
+    let both = velas.merging(["sp-9q2wloft1": "2026-12-24T09:13:02.551Z"]) { first, _ in first }
+    door.sparks = try Self.listed(pins: both)
+    door.say("compose.sparks.subscribe", on: Self.loft)
+    await settle { pins(feed).count == 2 }
+    #expect(pins(feed) == ["Vela", "Kiwi"])
+    #expect(door.count("compose.sparks.list") == 3)
+    #expect(door.count("needs.list") == needsBefore)
+    // the loft falls asleep: its pin stands with its spark, as it last said (PC-L4)
+    door.sparks = try Self.listed(pins: velas, desktops: [ChatFixtureDoor.home: "answered", Self.loft: "asleep"])
+    feed.refresh()
+    await settle { feed.reading.away == [Self.loft] }
+    #expect(feed.reading.away == [Self.loft])
+    #expect(pins(feed) == ["Vela", "Kiwi"])
+  }
+
+  @Test("SA-11: a desktop whose fieldd has no sparks stream refuses it, and Chat reads both lists as it did")
+  func noSparksStream() async throws {
+    let feed = ChatFeed()
+    let door = Door()
+    door.unknown = ["compose.sparks.subscribe"]
+    feed.attach(door, home: ChatFixtureDoor.home)
+    await settle { feed.reading.heard && feed.reading.needsHeard && Set(door.asked) == Set(Self.everyWatch) }
+    #expect(Set(door.asked) == Set(Self.everyWatch))
+    let names = feed.reading.sparks.map { $0.name }
+    #expect(names == ["Vela", "Kiwi"])
+    #expect(feed.reading.failure == nil)
+    #expect(door.count("compose.sparks.list") == 1)
+    // both queues are watched still, and heard
+    await settle { door.held.count == 2 }
+    #expect(door.held.count == 2)
+    let needsBefore = door.count("needs.list")
+    door.say("needs.subscribe", on: Self.loft)
+    await settle { door.count("needs.list") > needsBefore }
+    #expect(door.count("needs.list") == needsBefore + 1)
+    // both updated: a refused watch is asked for again as the next list lands
+    door.unknown = []
+    feed.refresh()
+    await settle { door.held.count == 4 }
+    let watching = door.frames.map { "\($0.method) \($0.device ?? "home")" }.sorted()
+    #expect(watching == Self.everyWatch)
+  }
+
+  @Test("SA-11: the merged list is asked one at a time: one more answers every desktop whose watches open meanwhile")
+  func asksTogether() async throws {
+    for others in [1, 2, 5] {
+      let feed = ChatFeed()
+      let door = Door()
+      let gate = ChatNeedsTests.Gate()
+      var desktops = [ChatFixtureDoor.home: "answered"]
+      for n in 1...others { desktops["dev-other-\(n)"] = "answered" }
+      door.sparks = try Self.listed(desktops: desktops)
+      door.saysAtOpen = true
+      door.beforeList = { await gate.wait() }
+      feed.attach(door, home: ChatFixtureDoor.home)
+      // the home's sparks said as their watch opened, with the first ask on its way: no second beside it
+      await settle { door.held.count == 2 && door.listsOut == 1 }
+      #expect(door.count("compose.sparks.list") == 1, "\(others) others")
+      gate.open()
+      // answered, the others' watches open and each says its own, with the second ask on its way
+      await settle { door.held.count == 2 + 2 * others && door.count("compose.sparks.list") == 2 }
+      #expect(door.count("compose.sparks.list") == 2, "\(others) others")
+      gate.open()
+      // and one more for all of them
+      await settle { door.count("compose.sparks.list") == 3 }
+      gate.open()
+      await settle { door.listsOut == 0 }
+      try? await Task.sleep(for: .milliseconds(50))
+      #expect(door.count("compose.sparks.list") == 3, "\(others) others")
+      #expect(door.mostListsOut == 1, "\(others) others")
+      #expect(door.watched.count == 2 + 2 * others, "\(others) others")
+    }
+  }
+
+  @Test("SA-11: a desktop whose watches open with no ask on its way costs one more, and a pin made by then is read")
+  func opensLate() async throws {
+    let feed = ChatFeed()
+    let door = Door()
+    let gate = ChatNeedsTests.Gate()
+    door.saysAtOpen = true
+    door.beforeWatch = { device in if device != nil { await gate.wait() } }
+    feed.attach(door, home: ChatFixtureDoor.home)
+    // two asks have landed, the second for what the home's watch said as it opened; the loft's two are still opening
+    await settle { door.watched.count == 4 && door.count("compose.sparks.list") == 2 && door.listsOut == 0 }
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(door.count("compose.sparks.list") == 2)
+    // Kiwi is pinned there before they open
+    door.sparks = try Self.listed(pins: ["sp-9q2wloft1": "2026-12-24T09:13:02.551Z"])
+    gate.open()
+    await settle { !pins(feed).isEmpty }
+    #expect(pins(feed) == ["Kiwi"])
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(door.count("compose.sparks.list") == 3)
+    #expect(door.mostListsOut == 1)
+  }
+
+  @Test("SA-11: a list that lands while a desktop's watches are still opening opens no second ones")
+  func opensOnce() async throws {
+    let feed = ChatFeed()
+    let door = Door()
+    let gate = ChatNeedsTests.Gate()
+    door.beforeWatch = { device in if device != nil { await gate.wait() } }
+    feed.attach(door, home: ChatFixtureDoor.home)
+    await settle { door.watched.count == 4 }
+    // the loft's two are asked for and not answered yet, and two more lists land
+    for asked in 2...3 {
+      feed.refresh()
+      await settle { door.count("compose.sparks.list") == asked && door.listsOut == 0 }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(door.count("compose.sparks.list") == 3)
+    #expect(door.asked == Self.everyWatch)
+    // open now, and held through the next list
+    gate.open()
+    await settle { door.held.count == 4 }
+    feed.refresh()
+    await settle { door.count("compose.sparks.list") == 4 && door.listsOut == 0 }
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(door.asked == Self.everyWatch)
+    #expect(door.held.count == 4 && door.held.allSatisfy { !$0.cancelled })
+  }
+
+  @Test("SA-11: what moves while an ask is on its way is asked for once more, though that ask fails")
+  func asksAfterAFailure() async throws {
+    let feed = ChatFeed()
+    let door = Door()
+    let gate = ChatNeedsTests.Gate()
+    let list = door.sparks
+    door.sparks = nil
+    door.beforeList = { await gate.wait() }
+    feed.attach(door, home: ChatFixtureDoor.home)
+    await settle { door.held.count == 2 && door.listsOut == 1 }
+    door.say("compose.sparks.subscribe")
+    door.say("compose.sparks.subscribe")
+    gate.open()
+    await settle { door.count("compose.sparks.list") == 2 }
+    #expect(!feed.reading.heard && feed.reading.failure != nil)
+    door.sparks = list
+    gate.open()
+    await settle { feed.reading.heard }
+    #expect(feed.reading.heard && feed.reading.failure == nil)
+    #expect(door.count("compose.sparks.list") == 2)
+  }
+
+  @Test("SA-11: a new door is asked at once, whatever the old one still owes, and the old one's answer is not read")
+  func newDoorMidAsk() async throws {
+    let feed = ChatFeed()
+    let old = Door()
+    let gate = ChatNeedsTests.Gate()
+    old.beforeList = { await gate.wait() }
+    feed.attach(old, home: ChatFixtureDoor.home)
+    await settle { old.held.count == 2 && old.listsOut == 1 }
+    old.say("compose.sparks.subscribe")
+    let next = Door()
+    next.sparks = ChatFixtureDoor.fixture("compose-sparks-list.pinned")
+    feed.attach(next, home: ChatFixtureDoor.home)
+    await settle { feed.reading.heard }
+    #expect(pins(feed) == ["Vela", "Juno"])
+    gate.open()
+    await settle { old.listsOut == 0 }
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(pins(feed) == ["Vela", "Juno"])
+    #expect(old.count("compose.sparks.list") == 1)
+    #expect(next.count("compose.sparks.list") == 1)
+  }
+
+  @Test("SA-11: under -vf-mock the demo door admits the two watches Chat opens, and refuses any other")
+  func demoWatches() async throws {
+    let door = ChatFixtureDoor()
+    for method in ["needs.subscribe", "compose.sparks.subscribe"] {
+      let watch = try? await door.watch(method, params: .object([:]), onFrame: { _ in })
+      #expect(watch != nil, "\(method)")
+    }
+    await #expect(throws: FieldProductError.self) {
+      _ = try await door.watch("index.apps.subscribe", params: .object([:]), onFrame: { _ in })
+    }
   }
 
   /// IOS-12f (f2; decided (a) 2026-11-07: zero door changes) — New spark rides Chat's door, the home's own

@@ -37,8 +37,8 @@
     /// IOS-12d — `-vf-needs-case=away`'s desktop, where Vela lives there.
     static let mini = "dev-01HQ9S7Y44"
     static let vela = "sp-7k2m9q4x"
-    /// A state, never a count of asks: the board can ask for the sparks again before their first answer lands, and the
-    /// feed keeps only the last one, so a count would put mini to sleep unheard.
+    /// A state, never a count of asks: the feed asks for either list again whenever something moves, so no count says
+    /// that mini was heard on both. ChatPage says it (`miniSleeps`).
     private var miniAwake = true
     /// IOS-12f — the sparks this door has hatched, in their order, listed after the merge's own.
     private var hatched: [JSONValue] = []
@@ -466,7 +466,8 @@
     func watch(
       _ method: String, params: JSONValue?, onFrame: @escaping @MainActor (JSONValue) -> Void
     ) async throws -> any ChatWatch {
-      guard method == "needs.subscribe" else {
+      // SA-11 (2026-12-24): the two Chat opens on each desktop. The demo's desktops never move: neither sends a frame
+      guard ["needs.subscribe", "compose.sparks.subscribe"].contains(method) else {
         throw FieldProductError(
           kind: "NOT_FOUND", message: "the fixture door does not answer \(method)", code: -32601)
       }

@@ -10,7 +10,13 @@ import Observation
 //   · when the board's live-spark key changes: a spark's run appears or leaves (the Mac's `boardSparksKey`; the remote
 //     cut carries no `turnedAt`, so the phone's key is the live runs alone);
 //   · when the queue moves: each `needs.subscribe` frame (one desktop's queue, whole) asks the merged list again;
+//   · when a spark's record moves (SA-11, 2026-12-24): each `compose.sparks.subscribe` frame (one desktop's sparks,
+//     whole), so a pin made on a desktop is here as it is made. A desktop whose fieldd has no such stream refuses it,
+//     and what moves there is read with the next ask, as before;
 //   · after a wake, whether it woke or not, since the record says what the door did.
+// Each list is asked one ask at a time. The frames that come while an ask is on its way (a watch brings one as it
+// opens) are answered by one more ask when it lands, however many desktops sent them. A frame that comes with none on
+// its way asks at once: a desktop whose watches open only then costs one ask more.
 // A desktop that did not answer the merge keeps its last word (PC-L4): its sparks and items are carried from the last
 // reading that had them, said as asleep, never dropped as if it had none. Without a door the whole list is the last
 // word.
@@ -104,10 +110,20 @@ final class ChatFeed {
   @ObservationIgnored private var home: String?
   @ObservationIgnored private var sparkKey = ""
   @ObservationIgnored private var sparksAsk = 0
+  @ObservationIgnored private var sparksAgain = false
+  @ObservationIgnored private var sparksInFlight = false
   @ObservationIgnored private var needsAsk = 0
   @ObservationIgnored private var needsAgain = false
   @ObservationIgnored private var needsInFlight = false
-  @ObservationIgnored private var watches: [String: any ChatWatch] = [:]
+  /// SA-11 — one thing watched on one desktop: a desktop is watched for its queue and for its sparks.
+  private struct Watched: Hashable {
+    let method: String
+    /// nil: the home's own
+    let device: String?
+  }
+  @ObservationIgnored private var watches: [Watched: any ChatWatch] = [:]
+  /// The watches asked for and not answered yet.
+  @ObservationIgnored private var opening: Set<Watched> = []
   /// The board's rows, as last handed over: Answer in its pane finds the asking run among them at the press, and @
   /// (IOS-12f's M-f2) reads the sessions it offers from them.
   private var rows: [AgentRemoteRow] = []
@@ -181,9 +197,12 @@ final class ChatFeed {
     if door !== self.door { doorTurn += 1 }
     for watch in watches.values { watch.cancel() }
     watches = [:]
+    opening = []
     self.door = door
     self.home = home
     sparksAsk += 1
+    sparksInFlight = false
+    sparksAgain = false
     needsAsk += 1
     needsInFlight = false
     needsAgain = false
@@ -191,7 +210,7 @@ final class ChatFeed {
     if reading.connected != (door != nil) { reading.connected = door != nil }
     guard door != nil else { return }
     refresh()
-    watchNeeds(device: nil)
+    watchDesktop(nil)
   }
 
   /// IOS-12f's M-f2 — the spark lives on the home, whose Agent Profiles the phone reads (Q2).
@@ -456,6 +475,11 @@ final class ChatFeed {
 
   private func askSparks() {
     guard let door else { return }
+    if sparksInFlight {
+      sparksAgain = true
+      return
+    }
+    sparksInFlight = true
     sparksAsk += 1
     let ask = sparksAsk
     Task { @MainActor [weak self] in
@@ -470,10 +494,16 @@ final class ChatFeed {
         next.heard = true
         next.failure = nil
         if next != self.reading { self.reading = next }
-        self.watchPeers(list.desktops)
+        self.watchAnswered(list.desktops)
       } catch {
         guard let self, ask == self.sparksAsk else { return }
         if self.reading.failure != "\(error)" { self.reading.failure = "\(error)" }
+      }
+      guard let self else { return }
+      self.sparksInFlight = false
+      if self.sparksAgain {
+        self.sparksAgain = false
+        self.askSparks()
       }
     }
   }
@@ -512,25 +542,34 @@ final class ChatFeed {
     }
   }
 
-  /// The queue of one desktop, through the home (nil: the home's own): each frame asks the merged list again.
-  private func watchNeeds(device: String?) {
-    guard let door, watches[device ?? ""] == nil else { return }
+  /// What moves on one desktop, heard through the home (nil: the home's own): its queue and its sparks. Each frame asks
+  /// that merged list again.
+  private func watchDesktop(_ device: String?) {
+    watch("needs.subscribe", on: device) { [weak self] in self?.askNeeds() }
+    watch("compose.sparks.subscribe", on: device) { [weak self] in self?.askSparks() }
+  }
+
+  /// One watch, opened once: a list that lands while it is still opening asks for no second, and a refused one is asked
+  /// for again as the next list lands.
+  private func watch(_ method: String, on device: String?, moved: @escaping @MainActor () -> Void) {
+    let key = Watched(method: method, device: device)
+    guard let door, watches[key] == nil, opening.insert(key).inserted else { return }
     let params: JSONValue = device.map { .object(["device": .string($0)]) } ?? .object([:])
     Task { @MainActor [weak self] in
-      let frame: @MainActor (JSONValue) -> Void = { [weak self] _ in self?.askNeeds() }
-      guard let watch = try? await door.watch("needs.subscribe", params: params, onFrame: frame) else { return }
-      guard let self, self.door === door, self.watches[device ?? ""] == nil else {
-        watch.cancel()
+      let watch = try? await door.watch(method, params: params) { _ in moved() }
+      guard let self, self.door === door, self.watches[key] == nil else {
+        watch?.cancel()
         return
       }
-      self.watches[device ?? ""] = watch
+      self.opening.remove(key)
+      self.watches[key] = watch
     }
   }
 
-  /// Each other desktop that answered the merge: its queue watched through the home.
-  private func watchPeers(_ desktops: [ComposeDesktop]) {
-    for desktop in desktops where desktop.known == .answered && desktop.device != home {
-      watchNeeds(device: desktop.device)
+  /// Every desktop that answered the merge is watched. The home's watches stand since attach, unless it refused one.
+  private func watchAnswered(_ desktops: [ComposeDesktop]) {
+    for desktop in desktops where desktop.known == .answered {
+      watchDesktop(desktop.device == home ? nil : desktop.device)
     }
   }
 }

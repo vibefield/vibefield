@@ -532,8 +532,17 @@ const requiredMirrors = [
   // ES-5a — the starters' golden, written by the Mac's own model, which the kit's ChatStarters is held to
   ["chat", ["chat-starters/chat-starters.golden.json"], ["Tests/FieldProductTests"]],
   ["chat", sayFixtures, ["Tests/FieldProductTests"]],
-  // and the two merged lists Chat's demo door answers under `-vf-mock` (ChatFixtureDoor, DEBUG)
-  ["sparks", ["compose-sparks-list.merged.json", "needs-list.merged.json"], ["Sources/FieldHome"]],
+  // and the two merged lists Chat's demo door answers under `-vf-mock` (ChatFixtureDoor, DEBUG), with
+  // the list that has pins, read through that door by the feed's own tests (SA-11, 2026-12-24)
+  [
+    "sparks",
+    [
+      "compose-sparks-list.merged.json",
+      "compose-sparks-list.pinned.json",
+      "needs-list.merged.json",
+    ],
+    ["Sources/FieldHome"],
+  ],
   // MA-6a (absorbing MA-1b) — the apps doors' pages and refusals, read by the kit's `IndexAppsResult`, and one app's
   // facts (in their own folder), which the kit's MadeAppFacts is held to
   [
