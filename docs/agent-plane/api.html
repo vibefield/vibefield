@@ -1559,8 +1559,9 @@
               Fifteen doors are audited, over six target kinds.
               <em>Corrected 2026-11-01 (CP-3, adding <code>needs-item</code>):</em> the count is stale, as the
               Catalogue's is, and this page no longer keeps one: the table named seven target kinds before CP-3, and it
-              is not every audited act. The compose plane's doors are audited too: <code>compose.spark.hatch</code> and
-              <code>compose.spark.open</code> on a <code>spark</code>, and each tool call as
+              is not every audited act. The compose plane's doors are audited too: <code>compose.spark.hatch</code>,
+              <code>compose.spark.open</code> and, since SA-4 (2026-12-24), <code>compose.spark.pin</code> on a
+              <code>spark</code>, and each tool call as
               <code>tools.&lt;name&gt;</code> on its caller (the tool door's note, below), whose outcome since CP-3
               names the needs-you item a call raised (<code>item</code>: <code>ask_user</code>'s, or a held send's or
               spawn's), never its words.
@@ -2361,7 +2362,7 @@
               <code>local</code>, not this family's <code>sparks.use</code>, which the phone's preset holds: a door that
               deletes is held by the window's own scope. History's clear refuses the Sparks bulk and names this door
               (<a href="#cat-index"><code>index.bulks.clear</code></a>).
-              <em>SA-1 (2026-12-24, contracts first):</em> two more doors, both <code>sparks.use</code> and
+              <em>SA-1 and SA-4 (2026-12-24):</em> two more doors, both <code>sparks.use</code> and
               <code>federate</code>. <code>compose.sparks.pin</code> pins a spark or takes its pin off, and
               <code>compose.sparks.subscribe</code> sends one desktop's sparks as their records change; a peer daemon is
               answered this desktop's own rows on it, as on the list. A pin past <code>SPARK_PINS_MAX</code> is refused
@@ -2405,9 +2406,9 @@
                     <td><p><code>ComposeSparksPinParams {spark, pinned, device?}</code> → <code>ComposeSparksPinResult {spark}</code></p></td>
                     <td><p><code>sparks.use</code>, <code>federate</code></p></td>
                     <td><p>yes</p></td>
-                    <td><p>SA-1 (2026-12-24): nothing upstream. A pin is one field of the spark's signed record, <code>pinnedAt</code>: the time the person pinned it, which is also its place. A summary carries it, absent while the spark is not pinned, so every screen that shows a desktop's sparks puts their pins in the same order (<code>pinnedSparks</code>: first pinned first, a tie by the older spark, then by id). Declarative: a pin that stands keeps its place, and nothing is written. A new pin goes last, its time later than the last pin's even when the clock was set back. Taking a pin off removes the field, and the others close the gap. The record's <code>updatedAt</code> does not move.</p><p>At most <code>SPARK_PINS_MAX</code> (5) sparks are pinned on one desktop. One more is refused <code>RESOURCE_EXHAUSTED {resource: "spark-pins", limit}</code>, not retryable, and no record changes. An unknown id is <code>NOT_FOUND</code>. A pin counts the others, so records fieldd cannot read refuse it (<code>records-unreadable</code>, above); taking a pin off reads that spark's record alone. From another screen it carries the spark's <code>device</code>, and the home forwards it there. Audited as <code>compose.spark.pin</code> with <code>{pinned}</code>.</p></td>
-                    <td><span class="badge tone-designed">Designed</span><p>The contract is in and fieldd's half is not: until it lands, the door answers <code>NOT_FOUND</code>, code -32601.</p></td>
-                    <td><p><code>compose.test.ts</code> (contracts)</p></td>
+                    <td><p>SA-1 (2026-12-24): nothing upstream. A pin is one field of the spark's signed record, <code>pinnedAt</code>: the time the person pinned it, which is also its place. A summary carries it, absent while the spark is not pinned, so every screen that shows a desktop's sparks puts their pins in the same order (<code>pinnedSparks</code>: first pinned first, a tie by the older spark, then by id). Declarative: a pin that stands keeps its place, and nothing is written. A new pin goes last, its time later than the last pin's even when the clock was set back. Taking a pin off removes the field, and the others close the gap. The record's <code>updatedAt</code> does not move.</p><p>At most <code>SPARK_PINS_MAX</code> (5) sparks are pinned on one desktop. One more is refused <code>RESOURCE_EXHAUSTED {resource: "spark-pins", limit}</code>, not retryable, and no record changes. An unknown id is <code>NOT_FOUND</code>. A pin counts the others, so records fieldd cannot read refuse it (<code>records-unreadable</code>, above); taking a pin off reads that spark's record alone. From another screen it carries the spark's <code>device</code>, and the home forwards it there. Audited as <code>compose.spark.pin</code> with <code>{pinned}</code>; a pin refused before its effect, as a sixth is, leaves no line.</p></td>
+                    <td><span class="badge tone-built">Built</span></td>
+                    <td><p><code>spark-pins.test.ts</code> · <code>ds2-forwarding.e2e.test.ts</code> · <code>compose.test.ts</code> (contracts)</p></td>
                   </tr>
                   <tr>
                     <td><span class="route">compose.sparks.subscribe</span></td>
@@ -2415,8 +2416,8 @@
                     <td><p><code>sparks.use</code>, <code>federate</code></p></td>
                     <td><p>yes</p></td>
                     <td><p>SA-1 (2026-12-24): nothing upstream. One desktop's sparks, whole, at open and at each change of a spark's record (state transfer, never edges), as <code>needs.subscribe</code> is for the queue: a pin, a hatch, a wake, a first turn, history cleared. Before it, a screen heard of a change made on another only when it next asked for the list. Each row names its <code>device</code>. One desktop answers, the one <code>device</code> names (through the home when that is another); the home's merge stays <code>compose.sparks.list</code>'s. Whole lists at the product API's stream floor. An unaudited read, as the list is. Records fieldd cannot read when it opens refuse it as they refuse the list, never an empty list.</p><p>A hatch writes the record before the spark's first session starts, so a new spark may be seen a moment before it is awake, and one whose first session does not start is seen, then gone. A session that ends changes no record, so <code>session.live</code> is as of the frame: who is awake now is the board's to say (<a href="#cat-agent"><code>agent.subscribe</code></a>).</p></td>
-                    <td><span class="badge tone-designed">Designed</span><p>The contract is in and fieldd's half is not: until it lands, the door answers <code>NOT_FOUND</code>, code -32601.</p></td>
-                    <td><p><code>compose.test.ts</code> · <code>registry.test.ts</code> · <code>subscription-admission.test.ts</code> (contracts)</p></td>
+                    <td><span class="badge tone-built">Built</span></td>
+                    <td><p><code>spark-pins.test.ts</code> · <code>ds2-forwarding.e2e.test.ts</code> · <code>compose.test.ts</code>, <code>registry.test.ts</code> and <code>subscription-admission.test.ts</code> (contracts)</p></td>
                   </tr>
                   <tr>
                     <td><span class="route">compose.sparks.say</span></td>
