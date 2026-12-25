@@ -42,6 +42,29 @@ describe("main window branding", () => {
   });
 });
 
+describe("the main window's smallest size", () => {
+  beforeEach(() => {
+    captured.options.length = 0;
+  });
+
+  it.each(["production", "dev"] as const)(
+    "is 920 by 520 in %s: Godview's five circles and the sparks' row stand clear of each other there",
+    (mode) => {
+      createMainWindow({ mode, preloadPath: "/app/preload.cjs", show: false });
+      expect(captured.options[0]).toMatchObject({ minWidth: 920, minHeight: 520 });
+    },
+  );
+
+  it.each(["smoke", "smoke-godview", "terminal-perf-lab"] as const)(
+    "is none in %s, which makes its own window smaller",
+    (mode) => {
+      createMainWindow({ mode, preloadPath: "/app/preload.cjs", show: false });
+      expect(captured.options[0]).not.toHaveProperty("minWidth");
+      expect(captured.options[0]).not.toHaveProperty("minHeight");
+    },
+  );
+});
+
 describe("preview batching on the canvas window", () => {
   afterEach(() => vi.unstubAllEnvs());
 

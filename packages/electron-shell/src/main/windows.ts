@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from "electron";
 import { APP_ENTRY_URL } from "./app-protocol";
-import { keepsFramesWhenCovered, type ShellMode } from "./modes";
+import { isSmokeLike, keepsFramesWhenCovered, type ShellMode } from "./modes";
 import { HEAD_LIGHTS, hasInsetLights } from "./window-lights";
 import {
   assertSecurePreferences,
@@ -34,6 +34,9 @@ export function createMainWindow(opts: {
     ...(fillWorkArea ? { trafficLightPosition: { ...HEAD_LIGHTS } } : {}),
     width: 1180,
     height: 780,
+    // SA-13 (2026-12-25; DESIGN.md §8 "Godview's head — Stories"): the smallest window the head and a spark's chat are
+    // drawn for. A smoke or a lab makes its own window smaller.
+    ...(isSmokeLike(opts.mode) ? {} : { minWidth: 920, minHeight: 520 }),
     show: opts.show,
     title: "VibeField",
     ...(opts.iconPath ? { icon: opts.iconPath } : {}),
