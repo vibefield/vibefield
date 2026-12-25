@@ -21,6 +21,7 @@ import {
   listenForProductChord,
   PRODUCT_CHORDS,
 } from "../src/field/product-chords";
+import { type FieldHost, setHost } from "../src/host";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,6 +77,12 @@ describe("the product chords (GT-D21)", () => {
       "super+2",
       "super+3",
       "super+4",
+      // SA-6: the five pinned sparks, over ghostty's goto_tab and last_tab
+      "super+5",
+      "super+6",
+      "super+7",
+      "super+8",
+      "super+9",
       // AL-9 (AL-D14/D15): the shell's two, over ghostty's quit and toggle_fullscreen
       "super+q",
       "super+ctrl+f",
@@ -164,6 +171,11 @@ describe("the product chords (GT-D21)", () => {
       "new-spark",
       "search",
       "desk-copy",
+      "spark-1",
+      "spark-2",
+      "spark-3",
+      "spark-4",
+      "spark-5",
     ]);
   });
 
@@ -191,6 +203,40 @@ describe("the product chords (GT-D21)", () => {
       label: "New spark",
       when: "while Chat is the view",
     });
+  });
+
+  it("⌘5 to ⌘9 are the pinned sparks', one row each, matching its own digit and no other, and SAY when they are kept (SA-6)", () => {
+    // the sparks' row claims each only while a spark is pinned there (sparks-row.test.tsx's rows)
+    const rows = PRODUCT_CHORDS.filter((chord) => chord.id.startsWith("spark-"));
+    expect(rows.map((chord) => chord.id)).toEqual([
+      "spark-1",
+      "spark-2",
+      "spark-3",
+      "spark-4",
+      "spark-5",
+    ]);
+    setHost({ platform: "darwin" } as unknown as FieldHost);
+    for (const [at, chord] of rows.entries()) {
+      expect(chord).toMatchObject({
+        trigger: `super+${at + 5}`,
+        label: "Open a pinned spark's chat",
+        when: "while a spark is pinned there",
+      });
+      // kept from a pane, so Settings → Terminal → Keyboard names it
+      expect(chord.scope).toBeUndefined();
+      const taken = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((digit) =>
+        chord.matches?.({
+          key: String(digit),
+          code: `Digit${digit}`,
+          metaKey: true,
+          ctrlKey: false,
+          altKey: false,
+          shiftKey: false,
+          repeat: false,
+        }),
+      );
+      expect(taken).toEqual([at + 5]);
+    }
   });
 
   it("⌘T is New terminal's — and SAYS when it is kept: in Godview and, since HN-7, in History", () => {

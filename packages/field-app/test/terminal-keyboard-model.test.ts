@@ -206,6 +206,22 @@ describe("the rows", () => {
     );
   });
 
+  it("says when ⌘5 to ⌘9 are kept: a pinned spark's chat, while one is pinned there (SA-6) — Ghostty's tabs then", () => {
+    const said = (id: string): string => {
+      const entry = row(rows, id);
+      if (entry.reserved === null) throw new Error(`${id} is not kept`);
+      return reservedWords(entry.reserved, entry.defaultAction);
+    };
+    expect(row(rows, "super+5").defaultAction).toBe("goto_tab:5");
+    expect(row(rows, "super+9").defaultAction).toBe("last_tab");
+    expect(said("super+5")).toBe(
+      "VibeField: Open a pinned spark's chat, while a spark is pinned there — Ghostty's go to tab · 5 never runs on this chord then.",
+    );
+    expect(said("super+9")).toBe(
+      "VibeField: Open a pinned spark's chat, while a spark is pinned there — Ghostty's last tab never runs on this chord then.",
+    );
+  });
+
   it("leaves ⌘C to Ghostty's copy — the desk's Copy is kept only over the desk, which no pane is on (HN-D3)", () => {
     const copy = row(rows, "super+c");
     expect(copy).toMatchObject({

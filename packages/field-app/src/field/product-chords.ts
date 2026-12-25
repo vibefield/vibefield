@@ -1,4 +1,5 @@
 import { HAND_WORDS } from "../frame/cards/cards-words";
+import { PIN_DIGITS, pinForKey } from "../frame/sparks/row-model";
 import { FRAME_VIEWS, type ViewKeys, viewForKey, viewKeysOf } from "../frame/views";
 import { getHost } from "../host";
 import { isSettingsChord } from "./me-menu-wiring";
@@ -20,6 +21,11 @@ import { isSettingsChord } from "./me-menu-wiring";
 // ⌘1–⌘4 (One Frame FR-1, FC-D4) are the frame's four views. Ghostty binds
 // ⌘1–⌘8 to goto_tab, and a pane in the deck has no tabs; the frame takes them
 // first, so ⌘1 leaves Godview from inside a focused pane and ⌘2 comes back.
+//
+// ⌘5–⌘9 (SA-6, 2026-12-24) open the chats of the pinned sparks, the first to the
+// fifth, over goto_tab again and Ghostty's last_tab. The sparks' row claims each
+// only while a spark is pinned there (`SparksAnywhere.tsx`): with none the key is
+// the pane's, so the rows say WHEN.
 //
 // ⌘T (One Frame FR-2, §11) is the line's create in Godview — New terminal —
 // and in History since HN-7 (there, in the folder of the project the room
@@ -123,6 +129,7 @@ interface ProductChordRow {
     | "view-godview"
     | "view-history"
     | "view-assistant"
+    | `spark-${number}`
     | "quit"
     | "full-screen";
   /** The chord in Ghostty's own spelling (macOS), so a Ghostty binding on the
@@ -195,6 +202,16 @@ export const PRODUCT_CHORDS: readonly ProductChord[] = [
       trigger: `super+${cell.digit}`,
       label: cell.name,
       matches: (event) => viewForKey(event, viewKeysOf(getHost().platform)) === cell.view,
+    }),
+  ),
+  // The pinned sparks, in the row's order (SA-6).
+  ...PIN_DIGITS.map(
+    (digit, pin): ProductChord => ({
+      id: `spark-${pin + 1}`,
+      trigger: `super+${digit}`,
+      label: "Open a pinned spark's chat",
+      when: "while a spark is pinned there",
+      matches: (event) => pinForKey(event, viewKeysOf(getHost().platform)) === pin,
     }),
   ),
   // The shell's two (AL-9), over Ghostty's quit and toggle_fullscreen.
