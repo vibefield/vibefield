@@ -9,6 +9,7 @@ import type { ViewKeys } from "../frame/views";
 import type { ComposerPort } from "./ChatComposer";
 import { ChatEmptyView } from "./ChatEmptyView";
 import { ChatPanelView, shownOf } from "./ChatPanelView";
+import { useChatClock } from "./chat-clock";
 import type { CrewsDoor } from "./crews-port";
 import {
   NO_PAUSE,
@@ -39,6 +40,7 @@ import { startThread, wakeThread } from "./thread-acts";
 import type { ThreadHistoryFeedLike } from "./thread-history";
 import { type Starter, sparkIsNew } from "./thread-items";
 import { useThreadKept } from "./thread-keep";
+import { useThreadPlace } from "./thread-place";
 import type { ThreadPortsLike } from "./thread-ports";
 import type { TranscriptDoor } from "./transcript-port";
 
@@ -52,15 +54,13 @@ import type { TranscriptDoor } from "./transcript-port";
 // the needs-you card and the composer, is the thread's own controller's (`useSparkThread`, SA-7, 2026-12-24: cut out of
 // this one, so that a chat over another view draws the same thread). What Chat chose is this view's alone.
 // One thread is mounted in the window at a time (SA-7; DESIGN.md §8 "A spark's chat, over any view"): this view's, until a
-// small chat stands over another one (`small-chat.ts`); then that one's, until Chat shows and takes it.
+// small chat stands over another one (`small-chat.ts`); then that one's, until Chat shows and takes it. All of it takes a
+// card for the composer in it, wherever it stands (`thread-place.ts`).
 // Since track ES, with no spark the panel is the night (`ChatEmptyView`): it reads which agents here can be a spark
 // while the night stands (`useNightAgents`), and its New spark and first jobs open the New spark sheet, the line's
 // create; Open Agents settings is the window's (`onOpenAgents`). ES-2: a first job is handed to the frame as the sheet
 // opens (`onFirstJob`, the frame's hold), and a hatched spark's job, handed back with its choice, is sent here once as
 // Send sends, as soon as its row is read with a session.
-
-/** How often the rows' times are said again while Chat shows ("now" becomes "9:41"). */
-const CLOCK_MS = 30_000;
 
 export function ChatView({
   active,
@@ -120,13 +120,7 @@ export function ChatView({
   useEffect(() => {
     if (request !== null) setChosen(request.spark);
   }, [request]);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
-    return () => window.clearInterval(timer);
-  }, [active]);
+  const now = useChatClock(active);
 
   const open = useSparkOpener();
   const sayer = useSparkSayer();
@@ -276,6 +270,7 @@ export function ChatView({
     historyFeed,
   });
   const { act } = useThreadKept(shownId ?? null);
+  useThreadPlace(active);
 
   // the night's acts: New spark and a first job open the line's create, the New spark sheet, a job carried (ES-2)
   const empty = night ? (

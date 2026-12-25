@@ -297,7 +297,7 @@ export function ChatComposer({
     keyboardAsked.current = takeKeyboard;
     const editor = editorRef.current;
     if (editor === null) return;
-    editor.focus();
+    editor.focus({ preventScroll: true });
     placeCaret(editor, caretMemo.current ?? Number.POSITIVE_INFINITY);
   }, [takeKeyboard]);
 

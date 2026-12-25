@@ -1,6 +1,6 @@
 import { FieldGlyph, type FieldGlyphProps } from "@vibefield/design-kit/glyphs";
 import { sparkStatusWord } from "@vibefield/design-kit/spark-face";
-import type { ComponentProps, ReactElement, Ref } from "react";
+import { type ComponentProps, type ReactElement, type Ref, useEffect, useState } from "react";
 import { SparkName } from "./SparkName";
 import type { SparkEntry } from "./spark-status";
 import { ThreadBodyView } from "./ThreadBodyView";
@@ -15,6 +15,8 @@ import "./small-chat.css";
 
 export interface SmallChatViewProps extends Omit<ComponentProps<typeof ThreadBodyView>, "spark"> {
   readonly entry: SparkEntry;
+  /** folded into its star: what hangs from the name goes, since open it hears the window's keys */
+  readonly folded?: boolean | undefined;
   /** kept in the sparks' row */
   readonly pinned: boolean;
   /** what an act came to, in the status's place until the next one; null: the status's word */
@@ -57,6 +59,7 @@ function HeadAct({
 
 export function SmallChatView({
   entry,
+  folded = false,
   pinned,
   says,
   onPin,
@@ -65,11 +68,15 @@ export function SmallChatView({
   rootRef,
   ...body
 }: SmallChatViewProps): ReactElement {
+  // The name is drawn anew as the chat folds, its card gone with it, but only once the fold is drawn: the keyboard may be
+  // on either, and the frame reads that it is in the chat, to give it back to what had it before.
+  const [wasFolded, setWasFolded] = useState(folded);
+  useEffect(() => setWasFolded(folded), [folded]);
   return (
-    <div ref={rootRef} className="vf-small-chat">
+    <div ref={rootRef} className="vf-small-chat" data-spark={entry.spark.id}>
       <header className="vf-small-chat-head">
         <span className="vf-small-chat-words">
-          <SparkName entry={entry} />
+          <SparkName key={wasFolded ? "folded" : "open"} entry={entry} />
           <span
             className="vf-small-chat-status"
             {...(says === null ? {} : { title: says })}
