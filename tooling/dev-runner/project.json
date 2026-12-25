@@ -62,6 +62,8 @@
         "{workspaceRoot}/scripts/siblings.mjs",
         "{workspaceRoot}/scripts/electron-binary.mjs",
         "{workspaceRoot}/scripts/git-hooks/pre-commit",
+        "{workspaceRoot}/scripts/git-hooks/pre-push",
+        "{workspaceRoot}/scripts/commit-draft.sh",
         "{workspaceRoot}/siblings.lock.json",
         "{workspaceRoot}/pnpm-workspace.yaml",
         "{workspaceRoot}/Cargo.toml"

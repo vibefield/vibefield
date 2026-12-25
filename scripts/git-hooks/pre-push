@@ -1,13 +1,42 @@
 #!/bin/sh
-# 1) dev-local is the local-only design-docs branch — it must never reach a remote.
-# 2) every push runs the full verify gate (SKIP_VERIFY=1 git push to bypass).
-while read local_ref local_sha remote_ref remote_sha; do
-  case "$local_ref" in
-    refs/heads/dev-local)
-      echo "refused: 'dev-local' is a local-only branch (draft design docs). It is never pushed." >&2
-      exit 1
-      ;;
+# 1) dev-local is the local-only design-docs branch — it must never reach a remote, under any name: a push is judged
+#    by what it CARRIES, since `HEAD`, a tag, a SHA and `dev-local~0:x` all name its commits without saying so. A push
+#    whose history touches draft/ is refused, whole history and all: no branch on the remote ever tracked draft/
+#    (.gitignore), and what this clone believes the remote already has can be stale.
+# 2) every push runs the full verify gate (SKIP_VERIFY=1 git push to bypass; the guard above still runs).
+# commit-draft.sh puts THIS file in dev-local's own tree: core.hooksPath is relative, so a checkout of dev-local would
+# otherwise have no hook at all. A snapshot older than that (2026-12-25) still has none: never push from one.
+refuse() {
+  echo "refused: $1" >&2
+  echo "'dev-local' and draft/ (the draft design docs) are local-only. They are never pushed." >&2
+  exit 1
+}
+while IFS= read -r line; do
+  # <local ref> <local sha> <remote ref> <remote sha>, read from the right: the local ref is the source as it was
+  # typed, and `dev-local^{/a message}` or `topic@{1 hour ago}` has spaces of its own
+  rest=${line% *}
+  remote_ref=${rest##* }
+  rest=${rest% *}
+  local_sha=${rest##* }
+  local_ref=${rest% *}
+  # an all-zero SHA deletes the remote ref: it publishes nothing (and is how a leaked dev-local is taken back)
+  case "$local_sha" in
+    *[!0]*) ;;
+    *) continue ;;
   esac
+  case "$local_ref" in
+    refs/heads/dev-local) refuse "this push is of 'dev-local'" ;;
+  esac
+  case "$remote_ref" in
+    refs/heads/dev-local) refuse "this push would create 'dev-local' on the remote" ;;
+  esac
+  # a tag can name a folder or a file (`git tag x dev-local:draft`), which has no history to read. A local replacement
+  # changes what git shows here and not what it sends, so replacements are off.
+  [ "$(git --no-replace-objects cat-file -t "$local_sha^{}")" = commit ] || refuse "$local_ref is not a commit"
+  # --full-history: a merge that dropped draft/ again still carries the commits that had it
+  draft=$(git --no-replace-objects rev-list --full-history -n 1 "$local_sha" -- draft) ||
+    refuse "what $local_ref carries could not be read"
+  [ -z "$draft" ] || refuse "$local_ref carries draft/ (commit $draft)"
 done
 
 if [ -z "$SKIP_VERIFY" ]; then

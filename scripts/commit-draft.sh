@@ -18,6 +18,10 @@ git add -f -- draft \
   ':(exclude,glob)draft/**/.cache/**' \
   ':(exclude,glob)draft/**/.vite/**' \
   ':(exclude,glob)draft/**/target/**'
+# The push guard goes with the branch: core.hooksPath is relative to the checkout, so with dev-local checked out git
+# would find no pre-push hook, and a plain `git push` would publish it. .gitattributes keeps the hook LF on Windows.
+git add -f -- .gitattributes
+git add -f --chmod=+x -- scripts/git-hooks/pre-push
 tree=$(git write-tree)
 
 msg="${1:-docs: draft snapshot $(date +%Y-%m-%dT%H:%M:%S)}"
