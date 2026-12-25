@@ -42,10 +42,10 @@ const PRESSED_BY_ENTER = ["button", "a[href]", "summary", '[role="button"]']
 /**
  * ⏎ ON A BUTTON IS THE BUTTON'S (PK-9, 2026-12-16). ICE's keymap holds ⏎ (it picks up the one object selected) and, before it
  * looks at the desk, prevents the key for whatever has the keyboard but a field; the desk is mounted behind every view, so a
- * button reached by Tab could be pressed by Space and never by ⏎, on the pegboard, in Plugins or anywhere else. The key is
- * stopped on the document: after every handler of the frame's own, and before the window, where the keymap listens. Only for
- * a button the KEYBOARD stands on (`:focus-visible`): one a pointer pressed keeps the focus unseen, and ⏎ is then still the
- * desk's. Answers the way back.
+ * button reached by Tab could not be pressed by ⏎, on the pegboard, in Plugins or anywhere else. (Nor can it by Space, which
+ * the desk takes for its hand: only what answers Space itself hears it.) The key is stopped on the document: after every
+ * handler of the frame's own, and before the window, where the keymap listens. Only for a button the KEYBOARD stands on
+ * (`:focus-visible`): one a pointer pressed keeps the focus unseen, and ⏎ is then still the desk's. Answers the way back.
  */
 export function cedeEnterToButtons(doc: Document = document): () => void {
   const onKey = (event: KeyboardEvent): void => {

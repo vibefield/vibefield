@@ -1108,7 +1108,9 @@ it stands after a restart.
 
 **A star that takes a press** (SA-2, 2026-12-24) is one button wherever it stands, as large as the star and round, so the
 corners of its box take no press. A click, Return or Space opens its spark's chat once; a double click, or a key held down,
-is one press. No key pressed on it is the desk's. Every other star is a picture.
+is one press. What is left of a held key after its press goes to nobody until that key is pressed anew, so nothing of it is
+typed or sent in the chat. A pointer's press takes no focus: what had the keyboard keeps it. No key pressed on it is the
+desk's, ⌘C among them; Escape closes what the frame has open. Every other star is a picture.
 
 **Where it appears, at what size** (round 2's plates; the rows marked *proposed* wait on their marks):
 
@@ -4831,8 +4833,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     line, cut with an ellipsis.
   - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
     agent's menu, the profile under its name), then the chat, and the focus goes back where it was before the chat, or to the
-    spark's star when that is gone. Its keys are never the desk's: ⌘C copies its words, not the object you chose behind it. A
-    terminal that comes up behind it does not take the caret from it.
+    spark's star when that is gone; where nothing had it, nothing has it after. Its keys are never the desk's: ⌘C copies its
+    words, not the object you chose behind it. A terminal that comes up behind it does not take the caret from it.
   - **What it leaves the view:** the status line centres on the rest of the window (below), and the line at the foot keeps its
     place under it, since the chat ends 88 above the window's foot.
 - **Godview's head — Stories** (One Frame §23, round 3; GV-D1 ruled 2026-10-02; MV-D16 marks only,
@@ -18254,8 +18256,8 @@ where the vault is: never a path, and never a part of VibeField.
   project it shows), a product chord taken on the capture phase in those two views so a focused pane
   never sees it (ghostty's new_tab). **⇧⌘V** raises the hand in
   every view (§8 "The hand"), a product chord taken on the capture phase; **⌘C** on Canvas is the
-  desk's Make a card while something is selected and no field holds the caret (§8 "Make a card") — the desk's
-  chord, never the product's: a pane never sees the desk's ⌘C (the cover hides the desk's bar), so
+  desk's Make a card while something is selected, no field holds the caret, and neither a spark's star nor its chat has
+  the keyboard (§8 "Make a card") — the desk's chord, never the product's: a pane never sees the desk's ⌘C (the cover hides the desk's bar), so
   Settings → Terminal → Keyboard says Ghostty's ⌘C runs in the deck. @ is never a
   shortcut: it is typed in Chat's composer (§8). **Search's key** (§8 "Search — the Peek",
   2026-10-08) is PRINTED under the frame's search button: **⌘F** (Ctrl+F) opens the Peek, a product
