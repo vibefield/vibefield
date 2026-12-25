@@ -196,7 +196,7 @@ The catalog currently mounts these shipping views directly:
     (pressable on the plate) and every conversation opened with its own line, a long conversation, a
     spark asleep, your says with every receipt, Thinking…, the honest lines (a part that failed its
     check, and a conversation History does not hold), and the conversation reading and unreadable.
-    `test/ui-system-boundaries.test.ts` holds every catalog file to the thread ChatView mounts.
+    `test/ui-system-boundaries.test.ts` holds every catalog file to the thread `chat/spark-thread.tsx` mounts.
     *Dated 2026-11-30 (HR-V5, the smoke mends' review, finding 11):* two plates draw Not available
     after your bubble with no session held, History's service failed (the first line alone, with
     Try again, which answers nothing there) and restarting (both lines, no Try again). The thread is

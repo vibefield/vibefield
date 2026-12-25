@@ -21,7 +21,7 @@ import type { Flow } from "./transcript-items";
 // Since SP-1e4 (2026-11-19; DESIGN.md §8 "The crew's acts") it also says what Pause all and Stop all take: the members
 // at work each act would send to, a member Paused while fieldd holds its turn's stop heard, the words a row passes
 // through (fieldd's stop for its turn; the Stop all presses this window holds), and a press's refusal on the foot's
-// line. The acts themselves are the controller's (`ChatView`).
+// line. The acts themselves are the controller's (`useSparkThread`).
 
 /** A member's state on its row, in DESIGN.md's order (SP-1e4 added Paused). */
 export type CrewRowState = "starting" | "working" | "needs" | "done" | "paused" | "ended";

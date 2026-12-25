@@ -77,7 +77,7 @@ import { sendNote, type ThreadSendOutcome } from "./thread-send";
 // send's clearing is made there, to the draft as the thread holds it then; and the editor follows a draft the thread
 // holds that this composer did not write — a send that was queued after the thread was left and chosen again.
 
-/** What @'s rows read: the Agent Profiles fieldd offers, which Chat's controller reads (`useProfileSets`), and an
+/** What @'s rows read: the Agent Profiles fieldd offers, which the thread's controller reads (`useProfileSets`), and an
  * agent's own picker, which the composer reads (the New spark sheet's doors). Its agents are said by the catalog's
  * labels, so `agent.providers` is not read. */
 export type ComposerPort = Pick<NewSparkPort, "profileSets" | "models">;
@@ -96,7 +96,8 @@ export interface ChatComposerProps {
   /** the frame's open surface, from its one owner */
   surface: FrameSurface | null;
   onSurfaceChange: (next: FrameSurface | null) => void;
-  /** the Agent Profiles @'s rows read, as Chat's controller reads them (`useProfileSets`): @ opening asks again */
+  /** the Agent Profiles @'s rows read, as the thread's controller reads them (`useProfileSets`): @ opening asks
+   * again */
   profiles: ProfileSets;
   /** an agent's own picker, read as its menu opens */
   port: Pick<ComposerPort, "models">;

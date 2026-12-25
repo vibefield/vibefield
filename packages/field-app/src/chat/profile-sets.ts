@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AtSources } from "./at-rows";
 import type { NewSparkPort } from "./new-spark";
 
-// CHAT'S READING OF THE AGENT PROFILES (track CO, the handle; DESIGN.md §8 "Chat's composer", @). Chat's controller
-// (`ChatView`) reads them here, once for the window's Chat, and hands the one reading to what reads it: @'s rows, in
-// the composer. Read on Chat's first show, and again each time @ opens (`ask`), so @ is never staler than its last
-// open. It moved out of the composer, which is drawn again for each thread, so a thread switch reads nothing.
+// CHAT'S READING OF THE AGENT PROFILES (track CO, the handle; DESIGN.md §8 "Chat's composer", @). A thread's controller
+// (`useSparkThread`) reads them here, once for each place that draws threads, and hands the one reading to what reads
+// it: @'s rows, in the composer. Read on Chat's first show, and again each time @ opens (`ask`), so @ is never staler
+// than its last open. It moved out of the composer, which is drawn again for each thread, so a thread switch reads
+// nothing.
 
 /** The Agent Profiles as Chat reads them, and the door that reads them again. */
 export interface ProfileSets {

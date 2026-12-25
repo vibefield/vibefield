@@ -46,7 +46,7 @@ export interface SayAsk {
   readonly requestId: string;
 }
 
-/** The world one Send reaches, lent by Chat's controller (`ChatView`). */
+/** The world one Send reaches, lent by the thread's own Send (`sendIntoThread`, `thread-acts.ts`). */
 export interface ThreadSendDeps {
   /** asleep, or not started: Send wakes it first */
   readonly needsWake: boolean;

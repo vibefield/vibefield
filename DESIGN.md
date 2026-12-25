@@ -3396,6 +3396,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - While it is first read, the flow says "Reading Vela's conversation…". When it can't be read, the flow says
       "Couldn't read Vela's conversation: ‹fieldd's words›". Each is 13 regular in secondary ink, centred in the flow,
       as Chat's other honest lines are, and the window asks again when its client is connected again. Never a blank.
+      *Amended 2026-12-24 (SA-7):* once the thread's code is loaded, the thread is drawn at once: the first line stands
+      only while the record is first read or that code still comes, centred over the composer from its first frame.
       *Amended 2026-11-26 (track HR; HR-D5; the page One Road for History, its screen 8):* what is read is the
       conversation, from History's service. The first line stands while it is first read. The second stands for a
       refusal with words of its own. While History's service restarts, the thread says that instead (below, "The

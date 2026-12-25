@@ -17,7 +17,7 @@ import {
 import type { SparkEntry } from "./spark-status";
 
 // THE NEEDS-YOU CARD, KEPT STANDING (CP-3; DESIGN.md §8 "Chat's thread", the needs-you card: answering, answered here,
-// answered in another window, motion, the keyboard). Chat's controller (`ChatView`) asks this for the card its shown
+// answered in another window, motion, the keyboard). A thread's controller (`useSparkThread`) asks this for the card its
 // thread stands, and hands it the presses. One card at a time, its own run's ask first, then the oldest (CO-Q12 (b),
 // TH-1), held at the thread's foot: it rises in, stands while its item waits, and leaves — at once when its item no longer waits (answered in another window, or ended); answered or
 // refused here, after a note's time and once its item has left the queue, a refused one's acts quiet meanwhile — and
