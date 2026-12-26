@@ -558,8 +558,8 @@ struct ChatRow: View {
   private var acts: some View { Self.acts(entry, onWake: onWake, onOpenPane: onOpenPane) }
 
   /// §8's row menu, in its order: **Open its pane** while its own run is live, then **Wake** while it sleeps (IOS-12c,
-  /// `ChatThreadActs.menu`, the thread's ⋯ too), on a row and on a pin in the grid (SA-12). Put to sleep and Its profile
-  /// join when the phone has their doors.
+  /// `ChatThreadActs.menu`, the profile's rows too), on a row and on a pin in the grid (SA-12). Put to sleep joins when
+  /// the phone has its door, and Its profile is the thread's ⋯.
   @ViewBuilder
   static func acts(
     _ entry: SparkEntry, onWake: @escaping (SparkSummary) -> Void, onOpenPane: @escaping (AgentRemoteRow) -> Void

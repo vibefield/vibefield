@@ -261,7 +261,7 @@ struct HostedPage {
 }
 
 /// A pin's picture on white, at 1×.
-struct PinPicture {
+struct PinPicture: Equatable {
   /// A third of a phone's width less 16 at each side, rounded, and the bare room drawn at each side of it.
   static let third: CGFloat = 123
   static let room: CGFloat = 40

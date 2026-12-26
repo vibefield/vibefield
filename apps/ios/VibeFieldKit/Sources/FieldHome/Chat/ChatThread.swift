@@ -204,9 +204,9 @@ enum ChatThreadAct: Hashable {
 }
 
 enum ChatThreadActs {
-  /// ⋯'s items and the row's menu, in §8's order: **Open its pane** while its own run is live on the board (a run that
-  /// ended has no pane to open), then **Wake** while it sleeps. Put to sleep and Its profile join when the phone has
-  /// their doors (Q6).
+  /// The row's menu, a pin's and the profile's rows (SA-12), in §8's order: **Open its pane** while its own run is live
+  /// on the board (a run that ended has no pane to open), then **Wake** while it sleeps. Put to sleep joins when the
+  /// phone has its door (Q6); Its profile is the thread's ⋯.
   static func menu(_ entry: SparkEntry) -> [ChatThreadAct] {
     var acts: [ChatThreadAct] = []
     if entry.run?.monitorRow.alive == true { acts.append(.openPane) }

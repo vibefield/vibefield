@@ -1183,16 +1183,7 @@ public struct HomeScreen: View {
     .environment(\.historyActs, historyActs)
     // Item 353 — History's rows wear the agents' own marks, as the desktop's do: the home's drawing, by the
     // catalog's mark key (a letter where the asset catalog draws none)
-    .environment(
-      \.historyAgentGlyph,
-      HistoryAgentGlyph { [catalog = link?.catalog ?? .empty] provider, size in
-        let agent = AgentProvider(rawValue: provider)
-        let mark = agent.markKey(with: catalog.entry(for: agent))
-        // an agent the asset catalog draws no mark for (ACP, an id no catalog knows) keeps History's own letter chip
-        guard AgentGlyph.drawnAsset(for: mark) != nil else { return nil }
-        return AnyView(AgentGlyph(mark: mark).frame(width: size, height: size))
-      }
-    )
+    .environment(\.historyAgentGlyph, HistoryAgentGlyph.marks(in: link?.catalog ?? .empty))
     .environment(\.topPull, TopPull(atTop: { [appsDoor] atTop in appsDoor.historyAtTop = atTop }))
     .environment(
       \.rootHead, rootHead(stepper: history.stepperShowing || slotProject != nil || slotSession != nil))

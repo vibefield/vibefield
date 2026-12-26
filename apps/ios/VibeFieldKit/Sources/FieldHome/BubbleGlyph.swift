@@ -1,4 +1,5 @@
 import FieldAgents
+import FieldHistory
 import SwiftUI
 import UIKit
 
@@ -96,5 +97,19 @@ struct AgentGlyph: View {
     let name = "agent-\(mark)"
     guard name != terminalAsset else { return nil }
     return UIImage(named: name, in: .module, compatibleWith: nil) == nil ? nil : name
+  }
+}
+
+extension HistoryAgentGlyph {
+  /// Item 353 — the agents' own marks, as the desktop's rows wear them: the home's drawing, by the mark key `catalog`
+  /// gives an agent (its id unless its row names another). An agent the asset catalog draws no mark for (ACP, an id no
+  /// catalog knows) keeps the letter on its chip. History's rows and a spark's profile (SA-12) are drawn by it.
+  static func marks(in catalog: AgentCatalog) -> HistoryAgentGlyph {
+    HistoryAgentGlyph { provider, size in
+      let agent = AgentProvider(rawValue: provider)
+      let mark = agent.markKey(with: catalog.entry(for: agent))
+      guard AgentGlyph.drawnAsset(for: mark) != nil else { return nil }
+      return AnyView(AgentGlyph(mark: mark).frame(width: size, height: size))
+    }
   }
 }

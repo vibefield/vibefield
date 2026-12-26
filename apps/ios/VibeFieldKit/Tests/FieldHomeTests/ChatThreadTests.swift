@@ -58,6 +58,8 @@ struct ChatThreadTests {
     /// each say's answer in turn: its receipt's state, or the refusal thrown; "queued" once they run out
     var says: [Result<String, FieldProductError>] = []
     var wakeRefusal: FieldProductError?
+    /// each `agent.catalog`'s answer in turn; one nothing can read once they run out
+    var catalogs: [Result<JSONValue, FieldProductError>] = []
     /// runs at each say, before it answers: what stands then
     var atSay: (() -> Void)?
 
@@ -80,6 +82,7 @@ struct ChatThreadTests {
             "state": .string(state), "queued": .bool(true),
           ])
         }
+      case "agent.catalog": return try catalogs.isEmpty ? .null : catalogs.removeFirst().get()
       case "agents.profileSets.list": return ChatFixtureDoor.fixture("agents-profile-sets.meters") ?? .null
       case "agent.models": return ChatFixtureDoor.fixture("agent-models.valid") ?? .null
       default:
@@ -428,7 +431,8 @@ struct ChatThreadTests {
     #expect(thread.headNote == nil)
   }
 
-  @Test("⋯ offers Open its pane only while its own run is live on the board, then Wake while it sleeps")
+  // SA-12 (2026-12-25): they were ⋯'s menu's items, and are the rows of the profile it opens (SparkProfileCardTests)
+  @Test("a held row, a pin and the profile offer Open its pane while its own run is live, then Wake while it sleeps")
   func menu() async throws {
     let door = Door()
     let feed = await heard(door)

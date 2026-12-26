@@ -8,6 +8,7 @@ import SwiftUI
 // the phone") — THE THREAD'S PAGE: the head on the bar's glass (back, the face at 30, the thread's ONE live face on a
 // stage of its own; the name over its status word; Wake while it sleeps; ⋯), the flow the Mac's fold draws, and the
 // composer in the bar's place. Every row of the flow is the Mac's at touch pitch; every face in it is a still.
+// SA-12 (2026-12-25): ⋯ opens the spark's profile (`SparkProfileCard`), which holds the acts its menu held.
 // IOS-12d (PC-D4 A; §8 the thread's card): what waits on you stands at the foot, between the flow and the composer, one
 // card at a time in the Mac's order (its own run's ask first, then the oldest), answered in place.
 // HR-V7 (vfp-6b, 2026-11-28; DESIGN.md §8 "The phone's Chat", the thread, pictures and videos, "No second road") — the
@@ -36,6 +37,8 @@ struct ChatThreadView: View {
   @State private var column: CGFloat = 0
   /// IOS-12f's M-f2 — the page above the composer: how tall @'s box may stand.
   @State private var atRoom: CGFloat = 0
+  /// SA-12 — the spark's profile hangs from ⋯.
+  @State private var profileOpen = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// Nonisolated: the column's width is reckoned from it in `onGeometryChange`'s Sendable transform (the 11-06 rule).
@@ -140,12 +143,15 @@ struct ChatThreadView: View {
       }
       .animation(reduceMotion ? .easeInOut(duration: 0.12) : .easeOut(duration: 0.24), value: card?.id)
     }
+    .overlay { profile }
     // ES-5d (ES-D2 A): a job the night carried is sent as Send sends it, once, and only now the spark has hatched
     .task(id: entry.spark.id) { await sendFirstJob() }
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { head }
     .onAppear {
       model.open(device: entry.spark.device)
+      // SA-12: its profile says the agent by the catalog's label, whichever desktop keeps the spark
+      feed.wantLabels(again: true)
       #if DEBUG
         // the stills under `-vf-mock`: a held draft stands as typed, the caret at its end, so an @ in it opens the list
         if let words = ChatFixtureDoor.draft, model.parts.isEmpty {
@@ -154,6 +160,7 @@ struct ChatThreadView: View {
         }
         if let parts = ChatFixtureDoor.draftParts, model.parts.isEmpty { model.parts = parts }
         if ChatFixtureDoor.openAgentMenu { Task { await model.openMenu(at: ChatFixtureDoor.agentChipOffset) } }
+        if ChatFixtureDoor.openProfile { profileOpen = true }
       #endif
     }
     .task { await model.readSets(on: entry.spark) }
@@ -202,7 +209,7 @@ struct ChatThreadView: View {
     ToolbarItemGroup(placement: .topBarTrailing) {
       if ChatThreadActs.head(entry) == .wake {
         Button {
-          Task { await model.wake(entry.spark) }
+          act(.wake)
         } label: {
           HStack(spacing: 6) {
             // the session act's glyph, never under 15 (SG-D2 (a), 2026-12-01; 14 until then)
@@ -212,25 +219,60 @@ struct ChatThreadView: View {
         }
         .disabled(model.busy)
       }
-      let acts = ChatThreadActs.menu(entry)
-      if !acts.isEmpty {
-        Menu {
-          ForEach(acts, id: \.self) { act in
-            switch act {
-            case .openPane:
-              Button(ChatThreadWords.openPane) {
-                if let run = entry.run { onOpenPane(run) }
-              }
-            case .wake:
-              Button(ChatWords.wake) { Task { await model.wake(entry.spark) } }
-                .disabled(model.busy)
-            }
-          }
-        } label: {
-          FieldGlyph(.ellipsis, size: 22)
-            .accessibilityLabel("More")
-        }
+      // SA-12: it always stands, for a spark always has a profile
+      Button {
+        // a press outside @'s box folds it, and one card stands at a time
+        model.foldAt()
+        profileOpen.toggle()
+      } label: {
+        FieldGlyph(.ellipsis, size: 22)
       }
+      .accessibilityLabel(SparkProfileWords.open)
+      .accessibilityValue(profileOpen ? "open" : "")
+    }
+  }
+
+  // MARK: - Its profile
+
+  /// SA-12 (2026-12-25; DESIGN.md §8 "The phone's Chat", ⋯) — the card ⋯ opens, 8 under the head and 16 from the side.
+  /// A touch anywhere else on the page folds it, and does nothing more.
+  private var profile: some View {
+    ZStack(alignment: .topTrailing) {
+      if profileOpen {
+        SparkProfileCard(
+          profile: SparkProfile(entry, catalog: feed.agents), catalog: feed.agents, name: name, busy: model.busy,
+          onAct: act,
+          onClose: { profileOpen = false }
+        )
+        .transition(
+          reduceMotion
+            ? .opacity : .scale(scale: 0.94, anchor: UnitPoint(x: 0.9, y: 0)).combined(with: .opacity))
+      }
+    }
+    .padding(.horizontal, Self.side)
+    .padding(.top, 8)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    .background {
+      if profileOpen {
+        Color.clear
+          .contentShape(Rectangle())
+          .gesture(DragGesture(minimumDistance: 0).onChanged { _ in profileOpen = false })
+          .accessibilityHidden(true)
+          // the page takes its touches again at once, while the card still fades
+          .transition(.identity)
+      }
+    }
+    .animation(reduceMotion ? .easeInOut(duration: 0.12) : FieldMotion.island(0.24), value: profileOpen)
+  }
+
+  /// An act of the profile's, or the head's own Wake: the card folds, and the act is done.
+  private func act(_ act: ChatThreadAct) {
+    profileOpen = false
+    switch act {
+    case .openPane:
+      if let run = entry.run { onOpenPane(run) }
+    case .wake:
+      Task { await model.wake(entry.spark) }
     }
   }
 

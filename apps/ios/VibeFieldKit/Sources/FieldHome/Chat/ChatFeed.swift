@@ -1,4 +1,6 @@
+import FieldAgents
 import FieldHistory
+import FieldMesh
 import FieldProduct
 import Foundation
 import Observation
@@ -99,8 +101,12 @@ final class ChatFeed {
   private(set) var answering: [String: ChatAnswering] = [:]
   /// IOS-12d — answers that came back off screen and did not go as asked (Q4), oldest first: the note says each.
   private(set) var offScreen: [ChatOffScreen] = []
-  /// IOS-12d — the catalog's labels by agent id, as the home's `agent.catalog` says them (Q1).
-  private(set) var labels: [String: String] = [:]
+  /// SA-12 — the home's catalog, as its `agent.catalog` last said it: an agent's label, and the key its mark is drawn by.
+  private(set) var agents: AgentCatalog = .empty
+  /// IOS-12d — the catalog's labels by agent id (Q1).
+  var labels: [String: String] {
+    Dictionary(uniqueKeysWithValues: agents.entries.map { ($0.id.rawValue, $0.label) })
+  }
   /// IOS-12d — where Chat's cards stand (HomeScreen says, d5; until then every card is taken as shown).
   private(set) var shown = ChatShown()
   /// How long a said or refused card holds; a test hands its own.
@@ -130,6 +136,8 @@ final class ChatFeed {
   /// The home's board is live, so its rows say what is running (until then @ says it is reading).
   private var boardLive = false
   @ObservationIgnored private var labelsAsked = false
+  /// SA-12 — the door's answer could not be had or read.
+  @ObservationIgnored private var labelsMissed = false
   /// @ names its agents by the catalog's labels, with or without an item that waits.
   @ObservationIgnored private var labelsWanted = false
   @ObservationIgnored private var offScreenSaid = 0
@@ -229,9 +237,11 @@ final class ChatFeed {
     return .read(rows.filter { !$0.isTerminal && $0.device == device }.map(ChatAtRun.init(remote:)))
   }
 
-  /// IOS-12f's M-f2 — @ names its agents by the catalog's labels: ask for them, once per door.
-  func wantLabels() {
+  /// IOS-12f's M-f2 — @ names its agents by the catalog's labels: ask for them, once per door. `again` (SA-12): a thread
+  /// opens, so an answer that could not be had or read is asked for once more.
+  func wantLabels(again: Bool = false) {
     labelsWanted = true
+    if again, labelsMissed { labelsAsked = false }
     askLabels()
   }
 
@@ -432,16 +442,21 @@ final class ChatFeed {
     (error as? FieldProductError)?.message ?? "\(error)"
   }
 
-  /// The catalog's labels, asked once per door when a card first names an agent.
+  /// The catalog's labels, asked once per door when a card first names an agent. An answer that could not be had or read
+  /// is asked for again only as a thread opens.
   private func askLabels() {
     guard let door, !labelsAsked, labelsWanted || reading.items.contains(where: { $0.agent != nil }) else { return }
     labelsAsked = true
+    labelsMissed = false
     Task { @MainActor [weak self] in
-      guard let answer = try? await door.call("agent.catalog", params: AgentCatalogParams.phone.json),
-        let catalog = try? AgentCatalogResult(json: answer), let self, self.door === door
-      else { return }
-      let next = Dictionary(catalog.catalog.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
-      if next != self.labels { self.labels = next }
+      let answer = try? await door.call("agent.catalog", params: AgentCatalogParams.phone.json)
+      guard let self, self.door === door else { return }
+      guard let answer, let catalog = try? AgentCatalogResult(json: answer) else {
+        self.labelsMissed = true
+        return
+      }
+      let next = AgentCatalog(catalog)
+      if next != self.agents { self.agents = next }
     }
   }
 

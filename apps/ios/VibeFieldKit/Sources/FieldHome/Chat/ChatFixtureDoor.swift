@@ -468,6 +468,9 @@
     /// The stills' head of a long flow: `-vf-chat-at-top` opens the thread at its first row, as a scroll up would.
     static var atTop: Bool { LaunchArguments.current.contains("-vf-chat-at-top") }
 
+    /// SA-12 — the stills' profile: `-vf-chat-profile` opens the thread's, as a press on ⋯ would.
+    static var openProfile: Bool { LaunchArguments.current.contains("-vf-chat-profile") }
+
     /// The stills' tools still: `-vf-chat-open-tools` opens every turn's tools, as a press would.
     static var openTools: Bool { LaunchArguments.current.contains("-vf-chat-open-tools") }
 
