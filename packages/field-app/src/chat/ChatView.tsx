@@ -119,8 +119,12 @@ export function ChatView({
   // from the first render (SA-7, 2026-12-24): another drawn for one commit would be read
   const request = useChooseRequest();
   const [chosen, setChosen] = useState<SparkId | null>(request?.spark ?? null);
+  /** The spark whose message is to have the caret, as soon as it stands. */
+  const caretFor = useRef<SparkId | null>(null);
   useEffect(() => {
-    if (request !== null) setChosen(request.spark);
+    if (request === null) return;
+    setChosen(request.spark);
+    if (request.byHand) caretFor.current = request.spark;
   }, [request]);
   const now = useChatClock(active);
 
@@ -203,6 +207,9 @@ export function ChatView({
   // would draw its own last thread for one commit first, and a thread drawn is a thread read
   const small = useSmallChat();
   const handed = active && small?.open === true ? small.spark : null;
+  // and with the thread its keyboard, read while the small chat still stands: what you go on typing is in the same message
+  if (handed !== null && document.activeElement?.closest(".vf-small-chat-glass"))
+    caretFor.current = handed;
   const wanted = handed ?? chosen;
   // One the list does not hold yet, just hatched or asked for by a small chat that still waits for its row, leaves the
   // thread where it stood: the newest drawn in its place would be read
@@ -257,6 +264,7 @@ export function ChatView({
   );
 
   // the shown spark's thread, under its head
+  const [takeKeyboard, setTakeKeyboard] = useState(0);
   const body = useSparkThread({
     entry: mounted ? shown : undefined,
     active,
@@ -270,6 +278,14 @@ export function ChatView({
     crews,
     runs,
     historyFeed,
+    takeKeyboard,
+  });
+  // A composer never takes the keyboard as it mounts, so it is asked to after
+  const writable = active && body.composer !== undefined;
+  useEffect(() => {
+    if (!writable || shownId === undefined || caretFor.current !== shownId) return;
+    caretFor.current = null;
+    setTakeKeyboard((count) => count + 1);
   });
   const act = useThreadAct(shownId ?? null);
   // Pin or Unpin, in the head (SA-7, 2026-12-24): the head has no room for a sentence more, so why a spark could not be

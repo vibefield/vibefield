@@ -668,9 +668,15 @@ export function startSparksFeed(port: SparksPort): () => void {
   };
 }
 
-/** Chat chooses a spark it was asked to (the New spark sheet's, once hatched): one request at a time, counted, so the
- * same spark asked again is chosen again. */
-let chooseRequest: { readonly spark: SparkId; readonly seq: number } | null = null;
+/** Chat chooses a spark it was asked to (the New spark sheet's, once hatched; a star's of the row, or its key): one
+ * request at a time, counted, so the same spark asked again is chosen again. */
+interface ChooseRequest {
+  readonly spark: SparkId;
+  readonly seq: number;
+  /** by a star or its key: the message has the caret then, as in a spark's chat opened so over another view */
+  readonly byHand: boolean;
+}
+let chooseRequest: ChooseRequest | null = null;
 const choosers = new Set<() => void>();
 /** Track ES (ES-2) — the first job a hatch carried, by its spark, until Chat takes it to send: once, as Send sends. */
 const firstJobs = new Map<SparkId, string>();
@@ -679,7 +685,16 @@ const firstJobs = new Map<SparkId, string>();
  * handed over only after the hatch. */
 export function chooseSpark(spark: SparkId, firstJob?: string): void {
   if (firstJob !== undefined) firstJobs.set(spark, firstJob);
-  chooseRequest = { spark, seq: (chooseRequest?.seq ?? 0) + 1 };
+  askFor(spark, false);
+}
+
+/** A star of the row, or its key, pressed in Chat's own view. */
+export function chooseSparkByHand(spark: SparkId): void {
+  askFor(spark, true);
+}
+
+function askFor(spark: SparkId, byHand: boolean): void {
+  chooseRequest = { spark, seq: (chooseRequest?.seq ?? 0) + 1, byHand };
   for (const listener of choosers) listener();
 }
 
@@ -694,7 +709,7 @@ export function takeFirstJob(spark: SparkId): string | null {
   return job;
 }
 
-export function useChooseRequest(): { readonly spark: SparkId; readonly seq: number } | null {
+export function useChooseRequest(): ChooseRequest | null {
   return useSyncExternalStore(
     (listener) => {
       choosers.add(listener);

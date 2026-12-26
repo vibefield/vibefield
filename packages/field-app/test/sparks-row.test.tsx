@@ -1096,7 +1096,7 @@ describe("in the window (SparksAnywhere)", () => {
       // the same star again is the same thread asked for again, never folded
       const before = asked?.seq ?? 0;
       click(starOf("Juno"));
-      expect(asked).toEqual({ spark: idOf("Juno"), seq: before + 1 });
+      expect(asked).toEqual({ spark: idOf("Juno"), seq: before + 1, byHand: true });
       // what lies over the window folds for it, also by the star whose own chat was left open
       await pinsNow("Vela", "Lyra");
       act(() => raise("at"));

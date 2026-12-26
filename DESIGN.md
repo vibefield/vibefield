@@ -4855,8 +4855,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **It stays as you change views**, with what you had typed. Every other surface of the frame opens and folds beside it (§10), so
     it is not one of the frame's open surfaces, and a press outside it leaves it open. Under Settings it stays on the screen,
     out of reach; once Settings has gone, the caret is back in the message where it stood, unless something else has the
-    focus by then. **In Chat's own view it isn't drawn:** going there with a spark's chat open shows that spark in Chat, and a star
-    of the row chooses its thread there.
+    focus by then. **In Chat's own view it isn't drawn:** going there with a spark's chat open shows that spark in Chat, the caret
+    in the same message if the focus was in the chat. A star of the row, or its key, chooses its thread there and puts the
+    caret in its message.
   - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve; what is in it
     comes in over 240ms, 160 after the glass sets out. Opened by a
     key, it grows out of its own star in the row. Opened again in the middle of a fold, it turns round from where it is. Reduced
@@ -4873,7 +4874,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **In Chat's own view** the thread's head gains the same act, **Pin** or **Unpin**, a capsule of 28 before Jump to or Wake.
     That head has no room for a sentence more, so with five pinned, or when fieldd refuses, Pin answers on the status line there, and its name keeps to one
     line, cut with an ellipsis.
-  - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
+  - **The keyboard:** opened by hand, the caret stands in its message field, and stays there as you send. Esc folds what is open inside it first (@'s list, an
     agent's menu, the profile under its name, an enlarged picture), then the chat, and the focus goes back to the last place it came into the chat
     from that still takes it, else to the spark's star, and where that star leaves the row with its chat, to the row's stop of
     Tab; where nothing had it, nothing has it after. If the spark goes while you type to it, the focus goes to nothing and the

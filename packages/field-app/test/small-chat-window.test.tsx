@@ -783,6 +783,29 @@ describe('one thread in the window (DESIGN.md §8 "A spark\'s chat, over any vie
   });
 });
 
+describe("the caret, where Chat takes a chat over", () => {
+  it.each([
+    ["⌘4", () => chord("4")],
+    ["Open in Chat", () => pressAct("Open in Chat")],
+  ])("stays in the message you are writing: %s", async (_, goes) => {
+    await stand([VELA, JUNO]);
+    await open(JUNO.id);
+    await types("one");
+    await goes();
+    await types(" two");
+    expect([chatOn(), drafts()]).toEqual([["Juno", JUNO.id], ["Chat: one two"]]);
+  });
+
+  it("is given to nobody who was not writing in it", async () => {
+    await stand([VELA]);
+    await open(VELA.id);
+    await pressOn($(".desk"));
+    await chord("4");
+    await until(() => drafts()[0] === "Chat: ");
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 describe("whose chat it is", () => {
   it("lets go of a spark the list held and no longer holds, and shows nobody else", async () => {
     const field = await stand([VELA, JUNO]);
@@ -1042,6 +1065,20 @@ describe("the stars and their keys", () => {
     }
   });
 
+  it("puts the caret in the message of the thread they choose in Chat, and so does the star", async () => {
+    await stand([pinned(VELA, 20), pinned(JUNO, 21)]);
+    await goTo("assistant");
+    await chord("6");
+    await types("two");
+    expect([chatOn(), drafts()]).toEqual([["Juno", JUNO.id], ["Chat: two"]]);
+    await chord("5");
+    await types("one");
+    expect([chatOn(), drafts()]).toEqual([["Vela", VELA.id], ["Chat: one"]]);
+    await pressOn(rowStar(JUNO));
+    await types(" and three");
+    expect([chatOn(), drafts()]).toEqual([["Juno", JUNO.id], ["Chat: two and three"]]);
+  });
+
   it("leaves a digit with no pin behind it to what has the keyboard: the message, or a terminal", async () => {
     await stand([pinned(VELA), JUNO]);
     await chord("5");
@@ -1253,6 +1290,22 @@ describe("Escape, and where the keyboard is after it", () => {
     expect(document.activeElement).toBe(document.body);
     await press("b");
     expect(surfaceNow).toBe("objects");
+  });
+
+  it("goes back to where you were through a turn made while search, or the palette, had the keyboard", async () => {
+    await stand([pinned(VELA, 20), pinned(JUNO, 21)]);
+    await chord("2");
+    await pressOn(terminal());
+    await chord("5");
+    const search = document.createElement("input");
+    document.body.append(search);
+    act(() => search.focus());
+    await chord("6");
+    // the turn folds it, and its field leaves the page
+    search.remove();
+    expect([headName(), document.activeElement]).toEqual(["Juno", draft()]);
+    await press("Escape");
+    expect(document.activeElement).toBe(terminal());
   });
 
   it("goes back to where you were through a turn to another spark, whose message is another field", async () => {

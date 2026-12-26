@@ -13,7 +13,7 @@ import {
 import { SmallChat, type SmallChatProps } from "../../chat/SmallChat";
 import { rowSparks } from "../../chat/spark-pins";
 import { useSparkShown, useSparksShown } from "../../chat/spark-shown";
-import { chooseSpark, useSparkPins, useThreadMarks } from "../../chat/sparks-feed";
+import { chooseSparkByHand, useSparkPins, useThreadMarks } from "../../chat/sparks-feed";
 import { lastingMarkOf } from "../../chat/thread-marks";
 import { useReducedMotion } from "../../field/desk/bar/bar-motion";
 import { isNewTerminalChord, listenForProductChord } from "../../field/product-chords";
@@ -131,7 +131,7 @@ export function SparksAnywhere({
       // pressed while something lies over it, folds that, and the chat is back in sight.
       const folded = !(stands && from !== null) && onFoldSurfaces();
       if (inChat) {
-        chooseSpark(spark);
+        chooseSparkByHand(spark);
         return;
       }
       openSmallChat(spark, from, folded);
@@ -300,6 +300,11 @@ function useChatKeyboard(
   const had = useRef<HTMLElement | null>(null);
   const at = document.activeElement;
   had.current = at instanceof HTMLElement && root.current?.contains(at) ? at : null;
+  /** Something else on the page had it then: search, the palette, or a terminal. */
+  const elsewhere = useRef(false);
+  elsewhere.current = had.current === null && at !== null && at !== document.body;
+  /** The chat was open as this renders: another star's opening is a turn of it. */
+  const stands = useRef(false);
   /** What had the keyboard each time it came into the chat, while it stands, the latest last: a surface opened meanwhile
    * has it for a moment, and is gone when the chat folds. null, and then the first: nothing had it. */
   const before = useRef<(HTMLElement | null)[]>([]);
@@ -312,6 +317,8 @@ function useChatKeyboard(
   useLayoutEffect(() => {
     const holds = (it: EventTarget | null): boolean =>
       it instanceof Node && root.current?.contains(it) === true;
+    const turned = stands.current;
+    stands.current = open;
     if (!open) {
       // read now, before the browser takes the keyboard from what has just gone out of reach
       owes.current ||= holds(document.activeElement);
@@ -320,8 +327,9 @@ function useChatKeyboard(
     // A message is its spark's own, so a turn to another spark takes the one you are writing in off the page. The glass has
     // the keyboard until the next message takes it, if it does: what you type on is neither the desk's nor that spark's.
     if (had.current?.isConnected === false) root.current?.focus({ preventScroll: true });
-    // one opened by its key in Settings, over a chat you were writing in, is a turn of that one
-    if (!holds(document.activeElement) && covered.current === null) before.current = [];
+    // one opened by its key in Settings, in search or in the palette, over a chat you were writing in, is a turn of that one
+    const turn = turned && elsewhere.current;
+    if (!holds(document.activeElement) && covered.current === null && !turn) before.current = [];
 
     // A terminal takes the keyboard by itself: as Godview shows, as it comes up, which may be seconds after, and as its
     // pane is made the one in use. What you were typing here would run in a shell. So one that takes it from the chat's
