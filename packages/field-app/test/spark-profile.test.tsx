@@ -350,8 +350,10 @@ describe("where it stands", () => {
     press();
     const hung = card();
     if (hung === null) throw new Error("no card");
-    const { position, zIndex, top, left } = getComputedStyle(hung);
+    const { position, zIndex, top, left, minWidth, maxWidth } = getComputedStyle(hung);
     expect([position, zIndex, top, left]).toEqual(["absolute", "3", "calc(100% + 6px)", "-8px"]);
+    // a long model's name takes a second line, and never the card past a narrow chat's edge
+    expect([minWidth, maxWidth]).toEqual(["232px", "320px"]);
     // from the nearest placed box around it: a head that did not place its words would drop it elsewhere, and a name
     // that placed itself would drop it on the status word
     let from = hung.parentElement;

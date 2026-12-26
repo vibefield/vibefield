@@ -993,6 +993,19 @@ describe('the edge\'s outcomes (round 3, W4 — DESIGN.md §8 "A let-go decides"
     expect(hit?.querySelector(".vf-godview-deck-grip > .vf-godview-deck-groove")).not.toBeNull();
   });
 
+  it("the title bar leaves the place of Apps and Search out of what moves the window, or a press on them would drag it (SA-13)", () => {
+    mount({ onDeckState: owner });
+    // in the bar itself: Electron takes the last to say in the document's order, and theirs come before the bar
+    expect(separator()?.querySelector(":scope > .vf-godview-deck-find-hole")).not.toBeNull();
+    const godview = readFileSync(join(PACKAGE_ROOT, "src/godview/godview.css"), "utf8");
+    const hole = godview.match(
+      /^\.vf-godview\[data-godview-deck="maximized"\] \.vf-godview-deck-find-hole \{([^}]*)\}/m,
+    )?.[1];
+    expect(hole).toContain("left: 96px;");
+    expect(hole).toContain("width: calc(var(--vf-godview-deck-control-width) + 4px + 70px);");
+    expect(hole).toContain("-webkit-app-region: no-drag;");
+  });
+
   it("says no readout where nothing can minimize (a picture's edge)", () => {
     mount();
     expect(readout()).toBeNull();

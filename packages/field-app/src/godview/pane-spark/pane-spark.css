@@ -19,7 +19,8 @@
   outline-offset: 1px;
 }
 
-/* It is the first to go: under 320 the model and the verbs need its 24. The time leaves at 300 (pane-header.css). */
+/* It goes under 320, where the model and the verbs need its 24: after the cost and the effort, before the time at 300
+   (pane-header.css). */
 @container (max-width: 319px) {
   .vf-pane-top > .vf-pane-spark {
     display: none;

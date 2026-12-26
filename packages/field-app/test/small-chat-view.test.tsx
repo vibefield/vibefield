@@ -290,5 +290,10 @@ describe('its own sizes in 440 (DESIGN.md §8 "A spark\'s chat, over any view")'
       "0px",
       "4px 20px 14px",
     ]);
+    // and fades out over 14 under the head, which draws no line; the composer stands 12 in and 12 over the chat's foot
+    expect(chatCss("small-chat.css")).toContain(
+      "mask-image: linear-gradient(transparent, black 14px);",
+    );
+    expect(given(".vf-chat-foot", "width", "margin-bottom")).toEqual(["calc(100% - 24px)", "12px"]);
   });
 });

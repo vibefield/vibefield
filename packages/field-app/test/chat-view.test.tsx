@@ -711,6 +711,17 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
       expect(all(".vf-chat-thread-status").get("text-overflow")).toBe("ellipsis");
     });
 
+    it("fills the pin of a pinned spark, in an opaque ink (SA-7; DESIGN.md §13)", () => {
+      const css = readFileSync(
+        join(dirname(fileURLToPath(import.meta.url)), "../src/chat/chat.css"),
+        "utf8",
+      );
+      expect(css).toContain(".vf-chat-thread-act[data-on] path {\n  fill: currentColor;\n}");
+      expect(css).toContain(
+        ".vf-chat-thread-act[data-on] .vf-glyph {\n  color: var(--vf-foreground);\n}",
+      );
+    });
+
     it("holds one place at the head's end: Jump to awake, Wake asleep, nothing before the spark started", () => {
       const onJump = vi.fn();
       const onWake = vi.fn();

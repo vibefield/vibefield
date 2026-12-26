@@ -737,8 +737,8 @@ and each pane's clock, and draws one chip of its own.
   - **The spark that started the agent** (SA-9, 2026-12-24) stands before the pane's badge: its star, 20 on its disc, 4
     from it. A press opens that spark's chat over Godview (§8 "The sparks' row") and leaves the pane as it was. The pane a
     spark itself thinks in wears that spark's star. An agent you started, a flow's, and another desktop's wear none. The star
-    takes 24 from the pane's name. It is the first to leave a narrow pane, under 320, so that the model can still be read
-    beside the verbs. Its keyboard ring stands 1 from it, so that the pane's edge doesn't cut it.
+    takes 24 from the pane's name. It leaves a pane under 320 wide, after the cost and the effort (below) and before the time,
+    so that the model can still be read beside the verbs. Its keyboard ring stands 1 from it, so that the pane's edge doesn't cut it.
   - **Short of room** (a narrow pane, or its verbs out under the pointer), the pane's own name gives
     way first, by its end, down to **52** wide. Then a narrow pane drops each button's second word:
     the cost at 400 wide and under, the effort at 340, then the time whole at 300 and the model at
@@ -2006,7 +2006,7 @@ Three easings, by name — new curves require a reason recorded here:
 |---|---|---|---|
 | `--vf-ease-island` | `cubic-bezier(0.25, 1, 0.3, 1)` | 600ms morph · 240ms glide · 560ms flow-in | morphs (the name pill, or under a cover the package circle, into the pill's sheet; the Me menu; the create's plus into ✕), the hand's deal across (560ms, "The hand" below), the segmented thumb (300ms), anything that *travels* |
 | `--vf-ease-lift` | `cubic-bezier(0.2, 0.9, 0.3, 1.2)` | 180ms | a lift (slight overshoot = "held"): the face lifting, the views track's 1px dip (240ms), a spark's star that takes a press, under the pointer (SA-2, 2026-12-24) |
-| `--vf-ease-pop` | `cubic-bezier(0.34, 1.45, 0.64, 1)` | 280ms | spring pops: the arrival's OS marks, the line's create growing under the pointer, the update's dot beside the face (once, from 0.4×; AU-D1), the at-work sticker landing and its printed star budding (380ms; "At work on the mat" below) |
+| `--vf-ease-pop` | `cubic-bezier(0.34, 1.45, 0.64, 1)` | 280ms | spring pops: the arrival's OS marks, the line's create growing under the pointer, the update's dot beside the face (once, from 0.4×; AU-D1), the at-work sticker landing and its printed star budding (380ms; "At work on the mat" below), the ring round the star whose chat is open (from .8×; SA-6, 2026-12-24) |
 | plain `ease` / `ease-out` | — | 120–240ms | opacity, color, shadow (shadow 220ms, ring 120ms) |
 
 *Corrected 2026-10-28 (the housekeeping pass):* the Use column named the island morph, the drag
@@ -3070,7 +3070,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       2.4 s: its face at 18, framed, then "Vela needs you" in the attention ink.
       *Amended 2026-12-24 (SA-10):* the note is a button. A press opens that spark's chat over the view you are in
       (§8 "The sparks' row"). It is not said for the spark whose chat is open: you are looking at it. Under the pointer, or
-      holding the keyboard's focus, it waits until it is left, and a newer note waits with it; then it fades, in 480ms. A pressed
+      holding the keyboard's focus, it waits until it is left; then it fades, in 480ms, or gives way at once to a newer note, which waited with it. A pressed
       note fades where it is, and so does one whose spark's chat is opened another way. A newer note waits until it has gone. Of
       several that begin meanwhile the last alone is said, and the dot stands for the others. None is said again on the way back
       from Chat.
@@ -4817,11 +4817,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Under the pointer** a star grows to 1.09 in 180ms on the lift curve, and after 160ms **its label** stands under it, 6 below
     the capsule: solid chrome (§5), 40 tall, corners 20, padded 0 14, ringed by the strong hairline, with the island shadow. It
     says the name at 13/600, the status's word at 12.5 in secondary ink (the attention ink where S-4 gives it), and the pin's key
-    at 11 in tertiary. It comes in 140ms, 4 down into place, moves to the next star at once, and leaves 180ms after the pointer.
+    at 11 in tertiary, 7 between them, and never stands nearer than 8 to the window's edge. It comes in 140ms, 4 down into place, moves to the next star at once, and leaves 180ms after the pointer.
     A press makes a star .94 for as long as it is held. The keyboard's focus shows the same label. In the terminals' bar, which
     has no capsule, it hangs 8 under the stars.
   - **The star whose chat is open** wears a ring of 2 in primary ink, 2 clear of its disc (1.5 and 1.5 in the terminals' bar,
-    in the terminal's own ink), and no label. The keyboard's ring on it stands outside that one.
+    in the terminal's own ink), which pops in from .8 in 280ms (§6), and no label. The keyboard's ring on it stands outside that one.
   - **A star moves only while it has something to say** (§2.10's table): while its spark works, while the pointer is on it, and
     while its chat is open. Five stars at rest cost the window nothing.
   - **The keyboard:** the row is one stop of Tab; ← → Home and End move along it, Return and Space press. A star's accessible
@@ -4857,13 +4857,15 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     out of reach; once Settings has gone, the caret is back in the message where it stood, unless something else has the
     focus by then. **In Chat's own view it isn't drawn:** going there with a spark's chat open shows that spark in Chat, and a star
     of the row chooses its thread there.
-  - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve. Opened by a
+  - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve; what is in it
+    comes in over 240ms, 160 after the glass sets out. Opened by a
     key, it grows out of its own star in the row. Opened again in the middle of a fold, it turns round from where it is. Reduced
     motion: it fades, 120ms.
   - **Its head** is 52 tall and wears no star: its star stands in the row above it, ringed. At the left the name, 15 semibold,
     over its status's word at 12 (§8 "Chat's list"); a press on the name opens its profile (§8 "Chat's thread"). At the right
     three round buttons of 28, 4 apart, each with its glyph at 16: **Pin** or **Unpin** (`pin`, filled while it is pinned),
-    **Open in Chat** (`message` under the hop badge) and **Minimize** (`minimize`). With five pinned, a press on Pin pins
+    **Open in Chat** (`message` under the hop badge) and **Minimize** (`minimize`), in secondary ink; under the pointer in the
+    primary, on 8% of it. With five pinned, a press on Pin pins
     nothing and says so in the status's place, in the attention ink (§9), until the next act of the head, the next message
     sent, or until it is no longer true, and whole in its tooltip. A sixth pin that fieldd refuses says the same; an answer
     that comes once the chat is folded or turned to another spark is said on the status line. A pointer's press on one of the
@@ -4915,7 +4917,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     both sides the wider of the two, so the row stays centred. *(Amended 2026-12-24, SA-3: search stands beside the package
     circle, so the left side is 148 + its glass + 12, and the right one 16 + the sparks' row + **8**. The window is never
     under 920 wide or 520 tall (SA-13), where five circles and a row of six stars still stand clear of each other. It is 8 there
-    and not 12 because in that window five stars and a call's pill (312) then leave the five circles their 248 exactly. The token
+    and not 12 because in that window five stars and a call's pill (312) then leave the five circles their 248 exactly. The glass, its circle and its token together,
     is never wider than half the window, rounded down to a whole pixel, less 284 (176 at 920 and 921, 356 at 1280 and 1281), and
     never under 80: the circles read the glass in whole pixels, and half a pixel said as one more would cost two of the five.
     Past that it is one line of words cut once, at its end, with an ellipsis, and its × stays. Where no room is left at all, one
@@ -10940,7 +10942,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     *Corrected 2026-10-08 (the Peek, P1):* the Peek has landed (§8 "Search — the Peek") and the
     room's sheet left with it. The band holds the window's lights and, at its right end, **the
     frame's search button** (GV-D10); the room's layer still starts at the band's foot, so no dialog
-    ever covers the band or the button.
+    ever covers the band or the button. *(Amended 2026-12-24, SA-3: search stands beside the package circle, at x 148, and
+    the band's right end is the sparks' row; §8 "The head".)*
     *Amended 2026-10-30 (HN-8, PL-D2):* at its left, from 96, the band holds **the frame's package
     circle** too (§8 "The head"), whose sheet opens over the room on Artifacts.
   - **Its create is New terminal** (`start`, ⌘T; LN-D2 ruled by James 2026-10-29, HN-7): a fresh shell
@@ -11479,7 +11482,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     (ruled by James 2026-10-04) retired with its landing, as AR-D41 said it would: the room's strip
     no longer holds its launcher pill and the room's own sheet is never drawn — VibeField passes the
     room no `search` — and the `history-search` surface left the frame's value with them. The frame's
-    button at the band's right end and **⌘F** open the Peek on **Everything** (GV-D9), and a past row
+    button (*at the band's right end until SA-3, 2026-12-24; beside the package circle since, §8 "The head"*) and **⌘F** open
+    the Peek on **Everything** (GV-D9), and a past row
     opens the room **at the line** through the room's own `openAt`: the session, in its project, the
     transcript landed on the message. **⌘G / ⇧⌘G retired with the interim** (K3): they walked the
     stepper a hit from the room's sheet left, and the room's `openAt` clears that stepper, so nothing
