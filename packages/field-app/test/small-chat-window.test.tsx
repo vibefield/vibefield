@@ -1,51 +1,79 @@
 // @vitest-environment happy-dom
 /**
- * SA-7 (2026-12-24) — A SPARK'S CHAT OVER ANY VIEW, RUNNING (`SmallChat`; DESIGN.md §8 "A spark's chat, over any view"; §9
- * "The sparks' row's words"), beside Chat's own view in the one window both stand in, over a scripted feed. Which chat
- * stands is the store's (`frame/sparks/small-chat.ts`), driven by hand. The box it stands in, its growth, its keys and
- * where the caret goes back to are the frame's: a plain box stands for it here, which notes every key that reaches it and
- * whether something inside had taken it, as the frame's reads a key. What the chat looks like is the catalog's
- * (`SmallChatPreview`), its markup small-chat-view.test.tsx's, and Chat taking the thread chat-view.test.tsx's.
+ * SA-7 (2026-12-25) — A SPARK'S CHAT OVER ANY VIEW, IN THE WINDOW (DESIGN.md §8 "A spark's chat, over any view", "The
+ * sparks' row"; §9 "The sparks' row's words"): what takes both halves of it, the chat and the frame it hangs in. The
+ * views' frame with its keys, Chat's own view, the row and its chat, the New spark sheet, the desk's selection bar and
+ * the status line are the product's own, set as `ChromeLayer.tsx` sets them, on one page over a stand-in for fieldd
+ * alone. What lies behind the chat is in miniature: a note being written on the desk beside a spark's star, and a
+ * terminal that takes the keyboard as it comes up.
+ *
+ * The chat by itself is small-chat.test's, where it hangs and where the keyboard goes sparks-anywhere.test's, the glass
+ * small-chat-shell.test's and the row sparks-row.test's. What they look like is the catalog's (`SmallChatPreview`,
+ * `SparksRowPreview`).
  */
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type Entity, setWidgetProps } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import {
   AGENT_CATALOG,
   type AgentFieldRow,
   type AgentProviderSummary,
   type ComposeSparksSayParams,
+  type FrameView,
   SPARK_PINS_RESOURCE,
   type SparkId,
   type SparkSummary,
 } from "@vibefield/contracts";
-import { FielddRpcError } from "@vibefield/fieldd-client";
+import { type FielddClient, FielddRpcError } from "@vibefield/fieldd-client";
+import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { createConversationDemo } from "@vibefield/rosetta-room/fixtures";
-import { act, type ReactElement, useState } from "react";
+import { act, Profiler, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ComposerPort } from "../src/chat/ChatComposer";
 import { ChatView } from "../src/chat/ChatView";
-import { useChatClock } from "../src/chat/chat-clock";
 import type { CrewsDoor } from "../src/chat/crews-port";
-import type { NightAgentsDoor } from "../src/chat/night-agents";
+import { NewSparkSheet } from "../src/chat/NewSparkSheet";
+import type { NewSparkPort } from "../src/chat/new-spark";
 import { resetPendingSaysForTest } from "../src/chat/pending-says";
 import { pinsFullWords } from "../src/chat/spark-pins";
-import { type SparksPort, startSparksFeed, threadOnScreen } from "../src/chat/sparks-feed";
+import {
+  resetChooseRequestForTest,
+  type SparksPort,
+  startSparksFeed,
+  threadOnScreen,
+} from "../src/chat/sparks-feed";
 import { resetThreadKeepForTest } from "../src/chat/thread-keep";
 import type { ThreadPortsLike } from "../src/chat/thread-ports";
+import { FIXTURE_NATIVE } from "../src/design-system/profiles-fixtures";
+import { SelectionBar } from "../src/field/desk/bar/SelectionBar";
+import { deskObjects, type MountedDesk, publishDesk } from "../src/field/desk/desk-door";
+import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import { type CardTarget, cardTargets } from "../src/frame/cards/card-targets";
 import { type Card, namedTextCardOf, pictureCardOf } from "../src/frame/cards/cards-model";
-import type { FrameSurface } from "../src/frame/frame-surface";
+import { cardsStore } from "../src/frame/cards/cards-store";
+import { type FrameSurface, foldSurface } from "../src/frame/frame-surface";
 import { SparkStarButton } from "../src/frame/SparkStarButton";
+import { StatusLine } from "../src/frame/StatusLine";
 import { openSparkChat } from "../src/frame/spark-chat-door";
-import { SparksAnywhere } from "../src/frame/sparks/SparksAnywhere";
+import { SparksAnywhere, useFoldSurfaces } from "../src/frame/sparks/SparksAnywhere";
 import {
   foldSmallChat,
   openSmallChat,
   resetSmallChatForTest,
   smallChatNow,
 } from "../src/frame/sparks/small-chat";
-import { getStatusNotice, resetStatusLineForTest } from "../src/frame/status-line";
-import { resetActiveViewForTest } from "../src/frame/view-state";
+import { resetStatusLineForTest } from "../src/frame/status-line";
+import { ViewFrame } from "../src/frame/ViewFrame";
+import {
+  requestView,
+  resetActiveViewForTest,
+  useActiveView,
+  useCovered,
+  useViewIs,
+} from "../src/frame/view-state";
 import { type FieldHost, setHost } from "../src/host";
 import { standConversationLayout } from "./conversation-layout";
 import { NO_RUNS } from "./runs-door-fixture";
@@ -63,7 +91,17 @@ beforeAll(async () => {
   await import("../src/chat/ThreadConversation");
 });
 
+const nothing = (): void => undefined;
+
+// ── THE SPARKS, AND FIELDD ───────────────────────────────────────────────────
+
 const at = (minute: number): string => `2026-12-24T10:${String(minute).padStart(2, "0")}:00.000Z`;
+
+const sessionOf = (id: SparkId): NonNullable<SparkSummary["session"]> => ({
+  runtimeRunId: `run-${id}`,
+  terminalSessionId: `pty-${id}`,
+  live: true,
+});
 
 /** An awake spark that has worked: `minute` is when it last did. */
 function spark(name: string, minute: number, over: Partial<SparkSummary> = {}): SparkSummary {
@@ -79,17 +117,20 @@ function spark(name: string, minute: number, over: Partial<SparkSummary> = {}): 
     createdAt: at(0),
     updatedAt: at(minute),
     turnedAt: at(minute),
-    session: { runtimeRunId: `run-${id}`, terminalSessionId: `pty-${id}`, live: true },
+    session: sessionOf(id),
     ...over,
   };
 }
+
+/** One in the row; `minute` is when it was pinned. */
+const pinned = (of: SparkSummary, minute = 20): SparkSummary => ({ ...of, pinnedAt: at(minute) });
 
 const VELA = spark("Vela", 9);
 const JUNO = spark("Juno", 5);
 const LYRA = spark("Lyra", 3);
 /** Five more, all in the row: no room is left in it. */
 const FIVE = ["Atlas", "Comet", "Draco", "Eris", "Fornax"].map((name, place) =>
-  spark(name, 1, { pinnedAt: at(20 + place) }),
+  pinned(spark(name, 1), 20 + place),
 );
 
 /** The board's row of an awake spark's own run. */
@@ -111,32 +152,29 @@ function run(of: SparkSummary, status: "idle" | "working" = "idle"): AgentFieldR
   };
 }
 
-/** how often this Mac's agents were read, which fill a hello's starters */
-let agentsRead = 0;
-const PORT: ComposerPort & NightAgentsDoor = {
-  profileSets: async () => [],
-  models: async () => {
-    throw new Error("no picker here");
-  },
-  providers: async (): Promise<AgentProviderSummary[]> => {
-    agentsRead += 1;
-    return [];
-  },
-};
-
-/** fieldd as one window hears it: its sparks, whole at each change; what was said to one; and what a pin came to. */
+/** fieldd as one window hears it: its sparks, whole at each change; the board's rows; and what was asked of it. */
 function fieldd(listed: readonly SparkSummary[]) {
   let sparks = [...listed];
-  let tell: (next: readonly SparkSummary[]) => void = () => undefined;
-  let frame: (payload: unknown, kind: "snapshot" | "delta") => void = () => undefined;
+  let tell: (next: readonly SparkSummary[]) => void = nothing;
+  let frame: (payload: unknown, kind: "snapshot" | "delta") => void = nothing;
   let revision = 0;
   const asked = {
+    /** the sparks it was asked to wake, or to start */
+    opened: [] as SparkId[],
     said: [] as ComposeSparksSayParams[],
     pinned: [] as [SparkId, boolean][],
     /** what the next pin is refused with; none, it is made */
     refusal: null as Error | null,
     /** a pin is answered once this settles */
     held: null as Promise<void> | null,
+  };
+  /** One record is written, and the window hears the list whole. */
+  const write = (id: SparkId, over: Partial<SparkSummary>): SparkSummary => {
+    sparks = sparks.map((each) => (each.id === id ? { ...each, ...over } : each));
+    tell(sparks);
+    const written = sparks.find((each) => each.id === id);
+    if (written === undefined) throw new Error("no such spark");
+    return written;
   };
   const elsewhere = async (): Promise<never> => {
     throw new Error("not asked here");
@@ -146,42 +184,41 @@ function fieldd(listed: readonly SparkSummary[]) {
     watch: async (onFrame) => {
       frame = onFrame;
       onFrame({ revision, rows: listed.map((each) => run(each)) }, "snapshot");
-      return () => undefined;
+      return nothing;
     },
     watchNeeds: async (onItems) => {
       onItems([]);
-      return () => undefined;
+      return nothing;
     },
     watchSparks: async (onSparks) => {
       tell = onSparks;
       onSparks(sparks);
-      return () => undefined;
+      return nothing;
     },
-    onReconnected: () => () => undefined,
-    pin: async (id, pinned) => {
-      asked.pinned.push([id, pinned]);
+    onReconnected: () => nothing,
+    open: async (id) => {
+      asked.opened.push(id);
+      return write(id, { session: sessionOf(id) });
+    },
+    pin: async (id, on) => {
+      asked.pinned.push([id, on]);
       if (asked.held !== null) await asked.held;
       if (asked.refusal !== null) throw asked.refusal;
-      sparks = sparks.map((each) =>
-        each.id === id ? { ...each, pinnedAt: pinned ? at(40) : null } : each,
-      );
-      tell(sparks);
-      const made = sparks.find((each) => each.id === id);
-      if (made === undefined) throw new Error("no such spark");
-      return made;
+      return write(id, { pinnedAt: on ? at(40) : null });
     },
     say: async (params) => {
       asked.said.push(params);
       return { spark: params.spark, requestId: params.requestId, queued: true, state: "queued" };
     },
     answer: elsewhere,
-    open: elsewhere,
     pause: elsewhere,
     terminate: elsewhere,
   };
   return {
     door,
     asked,
+    /** what was said, and to whom */
+    said: () => asked.said.map((each) => [each.spark, each.text]),
     hears: (next: readonly SparkSummary[]) =>
       act(async () => {
         sparks = [...next];
@@ -197,81 +234,175 @@ function fieldd(listed: readonly SparkSummary[]) {
   };
 }
 
+/** The window's own client: its frame listens there for History, and nothing is said. */
+const CLIENT = {
+  status: "ready",
+  onStatusChange: () => nothing,
+  request: async () => ({}),
+  subscribe: async () => {
+    throw new Error("nothing is pushed here");
+  },
+} as unknown as FielddClient;
+
+/** An agent of this Mac that can be a spark. */
+const AGENT: AgentProviderSummary = {
+  id: AGENT_CATALOG[0].id,
+  label: AGENT_CATALOG[0].label,
+  available: true,
+  resumable: true,
+  personas: [],
+  briefing: {
+    mcpServers: true,
+    allowTools: true,
+    instructions: true,
+    mcpServerProcess: "terminal",
+  },
+  offers: { spawn: true, spark: true },
+};
+/** how often this Mac's agents were read, which fill a hello's starters */
+let agentsRead = 0;
+/** What the New spark sheet's Create comes to. */
+let hatch: NewSparkPort["hatch"] = () => Promise.reject(new Error("none is made here"));
+const PORT: NewSparkPort = {
+  profileSets: async () => [FIXTURE_NATIVE],
+  models: async () => {
+    throw new Error("no picker here");
+  },
+  providers: async () => {
+    agentsRead += 1;
+    return [AGENT];
+  },
+  hatch: (params) => hatch(params),
+};
+
 interface Doors {
   readonly transcripts?: ScriptedTranscripts["door"];
   readonly thread?: ThreadPortsLike;
   readonly crews?: CrewsDoor;
 }
 
-/** the draft's caret, each time something put the keyboard anywhere: whether it was told to scroll nothing */
-let focused: { readonly on: Element; readonly quiet: boolean }[] = [];
-
-/** The last opening by hand, as the frame counts them for the caret: a chat that opens by itself, as a spark just made's
- * does, moves it by nothing. */
-let byHand = 0;
-function openByHand(id: SparkId): void {
-  if (!openSparkChat(id, null)) openSmallChat(id, null);
+/** A spark that has talked: its record names the one session History's service reads out of `demo`. */
+function talked(
+  of: SparkSummary,
+  demo: ThreadPortsLike = createConversationDemo({ turns: 2, seed: 5 }),
+): Doors {
+  const transcripts = scriptedTranscripts();
+  transcripts.keep(
+    of.id,
+    [{ runtimeRunId: `run-${of.id}`, startedAt: at(1), fresh: true }],
+    new Map([[`run-${of.id}`, [transcriptLine(2, "session", at(1), { session: "c1" })]]]),
+  );
+  return {
+    transcripts: transcripts.door,
+    thread: { sessionPort: demo.sessionPort, assets: demo.assets },
+  };
 }
 
-/** The window: Chat's own view, mounted whatever the view is, as the frame keeps it, and, in any other, the chat that
- * stands over it in the frame's box, out of reach while it is folded or `covered`, as Settings covers it. The frame owns
- * the one open surface. A star of Vela's stands by, as the row's does. */
-function Window({
-  view,
-  doors,
-  covered,
-}: {
-  view: "chat" | "canvas";
-  doors: Doors;
-  covered: boolean;
-}): ReactElement {
-  const [surface, setSurface] = useState<FrameSurface | null>(null);
-  const handed = {
-    port: PORT,
-    agents: PORT,
-    runs: NO_RUNS,
-    surface,
-    onSurfaceChange: setSurface,
-    transcripts: doors.transcripts ?? NO_TRANSCRIPTS,
-    thread: doors.thread,
-    crews: doors.crews,
-  };
+// ── THE WINDOW ───────────────────────────────────────────────────────────────
+
+/** The desk, as far as the keyboard goes: a note being written on it, and a star of Vela's. A cover puts it out of
+ * reach. */
+function Desk(): ReactElement {
   return (
-    <>
+    <div className="desk" inert={useCovered()}>
+      <textarea aria-label="Note" />
       <SparkStarButton
         spark={VELA.id}
         name={VELA.name}
         seed={VELA.face.seed}
         status="ready"
-        size={30}
-        onOpen={openByHand}
+        size={34}
+        onOpen={openSparkChat}
       />
-      <div data-view="chat">
-        <ChatView active={view === "chat"} {...handed} />
-      </div>
-      <SparksAnywhere
-        view={view === "chat" ? "assistant" : "canvas"}
+    </div>
+  );
+}
+
+/** How long after Godview shows its terminal takes the keyboard, ms; null: it takes none by itself. */
+let terminalAfter: number | null = null;
+
+/** Godview, as far as the keyboard goes: one terminal, which takes it as the view shows, at once or once it is up. */
+function Godview(): ReactElement {
+  const shows = useViewIs("godview");
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!shows || terminalAfter === null) return;
+    const take = (): void => input.current?.focus({ preventScroll: true });
+    if (terminalAfter === 0) return take();
+    const due = window.setTimeout(take, terminalAfter);
+    return () => window.clearTimeout(due);
+  }, [shows]);
+  return (
+    <div className="vf-godview">
+      <textarea ref={input} aria-label="Terminal" />
+    </div>
+  );
+}
+
+/** The frame's open surface. */
+let surfaceNow: FrameSurface | null = null;
+let openSettings: (open: boolean) => void = nothing;
+/** Called in each commit of the window, on the page as that commit left it. */
+let inCommit: () => void = nothing;
+
+function AppWindow({ doors }: { readonly doors: Doors }): ReactElement {
+  const view = useActiveView();
+  const [surface, setSurface] = useState<FrameSurface | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  surfaceNow = surface;
+  openSettings = setSettingsOpen;
+  const onFoldSurfaces = useFoldSurfaces({
+    surface,
+    onSurfaceChange: setSurface,
+    settingsOpen,
+    onCloseSettings: useCallback(() => setSettingsOpen(false), []),
+  });
+  const handed = {
+    surface,
+    onSurfaceChange: setSurface,
+    port: PORT,
+    agents: PORT,
+    runs: NO_RUNS,
+    transcripts: doors.transcripts ?? NO_TRANSCRIPTS,
+    thread: doors.thread,
+    crews: doors.crews,
+  };
+  return (
+    <FielddProvider client={CLIENT}>
+      <Desk />
+      <ViewFrame
+        godview={<Godview />}
+        history={() => <div />}
+        chat={(active) => <ChatView active={active} keys="mac" {...handed} />}
+        surface={surface}
+        onSurfaceChange={setSurface}
+      />
+      <NewSparkSheet
+        open={surface === "new-spark"}
+        port={PORT}
+        onClose={() => setSurface(foldSurface(surface, "new-spark"))}
+      />
+      <SelectionBar
+        surface={surface}
+        onSurfaceChange={setSurface}
+        hidden={view !== "canvas" || settingsOpen}
         keys="mac"
-        onFoldSurfaces={() => {
-          setSurface(null);
-          return surface !== null || covered;
-        }}
-        settingsOpen={covered}
+      />
+      <SparksAnywhere
+        view={view}
+        keys="mac"
+        onFoldSurfaces={onFoldSurfaces}
+        settingsOpen={settingsOpen}
         {...handed}
       />
-    </>
+      <StatusLine />
+    </FielddProvider>
   );
 }
 
 let root: Root | null = null;
-let host: HTMLElement | null = null;
-let stop: (() => void) | null = null;
-let standing: Doors = {};
-let unlay: (() => void) | null = null;
-
-function show(view: "chat" | "canvas", covered = false): void {
-  root?.render(<Window view={view} doors={standing} covered={covered} />);
-}
+/** What a test stood beside the window, put away after it. */
+let putAway: (() => void)[] = [];
 
 async function settle(): Promise<void> {
   for (let round = 0; round < 6; round += 1) {
@@ -280,67 +411,122 @@ async function settle(): Promise<void> {
     });
   }
 }
-
+const waits = (ms: number): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
 async function until(come: () => boolean): Promise<void> {
   for (let round = 0; round < 60 && !come(); round += 1) await settle();
   expect(come()).toBe(true);
 }
 
-/** The window on Canvas, where Chat was last on the newest of `sparks`. */
-async function stand(sparks: readonly SparkSummary[], doors: Doors = {}) {
-  const field = fieldd(sparks);
-  stop = startSparksFeed(field.door);
-  standing = doors;
-  host = document.createElement("div");
-  document.body.appendChild(host);
-  root = createRoot(host);
+/** The window's one owner shows `view`. */
+async function goTo(view: FrameView): Promise<void> {
+  await act(async () => requestView(view));
+  await settle();
+}
+
+/** The window on Canvas, where Chat was last on the newest of `sparks`, or was never opened. */
+async function stand(sparks: readonly SparkSummary[], doors: Doors = {}, chatOpened = true) {
   resetActiveViewForTest();
+  let show: (state: { readonly view: FrameView }) => void = nothing;
   setHost({
+    platform: "darwin",
     view: {
-      set: async (view: string) => {
-        show(view === "assistant" ? "chat" : "canvas");
+      set: async (view: FrameView) => {
+        show({ view });
         return { view };
       },
-      onState: () => () => undefined,
+      onState: (tell: typeof show) => {
+        show = tell;
+        return nothing;
+      },
     },
   } as unknown as FieldHost);
-  await act(async () => show("chat"));
+  const field = fieldd(sparks);
+  putAway.push(startSparksFeed(field.door));
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  putAway.push(() => host.remove());
+  root = createRoot(host);
+  await act(async () =>
+    root?.render(
+      <Profiler id="window" onRender={() => inCommit()}>
+        <AppWindow doors={doors} />
+      </Profiler>,
+    ),
+  );
   await settle();
-  await act(async () => show("canvas"));
-  await settle();
+  if (chatOpened) {
+    await goTo("assistant");
+    await goTo("canvas");
+  }
   return field;
 }
 
 const realFocus = HTMLElement.prototype.focus;
 
 afterEach(() => {
+  inCommit = nothing;
   act(() => root?.unmount());
-  host?.remove();
   root = null;
-  host = null;
-  stop?.();
-  stop = null;
-  unlay?.();
-  unlay = null;
+  for (const away of putAway.reverse()) away();
+  putAway = [];
   HTMLElement.prototype.focus = realFocus;
-  focused = [];
+  terminalAfter = null;
+  hatch = () => Promise.reject(new Error("none is made here"));
   agentsRead = 0;
-  byHand = 0;
+  resetChooseRequestForTest();
   resetPendingSaysForTest();
   resetThreadKeepForTest();
   resetSmallChatForTest();
   resetStatusLineForTest();
 });
 
-const $ = (selector: string): HTMLElement => {
-  const found = host?.querySelector<HTMLElement>(selector) ?? null;
+// ── WHAT IS ON THE PAGE ──────────────────────────────────────────────────────
+
+const there = (selector: string): boolean => document.querySelector(selector) !== null;
+function $<E extends HTMLElement = HTMLElement>(selector: string): E {
+  const found = document.querySelector<E>(selector);
   if (found === null) throw new Error(`nothing is ${selector}`);
   return found;
-};
-const there = (selector: string): boolean => (host?.querySelector(selector) ?? null) !== null;
+}
 
+const note = (): HTMLElement => $('.desk [aria-label="Note"]');
+const deskStar = (): HTMLElement => $(".desk .vf-spark-star");
+const terminal = (): HTMLTextAreaElement => $('.vf-godview [aria-label="Terminal"]');
+/** A pinned spark's star, or that of the one whose chat is open. */
+const rowStar = (of: SparkSummary): HTMLElement => $(`.vf-sparks-star[id$="${of.id}"]`);
+/** Who stands in the row, left to right as it is read. */
+const row = (): (string | undefined)[] =>
+  ($(".vf-sparks-row").getAttribute("aria-owns") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.getAttribute("aria-label")?.split("'s chat")[0]);
+
+/** The composers in the page, each by the place it stands in and what is written in it. */
+const drafts = (): string[] =>
+  [...document.querySelectorAll<HTMLElement>(".vf-chat-input")].map(
+    (input) =>
+      `${input.closest(".vf-small-chat") === null ? "Chat" : "small"}: ${input.textContent}`,
+  );
+const draft = (): HTMLElement => $(".vf-small-chat .vf-chat-input");
+/** Whose chat stands over the view, by the name in its head; null while its box is empty. */
+const headName = (): string | null =>
+  document.querySelector(".vf-small-chat-head .vf-chat-thread-name")?.textContent ?? null;
+const status = (): string => $(".vf-small-chat-status").textContent ?? "";
+/** Whose thread Chat's own view is on: by the name in its head, and by the row it says is chosen. */
+const chatOn = (): readonly [string | undefined, string | undefined] => [
+  document.querySelector(".vf-chat-thread-head .vf-chat-thread-name")?.textContent ?? undefined,
+  document.querySelector<HTMLElement>('.vf-chat-row[aria-pressed="true"]')?.dataset.spark,
+];
+
+// ── WHAT A PERSON DOES ───────────────────────────────────────────────────────
+
+/** A star of the spark's is pressed, or its key: its chat opens, the one that stood turns to it, or its own folds. */
 async function open(id: SparkId): Promise<void> {
-  await act(async () => openByHand(id));
+  await act(async () => {
+    expect(openSparkChat(id, null)).toBe(true);
+  });
   await settle();
 }
 /** A chat that opens by itself, as a spark just made in another view opens its own. */
@@ -352,55 +538,93 @@ async function fold(): Promise<void> {
   await act(async () => foldSmallChat());
   await settle();
 }
+async function settings(isOpen: boolean): Promise<void> {
+  await act(async () => openSettings(isOpen));
+  await settle();
+}
 
-/** The composers in the page, each by the place it stands in and what is written in it. */
-const drafts = (): string[] =>
-  [...(host?.querySelectorAll<HTMLElement>(".vf-chat-input") ?? [])].map(
-    (input) =>
-      `${input.closest(".vf-small-chat") === null ? "Chat" : "small"}: ${input.textContent}`,
-  );
-const draft = (): HTMLElement => $(".vf-small-chat .vf-chat-input");
-/** Whose chat stands over the view, by the name in its head; null while its box is empty. */
-const headName = (): string | null =>
-  host?.querySelector(".vf-small-chat-head .vf-chat-thread-name")?.textContent ?? null;
-const status = (): string => $(".vf-small-chat-status").textContent ?? "";
-
-function type(field: HTMLElement, text: string): void {
+/** Has `text` written in `field`, the caret after it. */
+function write(field: HTMLElement, text: string): void {
   act(() => {
     field.focus();
     field.textContent = "";
-    const node = document.createTextNode(text);
-    field.append(node);
-    const range = document.createRange();
-    range.setStart(node, node.length);
-    range.collapse(true);
-    window.getSelection()?.removeAllRanges();
-    window.getSelection()?.addRange(range);
+    const words = document.createTextNode(text);
+    field.append(words);
+    document.getSelection()?.collapse(words, words.length);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
 /** A key goes down on what has the keyboard, or again while it is held; answers whether something took it. */
-async function press(key: string, repeat = false): Promise<boolean> {
-  const event = new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true });
+async function press(key: string, over: KeyboardEventInit = {}): Promise<boolean> {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...over });
   await act(async () => {
     (document.activeElement ?? document.body).dispatchEvent(event);
   });
   await settle();
   return event.defaultPrevented;
 }
+/** ⌘ and a key, a digit by the physical one. */
+const chord = (key: string): Promise<boolean> =>
+  press(key, { metaKey: true, ...(/\d/u.test(key) ? { code: `Digit${key}` } : {}) });
 
-async function pressAct(name: string): Promise<void> {
-  await act(async () => $(`.vf-small-chat-acts button[aria-label="${name}"]`).click());
+/** Letters, each to what has the keyboard by then and at its caret, as a browser types them. A field that was given the
+ * keyboard and no caret starts at its beginning. */
+async function types(words: string): Promise<void> {
+  for (const letter of words) {
+    const taken = await press(letter);
+    const on = document.activeElement;
+    if (taken || on === null) continue;
+    if (on instanceof HTMLTextAreaElement) on.value += letter;
+    if (!on.matches("[contenteditable]")) continue;
+    act(() => {
+      const selection = document.getSelection();
+      let [place, offset] = [selection?.anchorNode ?? null, selection?.anchorOffset ?? 0];
+      if (!(place instanceof Text) || !on.contains(place)) {
+        const before = place === on ? (on.childNodes[offset] ?? null) : on.firstChild;
+        place = on.insertBefore(document.createTextNode(""), before);
+        offset = 0;
+      }
+      (place as Text).insertData(offset, letter);
+      selection?.collapse(place, offset + 1);
+      on.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+}
+
+/** A press with the pointer. Unless something keeps it from doing so, a browser gives the keyboard to the nearest thing
+ * under the press that takes it, and to nothing where there is none. */
+async function pressOn(on: Element): Promise<void> {
+  await act(async () => {
+    const init = { bubbles: true, cancelable: true, detail: 1 };
+    on.dispatchEvent(new PointerEvent("pointerdown", init));
+    if (on.dispatchEvent(new MouseEvent("mousedown", init))) {
+      const takes = on.closest<HTMLElement>("button, textarea, [contenteditable], [tabindex]");
+      if (takes === null) (document.activeElement as HTMLElement | null)?.blur();
+      else takes.focus();
+    }
+    on.dispatchEvent(new MouseEvent("click", init));
+  });
   await settle();
 }
+const pressAct = (name: string): Promise<void> =>
+  pressOn($(`.vf-small-chat-acts button[aria-label="${name}"]`));
+
+// ── THE ROWS ─────────────────────────────────────────────────────────────────
 
 describe('one thread in the window (DESIGN.md §8 "A spark\'s chat, over any view")', () => {
   it("mounts one composer whatever stands: Chat's, the chat's over another view, folded, turned to another spark, and Chat's again", async () => {
     await stand([VELA, JUNO]);
-    type($(".vf-chat-input"), "carry on");
+    /** how many any one commit held, at the most: two of one thread are never drawn at once */
+    let most = 0;
+    inCommit = () => {
+      most = Math.max(most, drafts().length);
+    };
+    await goTo("assistant");
+    write($(".vf-chat-input"), "carry on");
     expect(drafts()).toEqual(["Chat: carry on"]);
     // the spark Chat was last on: her half-written message is there
+    await goTo("canvas");
     await open(VELA.id);
     expect(drafts()).toEqual(["small: carry on"]);
     await fold();
@@ -411,69 +635,80 @@ describe('one thread in the window (DESIGN.md §8 "A spark\'s chat, over any vie
     await open(JUNO.id);
     expect([headName(), drafts()]).toEqual(["Juno", ["small: "]]);
     expect([$(".vf-small-chat"), box.dataset.spark]).toEqual([box, JUNO.id]);
-    type(draft(), "and you");
+    write(draft(), "and you");
     await open(VELA.id);
     expect(drafts()).toEqual(["small: carry on"]);
-    await act(async () => show("chat"));
-    await settle();
+    await goTo("assistant");
     expect(drafts()).toEqual(["Chat: carry on"]);
+    expect(most).toBe(1);
   });
 
-  it("takes the conversation from the hidden Chat: its session is let go once and taken once, and a fold keeps it", async () => {
-    unlay = standConversationLayout();
-    const transcripts = scriptedTranscripts();
-    transcripts.keep(
-      VELA.id,
-      [{ runtimeRunId: `run-${VELA.id}`, startedAt: at(1), fresh: true }],
-      new Map([[`run-${VELA.id}`, [transcriptLine(2, "session", at(1), { session: "c1" })]]]),
-    );
+  it("takes the conversation from the hidden Chat, and what was half written there: its session is let go once and taken once, and a fold keeps both", async () => {
+    putAway.push(standConversationLayout());
     const demo = createConversationDemo({ turns: 2, seed: 5 });
     const leases: string[] = [];
-    const thread: ThreadPortsLike = {
-      assets: demo.assets,
-      sessionPort: {
-        open: (id) => {
-          leases.push("open");
-          return demo.sessionPort.open(id);
-        },
-        close: (id) => {
-          leases.push("close");
-          demo.sessionPort.close(id);
-        },
+    const sessionPort: ThreadPortsLike["sessionPort"] = {
+      open: (id) => {
+        leases.push("open");
+        return demo.sessionPort.open(id);
+      },
+      close: (id) => {
+        leases.push("close");
+        demo.sessionPort.close(id);
       },
     };
-    await stand([VELA], { transcripts: transcripts.door, thread });
+    await stand([VELA], talked(VELA, { sessionPort, assets: demo.assets }));
+    await goTo("assistant");
+    write($(".vf-chat-input"), "half a sen");
+    await goTo("canvas");
     expect(leases).toEqual(["open"]);
-    await open(VELA.id);
+    await pressOn(deskStar());
     expect(leases).toEqual(["open", "close", "open"]);
-    const flow = $(".vf-small-chat .tr-conv");
-    expect(flow.querySelectorAll('[data-conv-row="turn"]')).toHaveLength(2);
+    expect(drafts()).toEqual(["small: half a sen"]);
+    expect(document.querySelectorAll('.vf-small-chat [data-conv-row="turn"]')).toHaveLength(2);
     // folded and opened again it is the same conversation, where it was scrolled to, with what was half written
     const scroller = $(".vf-small-chat .tr-conv__scroll");
-    type(draft(), "half a sen");
     scroller.scrollTop = 120;
+    await types("tence");
     await fold();
-    await open(VELA.id);
+    await pressOn(deskStar());
     expect($(".vf-small-chat .tr-conv__scroll")).toBe(scroller);
     expect(scroller.scrollTop).toBe(120);
-    expect(drafts()).toEqual(["small: half a sen"]);
+    expect(drafts()).toEqual(["small: half a sentence"]);
     expect(leases).toEqual(["open", "close", "open"]);
   });
 
-  it("shows Chat its own thread unread: Chat, last on Lyra, shown with Juno's chat open is on Juno, and Lyra has not been read", async () => {
-    const lyra = { ...LYRA, updatedAt: at(12) };
-    const field = await stand([lyra, JUNO]);
-    await field.moves([run(lyra, "working")]);
-    await open(JUNO.id);
-    expect(threadOnScreen()).toBe(JUNO.id);
-    // her turn ends while nobody looks
-    await field.moves([run(lyra)]);
-    await pressAct("Open in Chat");
-    expect($(".vf-chat-thread").getAttribute("aria-label")).toBe("Juno's thread");
-    expect(smallChatNow()).toBeNull();
-    expect(threadOnScreen()).toBe(JUNO.id);
-    expect($(`.vf-chat-row[data-spark="${LYRA.id}"] .vf-chat-row-dot`).dataset.mark).toBe("unread");
-  });
+  it.each([
+    ["last on another spark, unread since", true],
+    ["never opened in this window", false],
+  ])(
+    "is Chat's from the first drawing of it that ⌘4 shows: Chat, %s, is on the spark whose chat was open",
+    async (_, chatOpened) => {
+      const lyra = { ...LYRA, updatedAt: at(12) };
+      const field = await stand([lyra, JUNO], {}, chatOpened);
+      await field.moves([run(lyra, "working")]);
+      await open(JUNO.id);
+      expect(threadOnScreen()).toBe(JUNO.id);
+      // her turn ends while nobody looks
+      await field.moves([run(lyra)]);
+      const drawn: ReturnType<typeof chatOn>[] = [];
+      const seen: (SparkId | null)[] = [];
+      inCommit = () => {
+        if (!there('[data-cover-view="assistant"]:not([inert]) .vf-chat')) return;
+        drawn.push(chatOn());
+        seen.push(threadOnScreen());
+      };
+      await chord("4");
+      expect(drawn.length).toBeGreaterThan(0);
+      for (const each of drawn) expect(each).toEqual(["Juno", JUNO.id]);
+      // a thread on the screen is read, and hers never was
+      expect(seen).not.toContain(lyra.id);
+      expect([smallChatNow(), threadOnScreen()]).toEqual([null, JUNO.id]);
+      expect($(`.vf-chat-row[data-spark="${LYRA.id}"] .vf-chat-row-dot`).dataset.mark).toBe(
+        "unread",
+      );
+    },
+  );
 
   it("reads nothing while it is folded, and neither does the Chat hidden behind it", async () => {
     let held: SparkId[] = [];
@@ -484,7 +719,7 @@ describe('one thread in the window (DESIGN.md §8 "A spark\'s chat, over any vie
           held = held.filter((each) => each !== id);
         };
       },
-      onReconnected: () => () => undefined,
+      onReconnected: () => nothing,
     };
     await stand([VELA, JUNO], { crews });
     expect([held, threadOnScreen()]).toEqual([[], null]);
@@ -515,6 +750,20 @@ describe("whose chat it is", () => {
     expect(smallChatNow()).toBeNull();
   });
 
+  it("goes from under your hands with its spark, and what you go on typing is written nowhere: not in the terminal you came from, nor in the hidden Chat", async () => {
+    terminalAfter = 0;
+    const field = await stand([VELA, pinned(JUNO)]);
+    await chord("2");
+    expect(document.activeElement).toBe(terminal());
+    await chord("5");
+    await types("half a ");
+    expect(drafts()).toEqual(["small: half a "]);
+    await field.hears([VELA]);
+    await types("thought");
+    expect(document.activeElement).toBe(document.body);
+    expect([terminal().value, drafts()]).toEqual(["", ["Chat: "]]);
+  });
+
   it("waits in an empty box for a spark the list has not held yet, as one just made, then stands its hello", async () => {
     const field = await stand([VELA]);
     await comes("sp-nova0001");
@@ -532,12 +781,9 @@ describe("whose chat it is", () => {
     expect(there('.vf-small-chat .vf-chat-flow [data-row="hello"]')).toBe(true);
     // its starters are filled from this Mac's agents, and one pressed is sent as Send sends
     expect(agentsRead).toBe(1);
-    const [starter] = $(".vf-small-chat").querySelectorAll<HTMLElement>(".vf-chat-starter");
-    await act(async () => starter?.click());
-    await settle();
-    expect(field.asked.said.map((each) => [each.spark, each.text])).toEqual([
-      [nova.id, starter?.textContent],
-    ]);
+    const starter = $(".vf-small-chat .vf-chat-starter");
+    await pressOn(starter);
+    expect(field.said()).toEqual([[nova.id, starter.textContent]]);
     // it is held now: gone, it is let go
     await field.hears([VELA]);
     expect(smallChatNow()).toBeNull();
@@ -545,90 +791,131 @@ describe("whose chat it is", () => {
 });
 
 describe("the caret, opened by hand", () => {
-  const watchFocus = (): void => {
+  it("stands in the draft at each opening, scrolling nothing, and at no other moment", async () => {
+    /** each time something put the keyboard anywhere: where, and whether it was told to scroll nothing */
+    const focused: { readonly on: Element; readonly quiet: boolean }[] = [];
+    await stand([VELA, JUNO]);
     HTMLElement.prototype.focus = function focus(this: HTMLElement, options?: FocusOptions) {
       focused.push({ on: this, quiet: options?.preventScroll === true });
       realFocus.call(this, options);
     };
-  };
-
-  it("stands in the draft at each opening, scrolling nothing, and at no other moment", async () => {
-    await stand([VELA, JUNO]);
-    watchFocus();
+    const letGo = (): void => act(() => (document.activeElement as HTMLElement).blur());
     await open(VELA.id);
     expect(document.activeElement).toBe(draft());
     expect(focused).toEqual([{ on: draft(), quiet: true }]);
     // folded, and opened again
     await fold();
-    act(() => (document.activeElement as HTMLElement).blur());
+    letGo();
     await open(VELA.id);
     expect(document.activeElement).toBe(draft());
     // turned to another spark: her own draft
-    act(() => (document.activeElement as HTMLElement).blur());
+    letGo();
     await open(JUNO.id);
     expect([headName(), document.activeElement]).toEqual(["Juno", draft()]);
-    // nothing else puts it there: a view drawn again, or Settings closed from over the chat
-    act(() => (document.activeElement as HTMLElement).blur());
-    for (const covered of [false, true, false]) {
-      await act(async () => show("canvas", covered));
-      await settle();
-    }
+    // nothing else puts it there: another view, or Settings closed from over the chat
+    letGo();
+    await goTo("history");
+    await goTo("canvas");
+    await settings(true);
+    await settings(false);
     expect(document.activeElement).toBe(document.body);
-  });
-
-  it("comes with the draft of a spark the list had not held yet", async () => {
-    const field = await stand([VELA]);
-    const nova = spark("Nova", 12, { turnedAt: null });
-    await open(nova.id);
-    expect(document.activeElement).toBe(document.body);
-    await field.hears([VELA, nova]);
-    expect([headName(), document.activeElement]).toEqual(["Nova", document.body]);
   });
 
   it("stays where you were writing when a chat opens by itself, as a spark just made's does, until you open it", async () => {
     const field = await stand([VELA]);
     const nova = spark("Nova", 12, { turnedAt: null });
     await open(VELA.id);
-    act(() => $(".vf-spark-star").focus());
+    act(() => note().focus());
     await comes(nova.id);
+    expect(document.activeElement).toBe(note());
     await field.hears([VELA, nova]);
-    expect([headName(), document.activeElement]).toEqual(["Nova", $(".vf-spark-star")]);
+    expect([headName(), document.activeElement]).toEqual(["Nova", note()]);
     await fold();
     await open(nova.id);
     expect(document.activeElement).toBe(draft());
   });
 
-  it("sends nothing of a kept draft while Return is held on the star that opens it, and sends it once at a fresh Return", async () => {
-    const field = await stand([VELA]);
-    await open(VELA.id);
-    type(draft(), "ship it when");
-    await fold();
-    act(() => $(".vf-spark-star").focus());
-    await press("Enter");
-    expect(smallChatNow()?.open).toBe(true);
-    expect(document.activeElement).toBe(draft());
-    for (let held = 0; held < 4; held += 1) expect(await press("Enter", true)).toBe(true);
-    expect(field.asked.said).toEqual([]);
-    expect(drafts()).toEqual(["small: ship it when"]);
-    await press("Enter");
-    expect(field.asked.said.map((each) => [each.spark, each.text])).toEqual([
-      [VELA.id, "ship it when"],
-    ]);
+  it.each([
+    ["Return, on a star of the desk", "Enter", deskStar],
+    ["Return, in the row", "Enter", () => rowStar(VELA)],
+    ["Space, on a star of the desk", " ", deskStar],
+    ["Space, in the row", " ", () => rowStar(VELA)],
+  ])(
+    "sends nothing of a kept draft and types nothing into it while the key that opened it is held, and a fresh Return sends it once: %s",
+    async (_, key, star) => {
+      const field = await stand([pinned(VELA)]);
+      await open(VELA.id);
+      write(draft(), "ship it when");
+      await fold();
+      act(() => star().focus());
+      await press(key);
+      expect(document.activeElement).toBe(draft());
+      // each is taken before the draft hears it, so the browser types none
+      for (let held = 0; held < 4; held += 1) expect(await press(key, { repeat: true })).toBe(true);
+      expect(smallChatNow()?.open).toBe(true);
+      expect([field.said(), drafts()]).toEqual([[], ["small: ship it when"]]);
+      // pressed anew it is the draft's own
+      expect(await press(" ")).toBe(false);
+      await press("Enter");
+      expect(field.said()).toEqual([[VELA.id, "ship it when"]]);
+    },
+  );
+});
+
+describe("the stars and their keys", () => {
+  it("opens, folds and turns it by ⌘5 to ⌘9, the pins from the first to the fifth", async () => {
+    await stand(FIVE);
+    for (const [place, each] of FIVE.entries()) {
+      const key = String(5 + place);
+      // over the one before, which it turns
+      await chord(key);
+      expect([headName(), document.activeElement]).toEqual([each.name, draft()]);
+      expect(rowStar(each).getAttribute("aria-expanded")).toBe("true");
+      await chord(key);
+      expect([smallChatNow()?.open, document.activeElement]).toEqual([false, document.body]);
+      await chord(key);
+      expect(smallChatNow()?.open).toBe(true);
+    }
   });
 
-  it("types nothing into it while Space is held on the star", async () => {
-    await stand([VELA]);
-    await open(VELA.id);
-    type(draft(), "ship it when");
+  it("chooses Chat's thread by them in Chat's own view, where no chat stands", async () => {
+    await stand(FIVE);
+    await goTo("assistant");
+    for (const [place, each] of FIVE.entries()) {
+      await chord(String(5 + place));
+      expect([chatOn(), smallChatNow()]).toEqual([[each.name, each.id], null]);
+    }
+  });
+
+  it("leaves a digit with no pin behind it to what has the keyboard: the message, or a terminal", async () => {
+    await stand([pinned(VELA), JUNO]);
+    await chord("5");
+    const heard: string[] = [];
+    for (const field of [draft(), terminal()])
+      field.addEventListener("keydown", (event) => {
+        heard.push(`${field.getAttribute("aria-label")} ${event.key}`);
+      });
+    expect(await chord("6")).toBe(false);
+    await chord("2");
+    await pressOn(terminal());
+    expect(await chord("6")).toBe(false);
+    expect(heard).toEqual(["Message Vela 6", "Terminal 6"]);
+    expect(headName()).toBe("Vela");
+  });
+
+  it("stands a spark whose pin you take off in its own chat at the row's left end until the chat folds", async () => {
+    await stand([pinned(VELA, 20), pinned(JUNO, 21)]);
+    await chord("6");
+    expect(row()).toEqual(["Vela", "Juno"]);
+    const star = rowStar(JUNO);
+    await pressAct("Unpin");
+    expect(row()).toEqual(["Juno", "Vela"]);
+    // the same star, its chat's ring on it all along
+    expect([rowStar(JUNO), star.dataset.open]).toEqual([star, "true"]);
     await fold();
-    act(() => $(".vf-spark-star").focus());
-    await press(" ");
-    expect(document.activeElement).toBe(draft());
-    // each is taken before the draft hears it, so the browser types none
-    for (let held = 0; held < 4; held += 1) expect(await press(" ", true)).toBe(true);
-    expect(smallChatNow()?.open).toBe(true);
-    // let go and pressed anew it is the draft's own
-    expect(await press(" ")).toBe(false);
+    expect(row()).toEqual(["Vela"]);
+    await waits(300);
+    expect(star.isConnected).toBe(false);
   });
 });
 
@@ -660,7 +947,7 @@ describe("Pin and Unpin", () => {
     await pressAct("Pin");
     expect(status()).toBe(full);
     // a message sent is the thread's next act
-    type(draft(), "never mind");
+    write(draft(), "never mind");
     await press("Enter");
     expect(field.asked.said).toHaveLength(1);
     expect(status()).toBe("Ready");
@@ -678,6 +965,16 @@ describe("Pin and Unpin", () => {
     await fold();
     await open(VELA.id);
     expect(status()).toBe("Ready");
+  });
+
+  it("says the same on the status line for the same act in Chat's own head, which has no room for a sentence", async () => {
+    const field = await stand([VELA, ...FIVE]);
+    await goTo("assistant");
+    expect(chatOn()[0]).toBe("Vela");
+    await pressOn($('.vf-chat-thread-act[data-act="pin"]'));
+    expect(field.asked.pinned).toEqual([]);
+    expect($(".vf-status-line").textContent).toBe(pinsFullWords("Vela"));
+    expect($(".vf-chat-thread-status").textContent).toBe("Ready");
   });
 
   it("says the same of a sixth pin that fieldd refuses, and any other refusal in fieldd's own words", async () => {
@@ -712,7 +1009,7 @@ describe("Pin and Unpin", () => {
     const field = await stand([VELA, JUNO]);
     field.asked.refusal = new FielddRpcError("UNAVAILABLE", "the sparks' records can't be read");
     for (const turn of [open, comes]) {
-      let answer: () => void = () => undefined;
+      let answer: () => void = nothing;
       field.asked.held = new Promise((resolve) => {
         answer = resolve;
       });
@@ -726,69 +1023,223 @@ describe("Pin and Unpin", () => {
       await settle();
       // never in Juno's head
       expect([headName(), status()]).toEqual(["Juno", "Ready"]);
-      expect(getStatusNotice()?.text).toBe("Couldn't pin Vela: the sparks' records can't be read");
+      expect($(".vf-status-line").textContent).toBe(
+        "Couldn't pin Vela: the sparks' records can't be read",
+      );
       act(() => resetStatusLineForTest());
     }
   });
 });
 
-describe("what is open in it keeps its own Escape", () => {
-  it("folds the profile under the name first, and the next one is the box's", async () => {
-    await stand([VELA]);
-    await open(VELA.id);
-    await act(async () => $(".vf-small-chat .vf-spark-name-door").click());
-    expect(there(".vf-small-chat-words .vf-spark-profile")).toBe(true);
-    await press("Escape");
-    expect(there(".vf-spark-profile")).toBe(false);
-    expect(smallChatNow()?.open).toBe(true);
-    await press("Escape");
-    expect(smallChatNow()?.open).toBe(false);
-  });
+describe("Escape, and where the keyboard is after it", () => {
+  /** What opens inside the chat, how, and what stands on the page while it does. */
+  const INSIDE: readonly (readonly [string, () => Promise<void>, string])[] = [
+    ["@'s list", () => types("ask @"), ".vf-small-chat .vf-chat-at"],
+    [
+      "the profile under its name",
+      () => pressOn($(".vf-small-chat .vf-spark-name-door")),
+      ".vf-small-chat .vf-spark-profile",
+    ],
+    [
+      "an enlarged picture",
+      () => pressOn($(".vf-small-chat .tr-conv-media button")),
+      '[role="dialog"].ah-fileview',
+    ],
+  ];
 
-  it("folds @'s list first, and the next one gives the keyboard back and is the box's", async () => {
-    await stand([VELA]);
-    await open(VELA.id);
-    type(draft(), "ask @");
-    await settle();
-    expect(there(".vf-small-chat .vf-chat-at")).toBe(true);
+  it.each(INSIDE)(
+    "folds %s first, and the chat by the next one, which leaves the caret back where it was",
+    async (_, opens, what) => {
+      putAway.push(standConversationLayout());
+      const demo = createConversationDemo({ turns: 6, seed: 9, media: true });
+      await stand([pinned(VELA)], talked(VELA, demo));
+      act(() => note().focus());
+      await chord("5");
+      expect(document.activeElement).toBe(draft());
+      await opens();
+      await until(() => there(what));
+      await press("Escape");
+      await until(() => !there(what));
+      expect(smallChatNow()?.open).toBe(true);
+      await press("Escape");
+      expect(smallChatNow()?.open).toBe(false);
+      expect(document.activeElement).toBe(note());
+    },
+    20_000,
+  );
+
+  it("leaves the keyboard with nothing where nothing had it, and B is the desk's again", async () => {
+    await stand([pinned(VELA)]);
+    await pressOn(rowStar(VELA));
+    expect(document.activeElement).toBe(draft());
+    await types("b");
+    expect([surfaceNow, drafts()]).toEqual([null, ["small: b"]]);
     await press("Escape");
-    expect(there(".vf-chat-at")).toBe(false);
-    expect(smallChatNow()?.open).toBe(true);
-    await press("Escape");
-    expect(smallChatNow()?.open).toBe(false);
     expect(document.activeElement).toBe(document.body);
+    await press("b");
+    expect(surfaceNow).toBe("objects");
+  });
+});
+
+describe("a terminal that comes up behind it", () => {
+  it.each([
+    ["at once", 0],
+    ["200 ms later", 200],
+  ])(
+    "doesn't take the caret as ⌘2 shows Godview, %s: what is typed goes on in the message",
+    async (_, after) => {
+      terminalAfter = after;
+      await stand([pinned(VELA)]);
+      await chord("5");
+      await types("half a ");
+      await chord("2");
+      await waits(after + 50);
+      await types("thought");
+      expect([drafts(), terminal().value]).toEqual([["small: half a thought"], ""]);
+    },
+  );
+
+  it("has the caret by a press, and keeps it", async () => {
+    terminalAfter = 0;
+    await stand([pinned(VELA)]);
+    await chord("5");
+    await types("half a ");
+    await chord("2");
+    await pressOn(terminal());
+    await types("ls");
+    expect([drafts(), terminal().value]).toEqual([["small: half a "], "ls"]);
+    expect([smallChatNow()?.open, document.activeElement]).toEqual([true, terminal()]);
+  });
+});
+
+describe("⌘C, with a note selected on the desk", () => {
+  /** The desk, as its selection bar reads it, with a note that has words selected on it. */
+  async function selectNote(): Promise<void> {
+    const ce = createFieldEngine(buildRegistry());
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
+    const made = deskObjects(ce, "desk.note")[0]?.entity as Entity;
+    const doc = ce.docs.current()?.store;
+    if (doc === undefined) throw new Error("no document");
+    setWidgetProps(doc, ce.world, made, { text: "Ship the desk by Friday." });
+    ce.world.sync();
+    ce.ops.setSelection([made]);
+    const anchor = {
+      box: { x0: 400, y0: 300, x1: 600, y1: 450 },
+      count: 1,
+      locked: false,
+      gesturing: false,
+      editing: false,
+      view: { width: 1180, height: 780 },
+      rulers: { margin: 0, band: 26 },
+    };
+    const desk = {
+      engine: ce,
+      handle: {
+        selection: { anchor: () => anchor, subscribe: () => nothing },
+        pick: () => null,
+        tryOn: nothing,
+        canvas: document.createElement("canvas"),
+        status: () => ({ state: "ready" }),
+        capture: async () => undefined,
+        perf: () => ({ frames: 0 }),
+        dirty: () => false,
+      },
+      generation: 1,
+      mount: 0,
+      theme: "light",
+      words: (type: string) => ({ type, title: "Note", state: null, label: "Note" }),
+    } as unknown as MountedDesk;
+    putAway.push(() => ce.dispose());
+    await act(async () => void putAway.push(publishDesk(desk)));
+  }
+  const cards = (): readonly Card[] => cardsStore.snapshot().cards;
+  afterEach(() => {
+    for (const card of cards()) cardsStore.remove(card.id);
   });
 
-  it("closes an enlarged picture first, and the box hears that press as taken", async () => {
-    unlay = standConversationLayout();
-    const transcripts = scriptedTranscripts();
-    transcripts.keep(
-      VELA.id,
-      [{ runtimeRunId: `run-${VELA.id}`, startedAt: at(1), fresh: true }],
-      new Map([[`run-${VELA.id}`, [transcriptLine(2, "session", at(1), { session: "c1" })]]]),
-    );
-    const demo = createConversationDemo({ turns: 6, seed: 9, media: true });
-    await stand([VELA], {
-      transcripts: transcripts.door,
-      thread: { sessionPort: demo.sessionPort, assets: demo.assets },
-    });
+  it("copies the chat's words after a press on them, and is the desk's Make a card after a press there", async () => {
+    putAway.push(standConversationLayout());
+    await stand([VELA], talked(VELA));
+    await selectNote();
     await open(VELA.id);
-    const picture = $(".vf-small-chat .tr-conv-media button");
-    await act(async () => {
-      picture.focus();
-      picture.click();
-    });
-    // its code comes with the first press
-    await until(() => document.querySelector('[role="dialog"]') !== null);
-    expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
-    await press("Escape");
-    await until(() => document.querySelector('[role="dialog"]') === null);
+    await pressOn($('.vf-small-chat [data-conv-row="turn"] p'));
+    expect($(".vf-small-chat-glass").contains(document.activeElement)).toBe(true);
+    // the browser's own copy, of what is selected there
+    expect(await chord("c")).toBe(false);
+    expect(cards()).toEqual([]);
+    await pressOn($(".desk"));
+    expect(document.activeElement).toBe(document.body);
+    expect(await chord("c")).toBe(true);
+    await until(() => cards().length === 1);
     expect(smallChatNow()?.open).toBe(true);
-    expect(smallChatNow()?.open).toBe(true);
-    act(() => draft().focus());
-    await press("Escape");
-    expect(smallChatNow()?.open).toBe(false);
-  }, 20_000);
+  });
+});
+
+describe("a spark made in the window", () => {
+  /** Create is pressed on the New spark sheet, opened from Chat. The spark, whose first session is still starting, and
+   * the way fieldd's answer comes. */
+  async function create(): Promise<{
+    readonly made: SparkSummary;
+    readonly answer: () => Promise<void>;
+  }> {
+    const { session: _, ...made } = spark("Polaris", 12, { turnedAt: null });
+    let done: (spark: SparkSummary) => void = nothing;
+    hatch = () =>
+      new Promise((resolve) => {
+        done = resolve;
+      });
+    await goTo("assistant");
+    await chord("n");
+    expect(surfaceNow).toBe("new-spark");
+    const button = $<HTMLButtonElement>(".vf-new-spark-foot button:last-child");
+    await until(() => !button.disabled);
+    await pressOn(button);
+    return {
+      made,
+      answer: async () => {
+        await act(async () => done(made));
+        await settle();
+      },
+    };
+  }
+
+  it("on Canvas by the time it is, its chat opens there: it waits for its row, says hello, and your first message starts it", async () => {
+    const field = await stand([VELA]);
+    const { made, answer } = await create();
+    await chord("1");
+    expect([surfaceNow, smallChatNow()]).toEqual([null, null]);
+    await answer();
+    expect(smallChatNow()).toMatchObject({ spark: made.id, open: true });
+    expect($(".vf-small-chat").childElementCount).toBe(0);
+    // no hand opened it
+    expect(document.activeElement).toBe(document.body);
+    await field.hears([VELA, made]);
+    await settle();
+    // nor has the message it has now taken a caret
+    expect([headName(), document.activeElement]).toEqual(["Polaris", document.body]);
+    expect(there('.vf-small-chat [data-row="hello"]')).toBe(true);
+    expect(row()).toEqual(["Polaris"]);
+    await pressOn(draft());
+    await types("hi");
+    await press("Enter");
+    expect(field.asked.opened).toEqual([made.id]);
+    expect(field.said()).toEqual([[made.id, "hi"]]);
+    // Chat keeps the thread it was on
+    await fold();
+    await goTo("assistant");
+    expect(chatOn()).toEqual(["Vela", VELA.id]);
+  });
+
+  it("in Chat all along, it is Chat's, and no chat opens over it or over the next view", async () => {
+    const field = await stand([VELA]);
+    const { made, answer } = await create();
+    await field.hears([VELA, made]);
+    await answer();
+    await until(() => surfaceNow === null);
+    expect([chatOn(), smallChatNow()]).toEqual([["Polaris", made.id], null]);
+    await goTo("canvas");
+    expect(there(".vf-small-chat")).toBe(false);
+  });
 });
 
 describe("folded, nothing goes on in it unseen", () => {
@@ -807,11 +1258,10 @@ describe("folded, nothing goes on in it unseen", () => {
   it("folds @'s list, which is the window's open surface, and does not bring it back", async () => {
     await stand([VELA]);
     await open(VELA.id);
-    type(draft(), "ask @");
-    await settle();
-    expect(there(".vf-chat-at")).toBe(true);
+    await types("ask @");
+    expect([surfaceNow, there(".vf-chat-at")]).toEqual(["at", true]);
     await fold();
-    expect(there(".vf-chat-at")).toBe(false);
+    expect([surfaceNow, there(".vf-chat-at")]).toEqual([null, false]);
     await open(VELA.id);
     expect(there(".vf-chat-at")).toBe(false);
     expect(drafts()).toEqual(["small: ask @"]);
@@ -820,7 +1270,7 @@ describe("folded, nothing goes on in it unseen", () => {
   it("takes the profile's card with it, which would go on taking the window's Escape", async () => {
     await stand([VELA]);
     await open(VELA.id);
-    await act(async () => $(".vf-small-chat .vf-spark-name-door").click());
+    await pressOn($(".vf-small-chat .vf-spark-name-door"));
     expect(there(".vf-spark-profile")).toBe(true);
     await fold();
     expect(there(".vf-spark-profile")).toBe(false);
@@ -829,30 +1279,60 @@ describe("folded, nothing goes on in it unseen", () => {
   });
 });
 
-describe("the clock a chat's times are said by", () => {
-  it("is read as the chat shows and each half minute while it does, and stands while it is hidden", () => {
-    vi.useFakeTimers({ now: Date.parse(at(0)) });
-    try {
-      let said = 0;
-      function Reads({ active }: { active: boolean }): null {
-        said = useChatClock(active);
-        return null;
+describe("in reach, and in motion", () => {
+  it("is out of Tab's way while it is folded, and under Settings, which leaves it standing", async () => {
+    await stand([VELA]);
+    /** how much of the chat Tab can come to */
+    const stops = (): number =>
+      [
+        ...$(".vf-small-chat-glass").querySelectorAll<HTMLElement>(
+          "button, [contenteditable], [tabindex]",
+        ),
+      ].filter((each) => each.tabIndex >= 0 && each.closest("[inert]") === null).length;
+    await open(VELA.id);
+    const all = stops();
+    expect(all).toBeGreaterThan(3);
+    await settings(true);
+    expect([smallChatNow()?.open, stops()]).toEqual([true, 0]);
+    await settings(false);
+    expect(stops()).toBe(all);
+    await fold();
+    expect(stops()).toBe(0);
+  });
+
+  it("grows out of its star, and where motion is reduced stands at its size from the first and only fades", async () => {
+    const { device } = (
+      window as unknown as {
+        happyDOM: { settings: { device: { prefersReducedMotion: string } } };
       }
-      host = document.createElement("div");
-      root = createRoot(host);
-      const passes = (seconds: number): void =>
-        act(() => void vi.advanceTimersByTime(seconds * 1000));
-      act(() => root?.render(<Reads active />));
-      expect(said).toBe(Date.parse(at(0)));
-      passes(60);
-      expect(said).toBe(Date.parse(at(1)));
-      act(() => root?.render(<Reads active={false} />));
-      passes(180);
-      expect(said).toBe(Date.parse(at(1)));
-      act(() => root?.render(<Reads active />));
-      expect(said).toBe(Date.parse(at(4)));
-    } finally {
-      vi.useRealTimers();
+    ).happyDOM.settings;
+    const asked = device.prefersReducedMotion;
+    const src = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+    const sheet = document.createElement("style");
+    sheet.textContent = readFileSync(join(src, "frame/sparks/small-chat-shell.css"), "utf8");
+    document.head.append(sheet);
+    putAway.push(() => {
+      device.prefersReducedMotion = asked;
+      sheet.remove();
+    });
+    await stand([VELA]);
+    /** the glass's box, and what of it moves */
+    const glass = (): { readonly box: string[]; readonly moves: string[] } => {
+      const { top, right, width, height, transition } = getComputedStyle($(".vf-small-chat-glass"));
+      return {
+        box: [top, right, width, height],
+        moves: transition.split(/,(?![^(]*\))/u).map((each) => each.trim().split(" ")[0] ?? ""),
+      };
+    };
+    const OPEN = ["0px", "0px", "100%", "100%"];
+    await open(VELA.id);
+    expect(glass().box).toEqual(OPEN);
+    await fold();
+    expect(glass().box).not.toEqual(OPEN);
+    device.prefersReducedMotion = "reduce";
+    for (const turn of [() => open(VELA.id), fold]) {
+      await turn();
+      expect(glass()).toEqual({ box: OPEN, moves: ["opacity", "visibility"] });
     }
   });
 });
@@ -873,22 +1353,19 @@ describe('a card over the thread (DESIGN.md §8 "Chat\'s composer", A card from 
   /** over what was said, far from the composer */
   const POINT = { x: 1000, y: 200 } as const;
 
-  const box = (selector: string, rect: DOMRect): HTMLElement => {
-    const element = $(selector);
-    element.getBoundingClientRect = () => rect;
-    return element;
+  const box = (selector: string, rect: DOMRect): void => {
+    $(selector).getBoundingClientRect = () => rect;
   };
   const under = (top: Element): CardTarget | null => cardTargets.at(POINT.x, POINT.y, top);
 
-  for (const [where, thread] of [
-    ["the chat over another view", ".vf-small-chat"],
-    ["Chat's own view", ".vf-chat-thread"],
-  ] as const) {
-    it(`is the composer's in ${where}: it rings the composer, says its words, and lands as a chip in the draft`, async () => {
+  it.each([
+    ["the chat over another view", ".vf-small-chat", () => open(VELA.id)],
+    ["Chat's own view", ".vf-chat-thread", () => goTo("assistant")],
+  ])(
+    "is the composer's in %s: it rings the composer, says its words, and lands as a chip in the draft",
+    async (_, thread, shows) => {
       await stand([VELA]);
-      if (thread === ".vf-small-chat") await open(VELA.id);
-      else await act(async () => show("chat"));
-      await settle();
+      await shows();
       box(thread, THREAD);
       box(`${thread} .vf-chat-composer`, COMPOSER);
       const place = under($(`${thread} .vf-chat-flow`));
@@ -911,22 +1388,23 @@ describe('a card over the thread (DESIGN.md §8 "Chat\'s composer", A card from 
       expect($(`${thread} .vf-chat-input [data-chip="card"]`).textContent).toContain("Ship it");
       // what stands over the thread there takes no card for it: the row, a menu, an enlarged picture
       expect(under(document.body)).toBeNull();
-    });
-  }
+    },
+  );
 
-  it("is nobody's while the chat is folded, or while its box waits for its spark", async () => {
+  it("is nobody's while the chat is folded, under Settings, or while its box waits for its spark", async () => {
     await stand([VELA]);
     await open(VELA.id);
     box(".vf-small-chat", THREAD);
     box(".vf-small-chat .vf-chat-composer", COMPOSER);
-    // the frame puts it out of reach under Settings: it takes no card there
-    $(".vf-small-chat-glass").setAttribute("inert", "");
-    expect(under($(".vf-small-chat .vf-chat-flow"))).toBeNull();
-    $(".vf-small-chat-glass").removeAttribute("inert");
-    expect(under($(".vf-small-chat .vf-chat-flow"))).not.toBeNull();
+    const flow = $(".vf-small-chat .vf-chat-flow");
+    expect(under(flow)).not.toBeNull();
+    await settings(true);
+    expect(under(flow)).toBeNull();
+    await settings(false);
+    expect(under(flow)).not.toBeNull();
     await fold();
     expect(cardTargets.list()).toEqual([]);
-    await open("sp-nova0001");
+    await comes("sp-nova0001");
     box(".vf-small-chat", THREAD);
     expect(under($(".vf-small-chat"))).toBeNull();
   });
