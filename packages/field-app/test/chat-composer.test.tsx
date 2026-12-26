@@ -678,6 +678,100 @@ describe("@ in Chat's composer (DESIGN.md §8, @'s rows in Chat; the surface `at
     expect(reconnects).toBe(2);
   });
 
+  it("keeps the row Return takes in sight where the window is too low for the whole list, by the list's own scroll (SA-7)", async () => {
+    // a page has no layout here: a row stands 36 tall and any other line 24, each under the one before it, in a box 120
+    // tall with 6 around them, as a chat over another view gives it in a low window
+    const tall = (each: Element): number => {
+      if (each.parentElement?.matches(".vf-chat-at") !== true) return 0;
+      return each.hasAttribute("data-row") ? 36 : 24;
+    };
+    const down = (lines: readonly Element[]): number =>
+      lines.reduce((sum, line) => sum + tall(line), 6);
+    const linesOf = (each: Element | null): Element[] => [...(each?.children ?? [])];
+    const laid = {
+      offsetTop: (each: Element) => {
+        const lines = linesOf(each.parentElement);
+        return down(lines.slice(0, lines.indexOf(each)));
+      },
+      offsetHeight: tall,
+      clientHeight: () => 120,
+      scrollHeight: (each: Element) => down(linesOf(each)) + 6,
+    };
+    const unlaid = Object.entries(laid).map(([name, of]) => {
+      const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return of(this);
+        },
+      });
+      return () => {
+        if (was === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
+        else Object.defineProperty(HTMLElement.prototype, name, was);
+      };
+    });
+    try {
+      // the model with an Effort is the last of its menu
+      const turned: ComposerPort = {
+        ...port,
+        models: async (provider, profileSet) => {
+          const read = MODELS(provider, profileSet);
+          const models = [...(read.catalog?.models ?? [])].reverse();
+          return { ...read, catalog: { ...read.catalog, models } } as AgentModelsResult;
+        },
+      };
+      await mountComposer(undefined, undefined, turned);
+      typeText("ask @");
+      await settle();
+      const rows = (): HTMLElement[] => [
+        ...(menu()?.querySelectorAll<HTMLElement>(".vf-chat-at-row") ?? []),
+      ];
+      expect(rows()).toHaveLength(3);
+      const box = menu();
+      if (box === null) throw new Error("no list");
+      // it opens at its foot, where the nearest row is
+      expect(box.scrollTop).toBe(48);
+      // the wheel turns it under a resting pointer, which moves nothing by itself: a row half in sight stays so
+      box.scrollTop = 20;
+      act(() => {
+        rows()[0]?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      });
+      expect(rows()[0]?.hasAttribute("data-hot")).toBe(true);
+      expect(box.scrollTop).toBe(20);
+      // an arrow brings its row in, and goes no further
+      press(editor(), { key: "ArrowDown" });
+      expect(box.scrollTop).toBe(20);
+      press(editor(), { key: "ArrowDown" });
+      expect(box.scrollTop).toBe(48);
+      press(editor(), { key: "ArrowUp" });
+      expect(box.scrollTop).toBe(48);
+      // the first row with its group's words
+      press(editor(), { key: "ArrowUp" });
+      expect(box.scrollTop).toBe(0);
+      // an agent's menu opens on its first row, under the agent's name, and an arrow past what it shows brings that in
+      press(editor(), { key: "Tab" });
+      await settle();
+      expect(rows().map((row) => row.textContent)).toEqual(["Its own model", "Quick", "Deep"]);
+      expect(menu()?.scrollTop).toBe(0);
+      press(editor(), { key: "ArrowDown" });
+      press(editor(), { key: "ArrowDown" });
+      expect(menu()?.scrollTop).toBe(24);
+      press(editor(), { key: "Enter" });
+      await settle();
+      // opened again it opens on the one chosen, with the Effort under it
+      act(() => {
+        editor()
+          .querySelector('[data-chip="agent"]')
+          ?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      });
+      await settle();
+      expect(menu()?.querySelector(".vf-chat-at-effort")).not.toBeNull();
+      expect(menu()?.scrollTop).toBe(48);
+    } finally {
+      for (const undo of unlaid) undo();
+    }
+  });
+
   it("takes a session with Return: its chip is its handle, the @ and its query gone", async () => {
     await mountComposer();
     typeText("ask @vib");

@@ -241,6 +241,19 @@ export function ChatComposer({
     agentChip === undefined ? undefined : agentChipMenuOf(agentChip, picker, menu?.hot ?? null);
   const model = chipMenu?.model;
 
+  /** Brings a row of @'s box into it, where the window is too low for the whole box and it scrolls (a chat over another
+   * view, SA-7): by the box's own scroll, so nothing around it moves. The first row brings what stands over it (the
+   * group's words, the agent's name), the last what stands under it (Effort). 6 is the box's padding. */
+  const showRow = useCallback((id: string | null) => {
+    const box = boxRef.current?.querySelector<HTMLElement>(".vf-chat-at");
+    const rows = [...(box?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
+    const row = rows.find((each) => each.dataset["row"] === id);
+    if (box === null || box === undefined || row === undefined) return;
+    const top = row === rows[0] ? 0 : row.offsetTop - 6;
+    const foot = row === rows.at(-1) ? box.scrollHeight : row.offsetTop + row.offsetHeight + 6;
+    box.scrollTop = Math.min(top, Math.max(box.scrollTop, foot - box.clientHeight));
+  }, []);
+
   const atOpen = surface === "at" && (at !== null || agentChip !== undefined);
   const shownAt: AtShown | null = !atOpen
     ? null
@@ -255,6 +268,16 @@ export function ChatComposer({
       : at === null
         ? null
         : { kind: "rows", left: at.left, list, hot: hotId };
+  // The row Return takes stands in sight as the box opens and as its rows change, until one is pointed at. An arrow
+  // brings its row in itself (`onKeyDown`); the pointer's is under it already, and a list that moved for it would move
+  // under the wheel.
+  const unmoved = shownAt?.kind === "menu" ? menu?.hot === null : pointed === null;
+  const marked = shownAt !== null && unmoved ? shownAt.hot : null;
+  const drawn = shownAt?.kind === "menu" ? chipMenu?.rows.length : list;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `drawn` says that the rows changed, which are read in the page
+  useLayoutEffect(() => {
+    if (marked !== null) showRow(marked);
+  }, [marked, drawn, showRow]);
 
   // Another surface folded @'s list (the palette, a view change): the @ being typed is just text again.
   useEffect(() => {
@@ -516,7 +539,9 @@ export function ChatComposer({
               ? Math.max(0, index - 1)
               : Math.min(stops.length - 1, index < 0 ? 0 : index + 1);
           const id = stops[next];
-          if (id !== undefined) setMenu((open) => (open === null ? open : { ...open, hot: id }));
+          if (id === undefined) return;
+          setMenu((open) => (open === null ? open : { ...open, hot: id }));
+          showRow(id);
           return;
         }
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -544,7 +569,9 @@ export function ChatComposer({
       if (atOpen && shownAt?.kind === "rows") {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
-          setHot(atMove(list, hotId, event.key === "ArrowUp" ? "up" : "down"));
+          const to = atMove(list, hotId, event.key === "ArrowUp" ? "up" : "down");
+          setHot(to);
+          showRow(to);
           return;
         }
         if (event.key === "Enter" || event.key === "Tab") {
@@ -579,6 +606,7 @@ export function ChatComposer({
       hotId,
       list,
       sendNow,
+      showRow,
       shownAt?.kind,
       take,
     ],
