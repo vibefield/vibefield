@@ -53,7 +53,7 @@ function onWindowResize(fn: () => void): () => void {
 /** What the chat is handed of the window's, which is what Chat's view is handed (`ChatView`). */
 type ChatDoors = Omit<
   SmallChatProps,
-  "spark" | "active" | "openings" | "onMinimize" | "onOpenInChat"
+  "spark" | "active" | "folded" | "openings" | "onMinimize" | "onOpenInChat"
 >;
 
 export interface SparksAnywhereProps extends ChatDoors {
@@ -256,6 +256,7 @@ function ChatFromRow({
         {...doors}
         spark={spark}
         active={open && !settingsOpen}
+        folded={!open}
         openings={byHand < first ? 0 : byHand}
         onMinimize={foldSmallChat}
         onOpenInChat={openInChat}

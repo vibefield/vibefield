@@ -1379,6 +1379,17 @@ describe("a spark made in the window", () => {
 });
 
 describe("folded, nothing goes on in it unseen", () => {
+  it("stands as its fold drew it while its spark goes to work, and says so as it opens", async () => {
+    const field = await stand([VELA]);
+    await open(VELA.id);
+    const before = status();
+    await fold();
+    await field.moves([run(VELA, "working")]);
+    expect(status()).toBe(before);
+    await open(VELA.id);
+    expect(status()).toBe("Thinking");
+  });
+
   it("pauses a video", async () => {
     await stand([VELA]);
     await open(VELA.id);

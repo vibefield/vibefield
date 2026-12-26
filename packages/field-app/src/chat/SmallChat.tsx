@@ -33,6 +33,8 @@ export interface SmallChatProps {
   readonly spark: SparkId;
   /** open and in reach; false while folded: then nothing is on screen, nothing is read, and the draft stands */
   readonly active: boolean;
+  /** in its star: on nobody's screen. Not so a chat that stands under Settings, which is not `active` either */
+  readonly folded?: boolean | undefined;
   /** counted: each opening by hand moves it, and gives the draft the caret. A chat that opens by itself, as a spark just
    * made's does, moves nothing */
   readonly openings: number;
@@ -53,6 +55,7 @@ export interface SmallChatProps {
 export function SmallChat({
   spark,
   active,
+  folded = false,
   openings,
   port,
   transcripts,
@@ -155,8 +158,14 @@ export function SmallChat({
 
   useThreadPlace(active);
 
+  // Folded, nobody sees it: it stands as its fold drew it, and what other agents do draws nothing of it until it opens.
+  // @'s list folds a moment after the chat does, so another open surface draws it once more.
+  const rested = useRef<Pick<SmallChatProps, "spark" | "surface"> & { chat: ReactElement }>(null);
+  if (!folded || rested.current?.spark !== spark || rested.current.surface !== surface)
+    rested.current = null;
   if (entry === undefined) return <div className="vf-small-chat" data-spark={spark} />;
-  return (
+  if (rested.current !== null) return rested.current.chat;
+  const chat = (
     <SmallChatView
       rootRef={rootRef}
       entry={entry}
@@ -169,4 +178,6 @@ export function SmallChat({
       {...body}
     />
   );
+  if (folded) rested.current = { spark, surface, chat };
+  return chat;
 }

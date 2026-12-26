@@ -19,7 +19,7 @@ import {
 } from "@vibefield/contracts";
 import { FielddRpcError } from "@vibefield/fieldd-client";
 import { createConversationDemo } from "@vibefield/rosetta-room/fixtures";
-import { act, type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { act, Profiler, type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ComposerPort } from "../src/chat/ChatComposer";
@@ -32,7 +32,7 @@ import { SmallChat } from "../src/chat/SmallChat";
 import { pinsFullWords } from "../src/chat/spark-pins";
 import { type SparksPort, startSparksFeed, threadOnScreen } from "../src/chat/sparks-feed";
 import type { ThreadHistoryFeedLike } from "../src/chat/thread-history";
-import { resetThreadKeepForTest } from "../src/chat/thread-keep";
+import { resetThreadKeepForTest, setThreadAct } from "../src/chat/thread-keep";
 import type { ThreadPortsLike } from "../src/chat/thread-ports";
 import { THREAD_WORDS } from "../src/chat/thread-words";
 import { type CardTarget, cardTargets } from "../src/frame/cards/card-targets";
@@ -221,6 +221,9 @@ function openByHand(id: SparkId): void {
   if (now?.open) byHand = now.seq;
 }
 
+/** how often the window drew Chat's own view, on the screen or hidden */
+let chatDrawn = 0;
+
 /** The window: Chat's own view, mounted whatever the view is, as the frame keeps it, and, in any other, the chat that
  * stands over it in the frame's box, out of reach while it is folded or `covered`, as Settings covers it. The frame owns
  * the one open surface. A star of Vela's stands by, as the row's does. */
@@ -263,7 +266,9 @@ function Window({
         onOpen={openByHand}
       />
       <div data-view="chat">
-        <ChatView active={view === "chat"} {...handed} />
+        <Profiler id="chat" onRender={() => (chatDrawn += 1)}>
+          <ChatView active={view === "chat"} {...handed} />
+        </Profiler>
       </div>
       {view === "chat" || small === null ? null : (
         <section
@@ -277,6 +282,7 @@ function Window({
           <SmallChat
             spark={small.spark}
             active={small.open && !covered}
+            folded={!small.open}
             openings={byHand}
             onMinimize={foldSmallChat}
             onOpenInChat={() => show("chat")}
@@ -343,6 +349,7 @@ afterEach(() => {
   focused = [];
   agentsRead = 0;
   byHand = 0;
+  chatDrawn = 0;
   resetPendingSaysForTest();
   resetThreadKeepForTest();
   resetSmallChatForTest();
@@ -532,6 +539,21 @@ describe('one thread in the window (DESIGN.md §8 "A spark\'s chat, over any vie
     expect([held, threadOnScreen()]).toEqual([[JUNO.id], JUNO.id]);
     await fold();
     expect([held, threadOnScreen()]).toEqual([[], null]);
+  });
+});
+
+describe("what a letter costs", () => {
+  it("draws nothing of the Chat hidden behind it, though the thread is Chat's own too", async () => {
+    await stand([VELA, JUNO]);
+    await open(VELA.id);
+    type(draft(), "h");
+    chatDrawn = 0;
+    type(draft(), "ha");
+    type(draft(), "hal");
+    expect([drafts(), chatDrawn]).toEqual([["small: hal"], 0]);
+    // what Chat does draw of the thread, its Wake, it hears
+    act(() => setThreadAct(VELA.id, { state: "busy" }));
+    expect(chatDrawn).toBe(1);
   });
 });
 
@@ -932,6 +954,26 @@ describe("folded, nothing goes on in it unseen", () => {
     expect([headName(), agentsRead]).toEqual(["Nova", 0]);
     await open(nova.id);
     expect(agentsRead).toBe(1);
+  });
+
+  it("stands as its fold drew it, whatever its spark and other agents do, and says the news as it opens", async () => {
+    const field = await stand([VELA, JUNO]);
+    await open(VELA.id);
+    const before = status();
+    await fold();
+    await field.moves([run(VELA, "working"), run(JUNO, "working")]);
+    expect(status()).toBe(before);
+    await open(VELA.id);
+    expect(status()).not.toBe(before);
+    expect(status()).toBe("Thinking");
+  });
+
+  it("goes on drawing under Settings, where it is still seen", async () => {
+    const field = await stand([VELA]);
+    await open(VELA.id);
+    await act(async () => show("canvas", true));
+    await field.moves([run(VELA, "working")]);
+    expect(status()).toBe("Thinking");
   });
 
   it("pauses a video", async () => {

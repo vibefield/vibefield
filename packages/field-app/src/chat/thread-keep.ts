@@ -109,6 +109,11 @@ export function useThreadKept(spark: SparkId | null): ThreadKept {
   return useSyncExternalStore(subscribe, () => (spark === null ? UNTOUCHED : keptNow(spark)));
 }
 
+/** What `spark`'s Wake is doing, live. A view that draws nothing else of the thread hears no letter typed in it. */
+export function useThreadAct(spark: SparkId | null): ChatAct {
+  return useSyncExternalStore(subscribe, () => (spark === null ? UNTOUCHED : keptNow(spark)).act);
+}
+
 /** Tests: a fresh window's store. */
 export function resetThreadKeepForTest(): void {
   publish(new Map());

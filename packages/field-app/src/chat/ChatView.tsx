@@ -40,7 +40,7 @@ import { startersOf } from "./starters";
 import { startThread, wakeThread } from "./thread-acts";
 import type { ThreadHistoryFeedLike } from "./thread-history";
 import { type Starter, sparkIsNew } from "./thread-items";
-import { useThreadKept } from "./thread-keep";
+import { useThreadAct } from "./thread-keep";
 import { useThreadPlace } from "./thread-place";
 import type { ThreadPortsLike } from "./thread-ports";
 import type { TranscriptDoor } from "./transcript-port";
@@ -271,7 +271,7 @@ export function ChatView({
     runs,
     historyFeed,
   });
-  const { act } = useThreadKept(shownId ?? null);
+  const act = useThreadAct(shownId ?? null);
   // Pin or Unpin, in the head (SA-7, 2026-12-24): the head has no room for a sentence more, so why a spark could not be
   // pinned is said on the status line
   const { pinned, onPin } = usePinAct(shown?.spark, (words) => {

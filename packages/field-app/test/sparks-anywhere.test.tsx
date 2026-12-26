@@ -425,6 +425,7 @@ describe("the chat hung from the row", () => {
       ...DOORS,
       spark: idOf("Juno"),
       active: true,
+      folded: false,
       openings: 1,
       onMinimize: expect.any(Function),
       onOpenInChat: expect.any(Function),
