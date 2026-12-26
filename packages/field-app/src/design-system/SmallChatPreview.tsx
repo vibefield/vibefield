@@ -10,6 +10,7 @@ import { ThreadConversationMount, ThreadRecordLine } from "../chat/thread-chunk"
 import { sparkWorking } from "../chat/thread-facts";
 import { footItemsOf, type Starter } from "../chat/thread-items";
 import type { ThreadPortsLike } from "../chat/thread-ports";
+import { SmallChatShell } from "../frame/sparks/SmallChatShell";
 import {
   CHAT_CHOSEN,
   CHAT_COMPOSER,
@@ -28,12 +29,14 @@ import { CREW_HISTORY, chatHistoryOf, historyPortsOf, threadOfRecord } from "./t
 // docs/UI_SYSTEM.md): the SHIPPING head and body (`SmallChatView`) over what Chat's plates and the crew card's stand on
 // already (`chat-fixtures.ts`, `crew-fixtures.ts`): the product's own readings of a fixture spark, its record, what waits
 // on you and its crews, its conversation from the room's own demo (`thread-fixtures.ts`), drawn by the shipping thread
-// (`ThreadConversationMount`), its message field the shipping `ChatComposerView`. `SmallChatPreview` is the chat alone and
-// fills the box it is given; `SmallChatPlate` stands it in one the size the frame opens: 440 by 640, or 376 where the
-// window is at its smallest. Its acts and its starters answer nothing here; its name opens the spark's profile.
+// (`ThreadConversationMount`), its message field the shipping `ChatComposerView`. `SmallChatPreview` is the chat alone, on
+// whichever of those it is handed, and fills the glass it stands in: the sparks' row's plates hang it from the row
+// (`SparksRowPreview.tsx`), and `SmallChatPlate` stands it in the shipping glass (`SmallChatShell`) at the right end of a
+// window, 440 by 640, or 376 where the window is at its smallest. Its acts and its starters answer nothing here; its
+// name opens the spark's profile.
 
 /** What a plate's chat stands on. */
-interface Shown {
+export interface SmallChatShown {
   readonly entry: SparkEntry;
   readonly record: FlowPlate;
   /** its conversation in History: a fresh demo each time, so each mount reads its own */
@@ -43,14 +46,12 @@ interface Shown {
   readonly crews?: ReadonlyMap<string, CrewCard>;
 }
 
-/** What Chat's own plate of `state` shows, on the spark it opens on. */
-function shownInChat(state: ChatState): Shown {
+/** What Chat's own plate of `state` shows of `spark`: the one it opens on, unless another is asked for. */
+export function shownInChat(state: ChatState, spark = CHAT_CHOSEN[state]): SmallChatShown {
   const reading = chatReadingOf(state);
   const entry =
-    reading.state === "ready"
-      ? reading.entries.find((each) => each.spark.id === CHAT_CHOSEN[state])
-      : undefined;
-  if (entry === undefined) throw new Error(`Chat's plate ${state} opens on no spark`);
+    reading.state === "ready" ? reading.entries.find((each) => each.spark.id === spark) : undefined;
+  if (entry === undefined) throw new Error(`Chat's plate ${state} holds no spark ${spark}`);
   return {
     entry,
     record: chatFlowOf(state, entry.spark.id),
@@ -60,7 +61,7 @@ function shownInChat(state: ChatState): Shown {
 }
 
 /** What the crew card's plate `id` shows. */
-function shownWithCrew(id: string): Shown {
+function shownWithCrew(id: string): SmallChatShown {
   const plate = CREW_PLATES.find((each) => each.id === id);
   if (plate === undefined) throw new Error(`the crew card has no plate ${id}`);
   return {
@@ -72,16 +73,23 @@ function shownWithCrew(id: string): Shown {
   };
 }
 
-interface SmallChatState {
-  readonly label: string;
-  readonly shown: Shown;
+export interface SmallChatPreviewProps {
+  readonly shown: SmallChatShown;
   readonly pinned?: boolean;
   /** Pin was pressed with five pinned */
   readonly full?: boolean;
-  /** the hello's starters, as another Mac fills them: one too long for its line */
+  /** the hello's; absent, its own */
   readonly starters?: readonly Starter[] | undefined;
   /** Chat's plate whose draft stands in the message field */
   readonly draft?: ChatState;
+  readonly onMinimize?: () => void;
+}
+
+/** The hello's starters, as another Mac fills them: one too long for its line. */
+export const SMALL_CHAT_STARTERS = CHAT_JOBS["empty-filled"]?.starters;
+
+interface SmallChatState extends SmallChatPreviewProps {
+  readonly label: string;
 }
 
 export const SMALL_CHAT_STATES = {
@@ -89,7 +97,7 @@ export const SMALL_CHAT_STATES = {
   made: {
     label: "Just made",
     shown: shownInChat("thread-hello"),
-    starters: CHAT_JOBS["empty-filled"]?.starters,
+    starters: SMALL_CHAT_STARTERS,
   },
   waiting: { label: "Waiting on you", shown: shownInChat("waiting") },
   crew: { label: "A crew, a long name in it", shown: shownWithCrew("done-ended") },
@@ -105,12 +113,18 @@ const NAMES = Object.keys(SMALL_CHAT_STATES) as SmallChatStateName[];
 /** A catalog window does nothing. */
 const nothing = (): void => undefined;
 
-/** A spark's chat in one of its states, filling the box it stands in. */
-export function SmallChatPreview({ state }: { state: SmallChatStateName }): ReactElement {
-  const plate: SmallChatState = SMALL_CHAT_STATES[state];
-  const { entry, record, waits, crews } = plate.shown;
+/** A spark's chat, filling the glass it stands in. */
+export function SmallChatPreview({
+  shown,
+  pinned = false,
+  full = false,
+  starters,
+  draft,
+  onMinimize = nothing,
+}: SmallChatPreviewProps): ReactElement {
+  const { entry, record, waits, crews } = shown;
   const { spark } = entry;
-  const ports = useMemo(() => plate.shown.ports(), [plate]);
+  const ports = useMemo(() => shown.ports(), [shown]);
   const thread = useMemo(
     () => threadOfRecord(entry, record.reading, record.earlier === true, record.pending),
     [entry, record],
@@ -118,11 +132,11 @@ export function SmallChatPreview({ state }: { state: SmallChatStateName }): Reac
   return (
     <SmallChatView
       entry={entry}
-      pinned={plate.pinned === true}
-      says={plate.full === true ? pinsFullWords(spark.name) : null}
+      pinned={pinned}
+      says={full ? pinsFullWords(spark.name) : null}
       onPin={nothing}
       onOpenInChat={nothing}
-      onMinimize={nothing}
+      onMinimize={onMinimize}
       flow={
         record.reading.state === "ready" ? (
           <ThreadConversationMount
@@ -134,7 +148,7 @@ export function SmallChatPreview({ state }: { state: SmallChatStateName }): Reac
             facts={thread.facts}
             now={FIXTURE_NOW}
             face={{ seed: spark.face.seed, status: entry.status }}
-            starters={plate.starters}
+            starters={starters}
             working={sparkWorking(entry)}
             crews={crews}
           />
@@ -149,14 +163,14 @@ export function SmallChatPreview({ state }: { state: SmallChatStateName }): Reac
       composer={
         <ChatComposerView
           name={spark.name}
-          {...(plate.draft === undefined ? {} : CHAT_COMPOSER[plate.draft])}
+          {...(draft === undefined ? {} : CHAT_COMPOSER[draft])}
         />
       }
     />
   );
 }
 
-/** The chat in a box the size the frame opens for it: 640 tall, or `low`, as tall as the smallest window leaves it. */
+/** The chat open at the right end of a window: one that leaves it its 640, or, `low`, the smallest there is. */
 export function SmallChatPlate({
   state,
   low = false,
@@ -164,20 +178,31 @@ export function SmallChatPlate({
   state: SmallChatStateName;
   low?: boolean;
 }): ReactElement {
+  const { label, ...chat }: SmallChatState = SMALL_CHAT_STATES[state];
+  const { spark } = chat.shown.entry;
   return (
-    <figure className="vf-ds-small-chat-plate" {...(low ? { "data-low": "" } : {})}>
-      <div className="vf-ds-small-chat-box">
-        <SmallChatPreview state={state} />
+    <figure className="vf-ds-small-chat-plate">
+      <div className="vf-ds-small-chat-window" {...(low ? { "data-low": "" } : {})}>
+        <SmallChatShell
+          name={spark.name}
+          spark={spark.id}
+          stars={[]}
+          open
+          from={null}
+          onFold={nothing}
+        >
+          <SmallChatPreview {...chat} />
+        </SmallChatShell>
       </div>
       <figcaption className="vf-ds-small-chat-label">
-        {low ? "In the smallest window" : SMALL_CHAT_STATES[state].label}
+        {low ? "In the smallest window" : label}
       </figcaption>
     </figure>
   );
 }
 
-/** Every state on a control, at both heights, by this page's light and then by the Moon's. Each state is mounted anew at
- * its size: the shared view measures its rows in the box it is given. */
+/** Every state on a control, at both heights, by this page's light and then by the Moon's. Each state is mounted anew, so
+ * its glass grows out of its star's place in the row as it is chosen. */
 export function SmallChatSpecimen(): ReactElement {
   const [state, setState] = useState<SmallChatStateName>("rest");
   return (

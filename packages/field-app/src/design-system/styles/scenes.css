@@ -1812,9 +1812,9 @@
   font-weight: 550;
 }
 
-/* A spark's chat over any view on fixtures (SA-7, 2026-12-24): each plate the box the frame opens for it, 440 wide and
-   640 tall, or 376 as the smallest window leaves it, in the frame's solid chrome with its corners, its ring and its
-   shadow, on the canvas's ground. What stands in the box is the product's. */
+/* A spark's chat over any view on fixtures (SA-7, 2026-12-24): each plate the right end of a window, one that leaves the
+   chat its 640 or the smallest there is, on the canvas's ground. The glass, its place and what stands in it are the
+   product's (small-chat-shell.css, small-chat.css). */
 .vf-ds-small-chat-plates {
   display: flex;
   flex-wrap: wrap;
@@ -1830,20 +1830,16 @@
   margin: 0;
 }
 
-.vf-ds-small-chat-box {
-  width: 440px;
-  height: 640px;
-  overflow: clip;
-  border-radius: 22px 22px 38px 38px;
-  color: var(--vf-text-primary);
-  background: var(--vf-chrome-solid);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline-strong),
-    var(--vf-shadow-top-sheet);
+.vf-ds-small-chat-window {
+  position: relative;
+  isolation: isolate;
+  width: 472px;
+  height: 784px;
+  overflow: hidden;
 }
 
-.vf-ds-small-chat-plate[data-low] > .vf-ds-small-chat-box {
-  height: 376px;
+.vf-ds-small-chat-window[data-low] {
+  height: 520px;
 }
 
 .vf-ds-small-chat-label {

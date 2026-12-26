@@ -150,6 +150,21 @@ The catalog currently mounts these shipping views directly:
   account's face — the nineteen statuses at Chat's row size, both forms on the sizes §2.10's
   surfaces wear, a live `SparkStage`, and the flat star through the face's one adapter
   (`SparkFaceRenderer`), all on fixed seeds (`spark-fixtures.ts`)
+- *added 2026-12-26 (SA-2):* a spark's star that takes a press (DESIGN.md §2.10): the shipping
+  `SparkStarButton`, with no plate of its own. It stands on the plates of what holds one: the sparks'
+  row (below), a pane's header (`PaneHeaderPreview`), the note over Chat's cell (`ViewFramePreview`)
+  and what is at work on the desk (`AtWorkPreview`). In the row a press opens the plate's own chat;
+  elsewhere it leads nowhere. The catalog's CSS may not own a `.vf-spark-star*` rule
+  (`ui-system-boundaries.test.ts`)
+- *added 2026-12-26 (SA-7):* a spark's chat over any view (DESIGN.md §8), in a specimen of its own
+  (`SmallChatPreview`): the shipping `SmallChatView`, its thread the shipping
+  `ThreadConversationMount` and its message field the shipping `ChatComposerView`, over what Chat's
+  plates and the crew card's already stand on, in the shipping glass (`SmallChatShell`) at the right
+  end of a window: one that leaves it its 640, and the smallest there is. At rest, just made, waiting
+  on you, a crew's card and a crew's line, Pin pressed with five pinned, @'s list, asleep, and a
+  conversation that can't be read, by the page's light and by the Moon's. Never its controller
+  (`SmallChat`), nor the store that says which chat stands. The catalog's CSS may not own a
+  `.vf-small-chat*` rule (`ui-system-boundaries.test.ts`)
 - the view frame (One Frame FR-1): the views track in every state the design's plates show — at
   rest, ⌘ held, Godview, History, importing, Chat, a spark that needs you (the cell's dot and its
   note), a thread unread (the cell's cyan dot, SP-1d), Windows' keys — and the cover rising,
@@ -288,6 +303,14 @@ The catalog currently mounts these shipping views directly:
   gap from it; over History's band with a source unavailable, its dot on; and in the terminals'
   title bar while they are maximized, folded there as search is — its dot's words the head's own
   (`artifactsDotWords`). The sheet it grows is the pill's, drawn by the head's plates
+- *added 2026-12-26 (SA-6, SA-7):* the sparks' row: the shipping `SparksRowView` at its place over each
+  ground it stands on (`SparksRowPreview`): over the desk with the label under a star; over Godview
+  with a spark that isn't pinned at its left end, its chat open; and in the terminals' title bar while
+  they fill the window, before the hairline, a chat open under it. A press opens a star's chat in the
+  shipping glass, on that spark's conversation (`SmallChatPreview`); another star's takes its place,
+  and a second press folds it. The row and its chats are read from one list, Chat's own plate's, so a
+  spark has one name, one star and one status wherever the two stand together. The catalog's CSS may
+  not own a `.vf-sparks*` rule
 - the corner (One Frame FR-4): `MeMenuView` open above the line over fixture account and theme
   state, a plate per Theme it holds — Light, Dark, and Auto following the page's own theme — and
   Settings → Appearance (`AppearanceSectionView`) in the shipping dialog, the same setting; the

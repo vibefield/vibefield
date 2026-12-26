@@ -327,7 +327,7 @@ export function ChromeSection({
 
       <Specimen
         title="A spark's chat, over any view — its thread and its message field, under a head of its own"
-        source="chat/SmallChatView.tsx · chat/small-chat.css · chat/ThreadBodyView.tsx · DESIGN.md §8 “A spark's chat, over any view”"
+        source="chat/SmallChatView.tsx · chat/small-chat.css · chat/ThreadBodyView.tsx · frame/sparks/SmallChatShell.tsx · DESIGN.md §8 “A spark's chat, over any view”"
         bleed
       >
         <SmallChatSpecimen />
@@ -338,9 +338,11 @@ export function ChromeSection({
           pinned; just made, a starter too long for its line on two; waiting on you; a crew's card
           with a long name in it, and one that says why it can't be read, on a line of its own; Pin
           pressed with five pinned, which the status's place answers; @'s list, which scrolls where
-          the window is low; asleep; and a conversation that can't be read. Each at its full height
-          and in the smallest window, by this page's light and by the Moon's. The box stands in for
-          the frame's; the acts, the starters and the card answer nothing here.
+          the window is low; asleep; and a conversation that can't be read. Each stands in the
+          frame's own glass at the right end of a window, one that leaves it its full height and the
+          smallest there is, by this page's light and by the Moon's, and grows out of its star's
+          place in the row as you choose it. The acts, the starters and the card answer nothing
+          here.
         </p>
       </Specimen>
 
@@ -408,7 +410,8 @@ export function ChromeSection({
           with corners 22 and 38 and a sheet's shadow, dimming nothing. It grows out of the star and
           folds into it, both 600ms on the island curve, and what stands in it shows 160ms behind
           the glass. Another star's chat takes its place there; a second press, or Escape in it,
-          folds it.
+          folds it. The stars and the chats are read from one list, Chat's own, so the star in the
+          row and the one in its chat are one spark's.
         </p>
       </Specimen>
 

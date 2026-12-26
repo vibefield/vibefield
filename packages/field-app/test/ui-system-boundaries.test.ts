@@ -510,11 +510,13 @@ describe("UI system ownership boundaries", () => {
     );
   });
 
-  it("keeps a spark's chat over a view an ADAPTER — the shipping head and body over what Chat's plates stand on (SA-7)", () => {
-    // The catalog stands a box in for the frame's and mounts the chat in it: the shipping view over the fixtures of
-    // Chat's plates and the crew card's, its thread the shipping mount, its message field the shipping view. Never their
-    // classes, never a stylesheet, never the feed, fieldd, the frame's view or the store of which chat stands.
+  it("keeps a spark's chat over a view an ADAPTER — the shipping glass, head and body over what Chat's plates stand on (SA-7)", () => {
+    // The catalog stands a window's right end in for the window and hangs the chat there: the shipping glass, and in it
+    // the shipping view over the fixtures of Chat's plates and the crew card's, its thread the shipping mount, its message
+    // field the shipping view. Never their classes, never a stylesheet, never the feed, fieldd, the frame's view or the
+    // store of which chat stands.
     const preview = source("design-system/SmallChatPreview.tsx");
+    expect(preview).toMatch(/<SmallChatShell\s/u);
     expect(preview).toMatch(/<SmallChatView\s/u);
     expect(preview).toMatch(/<ThreadConversationMount\s/u);
     expect(preview).toMatch(/<ThreadRecordLine\s/u);
@@ -1538,12 +1540,16 @@ describe("UI system ownership boundaries", () => {
 
   it("keeps the sparks' row's fixture an ADAPTER — who is pinned and whose chat stands, never the row's markup or the chat's glass (SA-6, SA-7)", () => {
     // The catalog stands in for what the window's own row reads — the sparks' list, their pins and which chat stands —
-    // and mounts the shipping row over it, as wide as its own sum says, and the shipping glass a chat stands in. Never
-    // their classes, never a stylesheet, and never the window's stores, so a plate opens no chat of the window's and says
-    // no width to the page's document.
+    // and mounts the shipping row over it, as wide as its own sum says, and the shipping glass with the shipping chat in
+    // it. The list is one, Chat's own plate's: no star's face or status is made up here, so the star in the row and the
+    // one in its chat are one spark's. Never their classes, never a stylesheet, and never the window's stores, so a plate
+    // opens no chat of the window's and says no width to the page's document.
     const fixture = source("design-system/SparksRowPreview.tsx");
     expect(fixture).toMatch(/<SparksRowView\s/u);
     expect(fixture).toMatch(/<SmallChatShell\s/u);
+    expect(fixture).toMatch(/<SmallChatPreview\s/u);
+    expect(fixture).toContain("shownInChat(");
+    expect(fixture).not.toMatch(/\b(?:seed: \d|status: "|name: ")/u);
     expect(fixture).toContain("sparksRowWidth(");
     expect(fixture).not.toMatch(/className="vf-(?:sparks?-|small-chat)/);
     expect(fixture).not.toContain("<style");
