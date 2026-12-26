@@ -286,6 +286,14 @@ export function ChatComposer({
     setMenu(null);
   }, [surface]);
 
+  /** Gives the draft the keyboard, the caret where it last stood. */
+  const focusDraft = useCallback(() => {
+    const editor = editorRef.current;
+    if (editor === null) return;
+    editor.focus({ preventScroll: true });
+    placeCaret(editor, caretMemo.current ?? Number.POSITIVE_INFINITY);
+  }, []);
+
   /** Redraw the editor from `next` and put the caret `caret` places in (null: leave the keyboard where it is). */
   const redraw = useCallback((next: readonly DraftPart[], caret: number | null) => {
     pendingCaret.current = caret;
@@ -304,6 +312,16 @@ export function ChatComposer({
     placeCaret(editor, caret);
   }, [revision]);
 
+  // The keyboard stays in the composer when what held it goes with a commit (SA-7, 2026-12-26): a draft drawn anew is a
+  // new editor, as what you sent leaves it. A browser gives the keyboard to nothing then, and what you type next is the
+  // desk's. Read as this renders, while what holds it still stands.
+  const holder = useRef<Element | null>(null);
+  holder.current = boxRef.current?.contains(document.activeElement) ? document.activeElement : null;
+  useLayoutEffect(() => {
+    if (holder.current?.isConnected === false && document.activeElement === document.body)
+      focusDraft();
+  });
+
   // The thread's draft changed from outside — a send queued after this composer was drawn again in its place cleared
   // what it carried: the editor follows it, the keyboard left where it is.
   useEffect(() => {
@@ -318,11 +336,8 @@ export function ChatComposer({
   useEffect(() => {
     if (keyboardAsked.current === takeKeyboard) return;
     keyboardAsked.current = takeKeyboard;
-    const editor = editorRef.current;
-    if (editor === null) return;
-    editor.focus({ preventScroll: true });
-    placeCaret(editor, caretMemo.current ?? Number.POSITIVE_INFINITY);
-  }, [takeKeyboard]);
+    focusDraft();
+  }, [takeKeyboard, focusDraft]);
 
   // the caret the draft last held: where a card played on the composer lands
   useEffect(() => {

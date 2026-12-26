@@ -965,6 +965,32 @@ describe('Send (DESIGN.md §8 "Chat\'s composer")', () => {
     expect(send().hasAttribute("aria-busy")).toBe(false);
   });
 
+  it("keeps the keyboard in the message as what you sent leaves it, and takes it from nothing else (SA-7)", async () => {
+    let finish: (outcome: ThreadSendOutcome) => void = () => undefined;
+    await mountComposer(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    typeText("run the tests");
+    press(editor(), { key: "Enter" });
+    typeOn(" and then the docs");
+    await act(async () => finish(road.queued));
+    expect(document.activeElement).toBe(editor());
+    expect(editor().contains(document.getSelection()?.anchorNode ?? null)).toBe(true);
+    // the next one is typed on, and sent from the same place
+    typeOn(", twice");
+    expect(editor().textContent).toBe("and then the docs, twice");
+    press(editor(), { key: "Enter" });
+    // a send that ends once you are somewhere else brings nothing back
+    const elsewhere = document.createElement("button");
+    host?.append(elsewhere);
+    elsewhere.focus();
+    await act(async () => finish(road.queued));
+    expect([editor().textContent, document.activeElement]).toEqual(["", elsewhere]);
+  });
+
   it("clears only what a send carried: what was typed while it ran stays in the draft", async () => {
     let finish: (outcome: ThreadSendOutcome) => void = () => undefined;
     const mounted = await mountComposer(

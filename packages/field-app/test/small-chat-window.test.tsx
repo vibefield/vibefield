@@ -1003,6 +1003,18 @@ describe("the caret, opened by hand", () => {
       expect(field.said()).toEqual([[VELA.id, "ship it when"]]);
     },
   );
+
+  it("stays in the message as you send it, so what you type next is no key of the desk's", async () => {
+    const field = await stand([VELA]);
+    await open(VELA.id);
+    await types("ship it");
+    await press("Enter");
+    await until(() => draft().textContent === "");
+    expect(field.said()).toEqual([[VELA.id, "ship it"]]);
+    expect(document.activeElement).toBe(draft());
+    await types("b");
+    expect([surfaceNow, drafts()]).toEqual([null, ["small: b"]]);
+  });
 });
 
 describe("the stars and their keys", () => {
