@@ -3055,7 +3055,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **The thread it shows** is the chosen spark's. Chat opens on the newest spark and keeps it until you choose
     another: by its row, or by the New spark sheet's hatch (SP-1c). A spark whose activity is newer moves up the list
     and never takes the thread. A thread whose spark leaves the list is let go, and Chat takes the newest again, as it does
-    when it opens (SA-7, 2026-12-24). *(Dated 2026-11-05, TH-1; ER-C1: "nor the keyboard in its pane" left with the pane.)*
+    when it opens (SA-7, 2026-12-24). A spark asked for before the list holds it, just made or a small chat's, leaves the thread
+    where it stood until its row is read. *(Dated 2026-11-05, TH-1; ER-C1: "nor the keyboard in its pane" left with the pane.)*
   - **Needs you (S-4):**
     - A spark needs you while its own run waits on you (a blocker on its own row), and, since CP-3, while the needs-you
       queue holds an item for it: its question, its held send or spawn, or an ask from an agent it started (§8 "Chat's

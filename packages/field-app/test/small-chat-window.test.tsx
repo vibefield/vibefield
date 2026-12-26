@@ -597,19 +597,19 @@ async function types(words: string): Promise<void> {
   }
 }
 
-/** A press with the pointer. Unless something keeps it from doing so, a browser gives the keyboard to the nearest thing
- * under the press that takes it, and to nothing where there is none. */
+/** A press with the pointer, each of its events drawn before the next, as a browser's are. Unless something keeps it from
+ * doing so, a browser gives the keyboard to the nearest thing under the press that takes it, and to nothing where there is
+ * none. */
 async function pressOn(on: Element): Promise<void> {
+  const init = { bubbles: true, cancelable: true, detail: 1 };
+  await act(async () => void on.dispatchEvent(new PointerEvent("pointerdown", init)));
   await act(async () => {
-    const init = { bubbles: true, cancelable: true, detail: 1 };
-    on.dispatchEvent(new PointerEvent("pointerdown", init));
-    if (on.dispatchEvent(new MouseEvent("mousedown", init))) {
-      const takes = on.closest<HTMLElement>("button, textarea, [contenteditable], [tabindex]");
-      if (takes === null) (document.activeElement as HTMLElement | null)?.blur();
-      else takes.focus();
-    }
-    on.dispatchEvent(new MouseEvent("click", init));
+    if (!on.dispatchEvent(new MouseEvent("mousedown", init))) return;
+    const takes = on.closest<HTMLElement>("button, textarea, [contenteditable], [tabindex]");
+    if (takes === null) (document.activeElement as HTMLElement | null)?.blur();
+    else takes.focus();
   });
+  await act(async () => void on.dispatchEvent(new MouseEvent("click", init)));
   await settle();
 }
 const pressAct = (name: string): Promise<void> =>
@@ -1209,6 +1209,26 @@ describe("Escape, and where the keyboard is after it", () => {
       expect(document.activeElement).toBe(note());
     },
     20_000,
+  );
+
+  const name = (): HTMLElement => $(".vf-small-chat .vf-spark-name-door");
+  it.each([
+    ["the name has the keyboard", async () => act(() => name().focus()), () => chord("5")],
+    ["the name was pressed, and then Minimize", () => pressOn(name()), () => pressAct("Minimize")],
+    ["its profile stands open", () => pressOn(name()), () => chord("5")],
+  ])(
+    "gives the keyboard back to what had it where the chat folds and %s",
+    async (_, goes, folds) => {
+      await stand([pinned(VELA)]);
+      act(() => note().focus());
+      await chord("5");
+      await goes();
+      expect($(".vf-small-chat-head").contains(document.activeElement)).toBe(true);
+      await folds();
+      expect(smallChatNow()?.open).toBe(false);
+      expect(there(".vf-spark-profile")).toBe(false);
+      expect(document.activeElement).toBe(note());
+    },
   );
 
   it("leaves the keyboard with nothing where nothing had it, and B is the desk's again", async () => {
