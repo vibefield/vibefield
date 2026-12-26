@@ -1,18 +1,14 @@
 import type { NeedsItem, SparkId } from "@vibefield/contracts";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import { EmptyState, UiButton, UnavailableState } from "@vibefield/design-kit/primitives";
-import {
-  SparkFace,
-  SparkStage,
-  type SparkStatus,
-  sparkStatusWord,
-} from "@vibefield/design-kit/spark-face";
+import { SparkFace, SparkStage, sparkStatusWord } from "@vibefield/design-kit/spark-face";
 import { type CSSProperties, type ReactElement, type ReactNode, type Ref, useRef } from "react";
 import type { DealFrom } from "../frame/cards/cards-store";
 import { MAKE_WORDS } from "../frame/cards/cards-words";
 import { dealFromElement } from "../frame/cards/copy-door";
 import { PaperCard } from "../frame/cards/PaperCard";
 import { COVER_RESERVE_PX, HEAD_BAND_PX } from "../frame/frame-geometry";
+import { sparkWorks } from "../frame/sparks/row-model";
 import { ChatEmptyView } from "./ChatEmptyView";
 import { headActOf, NO_PAUSE, type PauseAct } from "./head-act";
 import { SparkName } from "./SparkName";
@@ -95,16 +91,6 @@ export interface ChatPanelViewProps {
    * agents read and its acts; the catalog's on fixtures); absent, the night with its defaults */
   empty?: ReactNode;
 }
-
-/** The statuses a face moves through while the spark works: "live while it works" (§2.10's table). */
-const AT_WORK: ReadonlySet<SparkStatus> = new Set([
-  "thinking",
-  "planning",
-  "searching",
-  "reviewing",
-  "running",
-  "focus",
-]);
 
 /** The spark the thread's column shows: the chosen one while the list holds it, else the newest. */
 export function shownOf(
@@ -237,7 +223,7 @@ function SparkRow({
       aria-pressed={on}
       onClick={() => onChoose?.(spark.id)}
     >
-      <SparkFace seed={spark.face.seed} status={status} size={40} live={AT_WORK.has(status)} />
+      <SparkFace seed={spark.face.seed} status={status} size={40} live={sparkWorks(status)} />
       <span className="vf-chat-row-words">
         <span className="vf-chat-row-name">
           <span className="vf-chat-row-label">{spark.name}</span>

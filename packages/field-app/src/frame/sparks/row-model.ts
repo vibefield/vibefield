@@ -77,7 +77,7 @@ export function pinKeyOf(
     : { label: `Ctrl+${digit}`, shortcut: `Control+${digit}` };
 }
 
-/** The statuses a star moves through while its spark works (§2.10's table), as Chat's rows have them. */
+/** The statuses a star moves through while its spark works (§2.10's table), in the row and in Chat's list alike. */
 const AT_WORK: ReadonlySet<SparkStatus> = new Set([
   "thinking",
   "planning",
