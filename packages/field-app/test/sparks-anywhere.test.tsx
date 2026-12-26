@@ -848,6 +848,22 @@ describe("where the keyboard is (DESIGN.md §8, The keyboard)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("what you were still typing isn't the desk's either when its spark goes that the list held only once the chat was open", async () => {
+    await mount();
+    const desk = deskHears();
+    const before = listed;
+    await settled(() => openSmallChat(idOf("Nova"), null));
+    listed = [...before, "Nova"];
+    await settled(refreshSparks);
+    await typingIn(field());
+    listed = before;
+    await settled(refreshSparks);
+    expect(chat()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    await key("e");
+    expect(desk).toEqual([]);
+  });
+
   describe("once Settings has been over the chat", () => {
     /** Settings opens for the first time in this window. Its code comes only then, so the browser takes the keyboard from
      * what is out of reach before the panel has read what had it, and the panel has nothing to give it back to. */
@@ -1061,6 +1077,26 @@ describe("a terminal behind it", () => {
     expect(document.activeElement).toBe(terminal());
     expect(heard).toEqual(["has it"]);
     expect(lost).toBe(1);
+  });
+
+  it("has it by a press at the next opening too, for the chat lets go of the window and the page as it folds", async () => {
+    await mount("godview");
+    const listens = [window, document].map((it) => ({
+      added: vi.spyOn(it, "addEventListener"),
+      removed: vi.spyOn(it, "removeEventListener"),
+    }));
+    leaves.push(() => vi.restoreAllMocks());
+    await press("Vela");
+    await pressOn(terminal());
+    await click(starOf("Vela"));
+    expect(isOpen()).toBe(false);
+    for (const { added, removed } of listens) {
+      expect(added).toHaveBeenCalled();
+      for (const listener of added.mock.calls) expect(removed.mock.calls).toContainEqual(listener);
+    }
+    await press("Vela");
+    await pressOn(terminal());
+    expect(document.activeElement).toBe(terminal());
   });
 
   it("has it by Tab, and not once Tab has gone back into the message", async () => {

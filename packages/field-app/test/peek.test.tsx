@@ -1428,6 +1428,8 @@ describe("Search — the Peek, in Godview: Live now (P2)", () => {
     );
     expect(parts).toEqual(["studio", "Work"]);
     expect(button()?.getAttribute("aria-label")).toBe("Search, filtered to studio · Work");
+    // the token is cut where its room ends, so the whole of it is in its tooltip
+    expect(host?.querySelector(".vf-peek-token")?.getAttribute("title")).toBe("studio · Work");
     act(() => host?.querySelector<HTMLButtonElement>(".vf-peek-token-clear")?.click());
     expect(godview.door().filters.desk).toBeNull();
     expect(godview.door().filters.profile).toBeNull();

@@ -30,6 +30,7 @@
         "{workspaceRoot}/apps/desktop/packaging/bundled-plugins.mjs",
         "{workspaceRoot}/apps/desktop/packaging/stage-bundled-fixture.mjs",
         "{workspaceRoot}/apps/desktop/packaging/verify-plugins-package.mjs",
+        "{workspaceRoot}/packages/electron-shell/scripts/verify-production-renderer.mjs",
         "{workspaceRoot}/packages/electron-shell/src/testing/smoke-bundled.ts",
         "{workspaceRoot}/apps/desktop/packaging/stage-market-fixture.mjs",
         "{workspaceRoot}/packages/electron-shell/src/testing/smoke-market.ts",

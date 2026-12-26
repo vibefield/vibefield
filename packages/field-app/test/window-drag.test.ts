@@ -51,4 +51,28 @@ describe("what moves the window", () => {
         `.${name}[data-open="true"] {\n  -webkit-app-region: no-drag;\n}`,
       );
   });
+
+  it("the maximized terminals' title bar, which comes after Apps and Search, leaves their place out of itself", () => {
+    const said = (sheet: string, selector: string, property: string): string | undefined => {
+      const [, body] = read(sheet).split(`\n${selector} {\n`);
+      return body
+        ?.slice(0, body.indexOf("\n}"))
+        .match(new RegExp(`^  ${property}: ([^;]+);`, "m"))?.[1];
+    };
+    const maximized = '.vf-godview[data-godview-deck="maximized"]';
+    const hole = (property: string) =>
+      said("godview/godview.css", `${maximized} .vf-godview-deck-find-hole`, property);
+    expect(
+      said("godview/godview.css", `${maximized} .vf-godview-deck-lip`, "-webkit-app-region"),
+    ).toBe("drag");
+    expect(hole("-webkit-app-region")).toBe("no-drag");
+    expect(hole("pointer-events")).toBe("none");
+    // from Apps on, over the gap and all of Search
+    expect(hole("left")).toBe(said("frame/package-circle.css", ".vf-package-circle", "left"));
+    const search = said("frame/peek.css", ".vf-peek-find[data-bar]", "left");
+    expect(search).toBe(
+      `calc(${hole("left")} + ${said("frame/package-circle.css", ".vf-package-circle[data-bar]", "width")} + 4px)`,
+    );
+    expect(hole("width")).toBe(`${search?.replace(`${hole("left")} + `, "").slice(0, -1)} + 70px)`);
+  });
 });

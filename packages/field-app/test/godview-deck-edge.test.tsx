@@ -478,6 +478,8 @@ describe("the deck edge, mounted", () => {
     expect(edge?.getAttribute("aria-valuemax")).toBe(String(MAX));
     // The deck's faces fill a body under the lip, never the section itself.
     expect(host.querySelector(".vf-godview-terminal-deck-body")?.textContent).toBe("deck");
+    // the place of Apps and Search, left out of the bar's drag while it is the title bar (window-drag.test.ts)
+    expect(edge?.querySelector(".vf-godview-deck-find-hole")).not.toBeNull();
   });
 
   it("drags up over the monitor, and remembers it", () => {
