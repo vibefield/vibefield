@@ -27,15 +27,6 @@
   min-height: 0;
 }
 
-/* a chat whose thread is first read: its line, and the message field at its foot */
-.vf-ds-sparks-row-chat {
-  display: flex;
-  height: 100%;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 12px;
-}
-
 /* The window's stage lends its title bar's ink and ground on the document. A stage on this page speaks for no window, so
    the plate says them, by the sum the stage has where it is handed no terminal's colours (`--deck-frame`, godview.css). */
 .vf-ds-sparks-row-plate[data-state="bar"] {

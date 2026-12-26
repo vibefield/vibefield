@@ -6,7 +6,8 @@ import type { StarBox } from "../spark-chat-door";
 // stays as the view changes. Two readers sit in different subtrees: the frame, whose row wears it, and Chat's own view,
 // which takes the thread over as it shows and has to read it in its own render, since an effect would draw its old thread
 // for one commit, and a thread drawn is a thread read. So it is a module store, as Godview's terminals are
-// (`deck-door.ts`), and the frame is its one writer but for the letting go.
+// (`deck-door.ts`), and the frame is its one writer but for two: the letting go, and a spark just made, which opens its
+// own chat (`chat/NewSparkSheet.tsx`).
 //
 // Folded is not gone: the thread stays mounted behind its star, so a half-written message, the scroll and an answer under
 // way are there when it opens again. Only one is kept so, and another spark's chat takes its place.
@@ -15,9 +16,10 @@ export interface SmallChatNow {
   readonly spark: SparkId;
   /** false: folded into its star. Its thread stays mounted, hidden and out of reach */
   readonly open: boolean;
-  /** where its glass grows from, in window px; null: it rises into its place */
+  /** where its glass grows from, in window px; null: it grows out of its own star in the row */
   readonly from: StarBox | null;
-  /** counted: moves at each opening, and as an open one is brought back to sight, so the draft takes the caret */
+  /** counted: moves at each opening, and as an open one is brought back to sight. The draft takes the caret at one made
+   * by hand (`SparksAnywhere.tsx`) */
   readonly seq: number;
 }
 

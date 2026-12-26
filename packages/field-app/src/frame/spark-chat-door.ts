@@ -17,7 +17,7 @@ export interface StarBox {
   readonly height: number;
 }
 
-/** The frame's side: open `spark`'s chat, growing from `from`; null, it rises into its place. */
+/** The frame's side: open `spark`'s chat, growing from `from`; null, out of its own star in the row. */
 export type SparkChatOpener = (spark: SparkId, from: StarBox | null) => void;
 
 let opener: SparkChatOpener | null = null;

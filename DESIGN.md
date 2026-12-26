@@ -4837,12 +4837,15 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     (`--vf-shadow-top-sheet`). It dims nothing, and the view behind it stays in use.
   - **One at a time.** A press on another star turns it to that spark in the same place. A press on the star whose chat is open
     folds it. Folded, it is kept as it was, its half-written message, its place and an open answer with it, until another
-    opens or Chat shows. A spark made while Chat isn't the view opens its chat there, with its hello.
+    opens or Chat shows. A spark made while Chat isn't the view opens its chat there, with its hello. No hand opened it, so it
+    takes no caret, and no face flies to it. One made with a first job stays Chat's.
   - **It stays as you change views**, with what you had typed. Every other surface of the frame opens and folds beside it (§10), so
-    it is not one of the frame's open surfaces, and a press outside it leaves it open. **In Chat's own view it isn't drawn:** going
-    there with a spark's chat open shows that spark in Chat, and a star of the row chooses its thread there.
-  - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve. Reduced motion:
-    it fades, 120ms.
+    it is not one of the frame's open surfaces, and a press outside it leaves it open. Under Settings it stays on the screen,
+    out of reach. **In Chat's own view it isn't drawn:** going there with a spark's chat open shows that spark in Chat, and a star
+    of the row chooses its thread there.
+  - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve. Opened by a
+    key, it grows out of its own star in the row. Opened again in the middle of a fold, it turns round from where it is. Reduced
+    motion: it fades, 120ms.
   - **Its head** is 52 tall and wears no star: its star stands in the row above it, ringed. At the left the name, 15 semibold,
     over its status's word at 12 (§8 "Chat's list"); a press on the name opens its profile (§8 "Chat's thread"). At the right
     three round buttons of 28, 4 apart, each with its glyph at 16: **Pin** or **Unpin** (`pin`, filled while it is pinned),
@@ -4852,9 +4855,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     That head has no room for a sentence more, so with five pinned Pin answers on the status line there, and its name keeps to one
     line, cut with an ellipsis.
   - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
-    agent's menu, the profile under its name), then the chat, and the focus goes back where it was before the chat, or to the
-    spark's star when that is gone; where nothing had it, nothing has it after. Its keys are never the desk's: ⌘C copies its
-    words, not the object you chose behind it. A terminal that comes up behind it does not take the caret from it.
+    agent's menu, the profile under its name), then the chat, and the focus goes back to the last place it came into the chat
+    from that still takes it, else to the spark's star, and where that star leaves the row with its chat, to the row's stop of
+    Tab; where nothing had it, nothing has it after. Its keys are never the desk's: ⌘C copies its words, not the object you chose
+    behind it. A terminal that comes up behind it does not take the caret from it. It is given back before either hears of it, so
+    the caret stays where it stood and what is open in the message stays open. A press outside the chat, Tab or ⌘T sends the
+    keyboard there.
   - **What it leaves the view:** the status line centres on the rest of the window (below), and the line at the foot keeps its
     place under it, since the chat ends 88 above the window's foot.
 - **Godview's head — Stories** (One Frame §23, round 3; GV-D1 ruled 2026-10-02; MV-D16 marks only,
@@ -7033,7 +7039,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   a type it cannot draw (the missing face, below), a type to remount, a capture that failed (the
   covers), a degraded desk. It is the line's note (§8, the line) moved under the head: solid chrome
   ringed by the strong hairline with the island shadow, corners 10, padded 7 10, 12/500 in
-  secondary ink, centred on the window (*since SA-7, 2026-12-24, on what an open spark's chat leaves of it*) with its top 8 under the head (y 56) — 8 under the tools in
+  secondary ink, centred on the window (*since SA-7, 2026-12-24, on what an open spark's chat leaves of it, no wider than fits there, and moving there with the chat's glass, 600ms on the island curve, at once under reduced motion*) with its top 8 under the head (y 56) — 8 under the tools in
   hand (y 112) while an object is held — rising 4px as it fades in and gone after 2.4s. One notice
   at a time, each said once, never per frame. A notice that carries an act — the degraded desk's
   Reload (R18) — holds until the act is taken or the state clears, the act at its end as a text

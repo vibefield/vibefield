@@ -1,11 +1,13 @@
 import type { SparkId } from "@vibefield/contracts";
 import { type CSSProperties, type ReactElement, useMemo, useState } from "react";
 import { ChatComposerView } from "../chat/ChatComposerView";
+import { SmallChatView } from "../chat/SmallChatView";
 import { ThreadRecordLine } from "../chat/thread-chunk";
 import { SPARKS_ROW, sparksRowWidth } from "../frame/sparks/row-model";
 import { SmallChatShell } from "../frame/sparks/SmallChatShell";
 import { type SparksRowStar, SparksRowView } from "../frame/sparks/SparksRowView";
 import { GodviewStage, GodviewUnavailableDeck } from "../godview/GodviewStage";
+import { type ChatState, chatReadingOf } from "./chat-fixtures";
 import { GodviewPreview } from "./GodviewPreview";
 import { FIXTURE_HATCHED, FIXTURE_SPARKS } from "./spark-fixtures";
 
@@ -14,8 +16,9 @@ import { FIXTURE_HATCHED, FIXTURE_SPARKS } from "./spark-fixtures";
 // state: over the desk with the label under a star; over Godview with a spark that isn't pinned at the row's left end, its
 // chat open; and in the terminals' title bar while they fill the window. What it replaces is only what a host supplies:
 // who is pinned, how each spark is, and which chat stands, which is the plate's own here, so a press opens a star's chat,
-// another star's takes its place, and a second press folds it. What stands in the glass is a chat whose thread is first
-// read, by the two shipping views that say it. The markup and the CSS are the product's.
+// another star's takes its place, and a second press or Minimize folds it. What stands in the glass is the shipping
+// `SmallChatView` while its thread is first read, on the spark Chat's own plates know by that name; its other acts answer
+// nothing here. The markup and the CSS are the product's.
 
 /** The row's plates, in the page's order. */
 export const SPARKS_ROW_STATES = ["desk", "visitor", "bar"] as const;
@@ -52,17 +55,43 @@ const OPEN: Readonly<Record<SparksRowState, SparkId | null>> = {
   bar: LYRA.spark,
 };
 
-/** The spark called by its id, as each plate knows them. */
-const nameOf = (spark: SparkId): string =>
-  [VISITOR, ...PINNED].find((each) => each.spark === spark)?.name ?? "";
+/** The star of a spark called by its id, as each plate knows them. */
+const starOf = (spark: SparkId): SparksRowStar =>
+  [VISITOR, ...PINNED].find((each) => each.spark === spark) ?? VISITOR;
+
+/** The sparks of Chat's own plates, and the one just hatched. */
+const ENTRIES = (["thread", "thread-hello"] satisfies ChatState[]).flatMap((state) => {
+  const reading = chatReadingOf(state);
+  return reading.state === "ready" ? reading.entries : [];
+});
+
+const nothing = (): void => undefined;
 
 /** What stands in the glass. */
-function Chat({ name }: { readonly name: string }): ReactElement {
+function Chat({
+  star: { name, status, needsYou, pin },
+  onMinimize,
+}: {
+  readonly star: SparksRowStar;
+  readonly onMinimize: () => void;
+}): ReactElement | null {
+  const entry = ENTRIES.find(({ spark }) => spark.name === name);
+  if (entry === undefined) return null;
   return (
-    <div className="vf-ds-sparks-row-chat">
-      <ThreadRecordLine name={name} reading={{ state: "reading" }} />
-      <ChatComposerView name={name} />
-    </div>
+    <SmallChatView
+      entry={{ ...entry, status, needsYou }}
+      pinned={pin !== null}
+      says={null}
+      onPin={nothing}
+      onOpenInChat={nothing}
+      onMinimize={onMinimize}
+      flow={<ThreadRecordLine name={name} reading={{ state: "reading" }} />}
+      items={[]}
+      onAnswer={undefined}
+      onShowAsk={undefined}
+      cardRef={undefined}
+      composer={<ChatComposerView name={name} />}
+    />
   );
 }
 
@@ -132,7 +161,7 @@ export function SparksRowPlate({
       <Ground state={state} dark={dark} />
       {chat === null ? null : (
         <SmallChatShell
-          name={nameOf(chat.spark)}
+          name={starOf(chat.spark).name}
           spark={chat.spark}
           stars={stars}
           bar={state === "bar"}
@@ -140,7 +169,7 @@ export function SparksRowPlate({
           from={null}
           onFold={fold}
         >
-          <Chat name={nameOf(chat.spark)} />
+          <Chat star={starOf(chat.spark)} onMinimize={fold} />
         </SmallChatShell>
       )}
       <SparksRowView
