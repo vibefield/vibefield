@@ -14450,7 +14450,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Mac's rule (now, 9:41 AM, a weekday, a date). Its status's word is 15 tertiary, and in the attention ink for
     Asking you, Needs your OK, Stuck and Rate limited (S-4). Its dot is 10: orange until you open the thread, even
     after the need ends, else cyan while unread (PC-L5). Held, it opens a context menu: **Open its pane** · **Wake**
-    or **Put to sleep** · **Its profile**.
+    or **Put to sleep** · **Its profile**. *Amended 2026-12-26 (SA-12):* on the phone **Its profile** is not in the held menu
+    yet, it is the thread's ⋯ alone; **Put to sleep** joins both when the phone has its door.
   - **The pinned sparks** (SA-12, 2026-12-24; SA-D1 A) stand first, under the title and under Needs you while anything waits, as a
     grid three across with no heading. They are the sparks you pinned on your desktops (§8 "The sparks' row"), in the order you
     pinned them. Every desktop's pins stand in that one order and none is cut, so with two desktops there may be more than
@@ -14459,6 +14460,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     status's word, 13 tertiary, in the attention ink where a row's is. A row's dot stands before the name. A press opens its
     thread, and held it opens a row's menu. The rows below hold the others, newest activity first, and
     "Sparks · 4" counts them alone. The phone pins nothing yet.
+    Its numbers: 22 above the grid, 18 between its rows, 16 at the page's sides; 2 from the name to the word, 4 at each side of
+    the words, and a dot of 10 with 6 to the name. A long name is cut in its third and never wraps.
   - **Empty: the night** (track ES; ES-D1…D7 A, ruled by James 2026-11-08; one Chat, two sizes). With no spark the
     page is the hatch's night, full bleed under its head (*corrected 2026-11-12, item 350: this said "under the large
     title"; §8 "The roots' heads"*): the status bar, "Chat" and its ✦ wear the night's ink
@@ -14529,12 +14532,20 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       stands at the head's end, the row menu's wake
       (`compose.sparks.open`). It reads "Waking…" while it runs. Refused, the status's place says "Couldn't wake
       ‹name›: ‹fieldd's words›" in the attention ink, as the Mac's head says it, and Wake stays.
+      While its spark works the head's star is live (*mended 2026-12-26, SA-12: it was a blank*): its stage is 45 round a face of
+      30, half again its box as a still's picture is (§2.10), so its ring and badge are whole, and the face stands where a
+      still one does.
     - **⋯** ends the head, a menu: **Open its pane** while the spark's own run is on the board (its session card,
       which is the attach, FW-D2), and **Wake** while it sleeps. **Put to sleep** and **Its profile**, the row
       menu's, join it when the phone has their doors. There is no Pause: a turn is paused in its pane.
       *Amended 2026-12-24 (SA-12):* **⋯ opens its profile**, a card that hangs from it: the agent the spark thinks with, its
-      mark at 20, its name 17 semibold and, while it is awake, the model under it, 13.5 tertiary; then the acts the menu held,
-      as rows. Solid chrome, corners 28, 16 from the side. One thing opens there, and it says what the spark is.
+      mark at 20, its name 17 semibold and, while its run is live on the board, the model that run is on, under it, 13.5
+      tertiary; then the acts the menu held, as rows. With no live run the agent stands alone, for the model chosen when the
+      spark was made is an id. Solid chrome, corners 28, 16 from the side. One thing opens there, and it says what the spark is.
+      It hangs 8 under the head, at least 232 wide and never past the page's 16 at each side, where a longer line is cut, and
+      is padded 10. A line is at least 46 tall and 12 inset; 4 stands between lines and at each side of the 0.5 hairline; the
+      mark has 13 to the words, and the model stands 2 under the agent's name. A touch on the page outside it, ⋯ again,
+      VoiceOver's escape, an act, or the head's own Wake folds it, and ⋯ folds @'s box and keeps what was typed.
     - Your words sit right, on the fill, corners 20, at most 82% wide, 15 at 21 (History's), their line breaks kept.
       A chip you sent is a chip in them (padded 1 6, corners 6, 14/500 mono, on solid chrome ringed by the strong
       hairline: the Mac's, TH-Q25 (a), §8 "Chat's thread"), read from the record's spans, never from words that
@@ -16426,6 +16437,9 @@ Chat", its thread, and the phone's History notes):*
   "What you run in VibeField on your desktops appears here. Bring in earlier sessions from History on a desktop."
   A kept session cleared on its desktop:
   "This session was cleared from History on ‹desktop›. It leaves this phone now."
+- **To VoiceOver alone** (SA-12, 2026-12-26): a thread's ⋯ is "Its profile", and the card it opens is "‹name›'s profile", with the
+  agent and the model read first; its rows are **Open its pane** and **Wake**. A pinned spark is read as a row is, with "Pinned"
+  after its status: "Vela, Asleep, Pinned, 9:41 AM".
 
 **Apps** (track MA, ruled 2026-11-05 from the page *Apps in a Pocket*: MA-D13 (a), Apps everywhere; the words are
 `draft/thinking-mini-apps.md` §5.8 and §5.9; where each word stands is §8 "The phone's Apps" and "Artifacts — the
