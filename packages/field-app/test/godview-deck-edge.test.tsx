@@ -1397,7 +1397,7 @@ describe("the deck sheet's stylesheet", () => {
     expect(rule(".vf-godview-deck-well")).toContain("-webkit-app-region: no-drag;");
     // …and the wrapper's other regions are the maximized title bar's (W6): the
     // bar drags the window, the grip's hit and the buttons are holes in it
-    expect(godview.match(/^\s*-webkit-app-region:/gm)).toHaveLength(4);
+    expect(godview.match(/^\s*-webkit-app-region:/gm)).toHaveLength(5);
   });
 
   it("holds the deck's top at rest whatever the head's height: the monitor's basis gives back what the head takes (L8a)", () => {

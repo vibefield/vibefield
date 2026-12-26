@@ -1198,6 +1198,23 @@
   -webkit-app-region: drag;
 }
 
+/* Where Apps and Search stand while the bar is the title bar: Apps at 96, Search 4 after it and at most 70 wide, its
+   key "Ctrl F". They are the frame's, drawn over this bar and before it in the document, so their own `no-drag` is
+   undone by the bar's `drag`: the last to say decides (SA-13, 2026-12-26). It takes no pointer. */
+.vf-godview-deck-find-hole {
+  display: none;
+}
+
+.vf-godview[data-godview-deck="maximized"] .vf-godview-deck-find-hole {
+  position: absolute;
+  left: 96px;
+  display: block;
+  width: calc(var(--vf-godview-deck-control-width) + 4px + 70px);
+  height: 100%;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
 .vf-godview-deck-grip-hit {
   position: relative;
   display: grid;

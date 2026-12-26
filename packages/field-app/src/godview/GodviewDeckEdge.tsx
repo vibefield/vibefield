@@ -403,6 +403,9 @@ export function GodviewDeckEdge({
     >
       {/* the grip's hit: the whole lip drags the edge of a sheet; in the
           title bar only this does (GV-D11's 168), the rest moves the window */}
+      {/* Apps and Search stand over the bar's left end and come before it in the document, where the window's drag goes by
+          the last to say: so the bar itself leaves their place out of it (SA-13, 2026-12-26) */}
+      <span className="vf-godview-deck-find-hole" aria-hidden="true" />
       <span className="vf-godview-deck-grip-hit">
         <DeckGroove />
       </span>
