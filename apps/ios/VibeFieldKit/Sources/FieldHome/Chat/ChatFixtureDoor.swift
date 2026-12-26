@@ -23,6 +23,8 @@
   /// read one home). A hatch comes out as `-vf-hatch-answer=<made|taken|no-sign-in>` says (made by default). Made, the
   /// spark is the home's, hatched now and never worked, the list holds it from then on, and its thread reads an empty
   /// record. The home asleep is `-vf-mock-chat-away`'s (12b): the door is gone, so no ask reaches here.
+  /// SA-12 — the pinned sparks under `-vf-chat-pins=<two|five>` (`Pins`): the contracts' own list with pins, or that
+  /// list with three more pins and one more spark, on two desktops, and Mira among them asking you.
   @MainActor
   final class ChatFixtureDoor: ChatDoor {
     /// The goldens' desktops, by the names the mock account says.
@@ -65,10 +67,12 @@
     func call(_ method: String, params: JSONValue?) async throws -> JSONValue {
       switch method {
       case "compose.sparks.list":
+        if let pins = Self.pins { return withHatched(try Self.pinnedSparks(pins)) }
         if Self.needsCase == "away" { return withHatched(try Self.awaySparks(awake: miniAwake)) }
         if Self.emptyNight { return withHatched(Self.emptied(try answer("compose-sparks-list.merged"))) }
         return withHatched(try answer("compose-sparks-list.merged"))
       case "needs.list":
+        if let pins = Self.pins { return try Self.pinnedNeeds(pins) }
         if Self.emptyNight, case .object(var fields) = try answer("needs-list.merged") {
           fields["items"] = .array([])
           return .object(fields)
@@ -83,7 +87,8 @@
       case "agent.models": return try models(params)
       case SparkHatch.method: return try hatch(params)
       case "compose.sparks.open":
-        let sparks = (try answer("compose-sparks-list.merged")["sparks"]?.arrayValue ?? []) + hatched
+        let list = try Self.pins.map(Self.pinnedSparks) ?? answer("compose-sparks-list.merged")
+        let sparks = (list["sparks"]?.arrayValue ?? []) + hatched
         let asked = params?["spark"]?.stringValue
         guard let spark = sparks.first(where: { $0["id"]?.stringValue == asked }) else {
           throw FieldProductError(kind: "NOT_FOUND", message: "no such spark")
@@ -303,6 +308,94 @@
     /// IOS-12f's f6b — the stills' seed: `-vf-new-spark-seed=<n>` deals face n in New spark's sheet, the same every
     /// run, as 12e's stills were seeded (4211). Without it the sheet deals at random, as it ships.
     static var newSparkSeed: UInt32? { flag("-vf-new-spark-seed=").flatMap { UInt32($0) } }
+
+    // MARK: SA-12 — the pinned sparks
+
+    /// `two`: the contracts' own list with pins, Vela and Juno in the grid and Lyra under it. `five`: three more pins
+    /// and one more row, made from that list's own spark: two desktops, a name longer than its place, one that asks.
+    enum Pins: String {
+      case two
+      case five
+    }
+
+    static var pins: Pins? { flag("-vf-chat-pins=").flatMap(Pins.init(rawValue:)) }
+
+    /// Mira, who asks you among the five.
+    static let mira = "sp-mira01"
+
+    static func pinnedSparks(_ pins: Pins) throws -> JSONValue {
+      guard case .object(var fields)? = fixture("compose-sparks-list.pinned"),
+        let sparks = fields["sparks"]?.arrayValue, let model = sparks.first
+      else { throw FieldProductError(kind: "NOT_FOUND", message: "the fixture door holds no list with pins") }
+      guard pins == .five else { return .object(fields) }
+      func more(
+        _ id: String, _ name: String, _ seed: Int64, on device: String, live: Bool, at: String, pinned: String?
+      ) -> JSONValue {
+        guard case .object(var spark) = model else { return model }
+        spark["id"] = .string(id)
+        spark["name"] = .string(name)
+        spark["face"] = .object(["seed": .int(seed)])
+        spark["device"] = .string(device)
+        spark["session"] = .object(["runtimeRunId": .string("run-\(id)"), "live": .bool(live)])
+        spark["updatedAt"] = .string(at)
+        spark["pinnedAt"] = pinned.map { .string($0) }
+        return .object(spark)
+      }
+      let loft = "dev-01HQ9S7XZ2"
+      fields["sparks"] = .array(
+        sparks + [
+          more(
+            mira, "Mira", 1_732_050_807, on: home, live: false, at: "2026-12-23T18:04:00.000Z",
+            pinned: "2026-12-24T09:20:00.000Z"),
+          more(
+            "sp-cassio01", "Cassiopeia the Second", 577_215_664, on: loft, live: true, at: "2026-12-23T12:30:00.000Z",
+            pinned: "2026-12-24T10:05:00.000Z"),
+          more(
+            "sp-altair01", "Altair", 2_236_067_977, on: loft, live: false, at: "2026-12-21T09:00:00.000Z",
+            pinned: "2026-12-24T11:30:00.000Z"),
+          more(
+            "sp-kiwi01", "Kiwi", 1_048_573, on: loft, live: false, at: "2026-12-20T15:45:00.000Z", pinned: nil),
+        ])
+      return .object(fields)
+    }
+
+    /// Nothing waits beside the two. Among the five, Mira asks the merged queue's own question.
+    static func pinnedNeeds(_ pins: Pins) throws -> JSONValue {
+      guard case .object(var fields)? = fixture("needs-list.merged"),
+        case .object(var ask)? = fields["items"]?.arrayValue?.first, case .object(var from)? = ask["from"]
+      else { throw FieldProductError(kind: "NOT_FOUND", message: "the fixture door holds no queue") }
+      from["name"] = .string("Mira")
+      from["spark"] = .string(mira)
+      ask["from"] = .object(from)
+      ask["spark"] = .string(mira)
+      fields["items"] = .array(pins == .five ? [.object(ask)] : [])
+      return .object(fields)
+    }
+
+    /// The board the stills of the pins stand: no link answers for one under `-vf-mock`, so no star would move. Each
+    /// spark whose session is live is at work, in the run its record names, made from the mesh witness's row of its
+    /// own agent.
+    static func atWork(_ reading: ChatReading) -> [SparkEntry] {
+      let rows = reading.sparks.compactMap { spark -> AgentRemoteRow? in
+        guard let session = spark.session, session.live,
+          case .object(var row)? = witnessRows.first(where: {
+            $0["monitorRow"]?["provider"]?["id"]?.stringValue == spark.agent
+          }), case .object(var monitor)? = row["monitorRow"]
+        else { return nil }
+        monitor["status"] = .string("working")
+        row["monitorRow"] = .object(monitor)
+        row["runtimeRunId"] = .string(session.runtimeRunId)
+        row["device"] = .string(spark.device ?? home)
+        row["spark"] = .string(spark.id)
+        return try? AgentRemoteRow(json: .object(row))
+      }
+      return SparkEntries.entries(sparks: reading.sparks, rows: rows, items: reading.items)
+    }
+
+    /// The mesh witness's rows, the home's first.
+    private static let witnessRows: [JSONValue] =
+      (fixture("agent-remote-mesh-open.witness")?["devices"]?.arrayValue ?? [])
+      .flatMap { $0["snapshot"]?["rows"]?.arrayValue ?? [] }
 
     /// The queue's case: `-vf-needs-case=<cards|agents|away>`, else the merged list alone.
     static var needsCase: String? { flag("-vf-needs-case=") }

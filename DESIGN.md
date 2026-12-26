@@ -14453,7 +14453,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     or **Put to sleep** · **Its profile**.
   - **The pinned sparks** (SA-12, 2026-12-24; SA-D1 A) stand first, under the title and under Needs you while anything waits, as a
     grid three across with no heading. They are the sparks you pinned on your desktops (§8 "The sparks' row"), in the order you
-    pinned them. Each is its face at 84, framed, live while it works; then, 12 under it, its name, 15 semibold, and its
+    pinned them. Every desktop's pins stand in that one order and none is cut, so with two desktops there may be more than
+    five. A pin made or taken off on a desktop shows here as it happens, and the pins of a desktop that sleeps stand as it last
+    said (PC-L4). Each is its face at 84, framed, live while it works; then, 12 under it, its name, 15 semibold, and its
     status's word, 13 tertiary, in the attention ink where a row's is. A row's dot stands before the name. A press opens its
     thread, and held it opens a row's menu. The rows below hold the others, newest activity first, and
     "Sparks · 4" counts them alone. The phone pins nothing yet.

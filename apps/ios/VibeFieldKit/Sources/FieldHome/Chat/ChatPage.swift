@@ -9,6 +9,7 @@ import SwiftUI
 // spark's status and its dot; pressed, it opens the spark's thread (IOS-12c), pushed in this page's own stack; held,
 // its menu offers Open its pane while its own run is live, and Wake while it sleeps. IOS-12d (PC-D4 A, Q7): Needs you
 // heads the list while anything waits, one card per spark's item of the home's merged queue, answered in place.
+// SA-12 (2026-12-25): the pinned sparks stand over the rows as a grid of stars (`ChatPins`); the rows are the others.
 // IOS-12f (PC-D8 A, Q1): New spark's door, `sparkle` at the title's right, opens its sheet (`NewSparkSheetView`).
 // Created (f6), the face flies to the new row, whose own face waits for it, and then the row's thread opens.
 // ES-5c (ES-D1…D7 A): with no spark, once the home has answered and every desktop has, the page is the night
@@ -19,6 +20,8 @@ enum ChatWords {
   static let title = "Chat"
   static let sparks = "Sparks"
   static let wake = "Wake"
+  /// SA-12 — what VoiceOver says of a spark in the grid, after its status.
+  static let pinned = "Pinned"
 
   /// The note over the bar (§9): "Vela needs you".
   static func note(_ name: String) -> String { "\(name) needs you" }
@@ -60,10 +63,12 @@ enum ChatWords {
     }
   }
 
-  /// A row's accessible name: the name, the word, the time, and a dot the word does not say (§9's "unread",
-  /// "needed you").
+  /// A row's accessible name, and a pin's: the name, the word, "Pinned" for one in the grid (SA-12), the time, and a
+  /// dot the word does not say (§9's "unread", "needed you").
   static func row(_ entry: SparkEntry, time: String, mark: ThreadMark?) -> String {
-    var parts = [entry.spark.name, entry.status.word, time]
+    var parts = [entry.spark.name, entry.status.word]
+    if entry.spark.pinnedAt != nil { parts.append(pinned) }
+    parts.append(time)
     switch mark {
     case .needs where !entry.needsYou: parts.append("needed you")
     case .unread: parts.append("unread")
@@ -232,7 +237,7 @@ struct ChatPage: View {
       // ES-5c (§8): the status bar wears the night's ink
       .toolbarColorScheme(barScheme, for: .navigationBar)
       .navigationDestination(for: String.self) { spark in
-        if let entry = entries.first(where: { $0.spark.id == spark }) {
+        if let entry = drawn.first(where: { $0.spark.id == spark }) {
           ChatThreadView(
             entry: entry, feed: feed,
             away: ChatThreads.away(of: entry.spark, in: away, connected: feed.reading.connected),
@@ -321,38 +326,60 @@ struct ChatPage: View {
     nightAgents = read.map { ChatNight.agents($0, catalog: known) } ?? .unread
   }
 
+  /// The sparks as the page draws them: the screen's. No link answers for a board under `-vf-mock`, so the stills of
+  /// the pins (`ChatFixtureDoor.pins`) stand runs of their own.
+  private var drawn: [SparkEntry] {
+    #if DEBUG
+      if ChatFixtureDoor.pins != nil { return ChatFixtureDoor.atWork(feed.reading) }
+    #endif
+    return entries
+  }
+
   private var list: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         head
         group
         if !entries.isEmpty {
-          HStack(spacing: 4) {
-            Text(ChatWords.sparks)
-            Text("·")
-            Text("\(entries.count)")
-          }
-          .chromeGroupHead()
-          .frame(minHeight: 30)
-          .padding(.horizontal, 20)
-          .padding(.top, 22)
-          .padding(.bottom, 8)
           TimelineView(.periodic(from: .now, by: 60)) { context in
-            let now = Int64((context.date.timeIntervalSince1970 * 1000).rounded())
-            VStack(spacing: 0) {
-              ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                ChatRow(
-                  entry: entry, mark: ledger.mark(of: entry), now: now, separated: index > 0,
-                  landing: landing.face(of: entry.spark.id), onFaceBox: { landing.row(entry.spark.id, box: $0) },
-                  onWake: onWake, onOpen: { thread = entry.spark.id }, onOpenPane: onOpenPane)
-              }
-            }
+            gridAndRows(ChatSparks(drawn), now: Int64((context.date.timeIntervalSince1970 * 1000).rounded()))
           }
         }
       }
       .padding(.bottom, 24)
     }
     .readsTopPull()
+  }
+
+  /// SA-12 — the pinned sparks, first and with no heading, then the others under "Sparks · 3", which counts them and
+  /// goes when there are none.
+  private func gridAndRows(_ sparks: ChatSparks, now: Int64) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if !sparks.pins.isEmpty {
+        ChatPins(
+          pins: sparks.pins, ledger: ledger, now: now, onWake: onWake, onOpen: { thread = $0 }, onOpenPane: onOpenPane
+        )
+        .padding(.top, 22)
+      }
+      if let count = sparks.count {
+        HStack(spacing: 4) {
+          Text(ChatWords.sparks)
+          Text("·")
+          Text("\(count)")
+        }
+        .chromeGroupHead()
+        .frame(minHeight: 30)
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 8)
+        ForEach(Array(sparks.rows.enumerated()), id: \.element.id) { index, entry in
+          ChatRow(
+            entry: entry, mark: ledger.mark(of: entry), now: now, separated: index > 0,
+            landing: landing.face(of: entry.spark.id), onFaceBox: { landing.row(entry.spark.id, box: $0) },
+            onWake: onWake, onOpen: { thread = entry.spark.id }, onOpenPane: onOpenPane)
+        }
+      }
+    }
   }
 
   /// IOS-12d (PC-D4 A; Q7) — Needs you heads the list while anything waits: one card per spark's item, oldest asked
@@ -466,7 +493,6 @@ struct ChatRow: View {
   static let face: CGFloat = 48
   static let side: CGFloat = 16
   static let gap: CGFloat = 12
-  static let dot: CGFloat = 10
   /// The statuses a face moves through while its spark works: "live while it works" (§2.10's table), the Mac's
   /// `AT_WORK` (ChatPanelView.tsx). Any other status is a still.
   static let atWork: Set<SparkStatus> = [.thinking, .planning, .searching, .reviewing, .running, .focus]
@@ -505,11 +531,7 @@ struct ChatRow: View {
             .foregroundStyle(entry.needsYou ? ChromePalette.attention : ChromePalette.inkTertiary)
             .lineLimit(1)
           Spacer(minLength: 0)
-          if let mark {
-            Circle()
-              .fill(mark == .needs ? ChromePalette.attention : ChromePalette.info)
-              .frame(width: Self.dot, height: Self.dot)
-          }
+          if let mark { ChatDot(mark: mark) }
         }
       }
     }
@@ -533,10 +555,15 @@ struct ChatRow: View {
     .accessibilityActions { acts }
   }
 
+  private var acts: some View { Self.acts(entry, onWake: onWake, onOpenPane: onOpenPane) }
+
   /// §8's row menu, in its order: **Open its pane** while its own run is live, then **Wake** while it sleeps (IOS-12c,
-  /// `ChatThreadActs.menu`, the thread's ⋯ too). Put to sleep and Its profile join when the phone has their doors.
+  /// `ChatThreadActs.menu`, the thread's ⋯ too), on a row and on a pin in the grid (SA-12). Put to sleep and Its profile
+  /// join when the phone has their doors.
   @ViewBuilder
-  private var acts: some View {
+  static func acts(
+    _ entry: SparkEntry, onWake: @escaping (SparkSummary) -> Void, onOpenPane: @escaping (AgentRemoteRow) -> Void
+  ) -> some View {
     ForEach(ChatThreadActs.menu(entry), id: \.self) { act in
       switch act {
       case .openPane:
@@ -547,5 +574,19 @@ struct ChatRow: View {
         Button(ChatWords.wake) { onWake(entry.spark) }
       }
     }
+  }
+}
+
+/// A spark's dot (PC-L5), on its row and before its name in the grid: orange for a need until its thread is opened,
+/// else cyan while unread.
+struct ChatDot: View {
+  let mark: ThreadMark
+
+  static let size: CGFloat = 10
+
+  var body: some View {
+    Circle()
+      .fill(mark == .needs ? ChromePalette.attention : ChromePalette.info)
+      .frame(width: Self.size, height: Self.size)
   }
 }
