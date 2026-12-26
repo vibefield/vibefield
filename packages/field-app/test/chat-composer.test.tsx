@@ -991,6 +991,49 @@ describe('Send (DESIGN.md §8 "Chat\'s composer")', () => {
     expect([editor().textContent, document.activeElement]).toEqual(["", elsewhere]);
   });
 
+  it("keeps the caret's place in what you typed while a send ran (SA-7)", async () => {
+    let finish: (outcome: ThreadSendOutcome) => void = () => undefined;
+    await mountComposer(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    typeText("run the tests");
+    press(editor(), { key: "Enter" });
+    typeOn(" and then the docs");
+    // back to just after "and", as an arrow or a click leaves it
+    act(() => {
+      document.getSelection()?.collapse(editor().firstChild as Text, "run the tests and".length);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await act(async () => finish(road.queued));
+    const caret = document.getSelection();
+    expect([caret?.anchorNode?.textContent, caret?.anchorOffset]).toEqual([
+      "and then the docs",
+      "and".length,
+    ]);
+  });
+
+  it("takes the @ you were typing with its row as a send ends under the open list (SA-7)", async () => {
+    let finish: (outcome: ThreadSendOutcome) => void = () => undefined;
+    await mountComposer(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    typeText("run the tests");
+    press(editor(), { key: "Enter" });
+    typeOn(" @vib");
+    await settle();
+    await act(async () => finish(road.queued));
+    await settle();
+    press(editor(), { key: "Enter" });
+    expect(chipLabels()).toEqual(["vibe-field"]);
+    expect(editor().textContent).not.toContain("@vib");
+  });
+
   it("clears only what a send carried: what was typed while it ran stays in the draft", async () => {
     let finish: (outcome: ThreadSendOutcome) => void = () => undefined;
     const mounted = await mountComposer(

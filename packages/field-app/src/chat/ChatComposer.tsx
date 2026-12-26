@@ -40,6 +40,7 @@ import {
   draftBlank,
   draftCarried,
   draftMessage,
+  draftOffset,
   draftSendable,
   draftStills,
   insertChipAt,
@@ -132,6 +133,9 @@ function chipsOf(parts: readonly DraftPart[]): Map<string, DraftChip> {
   for (const part of parts) if (part.kind === "chip") chips.set(part.chip.id, part.chip);
   return chips;
 }
+
+/** How many places a draft is long, as the caret moves. */
+const placesIn = (parts: readonly DraftPart[]): number => draftOffset(parts, parts.length, 0);
 
 /** The agent's menu while it stands in @'s box: whose chip, its hot model row, and where the box grew from. */
 interface MenuOpen {
@@ -327,6 +331,11 @@ export function ChatComposer({
   useEffect(() => {
     if (known.current.has(parked)) return;
     known.current.add(parked);
+    // what a send carried goes from the draft's front, so the caret's place is counted from the draft's end
+    if (caretMemo.current !== null) {
+      const fromEnd = placesIn(partsRef.current) - caretMemo.current;
+      caretMemo.current = Math.max(0, placesIn(parked) - fromEnd);
+    }
     chips.current = chipsOf(parked);
     redraw(parked, null);
   }, [parked, redraw]);
