@@ -9,6 +9,12 @@
   z-index: 64;
   inset: 0;
   pointer-events: none;
+}
+
+/* Open, it is the window's: nothing under it moves the window. Closed it says nothing of that: it still covers the whole
+   window, the last thing said over a point decides, and one closed layer's `no-drag` left no strip to move the window
+   by (SA-13, 2026-12-26). */
+.vf-plugins[data-open="true"] {
   -webkit-app-region: no-drag;
 }
 

@@ -15,6 +15,11 @@
   z-index: 30;
   inset: 0;
   pointer-events: none;
+}
+
+/* Raised, a press on it moves no window. Down it says nothing of that, for it still covers the whole window
+   (peek.css says why; SA-13, 2026-12-26). */
+.vf-pegboard[data-open="true"] {
   -webkit-app-region: no-drag;
 }
 
