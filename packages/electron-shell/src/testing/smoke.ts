@@ -240,6 +240,7 @@ import {
   vitalsRowSummary,
 } from "./smoke-vitals";
 import { keepFromPerson, keepSmokeWindow, smokeWindow, smokeWindowsFocused } from "./smoke-window";
+import { hatchRowSparks, sparksRowRungs } from "./sparks-row-rungs";
 import { timelinePastRungs } from "./timeline-past-rungs";
 import {
   HISTORY_SEED_WORDS,
@@ -12230,6 +12231,11 @@ export async function runSmokeGodview(opts: {
     verdict["timelineNoRecord"] = pastRungs.timelineNoRecord;
     verdict["timelineOpensEnded"] = pastRungs.timelineOpensEnded;
 
+    // THE SPARKS' ROW'S OWN SPARKS (SA-13, 2026-12-26; `sparks-row-rungs.ts`) — hatched here, after every row that
+    //      counts the agents that run and before the first of History's: `historyResumeAtModelRung`, the last of them,
+    //      takes the stub's newest session for the one New agent started. The rungs that pin them run after the deck's.
+    const rowSparks = await hatchRowSparks(opts.handle, opts.typedAgent);
+
     // HISTORY'S OWN ACTS (PJ-4, H6 and R4) — after Jump to, whose end leaves
     //      the seeded session ended (its row says Resume): ②'s New agent starts
     //      the typed stub in ③'s folder (the line, fieldd's run and the stub's
@@ -12279,6 +12285,20 @@ export async function runSmokeGodview(opts: {
     //      and buttons as holes, the frame's one search button standing in it
     //      and opening the Peek — and restore brings the sheet back at its top.
     verdict["deckMaximized"] = await deckMaximizeRung(win, deckRungs);
+    // THE SPARKS' ROW, AND A SPARK'S CHAT OVER THE TERMINALS (SA-13, 2026-12-26; `sparks-row-rungs.ts`): from Canvas a
+    //      star opens the chat, its word goes to Chat and back, Esc folds it; ⌘2 with the caret in it, and Esc back to the
+    //      terminal it was opened from; then the row in the terminals' title bar, pressed there. After the deck's rungs,
+    //      whose road into that bar it takes, and before the run New agent started is ended: its terminal is the one in
+    //      use. It takes its pins off and leaves the terminals up, as they were.
+    const sparksRow = await sparksRowRungs(win, {
+      handle: opts.handle,
+      sparks: rowSparks,
+      deck,
+      pressViewKey: (view) => pressViewKey(win, view),
+      focusTerminal: () => focusDeck(win),
+    });
+    console.log(`SMOKE_GODVIEW_SPARKS_ROW ${JSON.stringify(sparksRow)}`);
+    verdict["sparksRow"] = sparksRow;
     // PJ-6 (Q4) — the run New agent started at a model, ended and resumed by
     //      its record: it starts at the model and the effort again. After the
     //      deck's rungs, whose swarm calls the terminals up through its body.

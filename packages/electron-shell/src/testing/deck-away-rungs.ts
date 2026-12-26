@@ -115,7 +115,7 @@ async function stageNow(win: BrowserWindow): Promise<StageNow> {
 
 /** The page once no travel is under way — the fall's 300ms, the rise's 480ms,
  * each with its two frames of grace. */
-async function stageAtRest(win: BrowserWindow, what: string): Promise<StageNow> {
+export async function stageAtRest(win: BrowserWindow, what: string): Promise<StageNow> {
   const deadline = Date.now() + 5_000;
   let seen: StageNow | null = null;
   while (Date.now() < deadline) {
@@ -126,7 +126,8 @@ async function stageAtRest(win: BrowserWindow, what: string): Promise<StageNow> 
   throw new Error(`${what}: the sheet was still travelling after 5s (${JSON.stringify(seen)})`);
 }
 
-async function click(win: BrowserWindow, selector: string, what: string): Promise<string> {
+/** The page's own click on what `selector` finds, waited for; answers its accessible name. */
+export async function click(win: BrowserWindow, selector: string, what: string): Promise<string> {
   const deadline = Date.now() + 20_000;
   let seen = "";
   while (Date.now() < deadline) {
