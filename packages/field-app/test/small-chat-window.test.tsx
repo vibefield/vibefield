@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Entity, setWidgetProps } from "@vibecook/ice";
 import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
+import { attachKeymap } from "@vibecook/ice/react";
 import {
   AGENT_CATALOG,
   type AgentFieldRow,
@@ -50,6 +51,7 @@ import type { ThreadPortsLike } from "../src/chat/thread-ports";
 import { FIXTURE_NATIVE } from "../src/design-system/profiles-fixtures";
 import { SelectionBar } from "../src/field/desk/bar/SelectionBar";
 import { deskObjects, type MountedDesk, publishDesk } from "../src/field/desk/desk-door";
+import { DESK_KEYMAP } from "../src/field/desk/desk-keys";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import { type CardTarget, cardTargets } from "../src/frame/cards/card-targets";
 import { type Card, namedTextCardOf, pictureCardOf } from "../src/frame/cards/cards-model";
@@ -68,6 +70,7 @@ import {
 import { resetStatusLineForTest } from "../src/frame/status-line";
 import { ViewFrame } from "../src/frame/ViewFrame";
 import {
+  getActiveView,
   requestView,
   resetActiveViewForTest,
   useActiveView,
@@ -470,6 +473,8 @@ afterEach(() => {
   inCommit = nothing;
   act(() => root?.unmount());
   root = null;
+  // a sentence whose chat went under it is over by a press
+  window.dispatchEvent(new PointerEvent("pointerdown"));
   for (const away of putAway.reverse()) away();
   putAway = [];
   HTMLElement.prototype.focus = realFocus;
@@ -609,6 +614,54 @@ async function pressOn(on: Element): Promise<void> {
 }
 const pressAct = (name: string): Promise<void> =>
   pressOn($(`.vf-small-chat-acts button[aria-label="${name}"]`));
+
+/** The desk, as its selection bar reads it, with a note that has words selected on it, and its own keys, which ICE hears on
+ * the window. */
+async function selectNote() {
+  const ce = createFieldEngine(buildRegistry());
+  await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
+  const made = deskObjects(ce, "desk.note")[0]?.entity as Entity;
+  const doc = ce.docs.current()?.store;
+  if (doc === undefined) throw new Error("no document");
+  setWidgetProps(doc, ce.world, made, { text: "Ship the desk by Friday." });
+  ce.world.sync();
+  ce.ops.setSelection([made]);
+  const anchor = {
+    box: { x0: 400, y0: 300, x1: 600, y1: 450 },
+    count: 1,
+    locked: false,
+    gesturing: false,
+    editing: false,
+    view: { width: 1180, height: 780 },
+    rulers: { margin: 0, band: 26 },
+  };
+  const desk = {
+    engine: ce,
+    handle: {
+      selection: { anchor: () => anchor, subscribe: () => nothing },
+      pick: () => null,
+      tryOn: nothing,
+      canvas: document.createElement("canvas"),
+      status: () => ({ state: "ready" }),
+      capture: async () => undefined,
+      perf: () => ({ frames: 0 }),
+      dirty: () => false,
+    },
+    generation: 1,
+    mount: 0,
+    theme: "light",
+    words: (type: string) => ({ type, title: "Note", state: null, label: "Note" }),
+  } as unknown as MountedDesk;
+  putAway.push(() => ce.dispose());
+  putAway.push(attachKeymap(ce, window, DESK_KEYMAP));
+  await act(async () => void putAway.push(publishDesk(desk)));
+  /** how many notes lie on the desk */
+  const notes = (): number => {
+    ce.world.sync();
+    return deskObjects(ce, "desk.note").length;
+  };
+  return { notes };
+}
 
 // ── THE ROWS ─────────────────────────────────────────────────────────────────
 
@@ -787,6 +840,96 @@ describe("whose chat it is", () => {
     // it is held now: gone, it is let go
     await field.hears([VELA]);
     expect(smallChatNow()).toBeNull();
+  });
+});
+
+describe("what you go on typing once a chat has gone with its spark", () => {
+  /** Over Canvas, with a note selected on it, Juno leaves the list while you write to it. */
+  async function goes() {
+    const field = await stand([VELA, pinned(JUNO)]);
+    const desk = await selectNote();
+    await chord("5");
+    await types("half a ");
+    await field.hears([VELA]);
+    expect([smallChatNow(), document.activeElement]).toEqual([null, document.body]);
+    return desk;
+  }
+
+  it("is no key of the desk's: B opens nothing and ⌫ deletes nothing, ⌘2 shows Godview still, and a press gives the desk its keys again", async () => {
+    const { notes } = await goes();
+    const stood = notes();
+    await types("b");
+    await press("Backspace");
+    expect([surfaceNow, notes()]).toEqual([null, stood]);
+    await chord("2");
+    expect(getActiveView()).toBe("godview");
+    // nor is it once you are back, with nothing done meanwhile that would give it the keyboard
+    await chord("1");
+    await types("b");
+    expect([getActiveView(), surfaceNow]).toEqual(["canvas", null]);
+    await pressOn($(".desk"));
+    await press("Backspace");
+    expect(notes()).toBe(stood - 1);
+    await press("b");
+    expect(surfaceNow).toBe("objects");
+  });
+
+  it.each([
+    // which goes on, to what it comes to
+    ["Tab", async () => expect(await press("Tab")).toBe(false)],
+    ["Escape", () => press("Escape")],
+    [
+      "something else that takes the keyboard and hears a key",
+      async () => {
+        act(() => note().focus());
+        await types("x");
+        expect(note()).toMatchObject({ value: "x" });
+      },
+    ],
+  ])("is over by %s, and the keys are the desk's again", async (_, ends) => {
+    await goes();
+    await types("b");
+    expect(surfaceNow).toBeNull();
+    await ends();
+    act(() => (document.activeElement as HTMLElement).blur());
+    await press("b");
+    expect(surfaceNow).toBe("objects");
+  });
+
+  it("lets a chord with ⌘ through, which is no part of a sentence", async () => {
+    const { notes } = await goes();
+    const stood = notes();
+    expect(await chord("d")).toBe(true);
+    expect(notes()).toBe(stood + 1);
+  });
+
+  it("is nobody's either where the keyboard was in the chat and not in its message", async () => {
+    const field = await stand([pinned(JUNO)]);
+    await chord("5");
+    await pressOn($(".vf-small-chat-head"));
+    expect(document.activeElement).toBe($(".vf-small-chat-glass"));
+    await field.hears([VELA]);
+    await types("b");
+    expect(surfaceNow).toBeNull();
+  });
+
+  it("is only ever what was typed in the chat: B is the desk's at once where the keyboard was elsewhere, or where Chat has had the chat", async () => {
+    const field = await stand([VELA, pinned(JUNO)]);
+    await chord("5");
+    await types("half a ");
+    // the chat is drawn again while you write in it
+    await field.moves([run(JUNO, "working")]);
+    await chord("4");
+    act(() => (document.activeElement as HTMLElement).blur());
+    await chord("1");
+    await press("b");
+    expect(surfaceNow).toBe("objects");
+    await chord("5");
+    act(() => (document.activeElement as HTMLElement).blur());
+    await field.hears([VELA]);
+    expect([smallChatNow(), surfaceNow]).toEqual([null, null]);
+    await press("b");
+    expect(surfaceNow).toBe("objects");
   });
 });
 
@@ -1113,45 +1256,6 @@ describe("a terminal that comes up behind it", () => {
 });
 
 describe("⌘C, with a note selected on the desk", () => {
-  /** The desk, as its selection bar reads it, with a note that has words selected on it. */
-  async function selectNote(): Promise<void> {
-    const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
-    const made = deskObjects(ce, "desk.note")[0]?.entity as Entity;
-    const doc = ce.docs.current()?.store;
-    if (doc === undefined) throw new Error("no document");
-    setWidgetProps(doc, ce.world, made, { text: "Ship the desk by Friday." });
-    ce.world.sync();
-    ce.ops.setSelection([made]);
-    const anchor = {
-      box: { x0: 400, y0: 300, x1: 600, y1: 450 },
-      count: 1,
-      locked: false,
-      gesturing: false,
-      editing: false,
-      view: { width: 1180, height: 780 },
-      rulers: { margin: 0, band: 26 },
-    };
-    const desk = {
-      engine: ce,
-      handle: {
-        selection: { anchor: () => anchor, subscribe: () => nothing },
-        pick: () => null,
-        tryOn: nothing,
-        canvas: document.createElement("canvas"),
-        status: () => ({ state: "ready" }),
-        capture: async () => undefined,
-        perf: () => ({ frames: 0 }),
-        dirty: () => false,
-      },
-      generation: 1,
-      mount: 0,
-      theme: "light",
-      words: (type: string) => ({ type, title: "Note", state: null, label: "Note" }),
-    } as unknown as MountedDesk;
-    putAway.push(() => ce.dispose());
-    await act(async () => void putAway.push(publishDesk(desk)));
-  }
   const cards = (): readonly Card[] => cardsStore.snapshot().cards;
   afterEach(() => {
     for (const card of cards()) cardsStore.remove(card.id);

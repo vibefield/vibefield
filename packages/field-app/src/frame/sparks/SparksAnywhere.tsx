@@ -20,7 +20,7 @@ import { isNewTerminalChord, listenForProductChord } from "../../field/product-c
 import { isField } from "../cards/caret";
 import { useGodviewDeckMaximized } from "../deck-door";
 import type { FrameSurface } from "../frame-surface";
-import { dropRepeatsOf } from "../held-key";
+import { dropRepeatsOf, dropRestOfSentence } from "../held-key";
 import { useFindStep } from "../Peek";
 import { openSparkChat, publishSparkChatDoor, type StarBox } from "../spark-chat-door";
 import { requestView } from "../view-state";
@@ -227,7 +227,7 @@ function ChatFromRow({
 }): ReactElement {
   const { spark, open, from, seq } = small;
   const shown = useSparkShown(spark);
-  const { root, onEscape } = useChatKeyboard(small, settingsOpen, keys);
+  const { root, onEscape } = useChatKeyboard(small, shown !== null, settingsOpen, keys);
   // Chat's own view takes the chat down: an opening by hand before this one was drawn is none of its own
   const [first] = useState(seq);
 
@@ -286,9 +286,10 @@ function giveBack(field: HTMLElement, caret: Caret | null): void {
  * each opening. Here is where it goes as the chat folds, back to what had it before; that it stays in the chat as another
  * spark's takes the place, and is in the message again once Settings, `under` which the chat stood, has gone; and that
  * while you write in the chat, no terminal that comes up behind it takes it from you. A chat that goes for good gives it to
- * nothing: what you were still typing would run in the terminal it went back to. */
+ * nothing: what you were still typing would run in the terminal it went back to. Nor is that the desk's. */
 function useChatKeyboard(
   { spark, open, seq }: SmallChatNow,
+  listed: boolean,
   under: boolean,
   keys: ViewKeys,
 ): { readonly root: RefObject<HTMLElement | null>; readonly onEscape: () => void } {
@@ -385,6 +386,14 @@ function useChatKeyboard(
       if (pressed !== null) dropRepeatsOf(pressed);
     };
   }, [open, seq, keys]);
+
+  // A spark that leaves the list takes its chat with it (`SmallChat.tsx`), and nothing has the keyboard then: what you were
+  // still typing is no terminal's, where it might go back to, nor the desk's.
+  const stood = useRef(listed);
+  useLayoutEffect(() => {
+    if (stood.current && !listed && had.current !== null) dropRestOfSentence();
+    stood.current = listed;
+  }, [listed]);
 
   // Settings gives the keyboard back itself, to what had it as its panel is first drawn. The first time in a window that is
   // once its code has come, and by then the browser has taken the keyboard from the chat, which is out of reach.
