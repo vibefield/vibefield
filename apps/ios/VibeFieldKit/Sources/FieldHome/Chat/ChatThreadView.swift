@@ -47,6 +47,9 @@ struct ChatThreadView: View {
   static let leadGap: CGFloat = 12
   static let rowGap: CGFloat = 14
   static let headFace: CGFloat = 30
+  /// The stage round the head's face: half again its box, as a still's picture is (§2.10), so its ring and its badge are
+  /// whole.
+  static let headStage: CGFloat = SparkStills.box(size: headFace)
   /// Your words at most this share of the column (§8).
   static let bubbleShare: CGFloat = 0.82
 
@@ -190,7 +193,9 @@ struct ChatThreadView: View {
         SparkStageHost {
           SparkFaceView(
             seed: entry.spark.seed, status: entry.status.rawValue, size: Self.headFace,
-            live: ChatRow.atWork.contains(entry.status))
+            live: ChatRow.atWork.contains(entry.status)
+          )
+          .frame(width: Self.headStage, height: Self.headStage)
         }
         .frame(width: Self.headFace, height: Self.headFace)
         VStack(alignment: .leading, spacing: 1) {

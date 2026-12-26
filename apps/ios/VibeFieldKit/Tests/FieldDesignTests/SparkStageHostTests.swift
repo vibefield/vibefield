@@ -64,6 +64,31 @@ struct SparkStageHostTests {
     #expect(abs(box.width - Self.size) < 0.5 && abs(box.height - Self.size) < 0.5)
   }
 
+  @Test("the one layer stands in the seat that is in a window, whichever of two leaves")
+  func seats() throws {
+    let layer = try #require(SparkStageHolder().layer)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let first = SparkStageSeat(holding: layer)
+    let second = SparkStageSeat(holding: layer)
+    for seat in [first, second] {
+      seat.frame = CGRect(x: 10, y: 20, width: 45, height: 40)
+      window.addSubview(seat)
+      #expect(layer.superview === seat)
+      #expect(layer.frame == CGRect(x: 0, y: 0, width: 45, height: 40))
+    }
+    first.removeFromSuperview()
+    #expect(layer.superview === second)
+    window.addSubview(first)
+    #expect(layer.superview === first)
+    first.removeFromSuperview()
+    #expect(layer.superview === second)
+    // a page left and come back to: its own seat still has the layer
+    second.removeFromSuperview()
+    #expect(layer.window == nil)
+    window.addSubview(second)
+    #expect(layer.superview === second && layer.window === window)
+  }
+
   static var page: some View {
     SparkStageHost {
       VStack(alignment: .leading, spacing: 0) {

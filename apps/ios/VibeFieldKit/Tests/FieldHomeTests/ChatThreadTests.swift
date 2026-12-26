@@ -3,7 +3,9 @@ import FieldDesign
 import FieldHistory
 import FieldProduct
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 
 // HR-V7 (vfp-6b) — rosetta's own shapes a scripted session answers with, by name alone: the module's `JSONValue` would
 // meet FieldProduct's
@@ -168,6 +170,26 @@ struct ChatThreadTests {
     ledger.show(ChatThreads.onScreen(tab: .chat, thread: nil), asks)
     ledger.read(answered)
     #expect(ledger.mark(of: velaAnswered) == .needs)
+  }
+
+  // MARK: - The head
+
+  @Test("SA-12: while its spark works, its star stands in the thread's head, on a stage with room for its ring")
+  func headStar() async throws {
+    let feed = await heard(Door())
+    let juno = try #require(ChatPinsTests.atWork([try ChatPinsTests.spark("Juno", seed: 9)]).first)
+    let page = NavigationStack { ChatThreadView(entry: juno, feed: feed, away: nil, onOpenPane: { _ in }) }
+    let shown = try await HostedPage.show(page) { $0.faces.count == 1 }
+    defer { shown.close() }
+    #expect(shown.stages.count == 1)
+    let star = try #require(shown.faces.first)
+    #expect(star.face.size == 30)
+    // its ring and its badge pass its box, by a quarter of it at each side
+    let stage = try #require(shown.stages.first).bounds
+    #expect(stage.contains(star.box.insetBy(dx: -7, dy: -7)), "the star's box is \(star.box) on a stage of \(stage)")
+    // and the head gives it its 30 and no more: it stands at the title's own edge
+    let title = try #require(shown.title)
+    #expect(abs(star.face.frame.minX - title.minX) < 1, "the star stands at \(star.face.frame), the title at \(title)")
   }
 
   // MARK: - The reader

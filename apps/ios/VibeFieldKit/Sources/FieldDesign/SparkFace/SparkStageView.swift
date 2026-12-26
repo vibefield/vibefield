@@ -28,6 +28,8 @@ public final class SparkStageLayer: MTKView, MTKViewDelegate, SparkStageDrawer {
   /// Three frames in flight at most: a rows texture is never rewritten while the GPU reads it.
   private let inFlight = DispatchSemaphore(value: 3)
   private let start = CACurrentMediaTime()
+  /// The places made for this layer (`SparkStageSeat`): it stands in one of them.
+  fileprivate let seats = NSHashTable<SparkStageSeat>.weakObjects()
 
   init(renderer: SparkStarRenderer) throws {
     self.renderer = renderer
@@ -210,10 +212,51 @@ final class SparkStageHolder {
   }
 }
 
+/// Where the stage's layer stands on screen: a seat made each time SwiftUI asks for the view, never the layer itself.
+/// *Corrected 2026-12-26 (SA-12):* it handed the one layer out as the view. SwiftUI may make a view twice and take the
+/// first away, as it does at the head of a thread, in the navigation bar. The layer then left the window with the first,
+/// and the star there was a blank for as long as its spark worked.
 struct SparkStageLayerView: UIViewRepresentable {
   let layer: SparkStageLayer
 
-  func makeUIView(context: Context) -> SparkStageLayer { layer }
+  func makeUIView(context: Context) -> SparkStageSeat { SparkStageSeat(holding: layer) }
 
-  func updateUIView(_ view: SparkStageLayer, context: Context) {}
+  func updateUIView(_ seat: SparkStageSeat, context: Context) {}
+}
+
+/// A place for a stage's layer, which it fills. The last seat to enter a window has the layer, and when that one leaves,
+/// a seat still in a window takes it.
+final class SparkStageSeat: UIView {
+  private let held: SparkStageLayer
+
+  init(holding held: SparkStageLayer) {
+    self.held = held
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    held.seats.add(self)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      take()
+    } else if held.superview === self {
+      held.seats.allObjects.first { $0.window != nil }?.take()
+    }
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    if held.superview === self { held.frame = bounds }
+  }
+
+  private func take() {
+    if held.superview !== self { addSubview(held) }
+    held.frame = bounds
+  }
 }

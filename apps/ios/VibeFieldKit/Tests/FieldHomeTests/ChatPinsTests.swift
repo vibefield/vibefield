@@ -240,6 +240,15 @@ struct HostedPage {
     window.rootViewController = nil
   }
 
+  /// Where the navigation bar's title stands in the window.
+  var title: CGRect? {
+    func bar(in view: UIView) -> UINavigationBar? {
+      (view as? UINavigationBar) ?? view.subviews.lazy.compactMap(bar(in:)).first
+    }
+    guard let title = bar(in: window)?.topItem?.titleView else { return nil }
+    return title.convert(title.bounds, to: nil)
+  }
+
   /// Every stage's layer in the window.
   var stages: [SparkStageLayer] {
     func layers(in view: UIView) -> [SparkStageLayer] {
