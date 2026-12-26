@@ -16,13 +16,16 @@ import {
   EAR_HEARD,
   EAR_ON,
   holdBar,
+  holdUnderSettings,
   judgeBarDrag,
   judgeBarRow,
+  judgeCaretAt,
   judgeFolded,
   judgeGivenBack,
   judgeInChat,
   judgeKeptCaret,
   judgeOpened,
+  judgeUnderSettings,
   type Page,
   READ_BAR,
   READ_CHAT,
@@ -50,6 +53,7 @@ const open = (over: Partial<SparkChatSeen> = {}, small: Partial<Small> = {}): Sp
     shown: true,
     box: chatPlaceIn(WINDOW, false),
     draft: "carryon",
+    caret: 7,
     ...small,
   },
   chat: null,
@@ -221,6 +225,122 @@ describe("Esc gives the caret back to the terminal it came from", () => {
     expect(judgeGivenBack(folded(), folded())).toEqual([
       expect.stringMatching(/no terminal had the keyboard before/),
     ]);
+  });
+});
+
+describe("Settings over a spark's chat", () => {
+  /** Settings has the keyboard, and the chat stands under it as it was. */
+  const under = (over: Partial<SparkChatSeen> = {}, small: Partial<Small> = {}): SparkChatSeen =>
+    open({ keyboard: "Settings", ...over }, { reach: false, caret: null, ...small });
+
+  it("passes the chat out of reach under it, its message kept", () => {
+    expect(judgeUnderSettings(under(), "carryon")).toEqual([]);
+  });
+
+  it.each<[string, SparkChatSeen, RegExp]>([
+    ["a chat that folded", folded(), /no longer open/],
+    ["one that is gone", under({ small: null }), /no longer open/],
+    ["Settings that never came", open({}, { reach: false }), /it is with the message/],
+    ["Settings without the keyboard", under({ keyboard: "nothing" }), /it is with nothing/],
+    ["a chat still in reach", under({}, { reach: true }), /can still be reached/],
+    ["a message that lost its words", under({}, { draft: "" }), /holds "", not "carryon"/],
+  ])("refuses %s", (_, seen, says) => {
+    expect(judgeUnderSettings(seen, "carryon")).toEqual([expect.stringMatching(says)]);
+  });
+
+  it("wants the caret back in the message where it stood, not at an end of it, nor on the page", () => {
+    const want = { spark: VELA, draft: "carryon", caret: 5 };
+    expect(judgeCaretAt(open({}, { caret: 5 }), want)).toEqual([]);
+    for (const caret of [0, 7, null])
+      expect(judgeCaretAt(open({}, { caret }), want)).toEqual([
+        `the caret stands after ${caret} letters of its message, not after 5`,
+      ]);
+    expect(judgeCaretAt(open({ keyboard: "nothing" }, { caret: 5 }), want)).toEqual([
+      expect.stringMatching(/keyboard is with nothing/),
+    ]);
+  });
+
+  describe("the whole rung", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** What a window does wrong: as Settings closes for the `time`th time the keyboard goes to `keyboard`, or the caret to
+     * after `caret` letters; `deaf`: ⌘, opens nothing. */
+    interface Broken {
+      readonly time?: 1 | 2;
+      readonly keyboard?: string;
+      readonly caret?: number;
+      readonly deaf?: boolean;
+    }
+    /** What the rung says of such a window, on Canvas with Vela pinned: what her message held, or why it is red. */
+    const said = async (broken: Broken = {}): Promise<string> => {
+      let [chat, settings, closed] = [false, false, 0];
+      let [draft, caret, keyboard] = ["", 0, "the message"];
+      const page: Page = {
+        js: <T>() => Promise.resolve(true as T),
+        chat: async () => {
+          if (!chat) return folded({}, { draft, caret: null });
+          return settings ? under({}, { draft }) : open({ keyboard }, { draft, caret });
+        },
+        press: () => Promise.reject(new Error("nothing is pressed here")),
+        type: async (text) => {
+          if (settings || keyboard !== "the message") return;
+          draft = draft.slice(0, caret) + text + draft.slice(caret);
+          caret += text.length;
+        },
+        left: () => {
+          caret -= 1;
+        },
+        escape: () => {
+          if (!settings) chat = false;
+          else {
+            settings = false;
+            closed += 1;
+            if (closed === broken.time) {
+              keyboard = broken.keyboard ?? keyboard;
+              caret = broken.caret ?? caret;
+            }
+          }
+        },
+      };
+      const rung = holdUnderSettings(page, { id: VELA, name: "Vela" }, (key) => {
+        if (key === "5") chat = true;
+        else settings = broken.deaf !== true;
+      }).then(
+        (held) => JSON.stringify(held),
+        (error: Error) => error.message,
+      );
+      await vi.runAllTimersAsync();
+      return await rung;
+    };
+
+    it("passes a window that puts each letter where the caret stood", async () => {
+      expect(await said()).toBe('["settxle","settxyle"]');
+    });
+
+    it("refuses one that leaves the keyboard on the page, the first time or the second", async () => {
+      const lost = /keyboard is with nothing/;
+      const first = await said({ time: 1, keyboard: "nothing" });
+      expect(first).toMatch(/^Esc in Settings, the first time: /);
+      expect(first).toMatch(lost);
+      const second = await said({ time: 2, keyboard: "nothing" });
+      expect(second).toMatch(/^Esc in Settings, the second time: /);
+      expect(second).toMatch(lost);
+    });
+
+    it("refuses one that puts the caret at the message's end", async () => {
+      expect(await said({ time: 1, caret: 6 })).toMatch(
+        /stands after 6 letters of its message, not after 4/,
+      );
+    });
+
+    it("refuses one where ⌘, opens nothing", async () => {
+      expect(await said({ deaf: true })).toMatch(/^⌘, over the chat, the first time: /);
+    });
   });
 });
 
@@ -405,6 +525,7 @@ describe("the whole of what BAR holds while the bar stands", () => {
         up = what === broken.deaf ? "" : what;
       },
       type: () => Promise.reject(new Error("nothing is typed in the bar")),
+      left: () => undefined,
       escape: () => {
         if (up !== broken.stays) up = "";
       },
@@ -501,6 +622,11 @@ describe("the rungs read what the field ships", () => {
       [".vf-godview-deck-lip", ".vf-godview-deck-grip-hit"],
       ["vf-godview-deck-lip", "vf-godview-deck-grip-hit"],
     ],
+    [
+      "panels/SettingsDialog.tsx",
+      [".vf-settings-dialog"],
+      ["vf-settings-dialog", "ref={dialogRef}"],
+    ],
     ["frame/ViewCover.tsx", ['[data-cover-view="assistant"]'], ['data-cover-view="assistant"']],
   ])("names nothing %s doesn't draw", (path, named, drawn) => {
     for (const name of named) expect(rungs, name).toContain(name);
@@ -525,5 +651,10 @@ describe("where they stand in smoke:godview", () => {
   it("runs after the deck's rungs, and while the run New agent started still has its terminal", () => {
     expect(at("await sparksRowRungs(")).toBeGreaterThan(at("await deckMaximizeRung("));
     expect(at("await sparksRowRungs(")).toBeLessThan(at("await historyResumeAtModelRung("));
+  });
+
+  it("opens Settings over a chat in the page the warm open loaded, before anything else opens there", () => {
+    expect(at("await settingsOverChatRung(")).toBeGreaterThan(at('verdict["coldOpenWarm"] = JSON'));
+    expect(at("await settingsOverChatRung(")).toBeLessThan(at("await peekPhotosRung("));
   });
 });

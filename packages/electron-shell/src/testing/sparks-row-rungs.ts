@@ -20,7 +20,10 @@ import { readTypedAgentCalls, type StagedTypedAgent } from "./typed-agent";
 //              the caret back to that terminal;
 //   BAR        with the terminals maximized the row stands in their title bar, clear of the grip and of the deck's own
 //              buttons; a press on Apps, on Search and on a star there is that control's; a hand's press on any of the
-//              three does not move the window, and one between two stars does.
+//              three does not move the window, and one between two stars does;
+//   SETTINGS   in a page that has not opened Settings yet, whose code comes a moment after ⌘,: it opens over a chat with
+//              the caret two letters back in a word, Esc closes it, and the next letter lands where the caret stood; and
+//              once more, with that code there. Run apart from the three, once the smoke has loaded the page again.
 //
 // Its sparks are its own, two of them, hatched through this run's daemon on the typed agent's stub (`typed-agent.ts`) and
 // pinned for these rungs alone. They are hatched before History's own acts and never after: `historyResumeAtModelRung`
@@ -78,12 +81,15 @@ export interface SparkChatSeen {
     readonly shown: boolean;
     readonly box: Box;
     readonly draft: string | null;
+    /** how many letters of its message stand before the caret; null: it is not there */
+    readonly caret: number | null;
   } | null;
   /** the thread Chat's own view draws; null: none, for another stands */
   readonly chat: { readonly spark: string | null; readonly draft: string | null } | null;
   /** the composers in the page, wherever they stand */
   readonly composers: number;
-  /** what has the keyboard: "the message", "the chat", "terminal ‹its pane›", "nothing", or the element's own name */
+  /** what has the keyboard: "the message", "the chat", "terminal ‹its pane›", "Settings", "nothing", or the element's own
+   * name */
   readonly keyboard: string;
   /** the window is the one in use (`document.hasFocus()`): a terminal asks for the keyboard in no other */
   readonly inUse: boolean;
@@ -93,6 +99,14 @@ export interface SparkChatSeen {
 export const READ_CHAT = `(() => {
   const glass = document.querySelector(".vf-small-chat-glass");
   const draftIn = (root) => root?.querySelector(".vf-chat-input")?.textContent ?? null;
+  const caretIn = (input) => {
+    const said = getSelection();
+    if (!input?.contains(said?.focusNode ?? null)) return null;
+    const before = document.createRange();
+    before.setStart(input, 0);
+    before.setEnd(said.focusNode, said.focusOffset);
+    return before.toString().length;
+  };
   const own = document.querySelector('[data-cover-view="assistant"]');
   const at = document.activeElement;
   const pane = at?.closest?.(".vf-godview .terminal-input")?.closest("[data-pane-id]") ?? null;
@@ -103,7 +117,9 @@ export const READ_CHAT = `(() => {
         ? (glass.querySelector(".vf-chat-input")?.contains(at) ? "the message" : "the chat")
         : pane !== null
           ? "terminal " + pane.getAttribute("data-pane-id")
-          : (typeof at.className === "string" && at.className !== "" ? at.className : at.tagName.toLowerCase());
+          : at.closest(".vf-settings-dialog") !== null
+            ? "Settings"
+            : (typeof at.className === "string" && at.className !== "" ? at.className : at.tagName.toLowerCase());
   const r = glass?.getBoundingClientRect();
   return {
     view: document.querySelector(".vf-views-line")?.getAttribute("data-view") ?? "absent",
@@ -115,6 +131,7 @@ export const READ_CHAT = `(() => {
       shown: getComputedStyle(glass).visibility === "visible",
       box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
       draft: draftIn(glass),
+      caret: caretIn(glass.querySelector(".vf-chat-input")),
     },
     chat: draftIn(own) === null ? null : {
       spark: own.querySelector('.vf-chat-row[aria-pressed="true"]')?.getAttribute("data-spark") ?? null,
@@ -238,6 +255,31 @@ export function judgeGivenBack(before: SparkChatSeen, after: SparkChatSeen): str
   const problems = judgeFolded(after);
   if (after.keyboard !== before.keyboard)
     problems.push(`the keyboard went to ${after.keyboard}, not back to ${before.keyboard}`);
+  return problems;
+}
+
+/** Settings over an open chat: it has the keyboard, and the chat stands under it out of reach, its message `draft`. */
+export function judgeUnderSettings(seen: SparkChatSeen, draft: string): string[] {
+  const { small } = seen;
+  if (small === null || !small.open) return ["the chat under Settings is no longer open"];
+  const problems: string[] = [];
+  if (seen.keyboard !== "Settings")
+    problems.push(`Settings never took the keyboard: it is with ${seen.keyboard}`);
+  if (small.reach) problems.push("the chat under Settings can still be reached");
+  if (small.draft !== draft)
+    problems.push(`its message holds ${JSON.stringify(small.draft)}, not ${JSON.stringify(draft)}`);
+  return problems;
+}
+
+/** The chat open and its message being written in, the caret after `caret` letters of `draft`. */
+export function judgeCaretAt(
+  seen: SparkChatSeen,
+  want: { readonly spark: string; readonly draft: string; readonly caret: number },
+): string[] {
+  const problems = judgeOpened(seen, { ...want, bar: false });
+  const at = seen.small?.caret ?? null;
+  if (at !== want.caret)
+    problems.push(`the caret stands after ${at} letters of its message, not after ${want.caret}`);
   return problems;
 }
 
@@ -521,6 +563,8 @@ export interface Page {
   press(what: string, expression: string): Promise<void>;
   /** each letter down, its character, and up, into what has the keyboard */
   type(text: string): Promise<void>;
+  /** the caret one letter back */
+  left(): void;
   escape(): void;
 }
 
@@ -572,6 +616,10 @@ function pageOf(win: BrowserWindow): Page {
         await sleep(15);
       }
     },
+    left: () => {
+      input.sendInputEvent({ type: "keyDown", keyCode: "Left" });
+      input.sendInputEvent({ type: "keyUp", keyCode: "Left" });
+    },
     escape: () => {
       input.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
       input.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
@@ -619,7 +667,10 @@ async function foldByEsc(page: Page, step: string): Promise<SparkChatSeen> {
 }
 
 /** ⌘1, and the page as Canvas shows. */
-async function toCanvas(page: Page, opts: SparksRowRungOptions): Promise<SparkChatSeen> {
+async function toCanvas(
+  page: Page,
+  opts: Pick<SparksRowRungOptions, "pressViewKey">,
+): Promise<SparkChatSeen> {
   opts.pressViewKey("canvas");
   const right = ({ view }: SparkChatSeen): string[] =>
     view === "canvas" ? [] : [`it shows ${view}`];
@@ -814,5 +865,99 @@ async function inTheBar(
     10_000,
   );
   await stageAtRest(win, "the fall back, after the sparks' row");
+  return held;
+}
+
+// ── A CHAT UNDER SETTINGS ──────────────────────────────────────────────────────────────────────────────────────────
+
+export interface SettingsOverChatOptions
+  extends Pick<SparksRowRungOptions, "handle" | "sparks" | "pressViewKey"> {
+  /** the page was loaded again after the smoke last opened Settings: its code is not there yet */
+  readonly reloaded: boolean;
+  /** ⌘5, the first pinned spark's chat, and ⌘, (the smoke's `pressProductChord`) */
+  readonly pressChord: (key: "5" | ",") => void;
+}
+
+/** What SETTINGS types, and how many letters back the caret goes in it. */
+const UNDER_SETTINGS = { word: "settle", back: 2 } as const;
+
+/** SETTINGS, in one window, on Canvas. */
+export async function settingsOverChatRung(
+  win: BrowserWindow,
+  opts: SettingsOverChatOptions,
+): Promise<Record<string, unknown>> {
+  if (opts.sparks === null)
+    return {
+      unavailable: "nothing was staged: an injected FIELDD_DATA_DIR is someone else's root",
+    };
+  if (!opts.reloaded)
+    throw new Error("Settings over a chat: the page was not loaded again, so its code is there");
+  const [spark] = opts.sparks;
+  const pin = (pinned: boolean) =>
+    opts.handle.client.request("compose.sparks.pin", { spark: spark.id, pinned });
+  try {
+    await pin(true);
+    win.focus();
+    win.webContents.focus();
+    const page = pageOf(win);
+    await toCanvas(page, opts);
+    // here nothing has the keyboard as the key is pressed
+    await page.js("document.activeElement?.blur?.()");
+    return { held: await holdUnderSettings(page, spark, opts.pressChord) };
+  } finally {
+    await win.webContents.executeJavaScript(PUT_DOWN).catch(() => undefined);
+    await pin(false).catch(() => undefined);
+  }
+}
+
+/** Open the spark's chat by its key, put the caret back into a word, and hold it there through Settings, twice: what the
+ * message held each time. */
+export async function holdUnderSettings(
+  page: Page,
+  spark: RowSpark,
+  pressChord: SettingsOverChatOptions["pressChord"],
+): Promise<string[]> {
+  // the key is nobody's until its star stands
+  const stands = (): Promise<boolean> => page.js(`${starOf(spark)} !== undefined`);
+  if (!(await untilRight(stands, (now) => (now ? [] : ["not yet"]), 10_000)))
+    throw new Error(`${spark.name}'s star never stood in the row`);
+  pressChord("5");
+  const opened = (seen: SparkChatSeen): string[] =>
+    judgeOpened(seen, { spark: spark.id, draft: "", bar: false });
+  const first = await untilRight(page.chat, opened, 10_000);
+  hold("⌘5", opened(first), first);
+
+  /** The message being written, held to `draft` with the caret after `caret` letters of it. */
+  const holdCaret = async (step: string, draft: string, caret: number): Promise<void> => {
+    const right = (seen: SparkChatSeen): string[] =>
+      judgeCaretAt(seen, { spark: spark.id, draft, caret });
+    const seen = await untilRight(page.chat, right, 5_000);
+    hold(step, right(seen), seen);
+  };
+  let draft: string = UNDER_SETTINGS.word;
+  let caret = draft.length - UNDER_SETTINGS.back;
+  await page.type(draft);
+  await holdCaret(`typed ${JSON.stringify(draft)}`, draft, draft.length);
+  for (let back = 0; back < UNDER_SETTINGS.back; back += 1) page.left();
+  await holdCaret("the caret two letters back", draft, caret);
+
+  const held: string[] = [];
+  for (const [time, letter] of [
+    ["the first time", "x"],
+    ["the second time", "y"],
+  ] as const) {
+    pressChord(",");
+    const under = (seen: SparkChatSeen): string[] => judgeUnderSettings(seen, draft);
+    const over = await untilRight(page.chat, under, 10_000);
+    hold(`⌘, over the chat, ${time}`, under(over), over);
+    page.escape();
+    await holdCaret(`Esc in Settings, ${time}`, draft, caret);
+    await page.type(letter);
+    draft = `${draft.slice(0, caret)}${letter}${draft.slice(caret)}`;
+    caret += letter.length;
+    await holdCaret(`a letter typed after Settings, ${time}`, draft, caret);
+    held.push(draft);
+  }
+  await foldByEsc(page, "Esc in the chat, after Settings");
   return held;
 }

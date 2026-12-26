@@ -240,7 +240,7 @@ import {
   vitalsRowSummary,
 } from "./smoke-vitals";
 import { keepFromPerson, keepSmokeWindow, smokeWindow, smokeWindowsFocused } from "./smoke-window";
-import { hatchRowSparks, sparksRowRungs } from "./sparks-row-rungs";
+import { hatchRowSparks, settingsOverChatRung, sparksRowRungs } from "./sparks-row-rungs";
 import { timelinePastRungs } from "./timeline-past-rungs";
 import {
   HISTORY_SEED_WORDS,
@@ -12322,6 +12322,7 @@ export async function runSmokeGodview(opts: {
     // saved layout names a session the floor no longer has, and GT-3's gate asks
     // before the workspace may mount. Answering it is part of the path being
     // measured — this is the returning-user road to a pane, prompt and all.
+    let loadedAgain = false;
     try {
       const warmLine = waitForConsole(win, "GODVIEW_COLD_OPEN ", 60_000);
       warmLine.catch(() => undefined);
@@ -12332,6 +12333,7 @@ export async function runSmokeGodview(opts: {
       deck.reset();
       await loadRenderer(win, "smoke-godview", opts.viteUrl);
       await reloaded;
+      loadedAgain = true;
       win.focus();
       win.webContents.focus();
       // Long enough for the idle callback (2s ceiling) plus a ticket, a bridge
@@ -12351,6 +12353,19 @@ export async function runSmokeGodview(opts: {
         unmeasured: error instanceof Error ? error.message : String(error),
       };
     }
+
+    // SETTINGS OVER A SPARK'S CHAT (SA-13, 2026-12-26; `sparks-row-rungs.ts`): the page the warm open loaded has not opened
+    //      Settings, so its code comes a moment after ⌘, over a chat being written in, as a person's first time does; Esc
+    //      gives the caret back where it stood, and so once more. On Canvas; the photographs after it choose their views.
+    const settingsOverChat = await settingsOverChatRung(win, {
+      handle: opts.handle,
+      sparks: rowSparks,
+      reloaded: loadedAgain,
+      pressViewKey: (view) => pressViewKey(win, view),
+      pressChord: (key) => pressProductChord(win, key),
+    });
+    console.log(`SMOKE_GODVIEW_SETTINGS_OVER_CHAT ${JSON.stringify(settingsOverChat)}`);
+    verdict["settingsOverChat"] = settingsOverChat;
 
     // THE PEEK, PHOTOGRAPHED (P1 §6) — last: the popup holding the seeded word
     //      in History, light then dark, then Auto again; its theme round trip
