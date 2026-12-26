@@ -84,6 +84,8 @@ files:
   - shell/preload/app-window.cjs
   - shell/renderer/index.html
   - shell/renderer/vitals.html
+  # AP-2: the dealt icons' drawing document, main's hidden window's (it has no preload)
+  - shell/renderer/dealt-icons.html
   - shell/renderer/app-window.html
   - shell/renderer/assets/**/*
   - "!**/*.map"

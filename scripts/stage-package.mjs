@@ -238,7 +238,13 @@ const PLAN = [
     kind: "file",
   },
   {
-    // IN-2 — an app's window's strip, the third document the app serves from its own origin
+    // AP-2 — the dealt icons' drawing document, the third: main draws them in a hidden window of its own
+    stage: "app/shell/renderer/dealt-icons.html",
+    from: "packages/electron-shell/dist/renderer/dealt-icons.html",
+    kind: "file",
+  },
+  {
+    // IN-2 — an app's window's strip, the fourth document the app serves from its own origin
     stage: "app/shell/renderer/app-window.html",
     from: "packages/electron-shell/dist/renderer/app-window.html",
     kind: "file",
