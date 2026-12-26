@@ -79,6 +79,8 @@ export function ChatPreview({
   const [chosen, setChosen] = useState<SparkId | null>(CHAT_CHOSEN[state]);
   // the threads whose earlier conversations were asked for on this plate (Earlier conversations, pressed)
   const [asked, setAsked] = useState<ReadonlySet<SparkId>>(() => new Set());
+  // the sparks pinned on this plate (Pin in the head, SA-7, 2026-12-24): none at first, and no sixth is refused here
+  const [pins, setPins] = useState<ReadonlySet<SparkId>>(() => new Set());
   const reading = chatReadingOf(state);
   const shown = reading.state === "ready" ? shownOf(reading.entries, chosen) : undefined;
   const shownId = shown?.spark.id;
@@ -135,6 +137,18 @@ export function ChatPreview({
   );
   const act = CHAT_ACT[state];
   const pause = CHAT_PAUSE[state];
+  const pin =
+    shownId === undefined
+      ? {}
+      : {
+          pinned: pins.has(shownId),
+          onPin: () =>
+            setPins((was) => {
+              const next = new Set(was);
+              if (!next.delete(shownId)) next.add(shownId);
+              return next;
+            }),
+        };
   const night = CHAT_NIGHT[state];
   const jobs = CHAT_JOBS[state];
   const empty = (
@@ -153,6 +167,7 @@ export function ChatPreview({
       onChoose={setChosen}
       {...(act === undefined ? {} : { act })}
       jumping={CHAT_JUMPING.has(state)}
+      {...pin}
       {...(pause === undefined ? {} : { pause })}
       {...(flow === undefined ? {} : { flow })}
       items={items}

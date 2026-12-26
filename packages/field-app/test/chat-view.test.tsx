@@ -889,6 +889,23 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect(words($(".vf-chat-thread"))).not.toContain("End run");
   });
 
+  it("draws Pin in the head of every plate that shows a thread, and pressed it reads Unpin for that spark alone (SA-7)", async () => {
+    await plate("jumping");
+    const pin = (): HTMLButtonElement | null => headAct("pin");
+    expect(words(pin())).toBe("Pin");
+    act(() => pin()?.click());
+    expect(words(pin())).toBe("Unpin");
+    const first = $('.vf-chat-row[aria-pressed="true"]');
+    const other = $('.vf-chat-row[aria-pressed="false"]');
+    act(() => other?.click());
+    expect(words(pin())).toBe("Pin");
+    act(() => first?.click());
+    expect(words(pin())).toBe("Unpin");
+    // no thread, no head, so no Pin
+    await plate("empty");
+    expect(pin()).toBeNull();
+  });
+
   it("keeps the thread a fixed box: the head, the flow taking every height left, then the foot, its items above the composer (TH-1)", () => {
     mount(
       <ChatPanelView
