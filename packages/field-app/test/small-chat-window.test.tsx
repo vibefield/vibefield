@@ -1222,6 +1222,18 @@ describe("Escape, and where the keyboard is after it", () => {
     await press("b");
     expect(surfaceNow).toBe("objects");
   });
+
+  it("goes back to where you were through a turn to another spark, whose message is another field", async () => {
+    await stand([pinned(VELA, 20), pinned(JUNO, 21)]);
+    await chord("2");
+    await pressOn(terminal());
+    await chord("5");
+    await types("half");
+    await chord("6");
+    expect([headName(), document.activeElement]).toEqual(["Juno", draft()]);
+    await press("Escape");
+    expect(document.activeElement).toBe(terminal());
+  });
 });
 
 describe("a terminal that comes up behind it", () => {
