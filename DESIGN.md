@@ -3323,6 +3323,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     *Since 2026-12-24 (SA-7):* in a spark's chat over a view (§8) the column is the chat's 440. The flow is padded 4 at its
     top, 20 at each side and 14 at its foot, what waits on you and the composer stand 12 in from each side and 12 over the
     chat's foot, and the head is that entry's own, with no face: every lead stays a still.
+    No line stands under that head, so a conversation scrolled under it fades out over 14.
     - The head stays SP-1b's (72): the face at 40, framed and live, the name and the status word. It is the thread's
       one live face; every lead in the flow is a still (§2.10).
     - **Its profile** (SA-14, 2026-12-24; CP5-Q2 (d), James's): the name in the head is a button, drawn as the name alone.
@@ -3339,9 +3340,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       a view (§8) opens the same card.
     - **The head's act** (TH-2; TH-Q5 B, TH-Q6, TH-Q7 (b) and TH-Q28 (b), James's, at their leans 2026-11-04; TH-Q3
       (b), his click 2026-11-04 04:20:58Z; TH0-Q12 (a), VF-PM). At the head's end, in its end slot, one place holds
-      the thread's act, and while Vela works, Pause stands before it. ⋯ will stand at the slot's end when RU-19 builds
+      the thread's act, and while Vela works, Pause stands before it. Since SA-7 (2026-12-24) Pin or Unpin stands between
+      the two, so it keeps its place as Pause comes and goes ("A spark's chat, over any view", below). ⋯ will stand at the slot's end when RU-19 builds
       it, and its second line is RU-19's too. Each act is a quiet pill: the kit's quiet button at the needs-you card's
-      act size (28 tall, corners 14, padded 0 12, 12.5/500), 8 apart. Jump to and Wake carry their glyph at 16, then
+      act size (28 tall, corners 14, padded 0 12, 12.5/500), 8 apart. Jump to, Wake and Pin carry their glyph at 16, then
       6, then the word, as History's head carries its act (§8 "History"): the session act (§13). *(Amended
       2026-12-01, SG-D2 (a): the glyph was 14.)*
       - **Awake: Jump to** (`jump`, §13), named "Jump to Vela's pane". It goes to Vela's terminal in Godview by
@@ -3354,9 +3356,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       - **Asleep: Wake** (`resume`, §13), the spark's one wake (`compose.sparks.open`; §8 "Chat's composer", a spark
         wakes once). It holds the thread as a send does: while it runs it reads "Waking…", and Send and the starters
         wait.
-      - **Not started:** no act. Send starts it (§8 "Chat's composer").
+      - **Not started:** no act of the thread's: Pin stands, and Send starts it (§8 "Chat's composer").
       - Jump to and Wake cross-fade in their one place as Vela wakes or sleeps (200ms `ease`, as History's create does).
-      - **Pause current turn** stands before Jump to while Vela's own run works: its board row is at work and its
+      - **Pause current turn** stands before Pin and Jump to while Vela's own run works: its board row is at work and its
         session runs. It sends the run's own turn cancellation once, through `agent.pause`, as Godview's pane does (§8
         "Godview", a run a Stop has not stopped). It never ends the run, never escalates, and is never sent again for
         the same turn. While it runs it reads "Pausing current turn…". It leaves once the run is no longer at work.
@@ -3364,7 +3366,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
         started (the row's `stop` is `heard`): there is no turn left to pause. It returns with Vela's next turn.
         Its word stands alone: §13 draws no pause, and a meaning gets its drawing in §13 before an act wears it.
       - **What the head says of an act:** the status word under the name gives way, in the attention ink, until the
-        next act:
+        next act. (SA-7, 2026-12-24: why a spark could not be pinned is said on the status line, and the head's own words
+        stand. Where the pills leave less room than the words need, the name and the sentence are cut along their line, never
+        by its height, which would cut the marks over a Thai name; the sentence is whole in its tooltip.) It gives way:
         - to a refusal in fieldd's words: "Couldn't wake Vela: ‹fieldd's words›" (Wake stays), or "Couldn't pause
           Vela's turn: ‹fieldd's words›" (Pause stays while the run works);
         - to the unconfirmed cancellation, "Still running · the cancellation was not confirmed", while fieldd has not
@@ -3914,6 +3918,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   opens **@'s list** — a menu (§5: solid, the strong hairline, the island shadow, corners 18,
   padding 6), 316 wide, grown upward from the caret (its left 10 before the @, its foot 8 above the
   composer), read bottom-up, nearest first; its rows are below (CH-D5; EW-D3: @ lives only in Chat).
+  In a spark's chat over a view (SA-7) it stops 4 under the chat's head, and scrolls. The marked row is brought into sight
+  as the list opens and at each arrow, by the list's own scroll; the pointer never moves it.
   Rows 36 tall (46 with a small
   line under the name), corners 12, 13/500; eyebrows 10px mono capitals in tertiary ink; the hot row
   in the ready fill. Typing after the @ filters every group; ↑ ↓ move, Return or Tab takes the row,
@@ -4091,6 +4097,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - *Since TH-1 (2026-11-05; TH-Q15 (a), TH-Q37 (a), James):* the flow is the composer's place too. A card carried
       over it rings the composer and says the composer's words; let go there, it lands as a chip in the draft, the
       same. A card let go on the thread is a chip, never a send.
+      Since SA-7 (2026-12-24) the whole thread is, its head and its foot too, in Chat and in a spark's chat over a view,
+      where the card would land nowhere else. Where the composer takes no card, neither does the thread.
   - **Keys:** Esc closes @ and keeps what was typed; with @ closed it gives the keyboard back (CB-2). In a spark's chat
     over a view (SA-7) that press folds the chat too. While the draft
     holds the caret it is a field (`isField`): ⌫ edits it and never removes a card, and ⌘V pastes into it as plain text
@@ -4185,7 +4193,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     work. It eases 400ms on `--vf-ease-island` at each change, and changes at once under reduced motion.
   - **A row** is 38 tall, padded 0 8, corners 10, its parts 10 apart: the agent's mark at 18, from the agent catalog
     by the run's own agent id (R23, as @'s rows read it); the member's name, 12.5/500 mono in primary ink; its model
-    label and effort, "Opus 5.5 · high", 13 regular in secondary ink, cut with "…" where the row is narrow; and at its
+    label and effort, "Opus 5.5 · high", 13 regular in secondary ink, cut with "…" where the row is narrow (the
+    member's name gives way the same, SA-7, so a crew card is as wide as its thread and never as its widest row); and at its
     end its state, 12/500, at least 96 wide and set to the right:
     - **Starting**, secondary, until its first turn (TU-1's fact); its model stands empty until its row names one,
       never a guess (SR-Q5 (ii));
@@ -4837,11 +4846,15 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     (`--vf-shadow-top-sheet`). It dims nothing, and the view behind it stays in use.
   - **One at a time.** A press on another star turns it to that spark in the same place. A press on the star whose chat is open
     folds it. Folded, it is kept as it was, its half-written message, its place and an open answer with it, until another
-    opens or Chat shows. A spark made while Chat isn't the view opens its chat there, with its hello. No hand opened it, so it
-    takes no caret, and no face flies to it. One made with a first job stays Chat's.
+    opens or Chat shows. Folded, nothing goes on in it unseen: a video is paused, and @'s list and the profile fold with it.
+    A spark that leaves the list takes its chat with it, and no other is shown in its place. **A spark made outside Chat**
+    opens its chat when it is ready, with its hello, unless you have opened a chat since; until the list holds it, it is
+    waited for in an empty box. No hand opened it, so it takes no caret, and no face flies to it. One made with a first job
+    stays Chat's.
   - **It stays as you change views**, with what you had typed. Every other surface of the frame opens and folds beside it (§10), so
     it is not one of the frame's open surfaces, and a press outside it leaves it open. Under Settings it stays on the screen,
-    out of reach. **In Chat's own view it isn't drawn:** going there with a spark's chat open shows that spark in Chat, and a star
+    out of reach; once Settings has gone, the caret is back in the message where it stood, unless something else has the
+    focus by then. **In Chat's own view it isn't drawn:** going there with a spark's chat open shows that spark in Chat, and a star
     of the row chooses its thread there.
   - **It opens out of the star you pressed** and folds into its star in the row, both 600ms on the island curve. Opened by a
     key, it grows out of its own star in the row. Opened again in the middle of a fold, it turns round from where it is. Reduced
@@ -4850,17 +4863,24 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     over its status's word at 12 (§8 "Chat's list"); a press on the name opens its profile (§8 "Chat's thread"). At the right
     three round buttons of 28, 4 apart, each with its glyph at 16: **Pin** or **Unpin** (`pin`, filled while it is pinned),
     **Open in Chat** (`message` under the hop badge) and **Minimize** (`minimize`). With five pinned, a press on Pin pins
-    nothing and says so in the status's place, in the attention ink (§9).
+    nothing and says so in the status's place, in the attention ink (§9), until the next act of the head, the next message
+    sent, or until it is no longer true, and whole in its tooltip. A sixth pin that fieldd refuses says the same; an answer
+    that comes once the chat is folded or turned to another spark is said on the status line. A pointer's press on one of the
+    three takes no focus, so the caret stays in the message.
   - **In Chat's own view** the thread's head gains the same act, **Pin** or **Unpin**, a capsule of 28 before Jump to or Wake.
-    That head has no room for a sentence more, so with five pinned Pin answers on the status line there, and its name keeps to one
+    That head has no room for a sentence more, so with five pinned, or when fieldd refuses, Pin answers on the status line there, and its name keeps to one
     line, cut with an ellipsis.
   - **The keyboard:** opened by hand, the caret stands in its message field. Esc folds what is open inside it first (@'s list, an
-    agent's menu, the profile under its name), then the chat, and the focus goes back to the last place it came into the chat
+    agent's menu, the profile under its name, an enlarged picture), then the chat, and the focus goes back to the last place it came into the chat
     from that still takes it, else to the spark's star, and where that star leaves the row with its chat, to the row's stop of
-    Tab; where nothing had it, nothing has it after. Its keys are never the desk's: ⌘C copies its words, not the object you chose
+    Tab; where nothing had it, nothing has it after. If the spark goes while you type to it, the focus goes to nothing and the
+    rest of what you type goes nowhere: no terminal and no desk hears it, until you press somewhere, Tab or Esc, or something
+    else takes the keyboard. A chord with ⌘ still works. A picture enlarged from
+    the chat stands over the window until its own Esc, also when a key folds the chat under it. Its keys are never the desk's: ⌘C copies its words, not the object you chose
     behind it. A terminal that comes up behind it does not take the caret from it. It is given back before either hears of it, so
     the caret stays where it stood and what is open in the message stays open. A press outside the chat, Tab or ⌘T sends the
-    keyboard there.
+    keyboard there. As it turns to another spark the chat keeps the keyboard until the new message has it, and what is left
+    of a key held as it folds or turns goes to nobody.
   - **What it leaves the view:** the status line centres on the rest of the window (below), and the line at the foot keeps its
     place under it, since the chat ends 88 above the window's foot.
 - **Godview's head — Stories** (One Frame §23, round 3; GV-D1 ruled 2026-10-02; MV-D16 marks only,
@@ -10226,7 +10246,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   bar's middle, in a **168-wide hit** the bar's full height: it drags the TERMINALS. **The rest
   of the bar moves the WINDOW**, as a title bar does: the bar is a window-drag region, and that
   hit and the buttons are holes in it (`no-drag`) — the grip drags the terminals, the buttons
-  click. **The app's own drag strip** (§10's top 52) **is left as it is.** The terminals' pane
+  click. So is the place of Apps and Search at its left end, from 96: they are the frame's and come before the bar in the
+  document, where the last to say decides what moves the window, so the bar itself leaves their place out (SA-13, 2026-12-26).
+  The pinned sparks come after it, and each star is its own hole; the gap between two of them moves the window.
+  **A layer that covers the whole window and stays in the page while it is closed says `no-drag` only while it is open**
+  (the Peek, Plugins, the Devices map, the pegboard; SA-13): closed, one of them would leave nothing to move the window by.
+  **The app's own drag strip** (§10's top 52) **is left as it is.** The terminals' pane
   area declares `no-drag`, so the panes' first rows under the bar — y 30 to 52, inside the
   strip — take their clicks and never move the window. The 8 gutters beside the well stay
   window-drag: that is frame, not pane.
@@ -17063,7 +17088,8 @@ view").
 - Its label says the name, the status's word and the key: "Vela" · "Running" · "⌘5".
 - A chat's acts: **Pin** · **Unpin** · **Open in Chat** · **Minimize**. The name's tooltip is
   "Its profile"; for a screen reader the name stays the spark's own, "Vela", and the card is "Vela's profile".
-- With five pinned, Pin answers "Five sparks are pinned. Unpin one to pin Vela." A pin fieldd refuses says so in its words:
+- With five pinned, Pin answers "Five sparks are pinned. Unpin one to pin Vela.", and so does a sixth pin that fieldd
+  refuses, five having been made on another screen meanwhile. Any other pin fieldd refuses says so in its words:
   "Couldn't pin Vela: …" · "Couldn't unpin Vela: …".
 - The keys' list says ⌘5–⌘9 as "Open a pinned spark's chat". The row's own name for a screen reader is "Pinned sparks".
 
@@ -18364,8 +18390,8 @@ where the vault is: never a path, and never a part of VibeField.
   lights then stand (`12 · 9`, from `18 · 22`). The head's controls are not drawn — Godview's row
   (§8 "Godview's head — Stories") fades out, and the package circle and the search button stand in the bar at its left, from 96
   (§8 "The head"; "Search — the Peek"), with the pinned sparks at its right end, before the hairline (§8 "The sparks' row").
-  *Amended 2026-12-24 (SA-3, SA-6): until then search stood at the right end, and nothing of the sparks.* The window drags by the bar, with the grip's 168 hit and the bar's buttons as holes
-  in it (`no-drag`). The app's strip stays the top 52: the terminals' pane area is `no-drag`, so
+  *Amended 2026-12-24 (SA-3, SA-6): until then search stood at the right end, and nothing of the sparks.* The window drags by the bar, with the grip's 168 hit, the bar's buttons,
+  the place of Apps and Search, and each pinned star as holes in it (`no-drag`). The app's strip stays the top 52: the terminals' pane area is `no-drag`, so
   the panes' rows inside the strip (y 30–52) take their clicks and never move the window, while
   the 8 gutters beside the well still do. The other places do not change — the line, the hand and
   the corner stand above the cover as in every view (the edges too, until HN-8), and the panes
