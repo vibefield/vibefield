@@ -13,7 +13,8 @@
 > M640, the plugin packs, the plugin market's block and row and §6's line on MORE; M643, History's bottom row, rosetta's row in §7 and
 > §6's three lines on it; M646, M647 and M648, track VS, the storage vaults' block, §5's line on their live proofs, §6's lines,
 > rosetta's row in §7, their row in §8 and two questions in §9; M650, M651 and M652, tracks PF and CU's block in §2 and CO's
-> lines on CP-5c, §5's looks, §6's lines, puppeteer's and rosetta's rows in §7, a row in §8 and four questions in §9.
+> lines on CP-5c, §5's looks, §6's lines, puppeteer's and rosetta's rows in §7, a row in §8 and four questions in §9; M653, track SA, its
+> block and track TK's in §2, §5's look, §6's lines, two rows in §8 and a question in §9.
 > The rewrite before it: 2026-12-06,
 > by the commit that drops ICE 0.24.0's and rosetta 0.1.13's release-age rows: §6's lines
 > on those rows, on the landing gates and on smoke:canvas, and track AT's third line in §2 and §8 (landed and
@@ -2276,6 +2277,25 @@ Agents Load*
 - Designed and not built, of the same page: the New spark sheet, and its look in History and Settings (CX-D5 and CX-D6 are
   open, §9).
 
+**SA — the sparks in every view** · lane `lanes/sa` · law DESIGN.md §2.10, §8 ("The sparks' row", "A spark's chat, over any
+view"), §10; DECISIONS SA; the design page *Sparks in Every View*
+- Landed 2026-12-27 (M653): up to five pinned sparks at the head's right end in every view, on ⌘5 to ⌘9; a press on a spark's star,
+  wherever one stands that takes a press, opens its chat over the view; a spark's profile under its name; the same pins on the
+  phone, which reads them and makes none. A pin is a time on the spark's own record, five at most on one desktop.
+- Left: the phone pins nothing yet, and a row's held menu there has neither **Its profile** nor **Put to sleep**; the glass's motion
+  at speed and what the row's blur costs the GPU are unmeasured.
+- Next: the call, track TK below: a star stretches into a pill in this row (SA-D3 C) and stays on screen over other apps
+  (SA-D4 A).
+
+**TK — talking to a spark** · lane `lanes/sa` · law DESIGN.md, on its own line until it lands; the design pages *Talking to a
+Spark*, *Sparks that Talk*, *How a Voice Looks* and *Moving a Call to Your Phone*
+- Building, dark behind the agent catalog: two-way voice with a spark whose agent holds a voice call of its own, on the Mac and on
+  the phone, one call at a time and moved between them by one press. The sound runs from the device to the agent's vendor and never
+  through fieldd. Codex alone can hold such a call today.
+- Ruled 2026-12-26: on the Mac VibeField itself holds the microphone, with no app of its own beside it. macOS then lets any program in
+  its terminals record too, and its question says so. The permission enters the app with the first land that offers a call.
+- Waits: Codex's spark claim (§5), which every call needs; a puppeteer release and a rosetta release that know a call.
+
 ## 3 Next — queued, in order
 
 1. `nightly-20261028` and round 3 (prod-builder), after a green verify on origin's head.
@@ -2617,6 +2637,9 @@ Agents Load*
   - the lists naming profiles in words alone.
   None of it has been seen on a real desk; the badge has been drawn only in the playground's stills.
 
+- **The sparks' row and a spark's chat over a view** (M653) on a running desktop, by day and by night, with the terminals full and
+  not; the profile's card; the pins on a phone. By hand alone: the title bar still drags the window with the row in it; the glass at
+  speed; VoiceOver over the row and the small chat.
 - **The pane header's three buttons and their cards** (PF-23…25, M651) on a running desktop and on a phone, by day and by
   night; the Spend view's week on his own data; the figures after a week of use.
 
@@ -2716,6 +2739,16 @@ Agents Load*
   answer the model thinks about for longer is lost (`idleVerdict`, `agent-runtime.ts`; seen twice on the real pair) — LANDED M651.
 - A Grok pane's header stays on the conversation before after a `/new` typed in it; Antigravity's skills, files and servers have
   a figure and no names; Pi gives no share of its window — LANDED M651.
+- The palette never gives the keyboard back as it closes (older than the row). Words typed in front of a message while it is being sent
+  leave the sent words in the draft (older). A caller that says it is no window is refused at its own desktop's sparks doors and
+  answered when it names another desktop (older). A button that has the focus is not pressed by Space while the desk is mounted, and
+  the desk hears its keys (older).
+- With nothing pinned, Return on the open chat's own star folds the chat and leaves the keyboard on nothing (SA).
+- `HatchSkyView` on the phone hands SwiftUI its one layer as the view, the shape of the fault that blanked a working spark's star at the
+  head of its thread (mended, SA-12). No fault was seen there.
+- `smoke:first-run` was red once in this land's gates (`no-webgpu`: a hold read at 634 ms under a floor of 800; green three times
+  alone after it). The app counts from the moment it enters and the check from the first frame it sees, so a busy machine can read
+  short. The check should count as the app does.
 - An adapter's note on a run is in fieldd's log and on no surface; after a Pause Godview's frame says "Pausing current turn…"
   for its own 8 s (puppeteer-views); a command or an agent that a turn started runs on after a Pause — LANDED M652.
 
@@ -3159,6 +3192,8 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | EL8 — pins | ACTIVE (watch) | DECISIONS TB; the manifests | ghosttea 0.16.0 (published 2026-11-18) LANDED 11-19 as M434, TL-4b (item 529) next on it; then puppeteer 0.4.3 and the release after it (the plan's tier), rosetta's next release (#42, #58), truffle 0.7.29 and ICE 0.18.0, each when it is published; none is published at this read but ghosttea's. · Swift rejoin |
 | AR — agent runtime | PARKED; AR-3…AR-5b, AR-7, AR-7j, AR-S1…S4e2, AR-S5 landed | `thinking-ar-agent-plane.md`, `thinking-ar-data-topology.md`, `thinking-ar7-typed-agents.md`, `thinking-ar-agents-settings.md` | AR-6 on AR6-D; AR-7j LANDED (M128 `45c3680a3`) |
 | MV — monitor views | PARKED; landed 10-08 | `draft/monitor-view-sdk/design-mv.md`; DESIGN.md §8 | puppeteer 0.3.0 pinned 10-28 (`1469639a6`); item 39 and the tuck wait on a later release; QL ratifications |
+| SA — the sparks in every view | LANDED 2026-12-27 (M653): SA-0…SA-14 (SA-D1…SA-D4 picked 2026-12-22, A, A, C and A) | DESIGN.md §8 "The sparks' row", "A spark's chat, over any view", §2.10, §10; DECISIONS SA | James's look (§5) |
+| TK — talking to a spark | BUILDING, off until Codex's spark claim | DESIGN.md on its own line; the four design pages | the call on the Mac and on the phone |
 | PF + CU — the pane header's three buttons; one count of what a session used | LANDED 2026-12-23 (M650, M651), on puppeteer 0.5.0 and rosetta 0.1.17 | DESIGN.md §2.7 (PF-23), §8 (PF-24, PF-25); `draft/cost-pipeline/DESIGN.md`; DECISIONS PF, CU | James's look (§5); the page's New spark sheet, History and Settings, on his picks (CX-D5, CX-D6) and his word |
 | HR — one road for agent history | LANDED 2026-11-30 (HR-D1…D31 ruled 11-26, none open: at the lean, in James's own words (HR-D8 neither option put to him, HR-D10 not the lean) and on the page (HR-D28 (b)); HR-Q1…Q34 at the leans): HR-V0…V5, V5b, V7, V8 and the three EL8s, M587…M601 (`94f2c25e3f` … `1d3766ea66`); HR-V6 designed and held (§2's HR block) | `thinking-history-refactor.md` and `history-refactor/seams.md` (filed under `draft/` at the land); DESIGN.md §8/§9; DECISIONS HR | HR-V6 at James's word that the phone runs HR-V7's build · the ceiling's follow-ups · rosetta's Atlas check · the corners in §9 |
 | SG — the session mark | LANDED 2026-12-01 (SG-D1 A, SG-D2 (a), SG-D3 (a), ruled on the page *The Session Mark*): SG-1…SG-5, M602 | DESIGN.md §13 "The session family", "The session act"; DECISIONS SG | the empty pane launcher's resume from the host (puppeteer-views, then its EL8) · the phone's video play disc (§6) |
@@ -3355,3 +3390,6 @@ D-1 and D-10, he ruled A the same morning (DECISIONS' compact row). What stays o
    on 2026-12-22, not answered. Lean: the flow waits until the step goes on or is ended.
 29. **A Grok pane after a typed `/new`.** Its header stays on the conversation before. The way to follow it is known and written
    down; one sealed try of Grok would settle it. Lean: mend it with Grok's next slice.
+30. **Four picks of the voice's pages.** What the New spark sheet recommends, the sign for two-way voice, how a spark that can
+   talk differs from one that can't (*Sparks that Talk*), and where a moved call says it stands (*Moving a Call to Your Phone*).
+   Built on the pages' leans: A, A, A and B.

@@ -479,8 +479,8 @@ laws — users-and-accounts §6** (W6's pane-2 signal amended 2026-09-22, v0.3: 
   other view, there will be a spark chat view that float and overlay on top the current view so user can chat with spark
   anywhere"): **picked 2026-12-22, A, A, C and A.** SA-D1 A, one glass capsule at the head's right end; SA-D2 A, the chat
   under the row; SA-D3 C, a call stretches its star into a pill with a line of what the spark says; SA-D4 A, the call stays
-  on screen over other apps. Track SA builds the first two (its slices SA-0 to SA-14); the last two are the voice's and come
-  with it. Defined in `DESIGN.md` §8 "The sparks' row" and "A spark's chat, over any view", and §10. *The build's own calls,
+  on screen over other apps. Track SA builds the first two (its slices SA-0 to SA-14, landed 2026-12-27, M653); the last two are the
+  voice's and come with it. Defined in `DESIGN.md` §8 "The sparks' row" and "A spark's chat, over any view", and §10. *The build's own calls,
   not his rulings, ‹for James›:* a pin is a time on the spark's own record, and that time is its place, five at most on one
   desktop and never reordered; the main window is never under 920 wide or 520 tall; a star at rest in the row is a still; a pin stands
   first on the phone, which pins nothing yet; and the profile under a spark's name (CP5-Q2 (d)) says the agent it thinks
